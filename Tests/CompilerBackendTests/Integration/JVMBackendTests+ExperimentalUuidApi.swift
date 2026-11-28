@@ -17,6 +17,5 @@ extension JVMBackendTests {
             """, expected: "true\n", mode: mode, root: root)
         }
     }
-
 }
 #endif
