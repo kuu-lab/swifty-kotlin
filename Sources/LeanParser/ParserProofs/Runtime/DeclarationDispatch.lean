@@ -463,8 +463,12 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 32 => some (if endsWithContextClause input position then 1 else 0)
     | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
     | 34 =>
-      let (endIndex, hasSeparator) := scanSupertypeEntry input position {} (input.count - position + 1)
-      some ((endIndex - position) * 2 + if hasSeparator then 1 else 0)
+      let scanned := scanSupertypeEntry input position {} (input.count - position + 1)
+      let boundary := (scanned.endIndex - position) * 2 + if scanned.hasSeparator then 1 else 0
+      let byOffset := (scanned.firstBy.map fun index => index - position + 1).getD 0
+      if boundary < 2 ^ 32 && byOffset < 2 ^ 31 then
+        some (byOffset * 2 ^ 32 + boundary)
+      else none
     | _ => none
   match result with
   | some index => index.toUSize + 1
