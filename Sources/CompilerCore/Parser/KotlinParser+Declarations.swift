@@ -588,7 +588,7 @@ extension KotlinParser {
         range: inout RangeAccumulator
     ) -> Bool {
         var depth = BracketDepth()
-        var delegateBraceTracker = DelegateExpressionBraceTracker()
+        var delegateBraceTracker = LeanParser.DelegateExpressionBraceTracker(diagnostics: diagnostics)
 
         while !stream.atEOF() {
             let token = stream.peek()

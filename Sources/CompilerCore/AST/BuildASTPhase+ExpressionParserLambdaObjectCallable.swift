@@ -95,7 +95,7 @@ extension BuildASTPhase.ExpressionParser {
                     // retaining commas inside calls and generic argument lists.
                     let delegateStart = index
                     var depth = BuildASTPhase.BracketDepth()
-                    var delegateBraceTracker = DelegateExpressionBraceTracker()
+                    var delegateBraceTracker = LeanParser.DelegateExpressionBraceTracker(diagnostics: diagnostics)
                     delegateBraceTracker.note(.softKeyword(.by), atTopLevel: true)
                     while let token = current() {
                         if depth.isAtTopLevel {

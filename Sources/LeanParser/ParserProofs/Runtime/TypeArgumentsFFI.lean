@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.FileLoop
+import ParserProofs.Runtime.DelegateBraces
 
 set_option warningAsError true
 

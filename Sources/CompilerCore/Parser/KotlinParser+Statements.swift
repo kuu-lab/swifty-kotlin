@@ -838,7 +838,7 @@ extension KotlinParser {
         var sawByKeyword = false
         var sawTryKeyword = false
         var functionTypeNameAfterAnnotation = false
-        var delegateBraceTracker = DelegateExpressionBraceTracker()
+        var delegateBraceTracker = LeanParser.DelegateExpressionBraceTracker(diagnostics: diagnostics)
         var depth = BracketDepth()
         while !stream.atEOF() {
             let token = stream.peek()
