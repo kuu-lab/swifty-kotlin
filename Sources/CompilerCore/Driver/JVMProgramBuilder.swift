@@ -1064,6 +1064,12 @@ final class JVMFunctionBuilder {
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
         case let .call(callee, _, args, _):
+            if context.options.assertionsMode == .alwaysDisable,
+               let binding = program.sema.bindings.callBinding(for: id),
+               let symbol = program.sema.symbols.symbol(binding.chosenCallee),
+               symbol.fqName == KnownCompilerNames(interner: context.interner).kotlinAssertFQName {
+                return nil
+            }
             if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
             if program.sema.bindings.stdlibSpecialCallKinds[id] == .arrayConstructor {
                 return try arrayConstructor(args, id: id)

@@ -8,6 +8,10 @@ final class JVMPreparationPhase: CompilerPhase {
 
     func run(_ ctx: CompilationContext) throws {
         let o = ctx.options
+        let hasUnsupportedRuntimeFlags = o.runtimeFlags.contains { flag in
+            guard flag.hasPrefix("assertions=") else { return true }
+            return AssertionsMode(rawValue: String(flag.dropFirst("assertions=".count))) == nil
+        }
         guard (!o.inputs.isEmpty || o.stdlibOnly), o.stdlibLibraryPath == nil,
               o.searchPaths.isEmpty, o.libraryPaths.isEmpty, o.linkLibraries.isEmpty,
               o.entryPointFQName == nil, o.incrementalCachePath == nil,
@@ -17,7 +21,7 @@ final class JVMPreparationPhase: CompilerPhase {
                       || $0.hasPrefix("jobs=")
                       || $0 == CompilerOptions.legacyNonExhaustiveWhenFlag
               }),
-              o.irFlags.isEmpty, o.runtimeFlags.isEmpty, o.optLevel == .O0,
+              o.irFlags.isEmpty, !hasUnsupportedRuntimeFlags, o.optLevel == .O0,
               !o.debugInfo, o.target == .hostDefault(),
               !ctx.sourceManager.containsFile(path: Self.consolePath) else {
             ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, optimization, debug info or unsupported feature flags.", range: nil)

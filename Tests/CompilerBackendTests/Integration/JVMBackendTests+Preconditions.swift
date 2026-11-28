@@ -5,6 +5,67 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func jvmAssertResolvesAndHonorsJvmAndCompileTimePolicies() throws {
+        try withWorkspace { root in
+            let source = """
+                var conditionCalls = 0
+                var messageCalls = 0
+                fun condition(): Boolean { conditionCalls++; return false }
+                fun message(): Any { messageCalls++; return "assert detail" }
+                fun main() {
+                    var caught = false
+                    try { assert(condition()) { message() } }
+                    catch (failure: AssertionError) {
+                        caught = true
+                        println(failure.message)
+                    }
+                    println("$conditionCalls:$messageCalls:$caught")
+                }
+                """
+            let input = root.appendingPathComponent("hello.kt")
+            try source.write(to: input, atomically: true, encoding: .utf8)
+
+            func compile(_ name: String, runtimeFlags: [String]) throws -> URL {
+                let output = root.appendingPathComponent(name + ".jar")
+                let options = CompilerOptions(
+                    moduleName: "JVMAssertTest",
+                    inputs: [input.path],
+                    outputPath: output.path,
+                    emit: .jvmJar,
+                    target: .hostDefault(),
+                    runtimeFlags: runtimeFlags
+                )
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                let errors = result.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
+                try #require(result.exitCode == 0, "\(name): \(errors)")
+                return output
+            }
+
+            let defaultJar = try compile("default", runtimeFlags: [])
+            let disabled = try java(["-cp", defaultJar.path, "HelloKt"])
+            #expect(disabled.exitCode == 0)
+            #expect(disabled.stdout == "1:0:false\n")
+            #expect(disabled.stderr.isEmpty)
+            let enabled = try java(["-ea", "-cp", defaultJar.path, "HelloKt"])
+            #expect(enabled.exitCode == 0)
+            #expect(enabled.stdout == "assert detail\n1:1:true\n")
+            #expect(enabled.stderr.isEmpty)
+
+            let alwaysDisabledJar = try compile("always-disabled", runtimeFlags: ["assertions=always-disable"])
+            let forcedDisabled = try java(["-ea", "-cp", alwaysDisabledJar.path, "HelloKt"])
+            #expect(forcedDisabled.exitCode == 0)
+            #expect(forcedDisabled.stdout == "0:0:false\n")
+            #expect(forcedDisabled.stderr.isEmpty)
+
+            let alwaysEnabledJar = try compile("always-enabled", runtimeFlags: ["assertions=always-enable"])
+            let forcedEnabled = try java(["-cp", alwaysEnabledJar.path, "HelloKt"])
+            #expect(forcedEnabled.exitCode == 0)
+            #expect(forcedEnabled.stdout == "assert detail\n1:1:true\n")
+            #expect(forcedEnabled.stderr.isEmpty)
+        }
+    }
+
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func ownStdlibCheckNotNullVariantsAreAvailableAndCatchable(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()
