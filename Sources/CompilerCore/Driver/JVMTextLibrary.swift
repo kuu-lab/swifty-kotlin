@@ -73,7 +73,7 @@ extension JVMProgramBuilder {
                 let name = context.interner.resolve(p.name), type = try type(semantic)
                 if owner == "kotlin/time/Duration$Companion", ["ZERO", "INFINITE"].contains(name) {
                     let getter = "get" + name + "-UwyO8pc"
-                    textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: getter, descriptor: "()" + type.descriptor, parameters: [], result: type, isStatic: false, isInterface: interface, isAbstract: false)
+                    textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: getter, descriptor: "()J", parameters: [], result: .long, isStatic: false, isInterface: interface, isAbstract: false)
                     continue
                 }
                 if owner == "kotlin/time/Duration",

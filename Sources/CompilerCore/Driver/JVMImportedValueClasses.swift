@@ -12,6 +12,11 @@ extension JVMClasspathIndex {
 
 extension JVMFunctionBuilder {
     func foreignResultType(_ physical: JVMValueType, resolved logical: JVMValueType) -> JVMValueType {
+        if !context.options.stdlibOnly,
+           physical == .long,
+           logical.referenceName == "kotlin/time/Duration" {
+            return physical
+        }
         if context.jvmImports?.importedValueCarrier(for: logical)?.descriptor == physical.descriptor {
             return physical
         }
