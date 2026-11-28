@@ -424,97 +424,14 @@ extension KotlinParser {
     }
 
     func endsWithControlFlowCondition(_ children: [SyntaxChild]) -> Bool {
-        let trailing = trailingTokens(of: children, limit: 64)
-        guard Self.endsWithControlFlowCondition(trailing[...]) else {
-            return false
-        }
-        // A labeled braced do-while is parsed by the generic statement path:
-        // `label@ do`, the body block node, then `while (...)`. `trailingTokens`
-        // deliberately stops at that block node, so the static token-only check
-        // cannot see the earlier `do` and would treat the closing condition as a
-        // standalone while whose body continues on the next line.
-        if let opener = Self.trailingControlFlowConditionOpener(trailing[...]),
-           opener.kind == .keyword(.while),
-           containsDirectDoKeyword(children)
-        {
-            return false
-        }
-        return true
+        LeanParser.endsWithControlFlowCondition(self, children: children)
     }
 
-    private func containsDirectDoKeyword(_ children: [SyntaxChild]) -> Bool {
-        children.contains { child in
-            guard case let .token(tokenID) = child,
-                  let token = arena.token(tokenID)
-            else {
-                return false
-            }
-            return token.kind == .keyword(.do)
-        }
-    }
-
-    static func endsWithControlFlowCondition<C: BidirectionalCollection>(_ tokens: C) -> Bool
-        where C.Element == Token
-    {
-        guard let opener = trailingControlFlowConditionOpener(tokens) else {
-            return false
-        }
-        switch opener.kind {
-        case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.catch):
-            return true
-        case .keyword(.while):
-            // A standalone `while (condition)` may continue with its body on
-            // the next line. The trailing condition of a completed
-            // `do { ... } while (condition)` must not consume the following
-            // statement, however.
-            return !hasTopLevelDoKeyword(in: tokens, before: opener.index)
-        default:
-            return false
-        }
-    }
-
-    private static func trailingControlFlowConditionOpener<C: BidirectionalCollection>(
-        _ tokens: C
-    ) -> (kind: TokenKind, index: C.Index)? where C.Element == Token {
-        guard let last = tokens.last, last.kind == .symbol(.rParen) else {
-            return nil
-        }
-        var depth = 0
-        var index = tokens.index(before: tokens.endIndex)
-        while true {
-            let token = tokens[index]
-            if token.kind == .symbol(.rParen) {
-                depth += 1
-            } else if token.kind == .symbol(.lParen) {
-                depth -= 1
-                if depth == 0 {
-                    guard index > tokens.startIndex else { return nil }
-                    let openerIndex = tokens.index(before: index)
-                    return (tokens[openerIndex].kind, openerIndex)
-                }
-            }
-            guard index > tokens.startIndex else { return nil }
-            index = tokens.index(before: index)
-        }
-    }
-
-    private static func hasTopLevelDoKeyword<C: BidirectionalCollection>(
-        in tokens: C,
-        before endIndex: C.Index
+    static func endsWithControlFlowCondition<C: BidirectionalCollection>(
+        _ tokens: C, diagnostics: DiagnosticEngine? = nil
     ) -> Bool where C.Element == Token {
-        var depth = BracketDepth()
-        var index = tokens.startIndex
-        while index != endIndex {
-            let kind = tokens[index].kind
-            if depth.isTopLevel, kind == .keyword(.do) {
-                return true
-            }
-            depth.track(kind)
-            index = tokens.index(after: index)
-        }
-        return false
+        LeanParser.endsWithControlFlowCondition(tokens, diagnostics: diagnostics)
     }
-
 
     private func trailingTokens(of children: [SyntaxChild], limit: Int) -> [Token] {
         var collected: [Token] = []

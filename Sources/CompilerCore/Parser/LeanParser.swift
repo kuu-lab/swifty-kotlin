@@ -142,6 +142,7 @@ enum LeanParser {
     private struct SyntaxTail {
         let arena: SyntaxArena
         let children: [SyntaxChild]
+        let controlFlow: Bool
     }
 
     private static let readSyntaxTailToken: ReadToken = { state, offset in
@@ -151,7 +152,13 @@ enum LeanParser {
         guard case let .token(id) = tail.children[index], let token = tail.arena.token(id) else {
             return TokenCode.nonToken.rawValue
         }
-        return syntaxPolicyTokenCode(token.kind).rawValue
+        return (tail.controlFlow ? controlFlowTokenCode(token.kind) : syntaxPolicyTokenCode(token.kind)).rawValue
+    }
+
+    private static let readFlatControlFlowTailToken: ReadToken = { state, offset in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
+        return controlFlowTokenCode(tokens[tokens.count - 1 - offset].kind).rawValue
     }
 
     private static let recordCache: RecordCache = { state, start, end, declares in
@@ -239,6 +246,7 @@ enum LeanParser {
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
+        case controlFlowCondition
     }
 
     private static func lookahead(
@@ -397,6 +405,31 @@ enum LeanParser {
         syntaxTailMatches(parser, children: children, operation: .contextClauseTail)
     }
 
+    static func endsWithControlFlowCondition(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
+        syntaxTailMatches(parser, children: children, operation: .controlFlowCondition)
+    }
+
+    static func endsWithControlFlowCondition<C: BidirectionalCollection>(
+        _ tokens: C, diagnostics: DiagnosticEngine?
+    ) -> Bool where C.Element == Token {
+        guard let last = tokens.last else { return false }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: last.range)
+            return false
+        }
+        let classify: (UnsafeBufferPointer<Token>) -> Bool = { buffer in
+            let result = withUnsafePointer(to: buffer) { state in
+                bindings.lookahead(
+                    UnsafeMutableRawPointer(mutating: state), readFlatControlFlowTailToken,
+                    buffer.count, 0, LookaheadOperation.controlFlowCondition.rawValue, 0
+                )
+            }
+            if result == UInt.max { reportUnavailable(diagnostics, at: last.range) }
+            return result == 2
+        }
+        return tokens.withContiguousStorageIfAvailable(classify) ?? Array(tokens).withUnsafeBufferPointer(classify)
+    }
+
     private static func syntaxTailMatches(
         _ parser: KotlinParser, children: [SyntaxChild], operation: LookaheadOperation
     ) -> Bool {
@@ -405,11 +438,12 @@ enum LeanParser {
             parser.reportUnavailableLeanParser()
             return false
         }
-        let tail = SyntaxTail(arena: parser.arena, children: children)
+        let controlFlow = operation == .controlFlowCondition
+        let tail = SyntaxTail(arena: parser.arena, children: children, controlFlow: controlFlow)
         let result = withUnsafePointer(to: tail) { state in
             bindings.lookahead(
                 UnsafeMutableRawPointer(mutating: state), readSyntaxTailToken,
-                children.count, 0, operation.rawValue, 0
+                children.count, 0, operation.rawValue, controlFlow ? 1 : 0
             )
         }
         if result == UInt.max { parser.reportUnavailableLeanParser() }
@@ -822,6 +856,7 @@ enum LeanParser {
         case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
+        case ifKeyword, forKeyword, whileKeyword, doKeyword
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {
@@ -903,6 +938,16 @@ enum LeanParser {
         case .keyword(.return): .returnKeyword
         case .keyword(.companion): .companionKeyword
         default: tokenCode(kind)
+        }
+    }
+
+    private static func controlFlowTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
+        case .keyword(.if): .ifKeyword
+        case .keyword(.for): .forKeyword
+        case .keyword(.while): .whileKeyword
+        case .keyword(.do): .doKeyword
+        default: syntaxPolicyTokenCode(kind)
         }
     }
 
