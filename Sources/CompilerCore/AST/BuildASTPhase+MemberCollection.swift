@@ -353,7 +353,9 @@ extension BuildASTPhase {
         var entries: [SuperTypeEntry] = []
         while let scanned = LeanParser.scanSupertypeEntry(tokens, from: index, diagnostics: diagnostics) {
             let entryTokens = tokens[index..<scanned.end]
-            if let entry = parseSuperTypeEntry(from: entryTokens, interner: interner, astArena: astArena) {
+            if let entry = parseSuperTypeEntry(
+                from: entryTokens, byIndex: scanned.byIndex, interner: interner, astArena: astArena
+            ) {
                 entries.append(entry)
             } else {
                 let following = scanned.end < tokens.count ? tokens[scanned.end] : nil
@@ -371,21 +373,11 @@ extension BuildASTPhase {
 
     private func parseSuperTypeEntry(
         from tokens: ArraySlice<Token>,
+        byIndex: Int?,
         interner: StringInterner,
         astArena: ASTArena
     ) -> SuperTypeEntry? {
         guard !tokens.isEmpty else { return nil }
-
-        var byIndex: Int?
-        var depth = BracketDepth()
-        for index in tokens.indices {
-            let token = tokens[index]
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                byIndex = index
-                break
-            }
-            depth.track(token.kind)
-        }
 
         let typeTokens: [Token]
         let exprTokens: [Token]

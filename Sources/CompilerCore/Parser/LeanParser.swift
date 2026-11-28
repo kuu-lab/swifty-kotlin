@@ -1585,7 +1585,7 @@ enum LeanParser {
 
     static func scanSupertypeEntry(
         _ tokens: [Token], from start: Int, diagnostics: DiagnosticEngine?
-    ) -> (end: Int, hasSeparator: Bool)? {
+    ) -> (end: Int, hasSeparator: Bool, byIndex: Int?)? {
         guard let bindings else {
             reportUnavailable(diagnostics, at: tokens[start...].first?.range)
             return nil
@@ -1603,13 +1603,18 @@ enum LeanParser {
             return nil
         }
         let packed = result - 1
-        let length = Int(packed >> 1)
-        let hasSeparator = packed & 1 != 0
-        guard length <= tokens.count - start, !hasSeparator || length < tokens.count - start else {
+        // The low 32 bits hold the length and separator flag. The high bits hold a one-based by offset.
+        let boundary = UInt32(truncatingIfNeeded: packed)
+        let length = Int(boundary >> 1)
+        let hasSeparator = boundary & 1 != 0
+        let byOffset = Int(packed >> 32)
+        guard length <= tokens.count - start, !hasSeparator || length < tokens.count - start,
+              byOffset <= length
+        else {
             reportUnavailable(diagnostics, at: tokens[start...].first?.range)
             return nil
         }
-        return (start + length, hasSeparator)
+        return (start + length, hasSeparator, byOffset == 0 ? nil : start + byOffset - 1)
     }
 
     private static func delegateTokenCode(_ kind: TokenKind) -> TokenCode {
