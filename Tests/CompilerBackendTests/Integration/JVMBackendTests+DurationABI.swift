@@ -10,15 +10,19 @@ extension JVMBackendTests {
         let official = try m11Runtime()
         try withWorkspace { root in
             let legacyCompareTo = """
+            import java.lang.invoke.MethodHandle;
+            import java.lang.invoke.MethodHandles;
+            import java.lang.invoke.MethodType;
             import java.lang.reflect.Method;
 
             public final class DurationLegacyCompareToABI {
-                public static void main(String[] args) throws Exception {
+                public static void main(String[] args) throws Throwable {
                     Class<?> duration = Class.forName("kotlin.time.Duration");
                     Method box = duration.getDeclaredMethod("box-impl", long.class);
-                    Method compareTo = duration.getDeclaredMethod("compareTo", long.class);
                     Object positive = box.invoke(null, 2L);
-                    System.out.println(compareTo.invoke(positive, -2L));
+                    MethodHandle compareTo = MethodHandles.lookup().findVirtual(
+                            duration, "compareTo", MethodType.methodType(int.class, long.class));
+                    System.out.println((int) compareTo.invoke(positive, -2L));
                 }
             }
             """
