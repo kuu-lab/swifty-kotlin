@@ -139,13 +139,13 @@ enum LeanParser {
         return (kind == .symbol(.at) ? TokenCode.at.rawValue : 0) | (kind.isLabelName ? 512 : 0)
     }
 
-    private struct WhenSubjectTail {
+    private struct SyntaxTail {
         let arena: SyntaxArena
         let children: [SyntaxChild]
     }
 
-    private static let readWhenSubjectTailToken: ReadToken = { state, offset in
-        let tail = state.assumingMemoryBound(to: WhenSubjectTail.self).pointee
+    private static let readSyntaxTailToken: ReadToken = { state, offset in
+        let tail = state.assumingMemoryBound(to: SyntaxTail.self).pointee
         guard tail.children.indices.contains(offset) else { return TokenCode.eof.rawValue }
         let index = tail.children.count - 1 - offset
         guard case let .token(id) = tail.children[index], let token = tail.arena.token(id) else {
@@ -238,7 +238,7 @@ enum LeanParser {
         case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
-        case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver
+        case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
     }
 
     private static func lookahead(
@@ -390,16 +390,26 @@ enum LeanParser {
     }
 
     static func consumedTokensEndWithWhenSubject(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
+        syntaxTailMatches(parser, children: children, operation: .whenSubjectTail)
+    }
+
+    static func consumedTokensEndWithContextClause(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
+        syntaxTailMatches(parser, children: children, operation: .contextClauseTail)
+    }
+
+    private static func syntaxTailMatches(
+        _ parser: KotlinParser, children: [SyntaxChild], operation: LookaheadOperation
+    ) -> Bool {
         guard !children.isEmpty else { return false }
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
         }
-        let tail = WhenSubjectTail(arena: parser.arena, children: children)
+        let tail = SyntaxTail(arena: parser.arena, children: children)
         let result = withUnsafePointer(to: tail) { state in
             bindings.lookahead(
-                UnsafeMutableRawPointer(mutating: state), readWhenSubjectTailToken,
-                children.count, 0, LookaheadOperation.whenSubjectTail.rawValue, 0
+                UnsafeMutableRawPointer(mutating: state), readSyntaxTailToken,
+                children.count, 0, operation.rawValue, 0
             )
         }
         if result == UInt.max { parser.reportUnavailableLeanParser() }
