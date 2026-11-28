@@ -70,12 +70,37 @@ extension JVMFunctionBuilder {
         return method
     }
 
+    private func reflectionHierarchyMethodName(for symbol: SymbolID) -> String? {
+        guard let info = program.sema.symbols.symbol(symbol) else { return nil }
+        let path = info.fqName.map(context.interner.resolve)
+        guard path.count == 4, Array(path.prefix(3)) == ["kotlin", "reflect", "full"],
+              ["isSubclassOf", "isSuperclassOf"].contains(path[3])
+        else { return nil }
+        return path[3]
+    }
+
+    private func reflectionHierarchyJVMMethod(_ name: String?) -> JVMForeignMethod? {
+        guard let name else { return nil }
+        let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
+        return JVMForeignMethod(
+            owner: "kotlin/reflect/full/KClasses",
+            name: name,
+            descriptor: "(Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z",
+            parameters: [kClass, kClass],
+            result: .boolean,
+            isStatic: true,
+            isInterface: false,
+            isAbstract: false
+        )
+    }
+
     func reflectionReference(_ id: ExprID, receiver: ExprID?, member: InternedString) throws -> JVMValue {
         if context.interner.resolve(member) == "class" {
             let klass = try javaClassForClassReference(id, receiver: receiver)
             return try jdkCall("kotlin/jvm/internal/Reflection", "getOrCreateKotlinClass", [klass.type], .reference("kotlin/reflect/KClass", nullable: false), arguments: [klass])!
         }
         guard let symbol = program.sema.bindings.callableReferenceBinding(for: id)?.chosenCallee ?? program.sema.bindings.identifierSymbol(for: id) else { throw fail("Missing JVM callable reference binding.", id) }
+        let reflectionHierarchyName = reflectionHierarchyMethodName(for: symbol)
         guard !program.sema.composableFunctions.contains(symbol) else { throw fail("JVM @Composable callable references are unsupported.", id) }
         if let local = program.localFunctions[symbol] {
             return try localFunctionReference(id, symbol: symbol, receiver: receiver, plan: local)
@@ -115,11 +140,11 @@ extension JVMFunctionBuilder {
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
         let collectionMethod = program.collectionInterfaceMethods[symbol]
         let supportedCollectionReference = collectionMethod?.owner == "java/util/Map" && collectionMethod?.name == "putIfAbsent"
-        let method = program.methods[symbol] ?? (supportedCollectionReference ? collectionMethod : nil) ?? context.jvmImports?.method(for: symbol) ?? sourceBacked?.method ?? throwableJDKReferenceMethod(for: symbol)
+        let method = program.methods[symbol] ?? (supportedCollectionReference ? collectionMethod : nil) ?? context.jvmImports?.method(for: symbol) ?? sourceBacked?.method ?? reflectionHierarchyJVMMethod(reflectionHierarchyName) ?? throwableJDKReferenceMethod(for: symbol)
         let ref = program.references[symbol]
         guard method != nil || ref != nil else { throw fail("Unsupported JVM callable reference target.", id) }
         let constructor = method?.isConstructor == true
-        let isExtension = program.extensionSymbols.contains(symbol) || context.jvmImports?.extensionSymbols.contains(symbol) == true || sourceBacked?.extensionReceiver != nil
+        let isExtension = program.extensionSymbols.contains(symbol) || context.jvmImports?.extensionSymbols.contains(symbol) == true || sourceBacked?.extensionReceiver != nil || reflectionHierarchyName != nil
         let ownerName = ref?.owner ?? method!.owner
         let valueMember = ref == nil && method?.isStatic == true && method?.kotlinFunction?.valueMemberParameterDescriptors != nil
         let staticTarget = !valueMember && (ref != nil || method?.isStatic == true)
@@ -264,22 +289,13 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try runtimeJavaClass(requireValue(receiverID)))
         }
         if ownerName == "java/lang/Class", name == "kotlin", args.isEmpty { return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/JvmClassMappingKt", "getKotlinClass", [sourceType], .reference("kotlin/reflect/KClass", nullable: false), arguments: [requireValue(receiverID)])) }
-        if isClass, ["isSubclassOf", "isSuperclassOf"].contains(name), args.count == 1 {
-            let argumentType = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
-            let javaClassType = JVMValueType.reference("java/lang/Class", nullable: false)
-            let receiverClass = try jdkCall(
-                "kotlin/jvm/JvmClassMappingKt", "getJavaClass", [sourceType], javaClassType,
-                arguments: [requireValue(receiverID)]
-            )!
-            let argumentClass = try jdkCall(
-                "kotlin/jvm/JvmClassMappingKt", "getJavaClass", [argumentType], javaClassType,
-                arguments: [requireValue(args[0].expr)]
-            )!
-            let subclass = name == "isSubclassOf" ? receiverClass : argumentClass
-            let base = name == "isSubclassOf" ? argumentClass : receiverClass
+        if isClass, let method = program.sema.bindings.callBinding(for: id)
+            .flatMap({ reflectionHierarchyMethodName(for: $0.chosenCallee) }), args.count == 1 {
+            let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
             return JVMIntrinsicResult(value: try jdkCall(
-                "java/lang/Class", "isAssignableFrom", [javaClassType], .boolean,
-                receiver: base, arguments: [subclass], resolved: program.expressionType(id)
+                "kotlin/reflect/full/KClasses", method, [kClass, kClass], .boolean,
+                arguments: [requireValue(receiverID), requireValue(args[0].expr)],
+                resolved: program.expressionType(id)
             )!)
         }
         if isClass && ["memberProperties", "memberFunctions", "createInstance"].contains(name) {

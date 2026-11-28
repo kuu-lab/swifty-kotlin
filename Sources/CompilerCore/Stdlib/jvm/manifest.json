@@ -238,7 +238,7 @@
     {
       "path": "declarations/ReflectionExtensions.kt",
       "virtualPath": "<kswiftk-jvm>/reflectionExtensions.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": true
     },
     {
       "path": "declarations/ReflectionPropertyException.kt",
