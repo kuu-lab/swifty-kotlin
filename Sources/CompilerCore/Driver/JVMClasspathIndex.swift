@@ -2735,6 +2735,7 @@ final class JVMClasspathIndex {
         "java/lang/Exception": "kotlin.Exception",
         "java/lang/RuntimeException": "kotlin.RuntimeException",
         "java/lang/Error": "kotlin.Error",
+        "java/lang/AssertionError": "kotlin.AssertionError",
         "java/lang/Integer": "kotlin.Int",
         "java/lang/Long": "kotlin.Long",
         "java/lang/Double": "kotlin.Double",
