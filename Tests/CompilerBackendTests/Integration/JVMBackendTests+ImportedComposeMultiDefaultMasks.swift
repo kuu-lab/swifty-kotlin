@@ -52,8 +52,20 @@ extension JVMBackendTests {
                         p18 = 18, p19 = 19, p20 = 20, p21 = 21, p22 = 22, p23 = 23, p24 = 24, p25 = 25,
                         p26 = 26, p27 = 27, p28 = 28, p29 = 29, p30 = 30
                     ) { println("callback") })
+                    println(panel.render(
+                        p1 = 1, p2 = 2, p3 = 3, p4 = 4, p5 = 5, p6 = 6, p7 = 7, p8 = 8, p9 = 9,
+                        p10 = 10, p11 = 11, p12 = 12, p13 = 13, p14 = 14, p15 = 15, p16 = 16, p17 = 17,
+                        p18 = 18, p19 = 19, p20 = 20, p21 = 21, p22 = 22, p23 = 23, p24 = 24, p25 = 25,
+                        p26 = 26, p27 = 27, p28 = 28, p29 = 29, p30 = 30, p31 = 100
+                    ) { println("callback") })
                     println(renderTopLevel(
                         p1 = 1, p2 = 2, p3 = 3, p4 = 4, p5 = 5, p6 = 6, p7 = 7, p8 = 8, p9 = 9,
+                        p10 = 10, p11 = 11, p12 = 12, p13 = 13, p14 = 14, p15 = 15, p16 = 16, p17 = 17,
+                        p18 = 18, p19 = 19, p20 = 20, p21 = 21, p22 = 22, p23 = 23, p24 = 24, p25 = 25,
+                        p26 = 26, p27 = 27, p28 = 28, p29 = 29, p30 = 30
+                    ))
+                    println(renderTopLevel(
+                        p0 = 200, p1 = 1, p2 = 2, p3 = 3, p4 = 4, p5 = 5, p6 = 6, p7 = 7, p8 = 8, p9 = 9,
                         p10 = 10, p11 = 11, p12 = 12, p13 = 13, p14 = 14, p15 = 15, p16 = 16, p17 = 17,
                         p18 = 18, p19 = 19, p20 = 20, p21 = 21, p22 = 22, p23 = 23, p24 = 24, p25 = 25,
                         p26 = 26, p27 = 27, p28 = 28, p29 = 29, p30 = 30
@@ -81,7 +93,7 @@ extension JVMBackendTests {
             let driver = root.appendingPathComponent("driver").path
             let run = try java(["-cp", runClasspath + ":" + driver, "Driver"])
             #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "callback\n38\n38\n")
+            #expect(run.stdout == "callback\n38\ncallback\n107\n38\n231\n")
         }
     }
 }
