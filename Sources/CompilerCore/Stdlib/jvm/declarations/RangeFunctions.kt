@@ -37,6 +37,7 @@ public operator fun IntProgression.contains(value: Int): Boolean = null!!
 // declarations are exempt from the legal-operator-name check the same way
 // the common ProgressionConstructors.kt declaration is.
 public operator infix fun IntProgression.step(step: Int): IntProgression = null!!
+public operator infix fun CharProgression.step(step: Int): CharProgression = null!!
 
 public fun IntProgression.reversed(): IntProgression = null!!
 
