@@ -38,10 +38,6 @@ extension CallTypeChecker {
         guard let symbol = sema.symbols.symbol(candidate) else { return false }
         let knownNames = KnownCompilerNames(interner: interner)
         let ownerFQName = Array(symbol.fqName.dropLast())
-        if ownerFQName == ["java", "util", "Optional"].map(interner.intern),
-           symbol.name == interner.intern("orElse") {
-            return true
-        }
         if ownerFQName == knownNames.kotlinCollectionsMutableMapFQName,
            symbol.name == interner.intern("remove"),
            let signature = sema.symbols.functionSignature(for: candidate) {

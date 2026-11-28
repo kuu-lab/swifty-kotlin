@@ -23,9 +23,27 @@ extension JVMBackendTests {
     func javaStreamDeclarationsDoNotRequireJavaImports(mode: EmitMode) throws {
         try assertJVM("""
         fun main() {
-            println("hello")
+            println("A".chars().boxed().mapToLong { it.toLong() }.findFirst().getAsLong())
+            println("A".chars().boxed().mapToDouble { it.toDouble() }.findFirst().getAsDouble())
         }
-        """, "hello\n", mode: mode)
+        """, "65\n65.0\n", mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func importedStreamResolvesUnimportedPrimitiveStreamResults(mode: EmitMode) throws {
+        try assertJVM("""
+        import java.util.ArrayList
+        import java.util.stream.Stream
+
+        fun main() {
+            val values = ArrayList<Int>()
+            values.add(7)
+            val longValues: Stream<Int> = values.stream()
+            val doubleValues: Stream<Int> = values.stream()
+            println(longValues.mapToLong { it.toLong() }.findFirst().getAsLong())
+            println(doubleValues.mapToDouble { it.toDouble() }.findFirst().getAsDouble())
+        }
+        """, "7\n7.0\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -40,12 +58,41 @@ extension JVMBackendTests {
         fun main() {
             println(Optional.of("value").get())
             println(Optional.of("value").orElse("fallback"))
+            println(Optional.of(42).orElse(0))
+            println(Optional.empty<String>().orElse("empty"))
             println(OptionalInt.of(42).orElse(0))
             println(OptionalLong.of(43L).orElse(0L))
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\nvalue\n42\n43\n2.5\n1\n", mode: mode)
+        """, "value\nvalue\n42\nempty\n42\n43\n2.5\n1\n", mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func javaOptionalOfRejectsAnIncompatibleOrElseValue(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            import java.util.Optional
+            fun main() { println(Optional.of(42).orElse("fallback")) }
+            """, root: root, mode: mode)
+            #expect(result.0 != 0)
+            #expect(result.1.contains { $0.severity == .error })
+            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func projectedJavaOptionalRejectsAnOrElseValue(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            import java.util.Optional
+            fun fallback(value: Optional<out Int>): Int = value.orElse(0)
+            fun main() {}
+            """, root: root, mode: mode)
+            #expect(result.0 != 0)
+            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-VAR-OUT" })
+            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        }
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
