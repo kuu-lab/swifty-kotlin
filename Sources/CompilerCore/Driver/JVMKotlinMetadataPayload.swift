@@ -66,6 +66,7 @@ struct JVMKotlinFunction {
 
 struct JVMKotlinClassProperty {
     let name: String
+    let hasExtensionReceiver: Bool
     let getterName: String
     let getterDescriptor: String
     let hasGetterSignature: Bool
@@ -426,7 +427,8 @@ struct JVMKotlinMetadataPayload {
             let flags = property.int32(11) ?? 6
             let visibility = (flags >> 1) & 7
             let sourceType = try Self.sourceType(type, types: types, names: names)
-            return JVMKotlinClassProperty(name: name, getterName: getterName, getterDescriptor: descriptor,
+            return JVMKotlinClassProperty(name: name, hasExtensionReceiver: property.has(5) || property.has(10),
+                                           getterName: getterName, getterDescriptor: descriptor,
                                            hasGetterSignature: hasGetterSignature,
                                            annotationsMethodName: annotationsMethodName,
                                            annotationsMethodDescriptor: annotationsMethodDescriptor,

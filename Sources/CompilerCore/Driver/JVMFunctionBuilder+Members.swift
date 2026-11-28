@@ -56,6 +56,9 @@ extension JVMFunctionBuilder {
         throw fail("JVM member access requires a receiver.", id)
     }
     func memberDispatchOwner(_ id: ExprID) -> String? {
+        if case .compoundAssign = arena.expr(id), let property = propertyBinding(id) {
+            return property.getter.owner
+        }
         if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
            let method = program.methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? program.textLibraryMethods[symbol]?.method {
             return method.owner

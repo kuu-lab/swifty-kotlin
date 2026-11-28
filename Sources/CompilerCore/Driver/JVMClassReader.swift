@@ -974,7 +974,9 @@ struct JVMClassReader {
                         accessors.insert(setterName + setterDescriptor)
                     }
                     info.methods.removeAll { accessors.contains($0.name + $0.descriptor) }
-                    info.kotlinHiddenProperties.insert(property.name)
+                    if !property.hasExtensionReceiver {
+                        info.kotlinHiddenProperties.insert(property.name)
+                    }
                     continue
                 }
                 let hasHiddenSetter = setter?.isHiddenByDeprecation == true

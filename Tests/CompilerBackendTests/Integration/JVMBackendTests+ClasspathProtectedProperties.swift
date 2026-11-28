@@ -258,6 +258,11 @@ extension JVMBackendTests {
             @Deprecated("removed", level = DeprecationLevel.HIDDEN)
             protected val String.status: String get() = this
 
+            val publicStatus: String = "public"
+
+            @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+            val String.publicStatus: String get() = this
+
             @Deprecated("removed", level = DeprecationLevel.HIDDEN)
             protected open var legacy: String = "old"
 
@@ -313,6 +318,8 @@ extension JVMBackendTests {
             let propertyInfo = try readProviderClass("fixture/ProtectedPropertyBase.class")
             let status = try #require(propertyInfo.kotlinMemberProperties["status"])
             #expect(status.getter.isProtected)
+            #expect(propertyInfo.kotlinMemberProperties["publicStatus"] == nil)
+            #expect(!propertyInfo.kotlinHiddenProperties.contains("publicStatus"))
             #expect(propertyInfo.kotlinMemberProperties["legacy"] == nil)
             #expect(!propertyInfo.methods.contains { $0.name == "getLegacy" })
             #expect(propertyInfo.kotlinMemberProperties["syntheticValue"] != nil)
@@ -347,6 +354,8 @@ extension JVMBackendTests {
                 fun readStatus(): String = status
                 fun readName(): String = name
                 fun readSynthetic(): String = syntheticValue
+                fun addItem(item: String) { items += item }
+                fun itemCount(): Int = items.size
             }
 
             class FieldDerived : FieldAndGetter() {
@@ -359,8 +368,12 @@ extension JVMBackendTests {
                 println(fields.readValue())
                 fields.writeValue("updated")
                 println(fields.readValue())
-                println(Derived().readStatus())
-                println(Derived().readSynthetic())
+                val derived = Derived()
+                derived.addItem("item")
+                println(derived.readStatus())
+                println(derived.readSynthetic())
+                println(derived.itemCount())
+                println(ProtectedPropertyBase().publicStatus)
                 println(HiddenFieldAndMethod().getIsReady())
             }
             """
@@ -370,7 +383,7 @@ extension JVMBackendTests {
             try #require(exit == 0, "\(diagnostics.map(\.message))")
             let run = try java(["-cp", ([app.path] + classpath).joined(separator: ":"), "consumer.ConsumerKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "field\nupdated\nvisible\nsynthetic\ntrue\n")
+            #expect(run.stdout == "field\nupdated\nvisible\nsynthetic\n1\npublic\ntrue\n")
 
             let hiddenSetterWrite = """
             package consumer
