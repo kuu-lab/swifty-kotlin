@@ -383,10 +383,9 @@ extension BuildASTPhase {
         let exprTokens: [Token]
         if let byIndex {
             typeTokens = Array(tokens[..<byIndex])
-            // Remove only entry-level semicolons; semicolons inside delegate
-            // bodies (`by when (x) { 1 -> f(); g() ... }`) are part of the
-            // expression's own statements and must remain available.
-            exprTokens = filterTopLevelSemicolons(tokens[(byIndex + 1)...])
+            exprTokens = LeanParser.filterDelegateExpressionSemicolons(
+                tokens[(byIndex + 1)...], diagnostics: diagnostics
+            )
         } else {
             typeTokens = Array(tokens)
             exprTokens = []
@@ -403,7 +402,13 @@ extension BuildASTPhase {
             let parser = ExpressionParser(
                 tokens: exprTokens, interner: interner, astArena: astArena, diagnostics: diagnostics
             )
-            delegateExpr = parser.parse()
+            let expression = parser.parse()
+            if let unexpected = parser.current(), unexpected.kind == .symbol(.semicolon) {
+                diagnostics?.error("KSWIFTK-PARSE-0018", "Unexpected token after expression.", range: unexpected.range)
+                delegateExpr = nil
+            } else {
+                delegateExpr = expression
+            }
         }
 
         return SuperTypeEntry(
