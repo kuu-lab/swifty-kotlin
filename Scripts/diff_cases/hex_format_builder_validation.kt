@@ -1,3 +1,4 @@
+// DIFF_JVM
 private fun escaped(value: String): String = value.replace("\r", "\\r").replace("\n", "\\n")
 
 private fun getInt(builder: HexFormat.BytesHexFormat.Builder, name: String): Int =
@@ -49,6 +50,11 @@ private fun rejectToken(builder: HexFormat.BytesHexFormat.Builder, name: String,
     println("$name=${escaped(value)}|IllegalArgumentException|unchanged")
 }
 
+private fun hexFormatEarlyReturn(): String {
+    HexFormat { return "early" }
+    return "late"
+}
+
 fun main() {
     val format = HexFormat {
         bytes {
@@ -89,6 +95,7 @@ fun main() {
     check(format.bytes.bytesPerLine == 5 && format.bytes.bytesPerGroup == 2)
     check(format.bytes.byteSeparator == ":" && format.bytes.bytePrefix == "[" && format.bytes.byteSuffix == "]")
     val data = byteArrayOf(0, 1, 2, 3, 4, 5)
+    check(hexFormatEarlyReturn() == "early")
     val encoded = data.toHexString(format)
     check(encoded == "[00]:[01] | [02]:[03] | [04]\n[05]")
     check(encoded.hexToByteArray(format).contentEquals(data))
@@ -101,4 +108,18 @@ fun main() {
     check(withNewlineGroups == "0001\r\n0203\r\n0405")
     check(withNewlineGroups.hexToByteArray(newlineGroups).contentEquals(data))
     println("newlineGroups=${escaped(withNewlineGroups)}|roundtrip")
+
+    val caseInsensitiveTokens = HexFormat {
+        bytes {
+            bytesPerGroup = 2
+            groupSeparator = "r"
+            byteSeparator = "q"
+            bytePrefix = "a"
+            byteSuffix = "b"
+        }
+    }
+    check("A00BQ01BRA02BQ03BRA04BQ05B".hexToByteArray(caseInsensitiveTokens).contentEquals(data))
+
+    val numberTokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
+    check("0XffH".hexToInt(numberTokens) == 255)
 }

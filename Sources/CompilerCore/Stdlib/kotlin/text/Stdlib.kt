@@ -35,9 +35,6 @@ public fun <T : Appendable> T.appendRange(value: CharSequence, startIndex: Int, 
     return this
 }
 
-public inline fun HexFormat(builderAction: HexFormat.Builder.() -> Unit): HexFormat =
-    HexFormat.Builder().apply(builderAction).build()
-
 @PublishedApi
 internal fun checkRadix(radix: Int): Int {
     if (radix < Char.MIN_RADIX || radix > Char.MAX_RADIX) {

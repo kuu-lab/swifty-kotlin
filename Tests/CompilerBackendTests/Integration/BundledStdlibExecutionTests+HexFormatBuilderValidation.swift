@@ -8,7 +8,7 @@ extension BundledStdlibExecutionTests {
     func testHexFormatBuilderValidationRuntime(useStdlibLibrary: Bool) throws {
         try runHex1767Fixture(
             name: "hex_format_builder_validation", moduleName: "KUU1767HexBuilderValidation",
-            sourceHash: "4e2b5918c354997e7d648bf4d006e97d406405142cbfc1983638ff0e32891ef3",
+            sourceHash: "9a1e73fcc946fe9aa0fd03a2e4b01a235d2e3f58307ff72821a0077a7274be02",
             expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c",
             useStdlibLibrary: useStdlibLibrary
         )
@@ -28,7 +28,7 @@ extension BundledStdlibExecutionTests {
     func testHexFormatBuilderBareAssignmentRuntime(useStdlibLibrary: Bool) throws {
         try runHex1767Fixture(
             name: "hex_format_builder_bare_assignment", moduleName: "KUU1767HexBuilderBareAssignment",
-            sourceHash: "3de1d5688645ad7bdd3ab3e1c430acfa867f479547d3b01c21873214bc37a164",
+            sourceHash: "aed933532f907a5c972f5867545272d2522067fd785087f224be1f6f0dd20afb",
             expectedHash: "72946c99ee810dce34e1dc4725d33a06cc208210c1c23af03932bb13cab5e752",
             useStdlibLibrary: useStdlibLibrary
         )
@@ -38,9 +38,9 @@ extension BundledStdlibExecutionTests {
     func testHexFormatBuilderCompositeO2Runtime(useStdlibLibrary: Bool) throws {
         let cases = hex1767RepositoryRoot().appendingPathComponent("Scripts/diff_cases", isDirectory: true)
         let fixtures = [
-            (name: "hex_format_builder_validation", packageName: "kuu1767o2.validation", sourceHash: "4e2b5918c354997e7d648bf4d006e97d406405142cbfc1983638ff0e32891ef3", expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c"),
+            (name: "hex_format_builder_validation", packageName: "kuu1767o2.validation", sourceHash: "9a1e73fcc946fe9aa0fd03a2e4b01a235d2e3f58307ff72821a0077a7274be02", expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c"),
             (name: "hex_format_builder_compound", packageName: "kuu1767o2.compound", sourceHash: "c244794566847f820c1e9612d36cc194b6fe898f0cfc14ba7a6da9c47c569564", expectedHash: "d2e681c791fa00b91311f3dbcee2ba541171181e5b6baa2ac89ba61a547c5e99"),
-            (name: "hex_format_builder_bare_assignment", packageName: "kuu1767o2.bare", sourceHash: "3de1d5688645ad7bdd3ab3e1c430acfa867f479547d3b01c21873214bc37a164", expectedHash: "72946c99ee810dce34e1dc4725d33a06cc208210c1c23af03932bb13cab5e752")
+            (name: "hex_format_builder_bare_assignment", packageName: "kuu1767o2.bare", sourceHash: "aed933532f907a5c972f5867545272d2522067fd785087f224be1f6f0dd20afb", expectedHash: "72946c99ee810dce34e1dc4725d33a06cc208210c1c23af03932bb13cab5e752")
         ]
         var sources: [(name: String, contents: Data)] = []
         var expected = Data()

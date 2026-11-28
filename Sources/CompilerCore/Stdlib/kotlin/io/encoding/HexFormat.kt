@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("HexExtensionsKt")
+
 package kotlin.text
 
 // All character scanning below uses index-based `while` loops rather than
@@ -73,7 +75,7 @@ public class HexFormat internal constructor(
             return result.toString()
         }
 
-        public class Builder @PublishedApi internal constructor() {
+        public class Builder internal constructor() {
             public var bytesPerLine: Int = Int.MAX_VALUE
                 set(value) {
                     if (value <= 0)
@@ -106,7 +108,6 @@ public class HexFormat internal constructor(
                     field = value
                 }
 
-            @PublishedApi
             internal fun build(): BytesHexFormat = BytesHexFormat(
                 bytesPerLine = bytesPerLine,
                 bytesPerGroup = bytesPerGroup,
@@ -135,13 +136,12 @@ public class HexFormat internal constructor(
             return result.toString()
         }
 
-        public class Builder @PublishedApi internal constructor() {
+        public class Builder internal constructor() {
             public var prefix: String = ""
             public var suffix: String = ""
             public var removeLeadingZeros: Boolean = false
             public var minLength: Int = 1
 
-            @PublishedApi
             internal fun build(): NumberHexFormat = NumberHexFormat(
                 prefix = prefix,
                 suffix = suffix,
@@ -151,7 +151,7 @@ public class HexFormat internal constructor(
         }
     }
 
-    public class Builder @PublishedApi internal constructor() {
+    public class Builder internal constructor() {
         public var upperCase: Boolean = false
         public val bytes: HexFormat.BytesHexFormat.Builder = BytesHexFormat.Builder()
         public val number: HexFormat.NumberHexFormat.Builder = NumberHexFormat.Builder()
@@ -164,7 +164,6 @@ public class HexFormat internal constructor(
             number.builderAction()
         }
 
-        @PublishedApi
         internal fun build(): HexFormat = HexFormat(
             upperCase = upperCase,
             bytes = bytes.build(),
@@ -331,13 +330,13 @@ private fun stripPrefixSuffix(str: String, format: HexFormat): String {
     val prefix = format.number.prefix
     val suffix = format.number.suffix
     if (prefix.isNotEmpty()) {
-        if (!working.startsWith(prefix as CharSequence, ignoreCase = true)) {
+        if (!working.startsWith(prefix, ignoreCase = true)) {
             throw NumberFormatException("For hex string \"$str\": missing required prefix \"$prefix\"")
         }
         working = working.substring(prefix.length)
     }
     if (suffix.isNotEmpty()) {
-        if (!working.endsWith(suffix as CharSequence, ignoreCase = true)) {
+        if (!working.endsWith(suffix, ignoreCase = true)) {
             throw NumberFormatException("For hex string \"$str\": missing required suffix \"$suffix\"")
         }
         working = working.substring(0, working.length - suffix.length)
@@ -413,6 +412,24 @@ public fun String.hexToUInt(format: HexFormat = defaultHexFormat()): UInt =
 public fun String.hexToULong(format: HexFormat = defaultHexFormat()): ULong =
     parseHexNumber(this, format, 16).toULong()
 
+private fun hexFormatTokenMatchesAt(receiver: String, position: Int, token: String): Boolean {
+    if (position < 0 || position > receiver.length - token.length) return false
+    var index = 0
+    while (index < token.length) {
+        val receiverChar = receiver[position + index]
+        val tokenChar = token[index]
+        if (receiverChar != tokenChar) {
+            val receiverUpper = receiverChar.uppercaseChar()
+            val tokenUpper = tokenChar.uppercaseChar()
+            if (receiverUpper != tokenUpper && receiverUpper.lowercaseChar() != tokenUpper.lowercaseChar()) {
+                return false
+            }
+        }
+        index++
+    }
+    return true
+}
+
 private fun consumeByteFormatToken(
     receiver: String,
     position: Int,
@@ -420,8 +437,7 @@ private fun consumeByteFormatToken(
     message: String,
 ): Int {
     if (token.isNotEmpty() &&
-        (position > receiver.length - token.length ||
-            !receiver.regionMatches(position, token, 0, token.length, ignoreCase = true))
+        !hexFormatTokenMatchesAt(receiver, position, token)
     ) {
         throw NumberFormatException("For hex string \"$receiver\": $message")
     }
@@ -441,10 +457,10 @@ private fun consumeByteLineSeparator(receiver: String, position: Int): Int {
 }
 
 private fun parseByteValues(receiver: String, format: HexFormat): List<Int> {
-    if (receiver.isEmpty()) return ArrayList()
+    if (receiver.isEmpty()) return mutableListOf()
 
     val bytes = format.bytes
-    val values = ArrayList<Int>()
+    val values = mutableListOf<Int>()
     var position = 0
     var index = 0
     while (position < receiver.length) {
