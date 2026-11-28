@@ -143,7 +143,7 @@ private fun kotlinName(name: String): String? = when (name) {
     else -> if (name.startsWith("[")) "Array" else if (name.startsWith("kotlin.jvm.functions.Function")) name.substringAfterLast(".") else null
 }
 
-private fun normalizedClass(type: Any): Any {
+internal fun normalizedClass(type: Any): Any {
     if (!__jvmClassIsPrimitive(type)) return type
     val name = when (__jvmClassName(type)) {
         "int" -> "java.lang.Integer"
