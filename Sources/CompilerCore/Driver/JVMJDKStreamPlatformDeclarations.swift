@@ -55,6 +55,54 @@ extension JVMClasspathIndex {
         let doubleUnaryOperator = reference("java/util/function/DoubleUnaryOperator")
 
         let declarations: [(String, String, UInt16, String?, [String], [JVMForeignMethod])] = [
+            ("java/util/function/ToLongFunction", """
+            package java.util.function
+            fun interface ToLongFunction<T> { fun applyAsLong(value: T): Long }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/ToLongFunction", "applyAsLong", [.reference("java/lang/Object", nullable: true)], .long, isInterface: true),
+            ]),
+            ("java/util/function/ToDoubleFunction", """
+            package java.util.function
+            fun interface ToDoubleFunction<T> { fun applyAsDouble(value: T): Double }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/ToDoubleFunction", "applyAsDouble", [.reference("java/lang/Object", nullable: true)], .double, isInterface: true),
+            ]),
+            ("java/util/function/LongConsumer", """
+            package java.util.function
+            fun interface LongConsumer { fun accept(value: Long) }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/LongConsumer", "accept", [.long], .unit, isInterface: true),
+            ]),
+            ("java/util/function/LongPredicate", """
+            package java.util.function
+            fun interface LongPredicate { fun test(value: Long): Boolean }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/LongPredicate", "test", [.long], .boolean, isInterface: true),
+            ]),
+            ("java/util/function/LongUnaryOperator", """
+            package java.util.function
+            fun interface LongUnaryOperator { fun applyAsLong(value: Long): Long }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/LongUnaryOperator", "applyAsLong", [.long], .long, isInterface: true),
+            ]),
+            ("java/util/function/DoubleConsumer", """
+            package java.util.function
+            fun interface DoubleConsumer { fun accept(value: Double) }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/DoubleConsumer", "accept", [.double], .unit, isInterface: true),
+            ]),
+            ("java/util/function/DoublePredicate", """
+            package java.util.function
+            fun interface DoublePredicate { fun test(value: Double): Boolean }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/DoublePredicate", "test", [.double], .boolean, isInterface: true),
+            ]),
+            ("java/util/function/DoubleUnaryOperator", """
+            package java.util.function
+            fun interface DoubleUnaryOperator { fun applyAsDouble(value: Double): Double }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/function/DoubleUnaryOperator", "applyAsDouble", [.double], .double, isInterface: true),
+            ]),
             ("java/util/function/Function", """
             package java.util.function
             fun interface Function<T, R> { fun apply(value: T): R }
@@ -163,7 +211,7 @@ extension JVMClasspathIndex {
                 fun filter(predicate: Predicate<in T>): Stream<T>
                 fun forEach(action: Consumer<in T>)
                 fun count(): Long
-                fun findFirst(): Optional<T>
+                fun findFirst(): java.util.Optional<T>
                 fun <R> collect(collector: Collector<in T, *, R>): R
                 fun mapToInt(mapper: ToIntFunction<in T>): IntStream
                 fun mapToLong(mapper: ToLongFunction<in T>): LongStream
@@ -186,11 +234,10 @@ extension JVMClasspathIndex {
             import java.util.function.IntFunction
             import java.util.function.IntPredicate
             import java.util.function.IntUnaryOperator
-            import java.util.OptionalInt
             interface IntStream {
                 fun sum(): Int
                 fun count(): Long
-                fun findFirst(): OptionalInt
+                fun findFirst(): java.util.OptionalInt
                 fun map(mapper: IntUnaryOperator): IntStream
                 fun filter(predicate: IntPredicate): IntStream
                 fun forEach(action: IntConsumer)
@@ -213,14 +260,13 @@ extension JVMClasspathIndex {
             ]),
             ("java/util/stream/LongStream", """
             package java.util.stream
-            import java.util.OptionalLong
             import java.util.function.LongConsumer
             import java.util.function.LongPredicate
             import java.util.function.LongUnaryOperator
             interface LongStream {
                 fun sum(): Long
                 fun count(): Long
-                fun findFirst(): OptionalLong
+                fun findFirst(): java.util.OptionalLong
                 fun map(mapper: LongUnaryOperator): LongStream
                 fun filter(predicate: LongPredicate): LongStream
                 fun forEach(action: LongConsumer)
@@ -235,14 +281,13 @@ extension JVMClasspathIndex {
             ]),
             ("java/util/stream/DoubleStream", """
             package java.util.stream
-            import java.util.OptionalDouble
             import java.util.function.DoubleConsumer
             import java.util.function.DoublePredicate
             import java.util.function.DoubleUnaryOperator
             interface DoubleStream {
                 fun sum(): Double
                 fun count(): Long
-                fun findFirst(): OptionalDouble
+                fun findFirst(): java.util.OptionalDouble
                 fun map(mapper: DoubleUnaryOperator): DoubleStream
                 fun filter(predicate: DoublePredicate): DoubleStream
                 fun forEach(action: DoubleConsumer)
@@ -282,7 +327,24 @@ extension JVMClasspathIndex {
             ]),
         ]
 
+        let jdkClassesWithFallbackDeclarations: Set<String> = [
+            "java/util/function/ToLongFunction",
+            "java/util/function/ToDoubleFunction",
+            "java/util/function/LongConsumer",
+            "java/util/function/LongPredicate",
+            "java/util/function/LongUnaryOperator",
+            "java/util/function/DoubleConsumer",
+            "java/util/function/DoublePredicate",
+            "java/util/function/DoubleUnaryOperator",
+            "java/util/Optional",
+            "java/util/OptionalInt",
+            "java/util/OptionalLong",
+            "java/util/OptionalDouble",
+            "java/util/stream/LongStream",
+            "java/util/stream/DoubleStream",
+        ]
         for (name, source, flags, superclass, interfaces, methods) in declarations {
+            if jdkClassesWithFallbackDeclarations.contains(name), classes[name] != nil { continue }
             let info = JVMClassInfo(name: name, flags: flags, superclass: superclass, interfaces: interfaces, methods: methods)
             let path = "<kswiftk-jvm>/stream/" + name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }

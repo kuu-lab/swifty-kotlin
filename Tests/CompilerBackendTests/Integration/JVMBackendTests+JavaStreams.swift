@@ -14,18 +14,49 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
         let fixture = repository.appendingPathComponent("Scripts/diff_cases/charsequence_streams_cross_kind.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            try #require(result.0 == 0, "\(result.1.filter { $0.severity == .error }.map(\.message))")
+        try assertJVM(source,
+                      "chars-before=0,0,0,0,0\nchars-first=66.0\nchars-after=2,1,1,1,1\npoints-before=0\npoints-sum=128578.0\npoints-after=3\n",
+                      mode: mode)
+    }
 
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", output.path]
-                : ["-cp", output.path, "HelloKt"])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "chars-before=0,0,0,0,0\nchars-first=66.0\nchars-after=2,1,1,1,1\npoints-before=0\npoints-sum=128578.0\npoints-after=3\n")
-            #expect(execution.stderr.isEmpty)
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func javaStreamDeclarationsDoNotRequireJavaImports(mode: EmitMode) throws {
+        try assertJVM("""
+        fun main() {
+            println("hello")
         }
+        """, "hello\n", mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func importedJDKOptionalAndLongStreamMembersRemainAvailable(mode: EmitMode) throws {
+        try assertJVM("""
+        import java.util.Optional
+        import java.util.OptionalDouble
+        import java.util.OptionalInt
+        import java.util.OptionalLong
+        import java.util.stream.LongStream
+
+        fun main() {
+            println(Optional.of("value").get())
+            println(OptionalInt.of(42).orElse(0))
+            println(OptionalLong.of(43L).orElse(0L))
+            println(OptionalDouble.of(2.5).orElse(0.0))
+            println(LongStream.range(1L, 4L).findFirst().getAsLong())
+        }
+        """, "value\n42\n43\n2.5\n1\n", mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func streamFindFirstUsesJavaOptionalWhenUserDeclaresOptional(mode: EmitMode) throws {
+        try assertJVM("""
+        class Optional<T>
+
+        fun first(stream: java.util.stream.Stream<String>): java.util.Optional<String> = stream.findFirst()
+        fun main() {
+            println("ok")
+        }
+        """, "ok\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
