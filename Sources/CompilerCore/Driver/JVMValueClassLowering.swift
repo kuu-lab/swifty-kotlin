@@ -271,6 +271,18 @@ extension JVMProgramBuilder {
                 let returned = result == .unit ? nil : try forward.value(result)
                 forward.instructions += [.call(physicalRef, [unboxed] + Array(forward.locals.dropFirst().prefix(parameters.count)), returned), .returnValue(returned)]
                 var dispatch = forward.finish(); dispatch.isSuspend = original.isSuspend; dispatch.suspendValueResult = adapter.suspendValueResult; dispatch.access = 0x1011; dispatch.isSynthetic = true; additions.append(dispatch)
+                if owner == "kotlin/time/Duration", visibleName == "compareTo", parameters == [.long], result == .int {
+                    let legacy = try builder(owner, visibleName, parameters, result, staticBody: false)
+                    let legacyReceiver = try convert(legacy.thisValue!, to: ownValue.underlying, b: legacy)
+                    let legacyResult = try legacy.value(result)
+                    legacy.instructions += [.call(physicalRef, [legacyReceiver] + Array(legacy.locals.dropFirst().prefix(parameters.count)), legacyResult), .returnValue(legacyResult)]
+                    var compatibility = legacy.finish()
+                    compatibility.isSuspend = original.isSuspend
+                    compatibility.suspendValueResult = adapter.suspendValueResult
+                    compatibility.access = 0x1011
+                    compatibility.isSynthetic = true
+                    additions.append(compatibility)
+                }
             }
             if original.isConstructor {
                 // Kotlin adds the marker for value-class constructor parameters,

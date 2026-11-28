@@ -9,6 +9,26 @@ extension JVMBackendTests {
         let own = try ownStdlibLibrary()
         let official = try m11Runtime()
         try withWorkspace { root in
+            let legacyCompareTo = """
+            import java.lang.reflect.Method;
+
+            public final class DurationLegacyCompareToABI {
+                public static void main(String[] args) throws Exception {
+                    Class<?> duration = Class.forName("kotlin.time.Duration");
+                    Method box = duration.getDeclaredMethod("box-impl", long.class);
+                    Method compareTo = duration.getDeclaredMethod("compareTo", long.class);
+                    Object positive = box.invoke(null, 2L);
+                    System.out.println(compareTo.invoke(positive, -2L));
+                }
+            }
+            """
+            try legacyCompareTo.write(to: root.appendingPathComponent("DurationLegacyCompareToABI.java"), atomically: true, encoding: .utf8)
+            let legacyBuild = try javac(["-cp", own.path, "-d", root.path, root.appendingPathComponent("DurationLegacyCompareToABI.java").path])
+            try #require(legacyBuild.exitCode == 0, "\(legacyBuild.stderr)")
+            let legacyRun = try java(["-cp", root.path + ":" + own.path, "DurationLegacyCompareToABI"])
+            #expect(legacyRun.exitCode == 0, "\(legacyRun.stderr)")
+            #expect(legacyRun.stdout == "1\n")
+
             let source = """
             import kotlin.time.Duration
             import kotlin.time.DurationUnit
