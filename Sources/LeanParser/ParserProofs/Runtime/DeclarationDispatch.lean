@@ -2,6 +2,7 @@ import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.SupertypeList
 
 set_option warningAsError true
 
@@ -468,6 +469,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 36 =>
       let result := scanPendingInfixOperator input
       some (result.stop * 2 + if result.accepted then 1 else 0)
+    | 37 =>
+      let (endIndex, hasSeparator) := scanSupertypeEntry input position {} (input.count - position + 1)
+      some ((endIndex - position) * 2 + if hasSeparator then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
