@@ -3,6 +3,7 @@ import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
 import ParserProofs.Runtime.DelegateSemicolons
+import ParserProofs.Runtime.SupertypeConstructorTail
 import ParserProofs.Runtime.SupertypeList
 
 set_option warningAsError true
@@ -478,6 +479,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         some (byOffset * 2 ^ 32 + boundary)
       else none
     | 38 => some (delegateExpressionSpanEnd input position {} (input.count - position))
+    | 39 =>
+      (scanSupertypeConstructorTail input position).map fun
+        | .typeOnly => 0
+        | .call close => close + 1
     | _ => none
   match result with
   | some index => index.toUSize + 1
