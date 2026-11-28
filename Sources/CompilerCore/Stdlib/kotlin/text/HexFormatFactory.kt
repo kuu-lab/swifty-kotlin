@@ -2,5 +2,11 @@
 
 package kotlin.text
 
-public fun HexFormat(builderAction: HexFormat.Builder.() -> Unit): HexFormat =
-    HexFormat.Builder().apply(builderAction).build()
+@PublishedApi
+internal fun newHexFormatBuilder(): HexFormat.Builder = HexFormat.Builder()
+
+@PublishedApi
+internal fun buildHexFormat(builder: HexFormat.Builder): HexFormat = builder.build()
+
+public inline fun HexFormat(builderAction: HexFormat.Builder.() -> Unit): HexFormat =
+    buildHexFormat(newHexFormatBuilder().apply(builderAction))

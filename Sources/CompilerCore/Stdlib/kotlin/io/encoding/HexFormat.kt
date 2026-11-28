@@ -412,6 +412,24 @@ public fun String.hexToUInt(format: HexFormat = defaultHexFormat()): UInt =
 public fun String.hexToULong(format: HexFormat = defaultHexFormat()): ULong =
     parseHexNumber(this, format, 16).toULong()
 
+private fun hexFormatTokenMatchesAt(receiver: String, position: Int, token: String): Boolean {
+    if (position < 0 || position > receiver.length - token.length) return false
+    var index = 0
+    while (index < token.length) {
+        val receiverChar = receiver[position + index]
+        val tokenChar = token[index]
+        if (receiverChar != tokenChar) {
+            val receiverUpper = receiverChar.uppercaseChar()
+            val tokenUpper = tokenChar.uppercaseChar()
+            if (receiverUpper != tokenUpper && receiverUpper.lowercaseChar() != tokenUpper.lowercaseChar()) {
+                return false
+            }
+        }
+        index++
+    }
+    return true
+}
+
 private fun consumeByteFormatToken(
     receiver: String,
     position: Int,
@@ -419,8 +437,7 @@ private fun consumeByteFormatToken(
     message: String,
 ): Int {
     if (token.isNotEmpty() &&
-        (position > receiver.length - token.length ||
-            !receiver.startsWith(token, position, ignoreCase = true))
+        !hexFormatTokenMatchesAt(receiver, position, token)
     ) {
         throw NumberFormatException("For hex string \"$receiver\": $message")
     }
