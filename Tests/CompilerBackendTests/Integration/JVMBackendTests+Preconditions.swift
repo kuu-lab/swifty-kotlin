@@ -5,6 +5,116 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func jvmAssertResolvesAndHonorsJvmAndCompileTimePolicies() throws {
+        try withWorkspace { root in
+            let source = """
+                var conditionCalls = 0
+                var messageCalls = 0
+                fun condition(): Boolean { conditionCalls++; return false }
+                fun message(): Any { messageCalls++; return "assert detail" }
+                fun main() {
+                    var caught = false
+                    try { assert(condition()) { message() } }
+                    catch (failure: AssertionError) {
+                        caught = true
+                        println(failure.message)
+                    }
+                    println("$conditionCalls:$messageCalls:$caught")
+                }
+                """
+            func compileJar(_ name: String, runtimeFlags: [String]) throws -> URL {
+                let result = try compile(source, root: root, mode: .jvmJar, runtimeFlags: runtimeFlags)
+                let errors = result.1.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
+                try #require(result.0 == 0, "\(name): \(errors)")
+                return root.appendingPathComponent("hello.jar")
+            }
+
+            let defaultJar = try compileJar("default", runtimeFlags: [])
+            let disabled = try java(["-cp", defaultJar.path, "HelloKt"])
+            #expect(disabled.exitCode == 0)
+            #expect(disabled.stdout == "1:0:false\n")
+            #expect(disabled.stderr.isEmpty)
+            let enabled = try java(["-ea", "-cp", defaultJar.path, "HelloKt"])
+            #expect(enabled.exitCode == 0)
+            #expect(enabled.stdout == "assert detail\n1:1:true\n")
+            #expect(enabled.stderr.isEmpty)
+
+            let explicitJvmJar = try compileJar("explicit-jvm", runtimeFlags: ["assertions=jvm"])
+            let explicitJvmDisabled = try java(["-cp", explicitJvmJar.path, "HelloKt"])
+            #expect(explicitJvmDisabled.exitCode == 0)
+            #expect(explicitJvmDisabled.stdout == "0:0:false\n")
+            #expect(explicitJvmDisabled.stderr.isEmpty)
+            let explicitJvmEnabled = try java(["-ea", "-cp", explicitJvmJar.path, "HelloKt"])
+            #expect(explicitJvmEnabled.exitCode == 0)
+            #expect(explicitJvmEnabled.stdout == "assert detail\n1:1:true\n")
+            #expect(explicitJvmEnabled.stderr.isEmpty)
+
+            let alwaysDisabledJar = try compileJar("always-disabled", runtimeFlags: ["assertions=always-disable"])
+            let forcedDisabled = try java(["-ea", "-cp", alwaysDisabledJar.path, "HelloKt"])
+            #expect(forcedDisabled.exitCode == 0)
+            #expect(forcedDisabled.stdout == "0:0:false\n")
+            #expect(forcedDisabled.stderr.isEmpty)
+
+            let alwaysEnabledJar = try compileJar("always-enabled", runtimeFlags: ["assertions=always-enable"])
+            let forcedEnabled = try java(["-cp", alwaysEnabledJar.path, "HelloKt"])
+            #expect(forcedEnabled.exitCode == 0)
+            #expect(forcedEnabled.stdout == "assert detail\n1:1:true\n")
+            #expect(forcedEnabled.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func jvmAssertFullyQualifiedCallsRespectAssertionModes() throws {
+        try withWorkspace { root in
+            let source = """
+                var conditionCalls = 0
+                fun condition(): Boolean { conditionCalls++; return true }
+                fun main() {
+                    assert(condition())
+                    kotlin.assert(condition())
+                    println(conditionCalls)
+                }
+                """
+
+            func run(runtimeFlags: [String], assertionsEnabled: Bool, expected: String) throws {
+                let result = try compile(source, root: root, mode: .jvmJar, runtimeFlags: runtimeFlags)
+                let errors = result.1.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
+                try #require(result.0 == 0, "\(errors)")
+                let options = (assertionsEnabled ? ["-ea"] : []) + ["-jar", root.appendingPathComponent("hello.jar").path]
+                let execution = try java(options)
+                #expect(execution.exitCode == 0)
+                #expect(execution.stdout == expected)
+                #expect(execution.stderr.isEmpty)
+            }
+
+            try run(runtimeFlags: [], assertionsEnabled: false, expected: "2\n")
+            try run(runtimeFlags: ["assertions=jvm"], assertionsEnabled: false, expected: "0\n")
+            try run(runtimeFlags: ["assertions=jvm"], assertionsEnabled: true, expected: "2\n")
+            try run(runtimeFlags: ["assertions=always-disable"], assertionsEnabled: true, expected: "0\n")
+        }
+    }
+
+    @Test
+    func jvmAssertFunctionReferenceRunsWithBundledRuntime() throws {
+        try withWorkspace { root in
+            let source = """
+                fun main() {
+                    val verify: (Boolean) -> Unit = ::assert
+                    verify(false)
+                    println("ok")
+                }
+                """
+            let result = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
+            let errors = result.1.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
+            try #require(result.0 == 0, "\(errors)")
+            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stdout == "ok\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func ownStdlibCheckNotNullVariantsAreAvailableAndCatchable(mode: EmitMode) throws {
         let library = try ownStdlibLibrary()

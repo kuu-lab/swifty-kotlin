@@ -50,6 +50,18 @@ extension JVMFunctionBuilder {
         let name = context.interner.resolve(symbol.name)
         let resultType = try program.expressionType(id)
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
+        if fq == "kotlin/__kk_assertions_enabled", args.isEmpty {
+            if let forcedState = context.options.assertionsMode.forcedState {
+                return JVMIntrinsicResult(value: try constant(.boolean(forcedState), resultType))
+            }
+            guard let owner = reference.owner else { throw fail("Missing JVM assertion caller class.", id) }
+            let klass = try value(.reference("java/lang/Class", nullable: false))
+            instructions.append(.classLiteral(owner, klass))
+            return JVMIntrinsicResult(value: try jdkCall(
+                "java/lang/Class", "desiredAssertionStatus", [], .boolean,
+                receiver: klass, resolved: resultType
+            ))
+        }
         if symbol.kind == .constructor, args.count == 1, args.allSatisfy({ $0.label == nil && !$0.isSpread }),
            let parent = program.sema.symbols.parentSymbol(for: symbolID),
            (try? program.className(parent)) == "java/util/concurrent/atomic/AtomicReference" {

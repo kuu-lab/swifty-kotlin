@@ -177,6 +177,17 @@
       "runtimeFacade": "kotlin/PreconditionsKt"
     },
     {
+      "path": "Assertions.kt",
+      "virtualPath": "<kswiftk-jvm>/assertions.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "Preconditions.kt",
+      "virtualPath": "<kswiftk-jvm>/preconditions-assert.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/PreconditionsKt"
+    },
+    {
       "path": "declarations/KotlinTimeMeasureTime.kt",
       "virtualPath": "<kswiftk-jvm>/kotlin-time-measure-time.kt",
       "excludeFromStdlibBuild": true,

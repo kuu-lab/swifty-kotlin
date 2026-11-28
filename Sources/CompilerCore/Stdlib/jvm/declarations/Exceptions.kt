@@ -21,6 +21,7 @@ open class Throwable {
 }
 
 open class Error: Throwable { constructor(): super(); constructor(message: String?): super(message); constructor(message: String?, cause: Throwable?): super(message, cause); constructor(cause: Throwable?): super(cause) }
+open class AssertionError: Error { constructor(): super(); constructor(message: Any?): super(message?.toString()); constructor(message: String?, cause: Throwable?): super(message, cause) }
 open class NegativeArraySizeException: RuntimeException { constructor(): super(); constructor(message: String?): super(message) }
 open class OutOfMemoryError: Error { constructor(): super(); constructor(message: String?): super(message) }
 open class UnsupportedOperationException: RuntimeException { constructor(): super(); constructor(message: String?): super(message); constructor(message: String?, cause: Throwable?): super(message, cause); constructor(cause: Throwable?): super(cause) }

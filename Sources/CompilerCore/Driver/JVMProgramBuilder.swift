@@ -1066,6 +1066,7 @@ final class JVMFunctionBuilder {
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
         case let .call(callee, _, args, _):
+            if let result = try kotlinAssertCall(args, id: id) { return result.value }
             if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
             if program.sema.bindings.stdlibSpecialCallKinds[id] == .arrayConstructor {
                 return try arrayConstructor(args, id: id)
@@ -1151,6 +1152,10 @@ final class JVMFunctionBuilder {
                 : requireValue(receiver)
             return try propertyCompound(property, receiver: object, op: op, rhs: rhs, id: id, special: isSuper(receiver), superReceiver: receiver)
         case let .memberCall(receiver, name, typeArgs, args, _):
+            if program.sema.bindings.isFQNTopLevelCallExpr(id),
+               let result = try kotlinAssertCall(args, id: id) {
+                return result.value
+            }
             if let composer = try readCurrentComposer(id) { return composer }
             if let folded = try constantFoldedText(id) { return folded }
             return try memberExpression(id, receiver: receiver, name: name, typeArgs: typeArgs, args: args)
