@@ -12,6 +12,7 @@ extension JVMBackendTests {
             fun main() {
                 try {
                     println(('a'..'e' step 2).toList())
+                    println((CharProgression.fromClosedRange('f', 'a', -1) step 2).toList())
                 } catch (e: Throwable) {
                     println("ERR:" + (e.message ?: "<null>"))
                 }
@@ -26,7 +27,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "[a, c, e]\n")
+            #expect(execution.stdout == "[a, c, e]\n[f, d, b]\n")
             #expect(execution.stderr.isEmpty)
         }
     }
