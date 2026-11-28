@@ -383,10 +383,9 @@ extension BuildASTPhase {
         let exprTokens: [Token]
         if let byIndex {
             typeTokens = Array(tokens[..<byIndex])
-            // Remove only entry-level semicolons; semicolons inside delegate
-            // bodies (`by when (x) { 1 -> f(); g() ... }`) are part of the
-            // expression's own statements and must remain available.
-            exprTokens = filterTopLevelSemicolons(tokens[(byIndex + 1)...])
+            exprTokens = LeanParser.filterDelegateExpressionSemicolons(
+                tokens[(byIndex + 1)...], diagnostics: diagnostics
+            )
         } else {
             typeTokens = Array(tokens)
             exprTokens = []

@@ -257,7 +257,7 @@ enum LeanParser {
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
-        case controlFlowCondition, supertypeEntry
+        case controlFlowCondition, supertypeEntry, delegateExpressionSpan
     }
 
     private static func lookahead(
@@ -883,6 +883,39 @@ enum LeanParser {
             return nil
         }
         return (start + length, hasSeparator, byOffset == 0 ? nil : start + byOffset - 1)
+    }
+
+    static func filterDelegateExpressionSemicolons(
+        _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> [Token] {
+        guard !tokens.isEmpty else { return [] }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return []
+        }
+        return tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                var retained: [Token] = []
+                retained.reserveCapacity(buffer.count)
+                var offset = 0
+                while offset < buffer.count {
+                    let result = bindings.lookahead(
+                        UnsafeMutableRawPointer(mutating: state), readSupertypeToken,
+                        buffer.count, offset, LookaheadOperation.delegateExpressionSpan.rawValue, 0
+                    )
+                    guard result > 0, let end = Int(exactly: result - 1),
+                          end >= offset, end <= buffer.count
+                    else {
+                        reportUnavailable(diagnostics, at: buffer[offset].range)
+                        return []
+                    }
+                    retained.append(contentsOf: buffer[offset..<end])
+                    if end == buffer.count { break }
+                    offset = end + 1
+                }
+                return retained
+            }
+        }
     }
 
     private static func delegateTokenCode(_ kind: TokenKind) -> TokenCode {

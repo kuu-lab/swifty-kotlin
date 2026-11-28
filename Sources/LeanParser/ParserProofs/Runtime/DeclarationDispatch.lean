@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.DelegateSemicolons
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.SupertypeList
 
@@ -469,6 +470,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       if boundary < 2 ^ 32 && byOffset < 2 ^ 31 then
         some (byOffset * 2 ^ 32 + boundary)
       else none
+    | 35 => some (delegateExpressionSpanEnd input position {} (input.count - position))
     | _ => none
   match result with
   | some index => index.toUSize + 1
