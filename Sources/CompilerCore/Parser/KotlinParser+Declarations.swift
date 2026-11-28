@@ -295,19 +295,7 @@ extension KotlinParser {
     }
 
     func offsetAfterParenthesizedReceiver(from start: Int, maxDistance: Int? = nil) -> Int? {
-        guard stream.peek(start).kind == .symbol(.lParen) else { return nil }
-        var offset = offsetPastBalancedGroup(
-            from: start, maxDistance: maxDistance
-        )
-        if stream.peek(offset).kind == .symbol(.question) {
-            offset += 1
-        }
-        switch stream.peek(offset).kind {
-        case .symbol(.dot), .symbol(.questionDot):
-            return offset + 1
-        default:
-            return nil
-        }
+        LeanParser.offsetAfterParenthesizedReceiver(self, from: start, maxDistance: maxDistance)
     }
 
     func parsePropertyDeclaration(

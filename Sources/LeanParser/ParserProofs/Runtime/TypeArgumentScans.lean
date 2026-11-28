@@ -321,11 +321,42 @@ theorem defaultStartsRequiresCallOrLambda
       simpa [close, Bool.and_assoc] using accepted
     exact ⟨parts.1, parts.2.2, next, rfl, parts.2.1⟩
 
+def receiverSeparatorIndex (input : Input) (endIndex : Nat) : Nat :=
+  if (input.get endIndex).kind == .question then endIndex + 1 else endIndex
+
+def receiverSeparatorEnd (input : Input) (endIndex : Nat) : Option Nat :=
+  let separator := receiverSeparatorIndex input endIndex
+  match (input.get separator).kind with
+  | .dot | .questionDot => some (separator + 1)
+  | _ => none
+
+def parenthesizedReceiverEnd (input : Input) (start : Nat) (limit : Option Nat) : Option Nat :=
+  if (input.get start).kind == .openParen then
+    receiverSeparatorEnd input (offsetPastParens input start limit)
+  else none
+
+theorem parenthesizedReceiverRequiresOpeningParen
+    (notOpen : (input.get start).kind ≠ .openParen) :
+    parenthesizedReceiverEnd input start limit = none := by
+  simp [parenthesizedReceiverEnd, notOpen]
+
+theorem receiverSeparatorEndIff (input : Input) (endIndex next : Nat) :
+    receiverSeparatorEnd input endIndex = some next ↔
+      let separator := receiverSeparatorIndex input endIndex
+      ((input.get separator).kind = .dot ∨ (input.get separator).kind = .questionDot) ∧
+        separator + 1 = next := by
+  unfold receiverSeparatorEnd
+  dsimp only
+  generalize (input.get (receiverSeparatorIndex input endIndex)).kind = kind
+  cases kind <;> simp
+
+theorem receiverSeparatorLeavesEOF (eof : (input.get endIndex).kind = .eof) :
+    receiverSeparatorEnd input endIndex = none := by
+  simp [receiverSeparatorEnd, receiverSeparatorIndex, eof]
+
 def parenthesizedReceiverHasName (input : Input) (start : Nat) : Bool :=
-  let endIndex := offsetPastParens input start (some 4096)
-  let separator := if (input.get endIndex).kind == .question then endIndex + 1 else endIndex
-  ((input.get separator).kind == .dot || (input.get separator).kind == .questionDot) &&
-    (input.get (separator + 1)).identifierLike
+  (parenthesizedReceiverEnd input start (some 4096)).any fun next =>
+    (input.get next).identifierLike
 
 def anonymousFunctionLookahead (input : Input) (index : Nat) (depth : Int)
     (previous : Kind) : Nat → Bool
