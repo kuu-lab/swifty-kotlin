@@ -6,6 +6,27 @@ import Testing
 
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func indexOfAnyResolvesOnExplicitCharSequenceReceiver(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11(#"""
+            fun main() {
+                val text: CharSequence = "Kotlin"
+                println(text.indexOfAny(charArrayOf('t', 'x'), 0, false))
+                println(text.indexOfAny(charArrayOf('k'), 0, true))
+                println("abc".indexOfAny(charArrayOf('x'), 0, false))
+                println("abc".indexOfAny(charArrayOf('a'), 5, false))
+                println("abc".indexOfAny(charArrayOf('B'), 0, true))
+                println(text.indexOfAny(listOf("lin", "zz"), 0, false))
+                println(text.indexOfAny(listOf("ko"), 0, true))
+                println("abc".indexOfAny(listOf("x", "bc"), 0, false))
+                println("abc".indexOfAny(listOf(""), 2, false))
+                println("abc".indexOfAny(listOf("a"), 5, false))
+            }
+            """#, expected: "2\n0\n-1\n-1\n1\n3\n0\n1\n2\n-1\n", mode: mode, root: root)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func findAnyOfAndFindLastAnyOfMatchKotlinRuntime(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
