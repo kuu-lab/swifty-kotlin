@@ -447,51 +447,25 @@ extension BuildASTPhase {
 
         let typeEndIndex = max(parsed.consumed - 1, 0)
         let range = SourceRange(start: tokens[0].range.start, end: tokens[typeEndIndex].range.end)
-        let remainingStart = parsed.consumed
-        guard remainingStart < tokens.count else {
+        switch LeanParser.scanSupertypeConstructorTail(tokens[parsed.consumed...], diagnostics: diagnostics) {
+        case .typeOnly:
             return ParsedSuperType(
                 ref: parsed.ref,
                 constructorArgs: [],
                 hasConstructorCallSyntax: false,
                 range: range
             )
-        }
-
-        guard tokens[remainingStart].kind == .symbol(.lParen) else {
+        case let .call(arguments):
+            let args = parseSuperTypeConstructorArgs(Array(tokens[arguments]), interner: interner, astArena: astArena)
+            return ParsedSuperType(
+                ref: parsed.ref,
+                constructorArgs: args,
+                hasConstructorCallSyntax: true,
+                range: range
+            )
+        case nil:
             return nil
         }
-
-        var parenDepth = 0
-        var index = remainingStart
-        while index < tokens.count {
-            let kind = tokens[index].kind
-            if kind == .symbol(.lParen) {
-                parenDepth += 1
-            } else if kind == .symbol(.rParen) {
-                parenDepth -= 1
-                if parenDepth == 0 {
-                    index += 1
-                    break
-                }
-            }
-            index += 1
-        }
-
-        guard parenDepth == 0 else { return nil }
-        let trailing = tokens[index...]
-        guard trailing.allSatisfy({ $0.kind == .symbol(.semicolon) }) else { return nil }
-
-        let args = parseSuperTypeConstructorArgs(
-            Array(tokens[(remainingStart + 1) ..< (index - 1)]),
-            interner: interner,
-            astArena: astArena
-        )
-        return ParsedSuperType(
-            ref: parsed.ref,
-            constructorArgs: args,
-            hasConstructorCallSyntax: true,
-            range: range
-        )
     }
 
     private func parseSuperTypeConstructorArgs(

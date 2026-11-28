@@ -257,7 +257,7 @@ enum LeanParser {
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
-        case controlFlowCondition, supertypeEntry, delegateExpressionSpan
+        case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
     }
 
     private static func lookahead(
@@ -915,6 +915,38 @@ enum LeanParser {
                 }
                 return retained
             }
+        }
+    }
+
+    enum SupertypeConstructorTail: Equatable {
+        case typeOnly
+        case call(arguments: Range<Int>)
+    }
+
+    static func scanSupertypeConstructorTail(
+        _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> SupertypeConstructorTail? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.lookahead(
+                    UnsafeMutableRawPointer(mutating: state), readSupertypeToken,
+                    buffer.count, 0, LookaheadOperation.supertypeConstructorTail.rawValue, 0
+                )
+            }
+        }
+        switch result {
+        case 0: return nil
+        case 1: return .typeOnly
+        default:
+            guard let close = Int(exactly: result - 2), close > 0, close < tokens.count else {
+                reportUnavailable(diagnostics, at: tokens.first?.range)
+                return nil
+            }
+            return .call(arguments: (tokens.startIndex + 1)..<(tokens.startIndex + close))
         }
     }
 
