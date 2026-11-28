@@ -258,6 +258,7 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
+        case supertypeConstructorArgument
     }
 
     private static func lookahead(
@@ -947,6 +948,38 @@ enum LeanParser {
                 return nil
             }
             return .call(arguments: (tokens.startIndex + 1)..<(tokens.startIndex + close))
+        }
+    }
+
+    static func supertypeConstructorArgumentRanges(
+        _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> [Range<Int>] {
+        guard !tokens.isEmpty else { return [] }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return []
+        }
+        return tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                var ranges: [Range<Int>] = []
+                var offset = 0
+                while offset < buffer.count {
+                    let result = bindings.lookahead(
+                        UnsafeMutableRawPointer(mutating: state), readSupertypeToken,
+                        buffer.count, offset, LookaheadOperation.supertypeConstructorArgument.rawValue, 0
+                    )
+                    guard result > 0, let end = Int(exactly: result - 1),
+                          end >= offset, end <= buffer.count
+                    else {
+                        reportUnavailable(diagnostics, at: buffer[offset].range)
+                        return []
+                    }
+                    ranges.append((tokens.startIndex + offset)..<(tokens.startIndex + end))
+                    if end == buffer.count { break }
+                    offset = end + 1
+                }
+                return ranges
+            }
         }
     }
 
