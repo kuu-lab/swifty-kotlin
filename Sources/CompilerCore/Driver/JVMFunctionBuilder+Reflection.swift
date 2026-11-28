@@ -264,6 +264,24 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try runtimeJavaClass(requireValue(receiverID)))
         }
         if ownerName == "java/lang/Class", name == "kotlin", args.isEmpty { return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/JvmClassMappingKt", "getKotlinClass", [sourceType], .reference("kotlin/reflect/KClass", nullable: false), arguments: [requireValue(receiverID)])) }
+        if isClass, ["isSubclassOf", "isSuperclassOf"].contains(name), args.count == 1 {
+            let argumentType = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
+            let javaClassType = JVMValueType.reference("java/lang/Class", nullable: false)
+            let receiverClass = try jdkCall(
+                "kotlin/jvm/JvmClassMappingKt", "getJavaClass", [sourceType], javaClassType,
+                arguments: [requireValue(receiverID)]
+            )!
+            let argumentClass = try jdkCall(
+                "kotlin/jvm/JvmClassMappingKt", "getJavaClass", [argumentType], javaClassType,
+                arguments: [requireValue(args[0].expr)]
+            )!
+            let subclass = name == "isSubclassOf" ? receiverClass : argumentClass
+            let base = name == "isSubclassOf" ? argumentClass : receiverClass
+            return JVMIntrinsicResult(value: try jdkCall(
+                "java/lang/Class", "isAssignableFrom", [javaClassType], .boolean,
+                receiver: base, arguments: [subclass], resolved: program.expressionType(id)
+            )!)
+        }
         if isClass && ["memberProperties", "memberFunctions", "createInstance"].contains(name) {
             let result: JVMValueType = name == "createInstance" ? object : .reference("java/util/Collection", nullable: false)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/full/KClasses", name == "createInstance" ? name : "get" + name.prefix(1).uppercased() + name.dropFirst(), [sourceType], result, arguments: [requireValue(receiverID)], resolved: program.expressionType(id)))
