@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -266,11 +267,22 @@ extension JVMBackendTests {
             lateinit var name: String
                 @Deprecated("removed", level = DeprecationLevel.HIDDEN)
                 protected set
+
+            open var label: String = "label"
+                @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+                protected set
         }
 
         open class FieldAndGetter {
             @JvmField var value: String = "field"
             fun getValue(): String = "method"
+        }
+
+        class HiddenFieldAndMethod {
+            @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+            @JvmField var isReady: Boolean = false
+
+            fun getIsReady(): Boolean = true
         }
         """
 
@@ -295,17 +307,28 @@ extension JVMBackendTests {
             let name = try #require(propertyInfo.kotlinMemberProperties["name"])
             #expect(!name.getter.isHiddenByDeprecation)
             #expect(name.setter == nil)
+            #expect(name.isVar)
+            #expect(name.hiddenSetter?.isProtected == true)
+            let label = try #require(propertyInfo.kotlinMemberProperties["label"])
+            #expect(label.isVar)
+            #expect(label.hiddenSetter?.isProtected == true)
 
             let fieldInfo = try readProviderClass("fixture/FieldAndGetter.class")
             let value = try #require(fieldInfo.kotlinMemberProperties["value"])
             #expect(value.getter.isAccessorlessField)
             #expect(fieldInfo.kotlinFieldProperties["value"]?.isVar == true)
 
+            let hiddenFieldInfo = try readProviderClass("fixture/HiddenFieldAndMethod.class")
+            #expect(hiddenFieldInfo.kotlinMemberProperties["isReady"] == nil)
+            #expect(hiddenFieldInfo.kotlinFieldProperties["isReady"] == nil)
+            #expect(hiddenFieldInfo.methods.contains { $0.name == "getIsReady" && $0.descriptor == "()Z" })
+
             let runtime = try ownStdlibLibrary()
             let classpath = [dependency.path, runtime.path]
             let consumer = """
             package consumer
             import fixture.FieldAndGetter
+            import fixture.HiddenFieldAndMethod
             import fixture.ProtectedPropertyBase
 
             class Derived : ProtectedPropertyBase() {
@@ -326,6 +349,7 @@ extension JVMBackendTests {
                 println(fields.readValue())
                 println(Derived().readStatus())
                 println(Derived().readSynthetic())
+                println(HiddenFieldAndMethod().getIsReady())
             }
             """
             let (app, exit, diagnostics) = try m22Build(
@@ -334,7 +358,7 @@ extension JVMBackendTests {
             try #require(exit == 0, "\(diagnostics.map(\.message))")
             let run = try java(["-cp", ([app.path] + classpath).joined(separator: ":"), "consumer.ConsumerKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "field\nupdated\nvisible\nsynthetic\n")
+            #expect(run.stdout == "field\nupdated\nvisible\nsynthetic\ntrue\n")
 
             let hiddenSetterWrite = """
             package consumer
@@ -343,17 +367,44 @@ extension JVMBackendTests {
             class HiddenSetterWrite : ProtectedPropertyBase() {
                 fun readName(): String = name
                 fun writeName(value: String) { name = value }
+                fun readLabel(): String = label
+                fun writeLabel(value: String) { label = value }
                 fun readLegacy(): String = legacy
             }
+
+            class InvalidMutableOverride : ProtectedPropertyBase() {
+                override val label: String = "override"
+            }
             """
-            let (_, setterExit, setterDiagnostics) = try m22Build(
-                root: root, sources: [("HiddenSetterWrite.kt", hiddenSetterWrite)],
-                name: "hidden-setter.jar", classpath: classpath
-            )
-            #expect(setterExit == 1, "\(setterDiagnostics.map(\.message))")
-            #expect(setterDiagnostics.filter { $0.severity == .error }.count == 2)
-            #expect(setterDiagnostics.contains { $0.message.contains("Val cannot be reassigned") })
-            #expect(setterDiagnostics.contains { $0.message.contains("legacy") })
+            let hiddenSetterWritePath = root.appendingPathComponent("HiddenSetterWrite.kt")
+            try hiddenSetterWrite.write(to: hiddenSetterWritePath, atomically: true, encoding: .utf8)
+            let frontend = CompilerDriver().runFrontend(options: CompilerOptions(
+                moduleName: "HiddenSetterWrite",
+                inputs: [hiddenSetterWritePath.path],
+                outputPath: root.appendingPathComponent("hidden-setter.jar").path,
+                emit: .jvmJar,
+                target: .hostDefault(),
+                jvmClasspath: classpath
+            ))
+            let setterDiagnostics = frontend.diagnostics
+            let symbols = try #require(frontend.context.sema?.symbols)
+            for propertyName in ["name", "label"] {
+                let property = try #require(symbols.allSymbols().first {
+                    $0.kind == .property
+                        && $0.fqName.map(frontend.context.interner.resolve)
+                            == ["fixture", "ProtectedPropertyBase", propertyName]
+                })
+                #expect(symbols.annotations(for: property.id).contains {
+                    $0.useSiteTarget?.lowercased() == "set" && $0.annotationFQName == "kotlin.Deprecated"
+                })
+            }
+            #expect(setterDiagnostics.contains { $0.severity == .error })
+            assertExpectedDiagnostics([
+                .error("KSWIFTK-SEMA-DEPRECATED", containing: "name"),
+                .error("KSWIFTK-SEMA-DEPRECATED", containing: "label"),
+                .error("KSWIFTK-SEMA-OVERRIDE-MUTABILITY", containing: "cannot be overridden by 'val'"),
+                .error(containing: "legacy"),
+            ], in: setterDiagnostics)
         }
     }
 }

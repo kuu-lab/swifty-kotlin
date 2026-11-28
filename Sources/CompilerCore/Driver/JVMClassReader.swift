@@ -31,7 +31,8 @@ struct JVMClassInfo {
     var hasKotlinMetadata = false
     var kotlinAnnotationVarargElementNames: Set<String> = []
     var kotlinStaticProperties: [String: (getter: JVMForeignMethod, isNullable: Bool)] = [:]
-    var kotlinMemberProperties: [String: (getter: JVMForeignMethod, setter: JVMForeignMethod?, sourceType: String)] = [:]
+    var kotlinMemberProperties: [String: (getter: JVMForeignMethod, setter: JVMForeignMethod?, hiddenSetter: JVMForeignMethod?, isVar: Bool, sourceType: String)] = [:]
+    var kotlinHiddenProperties: Set<String> = []
     var kotlinMovedInterfaceCompanionProperties: Set<String> = []
     var kotlinFieldProperties: [String: JVMKotlinFieldProperty] = [:]
     var kotlinTopLevelConstants: [String: String] = [:]
@@ -57,6 +58,7 @@ struct JVMClassInfo {
         isKotlinFileFacade != true && !field.isStatic && field.access & 0x1000 == 0
             && (field.isPublic || field.isPackagePrivate || field.isProtected)
             && kotlinMemberProperties[field.name] == nil
+            && !kotlinHiddenProperties.contains(field.name)
     }
 }
 
@@ -964,13 +966,15 @@ struct JVMClassReader {
                     methods: methods
                 )
                 if isHiddenByDeprecation {
-                    let accessors = Set([
-                        getter.name + getter.descriptor,
-                        property.setterName.flatMap { name in
-                            property.setterDescriptor.map { name + $0 }
-                        },
-                    ].compactMap { $0 })
+                    var accessors: Set<String> = []
+                    if !getter.isAccessorlessField {
+                        accessors.insert(getter.name + getter.descriptor)
+                    }
+                    if let setterName = property.setterName, let setterDescriptor = property.setterDescriptor {
+                        accessors.insert(setterName + setterDescriptor)
+                    }
                     info.methods.removeAll { accessors.contains($0.name + $0.descriptor) }
+                    info.kotlinHiddenProperties.insert(property.name)
                     continue
                 }
                 let hasHiddenSetter = setter?.isHiddenByDeprecation == true
@@ -993,10 +997,14 @@ struct JVMClassReader {
                                   && getter.composePropertyABI(hasReceiver: false)
                               || getter.isFinal && property.isSourceVisible
                                   && (property.isNullable || sourceType.contains("<")
-                                      || !property.isVar && getter.name == property.name)),
+                                      || !property.isVar && getter.name == property.name)
+                              || hasHiddenSetter),
                           !getter.isStatic && (getter.parameters.isEmpty || getter.composePropertyABI(hasReceiver: false))
                               || hasValueAdapters && getter.isStatic && getter.parameters.map(\.descriptor) == [valueCarrier?.descriptor] {
-                    info.kotlinMemberProperties[property.name] = (getter, hasHiddenSetter ? nil : setter, sourceType)
+                    info.kotlinMemberProperties[property.name] = (
+                        getter, hasHiddenSetter ? nil : setter, hasHiddenSetter ? setter : nil,
+                        property.isVar, sourceType
+                    )
                 }
             }
         }
@@ -1005,7 +1013,7 @@ struct JVMClassReader {
                ($0.isPublic || $0.isProtected) && !$0.isStatic && $0.access & 0x1000 == 0
            }),
            let properties = try? metadata.classFieldPropertyCandidates(byteLimit: bytes.count) {
-            for property in properties where property.isSourceVisible {
+            for property in properties where property.isSourceVisible && !info.kotlinHiddenProperties.contains(property.name) {
                 let isAccessorlessMemberProperty = info.kotlinMemberProperties[property.name]?.getter.isAccessorlessField == true
                 guard fields.contains(where: {
                     $0.name == property.name && ($0.isPublic || $0.isProtected) && !$0.isStatic

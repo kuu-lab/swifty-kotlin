@@ -106,12 +106,22 @@ extension ExprTypeChecker {
             )
             sema.bindings.bindIdentifier(id, symbol: writeSymbol)
             driver.helpers.checkDeprecation(
-                for: writeSymbol,
+                for: member.symbol,
                 sema: sema,
                 interner: ctx.interner,
                 range: range,
-                diagnostics: sema.diagnostics
+                diagnostics: sema.diagnostics,
+                annotationUseSiteTarget: "set"
             )
+            if writeSymbol != member.symbol {
+                driver.helpers.checkDeprecation(
+                    for: writeSymbol,
+                    sema: sema,
+                    interner: ctx.interner,
+                    range: range,
+                    diagnostics: sema.diagnostics
+                )
+            }
             driver.helpers.checkOptIn(
                 for: writeSymbol,
                 ctx: ctx,

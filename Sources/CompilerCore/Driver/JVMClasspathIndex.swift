@@ -399,7 +399,9 @@ final class JVMClasspathIndex {
                 if !parents.isEmpty { source += " : " + parents.joined(separator: ", ") }
                 source += " {\n"
                 if let outer = classes[owner] {
-                    source += staticFieldDeclarations(outer, excluding: Set(info.kotlinMemberProperties.keys))
+                    source += staticFieldDeclarations(
+                        outer, excluding: Set(info.kotlinMemberProperties.keys).union(info.kotlinHiddenProperties)
+                    )
                 }
                 source += memberDeclarations(info: info, members: info.methods, allowsCompanion: false)
                 source += nestedClassDeclarations(of: entry.name, indentation: indentation + "    ")
@@ -701,6 +703,7 @@ final class JVMClasspathIndex {
             imported.kotlinAnnotationVarargElementNames = info.kotlinAnnotationVarargElementNames
             imported.kotlinStaticProperties = info.kotlinStaticProperties
             imported.kotlinMemberProperties = info.kotlinMemberProperties
+            imported.kotlinHiddenProperties = info.kotlinHiddenProperties
             imported.kotlinFieldProperties = info.kotlinFieldProperties
             imported.kotlinTopLevelConstants = info.kotlinTopLevelConstants
             imported.kotlinTopLevelProperties = info.kotlinTopLevelProperties
@@ -2254,7 +2257,9 @@ final class JVMClasspathIndex {
                 if exposedKotlinProperties[propertyName] == nil {
                     let type = getter.result.descriptor == property.getter.result.descriptor
                         ? specialize(property.sourceType, substitutions: substitutions) : kotlinType(getter.result)
-                    exposedKotlinProperties[propertyName] = (getter, nil, type)
+                    exposedKotlinProperties[propertyName] = (
+                        getter, nil, property.hiddenSetter, property.isVar, type
+                    )
                 }
             }
         }
@@ -2461,6 +2466,9 @@ final class JVMClasspathIndex {
         }
         for (name, property) in exposedKotlinProperties.sorted(by: { $0.key < $1.key }) {
             let getter = property.getter
+            if property.hiddenSetter != nil {
+                source += "@set:Deprecated(\"\", level = DeprecationLevel.HIDDEN) "
+            }
             let overridesMapView = info.kotlinReadOnlyCollectionSupertypes["java/util/Map"] != nil
                 && ["keys", "values", "entries"].contains(name)
             if getter.isProtected && !info.isInterface { source += "protected " }
@@ -2475,13 +2483,14 @@ final class JVMClasspathIndex {
             let readonly = composable && getter.annotations.contains {
                 $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;"
             } ? " @androidx.compose.runtime.ReadOnlyComposable" : ""
-            let isMutable = property.setter != nil
+            let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
             if !info.isInterface || composable {
                 source += "\(annotations)\(readonly) get() = null!!"
                 if isMutable {
-                    source += property.setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"
+                    let setter = property.setter ?? property.hiddenSetter
+                    source += setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"
                 }
             }
             source += "\n"
