@@ -414,6 +414,48 @@ extension JVMFunctionBuilder {
         return try jdkCall("kotlin/time/Duration", "unbox-impl", [], .long, receiver: value)!
     }
 
+    func durationValueClassProperty(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
+        let bindings = program.sema.bindings
+        let call = bindings.callBinding(for: id)?.chosenCallee
+        let accessorProperty = call.flatMap { accessor -> SymbolID? in
+            if let property = program.sema.symbols.propertySymbol(forAccessor: accessor)
+                ?? program.sema.symbols.accessorOwnerProperty(for: accessor) { return property }
+            guard let parent = program.sema.symbols.parentSymbol(for: accessor),
+                  program.sema.symbols.symbol(parent)?.kind == .property else { return nil }
+            return parent
+        }
+        let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
+        guard let symbol,
+              let fqName = program.sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve),
+              fqName.count == 4, Array(fqName.prefix(3)) == ["kotlin", "time", "Duration"],
+              fqName[3].hasPrefix("inWhole")
+        else { return nil }
+        let receiverValue = try requireValue(receiver)
+        let getter = "get" + fqName[3].prefix(1).uppercased() + fqName[3].dropFirst() + "-impl"
+        return try jdkCall(
+            "kotlin/time/Duration", getter, [.long], .long,
+            arguments: [try durationRawValue(receiverValue)], resolved: program.expressionType(id)
+        )
+    }
+
+    func durationValueClassPlusCall(_ args: [CallArgument], receiver: ExprID?, receiverValue: JVMValue?, id: ExprID) throws -> JVMIntrinsicResult? {
+        guard args.count == 1, !args[0].isSpread,
+              let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+              let symbol = program.sema.symbols.symbol(callee),
+              context.interner.resolve(symbol.name) == "plus"
+        else { return nil }
+        let fqName = symbol.fqName.map(context.interner.resolve).joined(separator: "/")
+        guard fqName == "kotlin/time/Duration/plus",
+              let receiverValue = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id)
+        else { return nil }
+        let lhs = try durationRawValue(receiverValue)
+        let rhs = try durationRawValue(requireValue(args[0].expr))
+        return JVMIntrinsicResult(value: try jdkCall(
+            "kotlin/time/Duration", "plus-LRDsOJo", [.long, .long], .long,
+            arguments: [lhs, rhs], resolved: program.expressionType(id)
+        ))
+    }
+
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
@@ -540,6 +582,9 @@ extension JVMFunctionBuilder {
     }
 
     func textLibraryCall(_ args: [CallArgument], receiver: ExprID? = nil, receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
+        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: receiverValue, id: id) {
+            return result
+        }
         guard let binding = program.sema.bindings.callBinding(for: id),
               program.inlineDeclarations[binding.chosenCallee] == nil,
               let entry = program.textLibraryMethods[binding.chosenCallee] else { return nil }
