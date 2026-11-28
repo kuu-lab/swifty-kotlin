@@ -351,65 +351,26 @@ extension BuildASTPhase {
         index += 1
 
         var entries: [SuperTypeEntry] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var delegateBraceTracker = LeanParser.DelegateExpressionBraceTracker(diagnostics: diagnostics)
-        while index < tokens.count {
-            let token = tokens[index]
-            if depth.isAtTopLevel {
-                if token.kind == .symbol(.lBrace) {
-                    if delegateBraceTracker.braceContinuesDelegateExpression() {
-                        delegateBraceTracker.note(token.kind, atTopLevel: true)
-                        current.append(token)
-                        depth.track(token.kind)
-                        index += 1
-                        continue
-                    }
-                    break
-                }
-                if token.kind == .symbol(.semicolon) {
-                    break
-                }
-                if case .softKeyword(.where) = token.kind {
-                    break
-                }
-                if token.kind == .symbol(.comma), delegateBraceTracker.commaEndsSupertypeEntry {
-                    if let entry = parseSuperTypeEntry(from: current, interner: interner, astArena: astArena) {
-                        entries.append(entry)
-                    } else {
-                        diagnostics?.error(
-                            "KSWIFTK-PARSE-0020",
-                            "Expected type after ':'.",
-                            range: current.first?.range ?? token.range
-                        )
-                    }
-                    current.removeAll(keepingCapacity: true)
-                    delegateBraceTracker.reset()
-                    index += 1
-                    continue
-                }
+        while let scanned = LeanParser.scanSupertypeEntry(tokens, from: index, diagnostics: diagnostics) {
+            let entryTokens = tokens[index..<scanned.end]
+            if let entry = parseSuperTypeEntry(from: entryTokens, interner: interner, astArena: astArena) {
+                entries.append(entry)
+            } else {
+                let following = scanned.end < tokens.count ? tokens[scanned.end] : nil
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0020",
+                    "Expected type after ':'.",
+                    range: entryTokens.first?.range ?? following?.range ?? colonToken.range
+                )
             }
-
-            delegateBraceTracker.note(token.kind, atTopLevel: depth.isAtTopLevel)
-            depth.track(token.kind)
-            current.append(token)
-            index += 1
-        }
-        if let entry = parseSuperTypeEntry(from: current, interner: interner, astArena: astArena) {
-            entries.append(entry)
-        } else {
-            let following = index < tokens.count ? tokens[index] : nil
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0020",
-                "Expected type after ':'.",
-                range: current.first?.range ?? following?.range ?? colonToken.range
-            )
+            if !scanned.hasSeparator { break }
+            index = scanned.end + 1
         }
         return entries
     }
 
     private func parseSuperTypeEntry(
-        from tokens: [Token],
+        from tokens: ArraySlice<Token>,
         interner: StringInterner,
         astArena: ASTArena
     ) -> SuperTypeEntry? {
@@ -417,7 +378,8 @@ extension BuildASTPhase {
 
         var byIndex: Int?
         var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
+        for index in tokens.indices {
+            let token = tokens[index]
             if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
                 byIndex = index
                 break
@@ -434,7 +396,7 @@ extension BuildASTPhase {
             // expression's own statements and must remain available.
             exprTokens = filterTopLevelSemicolons(tokens[(byIndex + 1)...])
         } else {
-            typeTokens = tokens
+            typeTokens = Array(tokens)
             exprTokens = []
         }
 

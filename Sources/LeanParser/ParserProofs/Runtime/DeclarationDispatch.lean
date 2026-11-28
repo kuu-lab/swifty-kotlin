@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
+import ParserProofs.Runtime.SupertypeList
 
 set_option warningAsError true
 
@@ -461,6 +462,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
     | 32 => some (if endsWithContextClause input position then 1 else 0)
     | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
+    | 34 =>
+      let (endIndex, hasSeparator) := scanSupertypeEntry input position {} (input.count - position + 1)
+      some ((endIndex - position) * 2 + if hasSeparator then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
