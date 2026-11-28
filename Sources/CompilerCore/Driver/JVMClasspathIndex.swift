@@ -2381,6 +2381,7 @@ final class JVMClasspathIndex {
             let kotlinProperty = kotlinProperties.first { $0.getter == getter.name }
             let propertyName = shape.name
             guard JVMProgramBuilder.isIdentifier(propertyName),
+                  !info.kotlinHiddenProperties.contains(propertyName),
                   !inheritedKotlinGetters.contains(memberKey(getter)),
                   exposedKotlinProperties[propertyName] == nil,
                   !instanceFieldNames.contains(propertyName),

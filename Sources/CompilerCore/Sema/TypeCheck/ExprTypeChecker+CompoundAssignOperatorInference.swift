@@ -875,6 +875,9 @@ extension ExprTypeChecker {
                 if isMutable, !checkPropertySetterAccessibility(propertyID: propSymbol.id, name: name, range: range, ctx: ctx) {
                     return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
+                if isMutable, !checkPropertySetterDeprecation(propertyID: propSymbol.id, range: range, ctx: ctx) {
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
                 return resolvedType.expressionType
             }
             if let resolvedType = bindCompoundAssignmentOperatorCall(
@@ -914,6 +917,9 @@ extension ExprTypeChecker {
                 return resolvedType
             }
             if isMutable, !checkPropertySetterAccessibility(propertyID: propSymbol.id, name: name, range: range, ctx: ctx) {
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            if isMutable, !checkPropertySetterDeprecation(propertyID: propSymbol.id, range: range, ctx: ctx) {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             if let resolvedType = bindCompoundAssignmentOperatorCall(
@@ -1203,6 +1209,9 @@ extension ExprTypeChecker {
             if isMutable, !checkPropertySetterAccessibility(propertyID: writeSymbol, name: calleeName, range: range, ctx: ctx) {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
+            if isMutable, !checkPropertySetterDeprecation(propertyID: propResult.symbol, range: range, ctx: ctx) {
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
             return resolvedType.expressionType
         }
 
@@ -1244,6 +1253,9 @@ extension ExprTypeChecker {
         }
 
         if isMutable, !checkPropertySetterAccessibility(propertyID: writeSymbol, name: calleeName, range: range, ctx: ctx) {
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        if isMutable, !checkPropertySetterDeprecation(propertyID: propResult.symbol, range: range, ctx: ctx) {
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
 
@@ -1303,18 +1315,39 @@ extension ExprTypeChecker {
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        guard let setterVisibility = sema.symbols.propertySetterVisibility(for: propertyID),
-              let propSymbol = sema.symbols.symbol(propertyID)
-        else {
-            return true
+        guard let propSymbol = sema.symbols.symbol(propertyID) else { return true }
+        if let setterVisibility = sema.symbols.propertySetterVisibility(for: propertyID) {
+            let setter = SemanticSymbol(
+                id: propSymbol.id, kind: propSymbol.kind, name: propSymbol.name, fqName: propSymbol.fqName,
+                declSite: propSymbol.declSite, visibility: setterVisibility, flags: propSymbol.flags
+            )
+            guard ctx.visibilityChecker.isAccessible(
+                setter, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+            ) else { return false }
         }
-        let setter = SemanticSymbol(
-            id: propSymbol.id, kind: propSymbol.kind, name: propSymbol.name, fqName: propSymbol.fqName,
-            declSite: propSymbol.declSite, visibility: setterVisibility, flags: propSymbol.flags
+        return !isHiddenByDeprecationOrVersionAnnotation(
+            propertyID, useSiteTarget: "set", symbols: sema.symbols
         )
-        return ctx.visibilityChecker.isAccessible(
-            setter, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+    }
+
+    private func checkPropertySetterDeprecation(
+        propertyID: SymbolID,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let isHidden = isHiddenByDeprecationOrVersionAnnotation(
+            propertyID, useSiteTarget: "set", symbols: sema.symbols
         )
+        driver.helpers.checkDeprecation(
+            for: propertyID,
+            sema: sema,
+            interner: ctx.interner,
+            range: range,
+            diagnostics: sema.diagnostics,
+            annotationUseSiteTarget: "set"
+        )
+        return !isHidden
     }
 
     @discardableResult

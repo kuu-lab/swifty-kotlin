@@ -998,7 +998,7 @@ struct JVMClassReader {
                               || getter.isFinal && property.isSourceVisible
                                   && (property.isNullable || sourceType.contains("<")
                                       || !property.isVar && getter.name == property.name)
-                              || hasHiddenSetter),
+                              || hasHiddenSetter && property.isSourceVisible),
                           !getter.isStatic && (getter.parameters.isEmpty || getter.composePropertyABI(hasReceiver: false))
                               || hasValueAdapters && getter.isStatic && getter.parameters.map(\.descriptor) == [valueCarrier?.descriptor] {
                     info.kotlinMemberProperties[property.name] = (

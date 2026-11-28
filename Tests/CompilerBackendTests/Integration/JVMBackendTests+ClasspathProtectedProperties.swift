@@ -271,6 +271,18 @@ extension JVMBackendTests {
             open var label: String = "label"
                 @Deprecated("removed", level = DeprecationLevel.HIDDEN)
                 protected set
+
+            protected var count: Int = 0
+                @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+                protected set
+
+            protected var items: MutableList<String> = mutableListOf()
+                @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+                protected set
+
+            internal var hiddenInternalCount: Int = 0
+                @Deprecated("removed", level = DeprecationLevel.HIDDEN)
+                internal set
         }
 
         open class FieldAndGetter {
@@ -362,6 +374,7 @@ extension JVMBackendTests {
 
             let hiddenSetterWrite = """
             package consumer
+            import fixture.HiddenFieldAndMethod
             import fixture.ProtectedPropertyBase
 
             class HiddenSetterWrite : ProtectedPropertyBase() {
@@ -369,11 +382,22 @@ extension JVMBackendTests {
                 fun writeName(value: String) { name = value }
                 fun readLabel(): String = label
                 fun writeLabel(value: String) { label = value }
+                fun mutateItems(item: String) { items += item }
+                fun incrementCount() { this.count++ }
+                fun addCount(value: Int) { this.count += value }
                 fun readLegacy(): String = legacy
             }
 
             class InvalidMutableOverride : ProtectedPropertyBase() {
                 override val label: String = "override"
+            }
+
+            class HiddenFieldPropertyRead {
+                fun read(value: HiddenFieldAndMethod): Boolean = value.isReady
+            }
+
+            class InternalPropertyRead(val value: ProtectedPropertyBase) {
+                fun read(): Int = value.hiddenInternalCount
             }
             """
             let hiddenSetterWritePath = root.appendingPathComponent("HiddenSetterWrite.kt")
@@ -402,8 +426,11 @@ extension JVMBackendTests {
             assertExpectedDiagnostics([
                 .error("KSWIFTK-SEMA-DEPRECATED", containing: "name"),
                 .error("KSWIFTK-SEMA-DEPRECATED", containing: "label"),
+                .error("KSWIFTK-SEMA-DEPRECATED", containing: "count", count: 2),
                 .error("KSWIFTK-SEMA-OVERRIDE-MUTABILITY", containing: "cannot be overridden by 'val'"),
                 .error(containing: "legacy"),
+                .error(containing: "isReady"),
+                .error(containing: "hiddenInternalCount"),
             ], in: setterDiagnostics)
         }
     }
