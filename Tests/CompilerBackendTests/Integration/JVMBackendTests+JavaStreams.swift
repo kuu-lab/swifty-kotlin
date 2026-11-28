@@ -6,6 +6,29 @@ import Testing
 
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func charSequenceStreamFindFirstMatchesJDK(mode: EmitMode) throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixture = repository.appendingPathComponent("Scripts/diff_cases/charsequence_streams_cross_kind.kt")
+        let source = try String(contentsOf: fixture, encoding: .utf8)
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.filter { $0.severity == .error }.map(\.message))")
+
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let execution = try java(mode == .jvmJar
+                ? ["-jar", output.path]
+                : ["-cp", output.path, "HelloKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stdout == "chars-before=0,0,0,0,0\nchars-first=66.0\nchars-after=2,1,1,1,1\npoints-before=0\npoints-sum=128578.0\npoints-after=3\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func kuu3473CharSequenceAndStringBuilderCodePointMethods(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile(#"""
@@ -39,6 +62,8 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let result = try compile("""
             import java.util.ArrayList
+            import java.util.function.ToDoubleFunction
+            import java.util.function.ToLongFunction
             import java.util.stream.Collectors
             import java.util.stream.IntStream
             import java.util.stream.StreamSupport
@@ -54,6 +79,10 @@ extension JVMBackendTests {
                 println(values.stream().collect(Collectors.toList<Int>()))
                 println(StreamSupport.stream<Int>(values.spliterator(), false).count())
                 println(IntStream.range(1, 4).sum())
+                println(values.stream().findFirst().get())
+                println(IntStream.range(1, 4).findFirst().getAsInt())
+                println(values.stream().mapToLong(ToLongFunction<Int> { it.toLong() }).findFirst().getAsLong())
+                println(values.stream().mapToDouble(ToDoubleFunction<Int> { it.toDouble() }).findFirst().getAsDouble())
             }
             """, root: root, mode: mode)
             try #require(result.0 == 0, "\(result.1.filter { $0.severity == .error }.map(\.message))")
@@ -61,7 +90,7 @@ extension JVMBackendTests {
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let execution = try java(["-cp", output.path, "HelloKt"])
             #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "12\n2\n[1, 2, 3]\n3\n6\n")
+            #expect(execution.stdout == "12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n")
             #expect(execution.stderr.isEmpty)
         }
     }

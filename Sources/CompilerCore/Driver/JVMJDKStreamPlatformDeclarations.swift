@@ -28,17 +28,31 @@ extension JVMClasspathIndex {
 
         let stream = reference("java/util/stream/Stream")
         let intStream = reference("java/util/stream/IntStream")
+        let longStream = reference("java/util/stream/LongStream")
+        let doubleStream = reference("java/util/stream/DoubleStream")
         let collector = reference("java/util/stream/Collector")
         let spliterator = reference("java/util/Spliterator")
+        let optional = reference("java/util/Optional")
+        let optionalInt = reference("java/util/OptionalInt")
+        let optionalLong = reference("java/util/OptionalLong")
+        let optionalDouble = reference("java/util/OptionalDouble")
         let function = reference("java/util/function/Function")
         let predicate = reference("java/util/function/Predicate")
         let consumer = reference("java/util/function/Consumer")
         let supplier = reference("java/util/function/Supplier")
         let toIntFunction = reference("java/util/function/ToIntFunction")
+        let toLongFunction = reference("java/util/function/ToLongFunction")
+        let toDoubleFunction = reference("java/util/function/ToDoubleFunction")
         let intFunction = reference("java/util/function/IntFunction")
         let intConsumer = reference("java/util/function/IntConsumer")
         let intPredicate = reference("java/util/function/IntPredicate")
         let intUnaryOperator = reference("java/util/function/IntUnaryOperator")
+        let longConsumer = reference("java/util/function/LongConsumer")
+        let longPredicate = reference("java/util/function/LongPredicate")
+        let longUnaryOperator = reference("java/util/function/LongUnaryOperator")
+        let doubleConsumer = reference("java/util/function/DoubleConsumer")
+        let doublePredicate = reference("java/util/function/DoublePredicate")
+        let doubleUnaryOperator = reference("java/util/function/DoubleUnaryOperator")
 
         let declarations: [(String, String, UInt16, String?, [String], [JVMForeignMethod])] = [
             ("java/util/function/Function", """
@@ -100,6 +114,38 @@ extension JVMClasspathIndex {
             """, 0x0031, "java/lang/Object", [], [
                 method("java/util/Spliterators", "spliteratorUnknownSize", [.reference("java/util/Iterator", nullable: false), .int], spliterator, isStatic: true, isAbstract: false),
             ]),
+            ("java/util/Optional", """
+            package java.util
+            class Optional<T> private constructor() {
+                external fun get(): T
+            }
+            """, 0x0031, "java/lang/Object", [], [
+                method("java/util/Optional", "get", [], .reference("java/lang/Object", nullable: true), isAbstract: false),
+            ]),
+            ("java/util/OptionalInt", """
+            package java.util
+            class OptionalInt private constructor() {
+                external fun getAsInt(): Int
+            }
+            """, 0x0031, "java/lang/Object", [], [
+                method("java/util/OptionalInt", "getAsInt", [], .int, isAbstract: false),
+            ]),
+            ("java/util/OptionalLong", """
+            package java.util
+            class OptionalLong private constructor() {
+                external fun getAsLong(): Long
+            }
+            """, 0x0031, "java/lang/Object", [], [
+                method("java/util/OptionalLong", "getAsLong", [], .long, isAbstract: false),
+            ]),
+            ("java/util/OptionalDouble", """
+            package java.util
+            class OptionalDouble private constructor() {
+                external fun getAsDouble(): Double
+            }
+            """, 0x0031, "java/lang/Object", [], [
+                method("java/util/OptionalDouble", "getAsDouble", [], .double, isAbstract: false),
+            ]),
             ("java/util/stream/Collector", """
             package java.util.stream
             interface Collector<T, A, R>
@@ -109,22 +155,30 @@ extension JVMClasspathIndex {
             import java.util.function.Consumer
             import java.util.function.Function
             import java.util.function.Predicate
+            import java.util.function.ToDoubleFunction
+            import java.util.function.ToLongFunction
             import java.util.function.ToIntFunction
             interface Stream<T> {
                 fun <R> map(mapper: Function<in T, out R>): Stream<R>
                 fun filter(predicate: Predicate<in T>): Stream<T>
                 fun forEach(action: Consumer<in T>)
                 fun count(): Long
+                fun findFirst(): Optional<T>
                 fun <R> collect(collector: Collector<in T, *, R>): R
                 fun mapToInt(mapper: ToIntFunction<in T>): IntStream
+                fun mapToLong(mapper: ToLongFunction<in T>): LongStream
+                fun mapToDouble(mapper: ToDoubleFunction<in T>): DoubleStream
             }
             """, 0x0601, "java/lang/Object", [], [
                 method("java/util/stream/Stream", "map", [function], stream, isInterface: true),
                 method("java/util/stream/Stream", "filter", [predicate], stream, isInterface: true),
                 method("java/util/stream/Stream", "forEach", [consumer], .unit, isInterface: true),
                 method("java/util/stream/Stream", "count", [], .long, isInterface: true),
+                method("java/util/stream/Stream", "findFirst", [], optional, isInterface: true),
                 method("java/util/stream/Stream", "collect", [collector], .reference("java/lang/Object", nullable: true), isInterface: true),
                 method("java/util/stream/Stream", "mapToInt", [toIntFunction], intStream, isInterface: true),
+                method("java/util/stream/Stream", "mapToLong", [toLongFunction], longStream, isInterface: true),
+                method("java/util/stream/Stream", "mapToDouble", [toDoubleFunction], doubleStream, isInterface: true),
             ]),
             ("java/util/stream/IntStream", """
             package java.util.stream
@@ -132,9 +186,11 @@ extension JVMClasspathIndex {
             import java.util.function.IntFunction
             import java.util.function.IntPredicate
             import java.util.function.IntUnaryOperator
+            import java.util.OptionalInt
             interface IntStream {
                 fun sum(): Int
                 fun count(): Long
+                fun findFirst(): OptionalInt
                 fun map(mapper: IntUnaryOperator): IntStream
                 fun filter(predicate: IntPredicate): IntStream
                 fun forEach(action: IntConsumer)
@@ -147,12 +203,57 @@ extension JVMClasspathIndex {
             """, 0x0601, "java/lang/Object", [], [
                 method("java/util/stream/IntStream", "sum", [], .int, isInterface: true),
                 method("java/util/stream/IntStream", "count", [], .long, isInterface: true),
+                method("java/util/stream/IntStream", "findFirst", [], optionalInt, isInterface: true),
                 method("java/util/stream/IntStream", "map", [intUnaryOperator], intStream, isInterface: true),
                 method("java/util/stream/IntStream", "filter", [intPredicate], intStream, isInterface: true),
                 method("java/util/stream/IntStream", "forEach", [intConsumer], .unit, isInterface: true),
                 method("java/util/stream/IntStream", "mapToObj", [intFunction], stream, isInterface: true),
                 method("java/util/stream/IntStream", "boxed", [], stream, isInterface: true),
                 method("java/util/stream/IntStream", "range", [.int, .int], intStream, isStatic: true, isInterface: true, isAbstract: false),
+            ]),
+            ("java/util/stream/LongStream", """
+            package java.util.stream
+            import java.util.OptionalLong
+            import java.util.function.LongConsumer
+            import java.util.function.LongPredicate
+            import java.util.function.LongUnaryOperator
+            interface LongStream {
+                fun sum(): Long
+                fun count(): Long
+                fun findFirst(): OptionalLong
+                fun map(mapper: LongUnaryOperator): LongStream
+                fun filter(predicate: LongPredicate): LongStream
+                fun forEach(action: LongConsumer)
+            }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/stream/LongStream", "sum", [], .long, isInterface: true),
+                method("java/util/stream/LongStream", "count", [], .long, isInterface: true),
+                method("java/util/stream/LongStream", "findFirst", [], optionalLong, isInterface: true),
+                method("java/util/stream/LongStream", "map", [longUnaryOperator], longStream, isInterface: true),
+                method("java/util/stream/LongStream", "filter", [longPredicate], longStream, isInterface: true),
+                method("java/util/stream/LongStream", "forEach", [longConsumer], .unit, isInterface: true),
+            ]),
+            ("java/util/stream/DoubleStream", """
+            package java.util.stream
+            import java.util.OptionalDouble
+            import java.util.function.DoubleConsumer
+            import java.util.function.DoublePredicate
+            import java.util.function.DoubleUnaryOperator
+            interface DoubleStream {
+                fun sum(): Double
+                fun count(): Long
+                fun findFirst(): OptionalDouble
+                fun map(mapper: DoubleUnaryOperator): DoubleStream
+                fun filter(predicate: DoublePredicate): DoubleStream
+                fun forEach(action: DoubleConsumer)
+            }
+            """, 0x0601, "java/lang/Object", [], [
+                method("java/util/stream/DoubleStream", "sum", [], .double, isInterface: true),
+                method("java/util/stream/DoubleStream", "count", [], .long, isInterface: true),
+                method("java/util/stream/DoubleStream", "findFirst", [], optionalDouble, isInterface: true),
+                method("java/util/stream/DoubleStream", "map", [doubleUnaryOperator], doubleStream, isInterface: true),
+                method("java/util/stream/DoubleStream", "filter", [doublePredicate], doubleStream, isInterface: true),
+                method("java/util/stream/DoubleStream", "forEach", [doubleConsumer], .unit, isInterface: true),
             ]),
             ("java/util/stream/Collectors", """
             package java.util.stream
