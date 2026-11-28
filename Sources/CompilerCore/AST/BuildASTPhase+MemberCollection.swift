@@ -456,7 +456,7 @@ extension BuildASTPhase {
                 range: range
             )
         case let .call(arguments):
-            let args = parseSuperTypeConstructorArgs(Array(tokens[arguments]), interner: interner, astArena: astArena)
+            let args = parseSuperTypeConstructorArgs(tokens[arguments], interner: interner, astArena: astArena)
             return ParsedSuperType(
                 ref: parsed.ref,
                 constructorArgs: args,
@@ -469,19 +469,24 @@ extension BuildASTPhase {
     }
 
     private func parseSuperTypeConstructorArgs(
-        _ tokens: [Token],
+        _ tokens: ArraySlice<Token>,
         interner: StringInterner,
         astArena: ASTArena
     ) -> [CallArgument] {
         var args: [CallArgument] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var isParsingObjectLiteralHeader = false
-
-        func flush() {
-            guard !current.isEmpty else { return }
+        let ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
+        for range in ranges {
+            if range.isEmpty {
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0022",
+                    "Expected an argument.",
+                    range: tokens[range.lowerBound].range
+                )
+                continue
+            }
+            let current = tokens[range]
             let parser = ExpressionParser(
-                tokens: current, interner: interner, astArena: astArena, diagnostics: diagnostics
+                tokens: Array(current), interner: interner, astArena: astArena, diagnostics: diagnostics
             )
             // Parse as a call argument (not a bare expression) so `name = value`
             // labels and `*spread` survive; otherwise `Base(y = 1, x = 2)`
@@ -502,32 +507,7 @@ extension BuildASTPhase {
                     range: current.last?.range
                 )
             }
-            current.removeAll(keepingCapacity: true)
         }
-
-        for token in tokens {
-            if depth.isAtTopLevel, token.kind == .keyword(.object) {
-                isParsingObjectLiteralHeader = true
-            }
-            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
-                if current.isEmpty {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0022",
-                        "Expected an argument.",
-                        range: token.range
-                    )
-                } else {
-                    flush()
-                }
-                continue
-            }
-            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
-                isParsingObjectLiteralHeader = false
-            }
-            depth.track(token.kind)
-            current.append(token)
-        }
-        flush()
         return args
     }
 
