@@ -39,12 +39,13 @@ extension JVMBackendTests {
 
         fun main() {
             println(Optional.of("value").get())
+            println(Optional.of("value").orElse("fallback"))
             println(OptionalInt.of(42).orElse(0))
             println(OptionalLong.of(43L).orElse(0L))
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\n42\n43\n2.5\n1\n", mode: mode)
+        """, "value\nvalue\n42\n43\n2.5\n1\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
