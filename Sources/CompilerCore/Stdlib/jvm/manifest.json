@@ -9,11 +9,13 @@
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
+    "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
   ],
   "declarations": [
@@ -29,6 +31,20 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/random/PlatformRandomKt",
       "consumerIdentifiers": ["asJavaRandom", "asKotlinRandom"]
+    },
+    {
+      "path": "kotlin/io/encoding/HexFormat.kt",
+      "virtualPath": "<kswiftk-jvm>/hex-format.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/text/HexExtensionsKt"
+    },
+    {
+      "path": "kotlin/text/HexFormatFactory.kt",
+      "virtualPath": "<kswiftk-jvm>/hex-format-factory.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/text/HexFormatKt"
     },
     {
       "path": "kotlin/time/DurationUnit.kt",

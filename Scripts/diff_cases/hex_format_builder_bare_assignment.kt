@@ -1,4 +1,5 @@
-// Proposed source/artifact routing regression. Not compiled or executed in this review.
+// JVM source/artifact routing regression.
+// DIFF_JVM
 fun main() {
     val format = HexFormat {
         bytes {
