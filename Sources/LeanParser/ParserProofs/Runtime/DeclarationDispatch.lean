@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.CallArgumentLambda
 import ParserProofs.Runtime.CallArgumentList
 import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.ControlFlowConditions
@@ -490,6 +491,11 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         finishCallArgument kind (argument &&& 1 != 0) (argument &&& 2 != 0) (argument &&& 4 != 0)
       some action.code
     | 40 => some (closeCallArguments (input.get position).kind).code
+    | 41 => some (callArgumentExpressionStart (input.get position).kind (decodeKind argument.toUInt8)).code
+    | 42 =>
+      let fallback := parenthesizedLambdaFallback (argument.toNat / 2) (argument &&& 1 != 0)
+        (input.get position).kind
+      some ((fallback.map (· + 1)).getD 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1

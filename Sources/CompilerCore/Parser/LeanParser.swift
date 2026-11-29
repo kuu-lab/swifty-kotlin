@@ -270,6 +270,7 @@ enum LeanParser {
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
         case supertypeConstructorArgument, callArgumentPrefix, callArgumentList, callArgumentsClose
+        case callArgumentExpressionStart, parenthesizedLambdaFallback
     }
 
     private static func lookahead(
@@ -1026,6 +1027,39 @@ enum LeanParser {
             return .retain
         }
         return action
+    }
+
+    enum CallArgumentExpressionStart: UInt {
+        case expression = 1, lambda, parenthesizedLambda
+    }
+
+    static func callArgumentExpressionStart(
+        _ first: Token?, next: Token?, diagnostics: DiagnosticEngine?
+    ) -> CallArgumentExpressionStart {
+        let nextCode = next.map { tokenCode($0.kind) } ?? .nonToken
+        guard let result = singleTokenLookahead(first, operation: .callArgumentExpressionStart,
+                                                argument: UInt(nextCode.rawValue)),
+              let action = CallArgumentExpressionStart(rawValue: result)
+        else {
+            reportUnavailable(diagnostics, at: first?.range)
+            return .expression
+        }
+        return action
+    }
+
+    static func parenthesizedLambdaFallback(
+        _ next: Token?, start: Int, parsed: Bool, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        let argument = UInt(start) * 2 + (parsed ? 1 : 0)
+        switch singleTokenLookahead(next, operation: .parenthesizedLambdaFallback, argument: argument) {
+        case 1:
+            return nil
+        case let result? where result == UInt(start) + 2:
+            return Int(result - 2)
+        default:
+            reportUnavailable(diagnostics, at: next?.range)
+            return start
+        }
     }
 
     private static func singleTokenLookahead(
