@@ -96,6 +96,10 @@ extension JVMBackendTests {
 
             fun charsetName(progression: CharProgression): String =
                 Charsets.UTF_32LE.name() + progression.first
+
+            fun main() {
+                println(charsetName(CharProgression('a', 'd', 1)))
+            }
             """
             let (exit, diagnostics) = try compile(
                 source,
@@ -104,6 +108,12 @@ extension JVMBackendTests {
                 classpath: [library.path]
             )
             try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let classes = root.appendingPathComponent("classes").path
+            let bytecode = try javap(["-c", "-cp", classes, "HelloKt"])
+            #expect(bytecode.stdout.contains("CharProgression.getFirst:()C"))
+            let execution = try java(["-cp", classes + ":" + library.path, "HelloKt"])
+            #expect(execution.stdout == "UTF-32LEa\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
 
