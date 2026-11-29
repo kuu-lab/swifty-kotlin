@@ -246,7 +246,8 @@ extension JVMFunctionBuilder {
         let inlineOnly = program.inlineDeclarations[symbol]?.annotations.contains {
             KnownCompilerAnnotation.inlineOnly.matches($0.name)
         } == true
-        if inlineOnly || program.sema.symbols.functionSignature(for: symbol)?.reifiedTypeParameterIndices.isEmpty == false {
+        if inlineOnly
+            || program.sema.symbols.functionSignature(for: symbol)?.reifiedTypeParameterIndices.isEmpty == false {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }
         if let text = try textReference(id, symbol: symbol, receiver: receiver, unbound: unbound) { return text }

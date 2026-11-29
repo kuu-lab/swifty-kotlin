@@ -41,7 +41,10 @@ extension JVMFunctionBuilder {
         } else { instructions.append(.copy(source, local.value)) }
     }
     func functionType(_ id: ExprID) -> FunctionType? {
-        guard let type = program.sema.bindings.samUnderlyingFunctionType(for: id) ?? program.sema.bindings.exprType(for: id), case let .functionType(f) = program.sema.types.kind(of: type) else { return nil }
+        guard let type = program.sema.bindings.functionValueExpectedType(for: id)
+            ?? program.sema.bindings.samUnderlyingFunctionType(for: id)
+            ?? program.sema.bindings.exprType(for: id),
+              case let .functionType(f) = program.sema.types.kind(of: type) else { return nil }
         return f
     }
     func invoke(_ function: JVMValue, signature: FunctionType, arguments: [JVMValue], resultType: JVMValueType? = nil, at id: ExprID? = nil) throws -> JVMValue? {

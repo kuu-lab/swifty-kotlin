@@ -2395,13 +2395,18 @@ extension ExprTypeChecker {
                 return function.isSuspend != signature.isSuspend
                     || (function.returnType == sema.types.unitType && signature.returnType != sema.types.unitType)
             }()
+            let suspendFunctionConversion = expectedFunctionType.map {
+                sema.types.suspendConversionType(from: resultType, to: $0) != nil
+            } ?? false
+            let jvmSuspendFunctionConversion = driver.compilationContext?.options.emit.isJVM == true
+                && suspendFunctionConversion
             if let expectedFunctionType,
                expectedSamInterfaceType == nil,
                callableReferenceReturnRequiresBoxing(
                    resultType: resultType,
                    expectedFunctionType: expectedFunctionType,
                    sema: sema
-               )
+               ) || jvmSuspendFunctionConversion
             {
                 sema.bindings.bindFunctionValueExpectedType(id, type: expectedFunctionType)
             }

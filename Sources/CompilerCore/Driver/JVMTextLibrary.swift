@@ -655,6 +655,13 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try convert(receiver, to: resultType))
         }
         let method = entry.method
+        if method.isStatic, entry.adaptation == nil, entry.extensionReceiver == .char,
+           let target = try charNumericConversionTarget(binding.chosenCallee, args: args) {
+            guard let char = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id) else {
+                throw fail("Missing JVM Char conversion receiver.", id)
+            }
+            return JVMIntrinsicResult(value: try convert(char, to: target))
+        }
         if method.owner == "java/lang/Comparable", method.name == "compareTo", let receiver,
            case .memberCall = arena.expr(id), case let .nameRef(name, _) = arena.expr(receiver),
            let local = scopes.reversed().compactMap({ $0[name] }).first,

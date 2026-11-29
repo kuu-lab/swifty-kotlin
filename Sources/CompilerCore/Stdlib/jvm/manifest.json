@@ -424,6 +424,7 @@
     {
       "path": "declarations/Numbers.kt",
       "virtualPath": "<kswiftk-jvm>/numbers.kt",
+      "runtimeFacade": "kotlin/NumbersKt",
       "excludeFromStdlibBuild": false
     },
     {

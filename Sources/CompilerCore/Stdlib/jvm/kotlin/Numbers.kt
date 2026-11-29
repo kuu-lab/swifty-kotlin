@@ -1,6 +1,27 @@
 @file:kotlin.jvm.JvmName("NumbersKt")
 package kotlin
 
+@Deprecated(
+    "Conversion of Char to Number is deprecated. Use Char.code property instead.",
+    ReplaceWith("this.code.toByte()")
+)
+@DeprecatedSinceKotlin(warningSince = "1.5")
+public fun Char.toByte(): Byte = this.code.toByte()
+
+@Deprecated(
+    "Conversion of Char to Number is deprecated. Use Char.code property instead.",
+    ReplaceWith("this.code.toShort()")
+)
+@DeprecatedSinceKotlin(warningSince = "1.5")
+public fun Char.toShort(): Short = this.code.toShort()
+
+@Deprecated(
+    "Conversion of Char to Number is deprecated. Use Char.code property instead.",
+    ReplaceWith("this.code.toLong()")
+)
+@DeprecatedSinceKotlin(warningSince = "1.5")
+public fun Char.toLong(): Long = this.code.toLong()
+
 @kotlin.internal.InlineOnly
 public inline operator fun Int.inc(): Int = this + 1
 
