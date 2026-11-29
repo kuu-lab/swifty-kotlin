@@ -2,6 +2,7 @@ import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.BraceBody
 import ParserProofs.Runtime.DelegateSemicolons
 import ParserProofs.Runtime.SupertypeConstructorArguments
 import ParserProofs.Runtime.SupertypeConstructorTail
@@ -485,6 +486,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         | .typeOnly => 0
         | .call close => close + 1
     | 40 => some (constructorArgumentEnd input position {} (input.count - position))
+    | 46 =>
+      let plan := planBraceBody input position (argument != 0)
+      some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
