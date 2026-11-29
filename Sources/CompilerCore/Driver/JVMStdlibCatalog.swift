@@ -156,9 +156,7 @@ package enum JVMStdlibCatalog {
                     beginsForHeader = false
                 case .symbol(.dotDot), .symbol(.dotDotLt):
                     if identifiers.contains("rangeTo") { fileReferences.insert("rangeTo") }
-                    if index > 0, index + 1 < tokens.count,
-                       case .charLiteral = tokens[index - 1].kind,
-                       case .charLiteral = tokens[index + 1].kind {
+                    if index > 0, case .charLiteral = tokens[index - 1].kind {
                         hasCharacterRangeOperator = true
                     }
                     beginsForHeader = false

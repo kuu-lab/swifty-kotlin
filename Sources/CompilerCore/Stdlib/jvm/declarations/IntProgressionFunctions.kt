@@ -1,8 +1,7 @@
 package kotlin.ranges
 
-// `x in progression` resolves through the kotlin.ranges package extension
-// rather than an IntProgression member, matching upstream Iterable.contains.
-public operator fun IntProgression.contains(value: Int): Boolean = null!!
+// Inline through Iterable.contains so consumers do not link to a KSwiftK-only RangesKt method.
+public inline operator fun IntProgression.contains(value: Int): Boolean = (this as Iterable<Int>).contains(value)
 
 // `step` is an operator candidate only with the operator flag; bundled
 // declarations are exempt from the legal-operator-name check the same way
