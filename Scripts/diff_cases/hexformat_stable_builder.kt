@@ -1,4 +1,5 @@
 // KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
+// DIFF_JVM
 fun main() {
     println(255.toHexString())
     println(255L.toHexString())
