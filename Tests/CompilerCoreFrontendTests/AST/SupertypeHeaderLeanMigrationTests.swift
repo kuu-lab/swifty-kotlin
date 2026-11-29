@@ -111,6 +111,22 @@ struct SupertypeHeaderLeanMigrationTests {
         #expect(nestedDecl.memberFunctions.count == 1)
     }
 
+    @Test
+    func functionBodyObjectLiteralUsesSliceRelativeHeaderOffset() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        interface Marker
+        fun withSupertype() = object : Marker {}
+        """, includeStdlib: false)
+
+        #expect(ctx.diagnostics.diagnostics.isEmpty, "Got: \(ctx.diagnostics.diagnostics)")
+        let superTypes = ast.arena.exprs.compactMap { expr -> [TypeRefID]? in
+            guard case let .objectLiteral(superTypes, _, _) = expr else { return nil }
+            return superTypes
+        }
+        #expect(superTypes.count == 1)
+        #expect(superTypes.first?.count == 1)
+    }
+
     private func legacyClassScan(_ tokens: [Token]) -> LegacyScan {
         var ranges: [Range<Int>] = []
         var rangeStart = 0

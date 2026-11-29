@@ -65,17 +65,18 @@ extension BuildASTPhase.ExpressionParser {
         var bodyTokens: [Token] = []
 
         if consumeIf(.symbol(.colon)) != nil {
-            let headerTokens = Array(tokens)
+            let headerStart = index
+            let headerTokens = Array(tokens[headerStart...])
             if let scan = LeanParser.scanSupertypeHeader(
                 in: headerTokens,
-                from: index,
+                from: 0,
                 mode: .anonymousObject,
                 diagnostics: diagnostics
             ) {
                 for scannedEntry in scan.entries {
                     let entryTokens = Array(headerTokens[scannedEntry.range])
                     guard !entryTokens.isEmpty else {
-                        index = scannedEntry.range.lowerBound
+                        index = headerStart + scannedEntry.range.lowerBound
                         break
                     }
                     let entryParser = BuildASTPhase.ExpressionParser(
@@ -89,7 +90,7 @@ extension BuildASTPhase.ExpressionParser {
                         entryTokens[0].range,
                         allowFunctionType: true
                     ) else {
-                        index = scannedEntry.range.lowerBound
+                        index = headerStart + scannedEntry.range.lowerBound
                         break
                     }
                     let typeEnd = entryParser.index > 0
@@ -111,12 +112,12 @@ extension BuildASTPhase.ExpressionParser {
                         guard entryParser.index == localDelegateIndex,
                               entryParser.consumeIf(.softKeyword(.by)) != nil
                         else {
-                            index = scannedEntry.range.lowerBound + entryParser.index
+                            index = headerStart + scannedEntry.range.lowerBound + entryParser.index
                             break
                         }
                         delegateExpression = entryParser.parse()
                     } else if entryParser.index < entryTokens.count {
-                        index = scannedEntry.range.lowerBound + entryParser.index
+                        index = headerStart + scannedEntry.range.lowerBound + entryParser.index
                         break
                     }
                     superTypes.append(superType)
@@ -130,7 +131,7 @@ extension BuildASTPhase.ExpressionParser {
                         hasConstructorCallSyntax: hasConstructorCallSyntax,
                         range: SourceRange(start: typeStart, end: typeEnd)
                     ))
-                    index = scannedEntry.range.upperBound
+                    index = headerStart + scannedEntry.range.upperBound
                     if scannedEntry.stop == .comma {
                         index += 1
                         continue
