@@ -41,4 +41,25 @@ extension TypeArgumentsLeanParityTests {
         #expect(parser.current()?.kind == .symbol(.comma))
         assertExpectedDiagnostics([], in: lexed.diagnostics.diagnostics)
     }
+
+    @Test
+    func parenthesizedLambdaCallAndAdditionStayInOneArgument() throws {
+        let lexed = lex("({ 1 })() + 2, next")
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: lexed.tokens.dropLast(), interner: lexed.interner, astArena: arena, diagnostics: lexed.diagnostics
+        )
+        let argument = try #require(parser.parseCallArgument())
+        guard case let .binary(.add, lhs, rhs, _) = arena.expr(argument.expr),
+              case let .call(callee, _, arguments, _) = arena.expr(lhs),
+              case .lambdaLiteral = arena.expr(callee),
+              case .intLiteral(2, _) = arena.expr(rhs)
+        else {
+            Issue.record("Expected a lambda invocation followed by addition")
+            return
+        }
+        #expect(arguments.isEmpty)
+        #expect(parser.current()?.kind == .symbol(.comma))
+        assertExpectedDiagnostics([], in: lexed.diagnostics.diagnostics)
+    }
 }
