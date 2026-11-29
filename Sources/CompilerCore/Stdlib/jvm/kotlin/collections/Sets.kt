@@ -31,6 +31,13 @@ public fun <T> mutableSetOf(vararg elements: T): MutableSet<T> {
     return result
 }
 
+public inline fun <T> hashSetOf(): java.util.HashSet<T> = java.util.HashSet<T>()
+public fun <T> hashSetOf(vararg elements: T): java.util.HashSet<T> {
+    val result = java.util.HashSet<T>(mapCapacity(elements.size))
+    for (element in elements) result.add(element)
+    return result
+}
+
 // Official JVM consumers link this overload on SetsKt with an Object[] ABI.
 public fun <T> linkedSetOf(vararg elements: T): java.util.LinkedHashSet<T> {
     val result = java.util.LinkedHashSet<T>(elements.size)
