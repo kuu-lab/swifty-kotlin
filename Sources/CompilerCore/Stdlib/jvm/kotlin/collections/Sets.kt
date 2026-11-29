@@ -33,7 +33,7 @@ public fun <T> mutableSetOf(vararg elements: T): MutableSet<T> {
 
 public inline fun <T> hashSetOf(): java.util.HashSet<T> = java.util.HashSet<T>()
 public fun <T> hashSetOf(vararg elements: T): java.util.HashSet<T> {
-    val result = java.util.HashSet<T>()
+    val result = java.util.HashSet<T>(mapCapacity(elements.size))
     for (element in elements) result.add(element)
     return result
 }
