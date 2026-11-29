@@ -438,7 +438,7 @@ extension JVMFunctionBuilder {
         )
     }
 
-    func durationValueClassPlusCall(_ args: [CallArgument], receiver: ExprID?, receiverValue: JVMValue?, id: ExprID) throws -> JVMIntrinsicResult? {
+    func durationValueClassPlusCall(_ args: [CallArgument], receiver: ExprID?, receiverValue: JVMValue?, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
         guard args.count == 1, !args[0].isSpread,
               let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
               let symbol = program.sema.symbols.symbol(callee),
@@ -450,9 +450,11 @@ extension JVMFunctionBuilder {
         else { return nil }
         let lhs = try durationRawValue(receiverValue)
         let rhs = try durationRawValue(requireValue(args[0].expr))
+        let resolved = try expectedResult ?? program.expressionType(id)
+        let resolvedResult = resolved.referenceName == "kotlin/time/Duration" && resolved.isNullable ? .long : resolved
         return JVMIntrinsicResult(value: try jdkCall(
             "kotlin/time/Duration", "plus-LRDsOJo", [.long, .long], .long,
-            arguments: [lhs, rhs], resolved: program.expressionType(id)
+            arguments: [lhs, rhs], resolved: resolvedResult
         ))
     }
 
@@ -582,7 +584,7 @@ extension JVMFunctionBuilder {
     }
 
     func textLibraryCall(_ args: [CallArgument], receiver: ExprID? = nil, receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
-        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: receiverValue, id: id) {
+        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: receiverValue, id: id, expectedResult: expectedResult) {
             return result
         }
         guard let binding = program.sema.bindings.callBinding(for: id),
