@@ -36,6 +36,19 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias EmitLambdaParameterRange = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
+    private typealias ScanLambdaParameterRanges = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, EmitLambdaParameterRange, Int, UInt8
+    ) -> UInt64
+
+    private final class LambdaParameterScanState {
+        let tokens: UnsafeBufferPointer<Token>
+        var ranges: [Range<Int>] = []
+
+        init(tokens: UnsafeBufferPointer<Token>) {
+            self.tokens = tokens
+        }
+    }
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -50,6 +63,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let lambdaParameterRanges: ScanLambdaParameterRanges
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -111,6 +125,18 @@ enum LeanParser {
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         let token = tokens[index]
         return tokenCode(token.kind).rawValue | (token.kind.isLabelName ? 512 : 0)
+    }
+
+    private static let readLambdaParameterToken: ReadToken = { state, index in
+        let scan = Unmanaged<LambdaParameterScanState>.fromOpaque(state).takeUnretainedValue()
+        guard scan.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        return tokenCode(scan.tokens[index].kind).rawValue
+    }
+
+    private static let emitLambdaParameterRange: EmitLambdaParameterRange = { state, start, finish in
+        guard start >= 0, finish >= start else { return }
+        let scan = Unmanaged<LambdaParameterScanState>.fromOpaque(state).takeUnretainedValue()
+        scan.ranges.append(start ..< finish)
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
@@ -229,6 +255,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -245,7 +272,8 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
         return nil
@@ -697,6 +725,39 @@ enum LeanParser {
             )
         }
         return decodeScan(result, parser: parser)
+    }
+
+    static func lambdaParameterRanges(
+        in tokens: [Token], preservingEmptyRanges: Bool, diagnostics: DiagnosticEngine?
+    ) -> [Range<Int>]? {
+        guard !tokens.isEmpty else { return [] }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        var ranges: [Range<Int>] = []
+        let count = tokens.withUnsafeBufferPointer { buffer -> UInt64 in
+            let scan = LambdaParameterScanState(tokens: buffer)
+            let result = withExtendedLifetime(scan) {
+                bindings.lambdaParameterRanges(
+                    Unmanaged.passUnretained(scan).toOpaque(),
+                    readLambdaParameterToken,
+                    emitLambdaParameterRange,
+                    buffer.count,
+                    preservingEmptyRanges ? 1 : 0
+                )
+            }
+            guard let reportedCount = Int(exactly: result), reportedCount == scan.ranges.count else {
+                return UInt64.max
+            }
+            ranges = scan.ranges
+            return result
+        }
+        guard Int(exactly: count) == ranges.count else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        return ranges
     }
 
     static func canStartTypeArguments(_ parser: KotlinParser, hasAnchorToken: Bool) -> Bool? {
