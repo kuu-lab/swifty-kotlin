@@ -96,7 +96,11 @@ extension JVMClasspathIndex {
               let signature = method.genericSignature
         else { return nil }
 
-        let canUseGenericMembers = !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
+        let isJavaOptionalFactory = method.owner == "java/util/Optional"
+            && ["empty", "of", "ofNullable"].contains(method.name)
+        let isJavaOptionalOf = method.owner == "java/util/Optional" && method.name == "of"
+        let canUseGenericMembers = isJavaOptionalFactory
+            || !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
         var remaining = signature[...]
         var methodTypeParameters: [String] = []
         var methodBounds: [(name: String, type: String)] = []
@@ -150,9 +154,11 @@ extension JVMClasspathIndex {
                 let mappedCollections = ["java/util/List", "java/util/Set", "java/util/Map"]
                 let javaGenerics = ["java/lang/Class", "java/util/concurrent/Callable", "java/lang/Iterable", "java/lang/Comparable"]
                 let hasTypeParameters = classes[name]?.classTypeParameterNames.isEmpty == false
+                let isOptionalFactoryResult = isJavaOptionalFactory && name == method.owner
                 guard depth == 0 && mappedCollections.contains(name)
                     || canUseGenericMembers && (!source.contains("<") || mappedCollections.contains(name)
-                        || javaGenerics.contains(name) || hasTypeParameters && !name.hasPrefix("java/"))
+                        || javaGenerics.contains(name) || hasTypeParameters && !name.hasPrefix("java/")
+                        || isOptionalFactoryResult)
                 else { return nil }
                 source = String(source.prefix { $0 != "<" })
                 remaining.removeFirst()
@@ -251,8 +257,13 @@ extension JVMClasspathIndex {
         remaining.removeFirst()
 
         var parameters: [String] = []
-        for carrier in method.parameters {
-            guard let parameter = parseType(carrier) else { return nil }
+        for (index, carrier) in method.parameters.enumerated() {
+            guard var parameter = parseType(carrier) else { return nil }
+            if isJavaOptionalOf, index == 0,
+               let typeParameter = methodTypeParameters.first,
+               parameter == "`\(typeParameter)`" {
+                parameter += " & kotlin.Any"
+            }
             parameters.append(parameter)
         }
         guard remaining.first == ")" else { return nil }

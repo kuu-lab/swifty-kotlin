@@ -197,8 +197,7 @@ extension CallTypeChecker {
                 continue
             }
             let nonNullParameterType = sema.types.makeNonNullable(parameterType)
-            guard case let .primitive(primitive, _) = sema.types.kind(of: nonNullParameterType)
-            else {
+            guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(parameterType) else {
                 continue
             }
             if primitive == .int {
@@ -375,8 +374,7 @@ extension CallTypeChecker {
                 return nil
             }
             let nonNullParameterType = sema.types.makeNonNullable(parameterType)
-            guard case let .primitive(primitive, _) = sema.types.kind(of: nonNullParameterType)
-            else {
+            guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(parameterType) else {
                 continue
             }
             if primitive == .uint {
@@ -402,7 +400,7 @@ extension CallTypeChecker {
     ) -> Bool {
         let values = integerLiteralValues(exprID, ast: ctx.ast)
         let types = ctx.sema.types
-        guard case let .primitive(primitive, _) = types.kind(of: types.makeNonNullable(parameterType)) else {
+        guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameterType) else {
             return false
         }
         if let value = values.signed {

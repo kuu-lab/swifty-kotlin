@@ -12,6 +12,7 @@ extension JVMBackendTests {
             let execution = try java(mode == .jvmJar
                 ? ["-jar", root.appendingPathComponent("hello.jar").path]
                 : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            #expect(execution.exitCode == 0)
             #expect(Array(execution.stdout.utf8) == Array(expected.utf8))
             #expect(execution.stderr.isEmpty)
         }
