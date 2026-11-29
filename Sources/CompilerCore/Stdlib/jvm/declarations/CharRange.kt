@@ -1,7 +1,7 @@
 package kotlin.ranges
 
 open class CharProgression : Iterable<Char> {
-    override fun iterator(): kotlin.collections.Iterator<Char> = null!!
+    override fun iterator(): kotlin.collections.CharIterator = null!!
     constructor(start: Char, endInclusive: Char, step: Int)
     val first: Char get() = 'a'
     val last: Char get() = 'a'
