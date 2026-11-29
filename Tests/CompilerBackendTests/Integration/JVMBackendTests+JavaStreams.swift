@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -59,13 +60,28 @@ extension JVMBackendTests {
             println(Optional.of("value").get())
             println(Optional.of("value").orElse("fallback"))
             println(Optional.of(42).orElse(0))
+            println(Optional.ofNullable<String?>(null).isPresent())
             println(Optional.empty<String>().orElse("empty"))
             println(OptionalInt.of(42).orElse(0))
             println(OptionalLong.of(43L).orElse(0L))
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\nvalue\n42\nempty\n42\n43\n2.5\n1\n", mode: mode)
+        """, "value\nvalue\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func javaOptionalOfRejectsNullableValue(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            import java.util.Optional
+            fun main() { Optional.of<String?>(null) }
+            """, root: root, mode: mode)
+            #expect(result.0 != 0)
+            assertExpectedDiagnostics([
+                .error("KSWIFTK-SEMA-BOUND", containing: "Type argument does not satisfy upper bound constraint.")
+            ], in: result.1)
+        }
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

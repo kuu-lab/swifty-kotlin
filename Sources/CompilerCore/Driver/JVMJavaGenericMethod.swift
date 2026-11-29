@@ -98,6 +98,8 @@ extension JVMClasspathIndex {
 
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
+        let requiresNonNullOptionalFactoryTypeParameter = method.owner == "java/util/Optional"
+            && method.name == "of"
         let canUseGenericMembers = isJavaOptionalFactory
             || !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
         var remaining = signature[...]
@@ -238,7 +240,7 @@ extension JVMClasspathIndex {
                 }
                 if remaining.first != ":" {
                     let objectBound = "Ljava/lang/Object;"
-                    if remaining.hasPrefix(objectBound) {
+                    if remaining.hasPrefix(objectBound) && !requiresNonNullOptionalFactoryTypeParameter {
                         remaining = remaining.dropFirst(objectBound.count)
                     } else {
                         guard appendBound() else { return nil }
