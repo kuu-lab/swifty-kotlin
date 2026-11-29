@@ -1009,7 +1009,7 @@ final class JVMFunctionBuilder {
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
             if !scopes.contains(where: { $0[name] != nil }), let property = propertyBinding(id) {
-                return try propertyCompound(property, receiver: instance(id), op: op, rhs: rhs, id: id)
+                return try propertyCompound(property, receiver: instance(id, property: property), op: op, rhs: rhs, id: id)
             }
             let local = try lookup(name)
             let loaded = try readLocal(local), old = try value(loaded.type)

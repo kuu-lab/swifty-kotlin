@@ -2,16 +2,28 @@ import Foundation
 
 extension JVMFunctionBuilder {
     func instance(_ id: ExprID) throws -> JVMValue {
-        let receiver = try unconvertedInstance(id)
-        if propertyBinding(id)?.getter.isStatic == true { return receiver }
-        let objectName = memberDispatchOwner(id)
+        let property: JVMProperty?
+        if case .compoundAssign = arena.expr(id) {
+            property = nil
+        } else {
+            property = propertyBinding(id)
+        }
+        return try instance(id, property: property, memberOwner: memberDispatchOwner(id))
+    }
+    func instance(_ id: ExprID, property: JVMProperty) throws -> JVMValue {
+        try instance(id, property: property, memberOwner: property.getter.owner)
+    }
+    func instance(_ id: ExprID, property: JVMProperty?, memberOwner: String?) throws -> JVMValue {
+        let receiver = try unconvertedInstance(id, property: property, memberOwner: memberOwner)
+        if property?.getter.isStatic == true { return receiver }
+        let objectName = memberOwner
         guard let objectName, !isMemberReceiver(receiver, owner: objectName) else { return receiver }
         // A smart-cast implicit receiver retains its original physical local
         // type. Narrow it to the selected member's owner before invocation.
         return try convert(receiver, to: .reference(objectName, nullable: false))
     }
-    func unconvertedInstance(_ id: ExprID) throws -> JVMValue {
-        if let property = propertyBinding(id), property.getter.isStatic {
+    func unconvertedInstance(_ id: ExprID, property: JVMProperty?, memberOwner: String?) throws -> JVMValue {
+        if let property, property.getter.isStatic {
             guard let receiverType = property.getter.parameters.first else {
                 return try constant(.null, .reference("java/lang/Object", nullable: true))
             }
@@ -19,9 +31,28 @@ extension JVMFunctionBuilder {
             return try convert(receiver, to: receiverType)
         }
         let bindings = program.sema.bindings
+        if let property {
+            let propertyOwner = property.getter.owner
+            let compoundAssignment: Bool
+            if case .compoundAssign = arena.expr(id) {
+                compoundAssignment = true
+            } else {
+                compoundAssignment = false
+            }
+            if !compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let extensionValue, isMemberReceiver(extensionValue, owner: propertyOwner) { return extensionValue }
+            if let thisValue, !beforeDelegation, isMemberReceiver(thisValue, owner: propertyOwner) { return thisValue }
+            if compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            if let lexical = program.classes.values.first(where: { $0.name == propertyOwner }),
+               let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+        }
         // An object-member import binds its singleton independently of the
         // active extension receiver, even when their nominal types match.
-        if let symbol = bindings.callBinding(for: id)?.dispatchReceiverSymbol,
+        if property == nil, let symbol = bindings.callBinding(for: id)?.dispatchReceiverSymbol,
            let object = program.classes[symbol], object.isObject {
             // During singleton initialization its contextual this is already
             // available before the static singleton field is assigned.
@@ -29,8 +60,16 @@ extension JVMFunctionBuilder {
                !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
             return try singleton(object)
         }
-        if let symbol = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol, let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
-        let objectName = memberDispatchOwner(id)
+        if property == nil {
+            let dispatchReceiver: SymbolID?
+            if case .compoundAssign = arena.expr(id) {
+                dispatchReceiver = bindings.callBinding(for: id)?.dispatchReceiverSymbol
+            } else {
+                dispatchReceiver = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol
+            }
+            if let symbol = dispatchReceiver, let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+        }
+        let objectName = memberOwner
         // For an unqualified ordinary member, the extension receiver precedes
         // the dispatch owner even when both have the same nominal type.
         // This also selects the closest owner for a member-extension callee;
@@ -39,7 +78,6 @@ extension JVMFunctionBuilder {
            isMemberReceiver(extensionValue, owner: objectName) { return extensionValue }
         if let thisValue, let owner, !beforeDelegation {
             if objectName == owner.name { return thisValue }
-            if propertyBinding(id)?.getter.owner == owner.name { return thisValue }
         }
         if let name = objectName, let lexical = program.classes.values.first(where: { $0.name == name }), let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
         if let name = objectName, let object = program.classes.values.first(where: { $0.name == name && $0.isObject }) { return try singleton(object) }
@@ -60,6 +98,7 @@ extension JVMFunctionBuilder {
            let method = program.methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? program.textLibraryMethods[symbol]?.method {
             return method.owner
         }
+        if case .compoundAssign = arena.expr(id) { return nil }
         return propertyBinding(id)?.getter.owner
     }
     func isMemberReceiver(_ value: JVMValue, owner: String) -> Bool {

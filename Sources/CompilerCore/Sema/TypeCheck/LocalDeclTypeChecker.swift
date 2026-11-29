@@ -542,9 +542,16 @@ final class LocalDeclTypeChecker {
             )
             ctx.sema.bindings.bindIdentifier(id, symbol: writeSymbol)
             driver.helpers.checkDeprecation(
-                for: writeSymbol, sema: ctx.sema, interner: interner,
-                range: range, diagnostics: ctx.sema.diagnostics
+                for: member.symbol, sema: ctx.sema, interner: interner,
+                range: range, diagnostics: ctx.sema.diagnostics,
+                annotationUseSiteTarget: "set"
             )
+            if writeSymbol != member.symbol {
+                driver.helpers.checkDeprecation(
+                    for: writeSymbol, sema: ctx.sema, interner: interner,
+                    range: range, diagnostics: ctx.sema.diagnostics
+                )
+            }
             driver.helpers.checkOptIn(
                 for: writeSymbol, ctx: ctx, range: range,
                 diagnostics: ctx.sema.diagnostics
