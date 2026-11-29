@@ -1,6 +1,10 @@
 package kotlin.collections
 
 @kotlin.internal.InlineOnly
+public inline operator fun <K, V> MutableMap<K, V>.iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> =
+    entries.iterator()
+
+@kotlin.internal.InlineOnly
 public inline fun <K, V> Map<out K, V>.isNotEmpty(): Boolean = !isEmpty()
 
 @kotlin.internal.InlineOnly
