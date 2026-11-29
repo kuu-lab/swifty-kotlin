@@ -1,13 +1,22 @@
 package kotlin.ranges
 
-class CharRange: Iterable<Char> {
-    override fun iterator(): kotlin.collections.Iterator<Char> = null!!
-    constructor(start: Char, endInclusive: Char)
+open class CharProgression : Iterable<Char> {
+    override fun iterator(): kotlin.collections.CharIterator = null!!
+    constructor(start: Char, endInclusive: Char, step: Int)
     val first: Char get() = 'a'
     val last: Char get() = 'a'
+    val step: Int get() = 1
+    open fun isEmpty(): Boolean = false
+    companion object {
+        fun fromClosedRange(rangeStart: Char, rangeEnd: Char, step: Int): CharProgression = null!!
+    }
+}
+
+class CharRange: CharProgression {
+    constructor(start: Char, endInclusive: Char): super(start, endInclusive, 1)
     val start: Char get() = 'a'
     val endInclusive: Char get() = 'a'
-    fun isEmpty(): Boolean = false
+    override fun isEmpty(): Boolean = false
     operator fun contains(value: Char): Boolean = false
     override fun toString(): String = null!!
 }

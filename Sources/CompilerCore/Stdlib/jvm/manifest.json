@@ -767,6 +767,11 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/CharIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/JavaArrayList.kt",
       "virtualPath": "<kswiftk-jvm>/javaArrayList.kt",
       "excludeFromStdlibBuild": false
