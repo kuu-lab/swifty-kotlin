@@ -89,7 +89,8 @@ extension JVMFunctionBuilder {
                 let path = info.fqName.map(context.interner.resolve)
                 if path == ["kotlin", "reflect", "full", "superclasses"] { return "superclasses" }
                 if path == ["kotlin", "reflect", "KClass", "supertypes"] { return "supertypes" }
-                if info.kind == .property || sema.symbols.propertySymbol(forAccessor: selected) != nil
+                if info.kind == .backingField || info.kind == .property
+                    || sema.symbols.propertySymbol(forAccessor: selected) != nil
                     || sema.symbols.accessorOwnerProperty(for: selected) != nil { return nil }
             }
         }

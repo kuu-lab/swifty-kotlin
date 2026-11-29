@@ -36,8 +36,8 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
             return result
         }
     override fun equals(other: Any?): Boolean =
-        other is RuntimeType && classifier == other.classifier && arguments == other.arguments && isMarkedNullable == other.isMarkedNullable
-    override fun hashCode(): Int = runtimeTypeHash(toString())
+        (other is RuntimeType || other is RuntimeClassType) && runtimeTypeEquals(this, other as KType)
+    override fun hashCode(): Int = runtimeTypeHash(this)
     override fun toString(): String = renderRuntimeType(metadata, type, parameters)
 }
 internal class RuntimeTypeParameter(private val metadata: RuntimeMetadata, private val node: Proto): KTypeParameter {
@@ -58,6 +58,10 @@ private fun runtimeTypeHash(value: String): Int {
     for (character in value) hash = hash * 31 + character.code
     return hash
 }
+private fun runtimeTypeEquals(left: KType, right: KType): Boolean =
+    left.classifier == right.classifier && left.arguments == right.arguments && left.isMarkedNullable == right.isMarkedNullable
+private fun runtimeTypeHash(type: KType): Int =
+    ((type.classifier?.hashCode() ?: 0) * 31 + type.arguments.hashCode()) * 31 + type.isMarkedNullable.hashCode()
 internal class RuntimeClassType(
     private val owner: Any,
     private val metadata: RuntimeMetadata? = null,
@@ -79,9 +83,8 @@ internal class RuntimeClassType(
 
     override val classifier: KClassifier get() = ClassReference(owner as java.lang.Class<Any>)
     override fun equals(other: Any?): Boolean =
-        other is RuntimeClassType && classifier == other.classifier &&
-            isMarkedNullable == other.isMarkedNullable && arguments == other.arguments
-    override fun hashCode(): Int = (classifier.hashCode() * 31 + arguments.hashCode()) * 31 + isMarkedNullable.hashCode()
+        (other is RuntimeClassType || other is RuntimeType) && runtimeTypeEquals(this, other as KType)
+    override fun hashCode(): Int = runtimeTypeHash(this)
     override fun toString(): String {
         val name = ClassReference(owner as java.lang.Class<Any>).qualifiedName ?: __jvmClassName(owner)
         val projections = if (arguments.isEmpty()) "" else arguments.joinToString(", ", "<", ">") { projection ->
@@ -123,7 +126,10 @@ private fun javaRuntimeProjection(type: Any): KTypeProjection {
         val lower = __jvmWildcardLowerBounds(type)
         if (lower.isNotEmpty()) return KTypeProjection.contravariant(javaRuntimeType(lower[0]))
         val upper = __jvmWildcardUpperBounds(type)
-        if (upper.isEmpty() || upper.size == 1 && __jvmClassName(upper[0]) == "java.lang.Object") return KTypeProjection.STAR
+        if (upper.isEmpty() || upper.size == 1 &&
+            __jvmClassInstance(__jvmLoadClass("java.lang.Class", false, null), upper[0]) &&
+            __jvmClassName(upper[0]) == "java.lang.Object"
+        ) return KTypeProjection.STAR
         return KTypeProjection.covariant(javaRuntimeType(upper[0]))
     }
     return KTypeProjection.invariant(javaRuntimeType(type))

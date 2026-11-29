@@ -10,6 +10,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let source = """
             import kotlin.reflect.full.superclasses as officialParents
+            import kotlin.reflect.full.superclasses as field
             import kotlin.reflect.KClass
             import custom.superclasses
             import custom.customParentCount
@@ -21,10 +22,18 @@ extension JVMBackendTests {
             interface Marker
             open class Box<T>
             class StringBox : Box<String>()
+            class PlainFunctionBox : Box<(String) -> Int>()
+            class ReceiverFunctionBox : Box<String.() -> Int>()
+            class Counter {
+                val count: Int = 7
+                    get() = field
+            }
             open class Base<T>
             class Child<T> : Base<T>()
 
             fun childSupertype(): kotlin.reflect.KType = Child::class.supertypes.single()
+            fun plainFunctionSupertype(): kotlin.reflect.KType = PlainFunctionBox::class.supertypes.single()
+            fun receiverFunctionSupertype(): kotlin.reflect.KType = ReceiverFunctionBox::class.supertypes.single()
 
             fun main() {
                 println(Dog::class.officialParents.map { it.simpleName })
@@ -38,6 +47,7 @@ extension JVMBackendTests {
                 println(Dog::class.superclasses.map { it.simpleName })
                 println(Dog::class.customParentCount())
                 println(customReadCount)
+                println(Counter().count)
             }
             """
             let additionalSources = [
@@ -71,11 +81,14 @@ extension JVMBackendTests {
             [String]
             1
             2
+            7
             """ + "\n"
 
             try """
             import java.lang.reflect.Method;
             import java.util.List;
+            import java.util.HashSet;
+            import java.util.Set;
 
             public final class ReflectionProbe {
                 public static void main(String[] args) throws Exception {
@@ -89,6 +102,14 @@ extension JVMBackendTests {
                     Object second = Class.forName("HelloKt").getMethod("childSupertype").invoke(null);
                     System.out.println(type.equals(second));
                     System.out.println(type.hashCode() == second.hashCode());
+                    Object plain = Class.forName("HelloKt").getMethod("plainFunctionSupertype").invoke(null);
+                    Object receiver = Class.forName("HelloKt").getMethod("receiverFunctionSupertype").invoke(null);
+                    System.out.println(plain.equals(receiver));
+                    System.out.println(receiver.equals(plain));
+                    System.out.println(plain.hashCode() == receiver.hashCode());
+                    Set<Object> set = new HashSet<>();
+                    set.add(plain);
+                    System.out.println(set.contains(receiver));
                 }
             }
             """.write(to: root.appendingPathComponent("ReflectionProbe.java"), atomically: true, encoding: .utf8)
@@ -110,7 +131,7 @@ extension JVMBackendTests {
 
             let officialProbe = try java(["-cp", probeClasses.path + ":" + app + ":" + (try m11Runtime()), "ReflectionProbe"])
             #expect(officialProbe.exitCode == 0, "\(officialProbe.stderr)")
-            #expect(officialProbe.stdout == "true\ntrue\ntrue\n")
+            #expect(officialProbe.stdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
             let ownProbe = try java(["-cp", probeClasses.path + ":" + app + ":" + ownStdlib.path, "ReflectionProbe"])
             #expect(ownProbe.exitCode == 0, "\(ownProbe.stderr)")
             #expect(ownProbe.stdout == officialProbe.stdout)

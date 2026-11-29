@@ -15,12 +15,18 @@ extension JVMBackendTests {
             class ManyParents : \(parentNames.joined(separator: ", "))
             """
             try fixture.write(to: root.appendingPathComponent("Fixture.kt"), atomically: true, encoding: .utf8)
-            let kotlinc = try jvmTool("kotlinc", ["Fixture.kt", "-d", "fixture.jar"], root: root)
+            let kotlinc = try jvmTool("kotlinc", ["-Xuse-type-table", "Fixture.kt", "-d", "fixture.jar"], root: root)
             try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
 
             let source = """
             import fixture.ManyParents
             import kotlin.reflect.full.*
+            import kotlin.reflect.KType
+
+            interface Marker
+
+            fun markerSupertype(): KType = Marker::class.supertypes.single()
+            fun implicitAnySupertype(): KType = ManyParents::class.supertypes.last()
 
             fun main() {
                 val types = ManyParents::class.supertypes
@@ -39,6 +45,28 @@ extension JVMBackendTests {
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
             let app = root.appendingPathComponent("hello.jar").path
             let classpath = app + ":" + root.appendingPathComponent("fixture.jar").path
+            try """
+            import java.util.HashSet;
+            import java.util.Set;
+
+            public final class ReflectionProbe {
+                public static void main(String[] args) throws Exception {
+                    Class<?> hello = Class.forName("HelloKt");
+                    Object metadataAny = hello.getMethod("markerSupertype").invoke(null);
+                    Object runtimeAny = hello.getMethod("implicitAnySupertype").invoke(null);
+                    System.out.println(metadataAny.equals(runtimeAny));
+                    System.out.println(runtimeAny.equals(metadataAny));
+                    System.out.println(metadataAny.hashCode() == runtimeAny.hashCode());
+                    Set<Object> set = new HashSet<>();
+                    set.add(metadataAny);
+                    System.out.println(set.contains(runtimeAny));
+                }
+            }
+            """.write(to: root.appendingPathComponent("ReflectionProbe.java"), atomically: true, encoding: .utf8)
+            let probeClasses = root.appendingPathComponent("probe-classes")
+            try FileManager.default.createDirectory(at: probeClasses, withIntermediateDirectories: true)
+            let probeCompilation = try jvmTool("javac", ["-d", probeClasses.path, "ReflectionProbe.java"], root: root)
+            try #require(probeCompilation.exitCode == 0, "\(probeCompilation.stderr)")
             let official = try java(["-cp", classpath + ":" + (try m11Runtime()), "HelloKt"])
             #expect(official.exitCode == 0, "\(official.stderr)")
             #expect(official.stdout.contains("Parent127"))
@@ -50,6 +78,12 @@ extension JVMBackendTests {
             #expect(own.exitCode == 0, "\(own.stderr)")
             #expect(own.stdout == official.stdout)
             #expect(own.stderr.isEmpty)
+            let officialProbe = try java(["-cp", probeClasses.path + ":" + classpath + ":" + (try m11Runtime()), "ReflectionProbe"])
+            #expect(officialProbe.exitCode == 0, "\(officialProbe.stderr)")
+            #expect(officialProbe.stdout == "true\ntrue\ntrue\ntrue\n")
+            let ownProbe = try java(["-cp", probeClasses.path + ":" + classpath + ":" + ownStdlib.path, "ReflectionProbe"])
+            #expect(ownProbe.exitCode == 0, "\(ownProbe.stderr)")
+            #expect(ownProbe.stdout == officialProbe.stdout)
         }
     }
 }
