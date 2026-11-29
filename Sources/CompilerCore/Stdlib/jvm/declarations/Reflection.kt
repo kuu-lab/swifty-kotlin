@@ -41,6 +41,7 @@ interface KDeclarationContainer {
 interface KClass<T>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val simpleName: String?
     val qualifiedName: String?
+    val supertypes: List<KType>
     val constructors: Collection<KFunction<T>>
     val nestedClasses: Collection<KClass<*>>
     val objectInstance: T?

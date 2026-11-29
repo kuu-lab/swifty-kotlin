@@ -39,3 +39,13 @@ fun KClass<*>.isSubclassOf(base: KClass<*>): Boolean =
     isClassSubclassOf(getJavaClass(this), getJavaClass(base))
 fun KClass<*>.isSuperclassOf(derived: KClass<*>): Boolean =
     isClassSubclassOf(getJavaClass(derived), getJavaClass(this))
+
+public val KClass<*>.superclasses: List<KClass<*>>
+    get() {
+        val result = mutableListOf<KClass<*>>()
+        for (supertype in supertypes) {
+            val classifier = supertype.classifier as? KClass<*> ?: continue
+            result.add(classifier)
+        }
+        return result
+    }

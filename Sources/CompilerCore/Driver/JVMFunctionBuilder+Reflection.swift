@@ -79,6 +79,18 @@ extension JVMFunctionBuilder {
         return path[3]
     }
 
+    func reflectionHierarchyPropertyName(at id: ExprID) -> String? {
+        let sema = program.sema
+        guard let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee else { return nil }
+        let symbol = sema.symbols.propertySymbol(forAccessor: selected)
+            ?? sema.symbols.accessorOwnerProperty(for: selected)
+            ?? selected
+        guard let info = sema.symbols.symbol(symbol) else { return nil }
+        let path = info.fqName.map(context.interner.resolve)
+        guard path == ["kotlin", "reflect", "full", "superclasses"] else { return nil }
+        return path[3]
+    }
+
     private func reflectionHierarchyJVMMethod(_ name: String?) -> JVMForeignMethod? {
         guard let name else { return nil }
         let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)

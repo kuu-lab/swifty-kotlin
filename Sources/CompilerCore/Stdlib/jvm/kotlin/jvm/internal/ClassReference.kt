@@ -33,6 +33,27 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         for (nested in __jvmDeclaredClasses(jClass)) result.add(ClassReference(nested as java.lang.Class<Any>))
         return result
     }
+    override val supertypes: List<KType> get() {
+        if (metadata.isClass) {
+            val parameters = metadata.root.children(5)
+            val result = mutableListOf<KType>()
+            for (supertype in metadata.root.children(6)) {
+                result.add(RuntimeType(metadata, supertype, parameters))
+            }
+            for (supertypeID in metadata.root.packed(2)) {
+                val type = metadata.type(Proto(listOf(16, supertypeID)), 6, 2)
+                result.add(RuntimeType(metadata, type, parameters))
+            }
+            return result
+        }
+        val result = mutableListOf<KType>()
+        val superclass = __jvmClassSuperclass(jClass)
+        if (superclass != null) result.add(javaRuntimeType(superclass))
+        for (interfaceType in __jvmClassInterfaces(jClass)) {
+            result.add(javaRuntimeType(interfaceType))
+        }
+        return result
+    }
     override val objectInstance: T? get() {
         if ((flags and 448) != 320 && !isCompanion) return null
         for (memberField in __jvmDeclaredFields(jClass)) if (__jvmFieldName(memberField) == "INSTANCE") return __jvmFieldGet(memberField, null) as T?
