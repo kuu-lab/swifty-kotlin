@@ -462,6 +462,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let action := if argument == 0 then beginCallArgumentList kind else
         finishCallArgument kind (argument &&& 1 != 0) (argument &&& 2 != 0) (argument &&& 4 != 0)
       some action.code
+    | 43 => some (closeCallArguments (input.get position).kind).code
     | 28 => some (scanConstructorTail input position 0 (input.count - position + 1))
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)

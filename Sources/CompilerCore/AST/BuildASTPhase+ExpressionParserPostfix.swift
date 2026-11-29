@@ -387,17 +387,19 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func consumeCallArgumentsClose(open: Token) -> Token? {
-        if let close = consumeIf(.symbol(.rParen)) {
-            return close
-        }
-        if current() == nil {
+        switch LeanParser.callArgumentsCloseAction(current(), diagnostics: diagnostics) {
+        case .consumeOne:
+            return consume()
+        case .reportAtOpeningParen:
             diagnostics?.error(
                 "KSWIFTK-PARSE-0015",
                 "Expected ',' or ')' after call argument.",
                 range: open.range
             )
+            return nil
+        case .retain:
+            return nil
         }
-        return nil
     }
 
     func parseCallArgument(implicitLambdaLabel: InternedString? = nil) -> CallArgument? {
