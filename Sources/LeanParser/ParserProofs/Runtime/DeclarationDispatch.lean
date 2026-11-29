@@ -421,6 +421,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)
     | 30 => some (if scanWhenSubjectBackwards input position 0 input.count then 1 else 0)
+    | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
     | _ => none
   match result with
   | some index => index.toUSize + 1

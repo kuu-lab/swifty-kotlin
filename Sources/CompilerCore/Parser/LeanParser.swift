@@ -238,7 +238,7 @@ enum LeanParser {
         case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
-        case constructorTail, declarationHeaderNewline, whenSubjectTail
+        case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver
     }
 
     private static func lookahead(
@@ -290,6 +290,12 @@ enum LeanParser {
         let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
         return lookahead(parser, offset: offset, operation: .parens, argument: limit)
             .map { $0 - parser.stream.index } ?? offset
+    }
+
+    static func offsetAfterParenthesizedReceiver(_ parser: KotlinParser, from offset: Int, maxDistance: Int?) -> Int? {
+        let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
+        return lookahead(parser, offset: offset, operation: .parenthesizedReceiver, argument: limit, reader: readTokenKind)
+            .map { $0 - parser.stream.index }
     }
 
     static func offsetPastAnnotation(_ parser: KotlinParser, from offset: Int) -> Int? {
