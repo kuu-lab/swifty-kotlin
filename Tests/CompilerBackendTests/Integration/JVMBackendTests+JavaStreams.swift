@@ -92,8 +92,9 @@ extension JVMBackendTests {
             fun main() { println(Optional.of(42).orElse("fallback")) }
             """, root: root, mode: mode)
             #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+            assertExpectedDiagnostics([
+                .error("KSWIFTK-TYPE-0001", containing: "String <: Int")
+            ], in: result.1)
         }
     }
 
