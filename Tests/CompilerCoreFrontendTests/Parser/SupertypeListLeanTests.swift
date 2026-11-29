@@ -30,4 +30,15 @@ extension TypeArgumentsLeanParityTests {
         #expect(!stop.hasSeparator)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
+
+    @Test(arguments: [("class Box :", ":"), ("class Box : {}", "{")])
+    func missingSupertypeDiagnosticPointsToTheBoundary(source: String, boundary: Character) throws {
+        let (_, context) = try buildASTModule(from: source, includeStdlib: false)
+        assertExpectedDiagnostics([.error("KSWIFTK-PARSE-0020", containing: "Expected type after ':'.")], in: context)
+        let diagnostic = try #require(context.diagnosticsWithCode("KSWIFTK-PARSE-0020").first)
+        let position = try #require(source.firstIndex(of: boundary))
+        let offset = source[..<position].utf8.count
+        #expect(diagnostic.primaryRange?.start.offset == offset)
+        #expect(diagnostic.primaryRange?.end.offset == offset + 1)
+    }
 }
