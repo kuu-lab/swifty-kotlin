@@ -22,6 +22,32 @@ extension JVMProgramBuilder {
 }
 
 extension JVMFunctionBuilder {
+    func isStdlibLazyGetValue(_ symbol: SymbolID) -> Bool {
+        let symbols = program.sema.symbols
+        guard let declaration = symbols.symbol(symbol),
+              declaration.fqName.map(context.interner.resolve) == ["kotlin", "getValue"],
+              declaration.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true,
+              let signature = symbols.functionSignature(for: symbol),
+              let receiver = signature.receiverType,
+              case let .classType(type) = program.sema.types.kind(of: receiver),
+              let receiverSymbol = symbols.symbol(type.classSymbol)
+        else { return false }
+        return receiverSymbol.fqName.map(context.interner.resolve) == ["kotlin", "Lazy"]
+    }
+
+    func isImplicitLazyGetValue(_ symbol: SymbolID, id: ExprID, argumentCount: Int) -> Bool {
+        guard let declaration = program.sema.symbols.symbol(symbol),
+              declaration.fqName.map(context.interner.resolve) == ["kotlin", "collections", "getValue"],
+              argumentCount == 2,
+              let signature = program.sema.symbols.functionSignature(for: symbol),
+              signature.parameterTypes.count == argumentCount,
+              let receiverType = signature.receiverType,
+              case let .classType(receiverClass) = program.sema.types.kind(of: receiverType),
+              program.sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(context.interner.resolve) == ["kotlin", "Lazy"],
+              let receiver = implicitExtensionReceiver(id) else { return false }
+        return isMemberReceiver(receiver, owner: "kotlin/Lazy")
+    }
+
     func jdkCall(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ resultType: JVMValueType, receiver: JVMValue? = nil, arguments: [JVMValue] = [], interface: Bool = false, special: Bool = false, resolved: JVMValueType? = nil) throws -> JVMValue? {
         var args: [JVMValue] = []
         for (arg, type) in zip(arguments, parameters) { args.append(try convert(arg, to: type)) }

@@ -11,11 +11,12 @@ open class CharProgression(first: Char, last: Char, step: Int): Iterable<Char> {
     }
 }
 
-class CharRange: CharProgression {
+class CharRange: CharProgression, ClosedRange<Char>, OpenEndRange<Char> {
     constructor(start: Char, endInclusive: Char): super(start, endInclusive, 1)
-    val start: Char get() = 'a'
-    val endInclusive: Char get() = 'a'
+    override val start: Char get() = first
+    override val endInclusive: Char get() = last
+    override val endExclusive: Char get() = last
     override fun isEmpty(): Boolean = false
-    operator fun contains(value: Char): Boolean = false
+    override operator fun contains(value: Char): Boolean = false
     override fun toString(): String = null!!
 }

@@ -7,6 +7,13 @@ public interface ClosedRange<T : Comparable<T>> {
     public fun isEmpty(): Boolean = start > endInclusive
 }
 
+public interface OpenEndRange<T : Comparable<T>> {
+    public val start: T
+    public val endExclusive: T
+    public operator fun contains(value: T): Boolean = value >= start && value < endExclusive
+    public fun isEmpty(): Boolean = start >= endExclusive
+}
+
 external fun Byte.coerceAtLeast(minimumValue: Byte): Byte
 external fun Byte.coerceAtMost(maximumValue: Byte): Byte
 external fun Short.coerceAtLeast(minimumValue: Short): Short

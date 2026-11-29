@@ -31,7 +31,12 @@ extension JVMProgramBuilder {
             }
             let mapsDurationValues = owner == "kotlin/time/Duration" || owner == "kotlin/time/Duration$Companion"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
-            let result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
+            let result: JVMValueType
+            if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
+                result = .reference("java/lang/Character", nullable: false)
+            } else {
+                result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
+            }
             var explicitParameters = parameters
             for (index, declaration) in declarations.enumerated() where declaration.isVararg { explicitParameters[index] = parameters[index].referenceName?.hasPrefix("[") == true ? parameters[index] : .reference("[" + JVMClasspathIndex.boxed(parameters[index]).descriptor, nullable: false) }
             let params = (extensionReceiver.map { [$0] } ?? []) + explicitParameters
@@ -252,6 +257,7 @@ extension JVMProgramBuilder {
                     case let .funDecl(function):
                         guard let symbol = sema.bindings.declSymbol(for: id), let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                         let source = context.interner.resolve(function.name)
+                        if path == "<kswiftk-jvm>/delegates.kt", source == "getValue" { continue }
                         try method(symbol, owner: owner, name: source, declarations: function.valueParams, extensionReceiver: try signature.receiverType.map(type), staticMember: true)
                         if function.isInline { inlineDeclarations[symbol] = function }
                     case let .propertyDecl(property):
@@ -363,7 +369,22 @@ extension JVMProgramBuilder {
                 let factories: Set<String> = ["arrayListOf", "listOf", "listOfNotNull", "setOf", "setOfNotNull", "mapOf", "mutableListOf", "mutableSetOf", "hashSetOf", "linkedSetOf", "mutableMapOf", "emptyList", "emptySet", "emptyMap"]
                 try visit(file.topLevelDecls.filter { id in if case let .funDecl(f) = ast.arena.decl(id) { return factories.contains(context.interner.resolve(f.name)) }; return false }, path: "<kswiftk-jvm>/m20-factories-runtime.kt")
             }
-            if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") { try visit(file.topLevelDecls, path: path) }
+            if path == "<kswiftk-jvm>/rangeFunctions.kt" {
+                try visit(file.topLevelDecls.filter { id in
+                    guard case let .interfaceDecl(declaration) = ast.arena.decl(id) else { return false }
+                    return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
+                }, path: path)
+            } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
+                try visit(file.topLevelDecls, path: path)
+            }
+            if path == "<kswiftk-jvm>/delegates.kt" {
+                try visit(file.topLevelDecls.filter { id in
+                    switch ast.arena.decl(id) {
+                    case .classDecl, .interfaceDecl, .objectDecl: return true
+                    default: return false
+                    }
+                }, path: path)
+            }
         }
     }
 }

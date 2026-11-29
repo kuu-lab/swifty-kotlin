@@ -11,6 +11,10 @@ extension JVMBackendTests {
             let source = """
             fun main() {
                 try {
+                    val chars: CharRange = 'a'..'e'
+                    val open: OpenEndRange<Char> = chars
+                    println(open.start)
+                    println(('a'..'e' step 2).iterator().nextChar())
                     println(('a'..'e' step 2).toList())
                     println((CharProgression.fromClosedRange('f', 'a', -1) step 2).toList())
                 } catch (e: Throwable) {
@@ -27,7 +31,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "[a, c, e]\n[f, d, b]\n")
+            #expect(execution.stdout == "a\na\n[a, c, e]\n[f, d, b]\n")
             #expect(execution.stderr.isEmpty)
         }
     }

@@ -99,12 +99,13 @@ extension JVMFunctionBuilder {
     }
     func delegationIntrinsic(_ symbol: SemanticSymbol, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let knownNames = KnownCompilerNames(interner: context.interner)
-        guard symbol.fqName.count == 2, symbol.fqName[0] == knownNames.kotlin,
-              symbol.fqName[1] == context.interner.intern("lazy") else { return nil }
+        guard symbol.fqName.count == 2, symbol.fqName[0] == knownNames.kotlin else { return nil }
+        let name = context.interner.resolve(symbol.fqName[1])
+        guard name == "lazy" || name == "lazyOf" else { return nil }
         let signature = program.sema.symbols.functionSignature(for: symbol.id)!
         let types = try signature.parameterTypes.map(program.type)
         let ordered = try arguments(args, binding: program.sema.bindings.callBinding(for: id), parameters: types, declarations: nil, id: id)
-        return JVMIntrinsicResult(value: try jdkCall("kotlin/LazyKt", "lazy", types, .reference("kotlin/Lazy", nullable: false), arguments: ordered.values))
+        return JVMIntrinsicResult(value: try jdkCall("kotlin/LazyKt", name, types, .reference("kotlin/Lazy", nullable: false), arguments: ordered.values))
     }
 }
 

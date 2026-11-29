@@ -230,7 +230,8 @@
     {
       "path": "declarations/Delegates.kt",
       "virtualPath": "<kswiftk-jvm>/delegates.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/LazyKt"
     },
     {
       "path": "declarations/PropertyDelegates.kt",
@@ -771,13 +772,13 @@
       "onlyForStdlibBuild": true
     },
     {
-      "path": "declarations/IntIterator.kt",
-      "virtualPath": "<kswiftk-jvm>/m19-int-iterator.kt",
+      "path": "declarations/CharIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/CharIterator.kt",
-      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
+      "path": "declarations/IntIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-int-iterator.kt",
       "excludeFromStdlibBuild": true
     },
     {
@@ -883,16 +884,7 @@
       "path": "declarations/RangeFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/rangeFunctions.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/ranges/RangesKt",
-      "consumerIdentifiers": [
-        "ClosedRange",
-        "IntRange",
-        "coerceAtLeast",
-        "coerceAtMost",
-        "coerceIn",
-        "rangeTo",
-        "until"
-      ]
+      "runtimeFacade": "kotlin/ranges/RangesKt"
     },
     {
       "path": "declarations/IntProgressionFunctions.kt",
