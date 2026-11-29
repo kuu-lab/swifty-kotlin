@@ -2344,7 +2344,7 @@ final class ExprTypeChecker {
         expectedType: TypeID
     ) -> TypeID? {
         let sema = ctx.sema
-        guard case let .primitive(primitive, _) = sema.types.kind(of: sema.types.makeNonNullable(expectedType)),
+        guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(expectedType),
               primitive == .long || primitive == .byte || primitive == .short,
               let value = driver.callChecker.integerConstantExpressionValue(id, ast: ctx.ast)
         else { return nil }
@@ -2373,8 +2373,7 @@ final class ExprTypeChecker {
             ? defaultType
             : sema.types.longType
         guard let expectedType else { return inferredType }
-        let nonNullExpected = sema.types.makeNonNullable(expectedType)
-        guard case let .primitive(primitive, _) = sema.types.kind(of: nonNullExpected) else {
+        guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(expectedType) else {
             return inferredType
         }
         switch primitive {
@@ -2720,8 +2719,7 @@ final class ExprTypeChecker {
         guard let expectedType else {
             return inferredType
         }
-        let nonNullExpected = sema.types.makeNonNullable(expectedType)
-        guard case let .primitive(primitive, _) = sema.types.kind(of: nonNullExpected) else {
+        guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(expectedType) else {
             return inferredType
         }
         switch primitive {

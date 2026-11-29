@@ -70,8 +70,22 @@ extension JVMProgramBuilder {
                     "parseOrNull": "parseOrNull-FghU774",
                     "parseIsoStringOrNull": "parseIsoStringOrNull-FghU774",
                 ]
-                let methodName = owner == "kotlin/time/Duration$Companion" ? durationCompanionNames[name] ?? name : owner == "java/util/List" && name == "removeAt" ? "remove" : owner == "java/lang/StringBuilder" ? aliases[name] ?? name : name
-                try method(symbol, owner: owner, name: methodName, declarations: f.valueParams, interface: interface, adaptation: owner == "java/lang/StringBuilder" ? name : nil)
+                let methodName: String
+                if owner == "kotlin/collections/CharIterator", name == "next" {
+                    methodName = "nextChar"
+                } else if owner == "kotlin/time/Duration$Companion" {
+                    methodName = durationCompanionNames[name] ?? name
+                } else if owner == "java/util/List", name == "removeAt" {
+                    methodName = "remove"
+                } else if owner == "java/lang/StringBuilder" {
+                    methodName = aliases[name] ?? name
+                } else {
+                    methodName = name
+                }
+                let adaptation = owner == "kotlin/collections/CharIterator" && name == "next"
+                    ? "charIteratorNext"
+                    : owner == "java/lang/StringBuilder" ? name : nil
+                try method(symbol, owner: owner, name: methodName, declarations: f.valueParams, interface: interface, adaptation: adaptation)
             }
             for id in properties {
                 guard case let .propertyDecl(p) = ast.arena.decl(id), let symbol = sema.bindings.declSymbol(for: id), let semantic = sema.symbols.propertyType(for: symbol) else { continue }
@@ -355,8 +369,12 @@ extension JVMProgramBuilder {
                 let factories: Set<String> = ["arrayListOf", "listOf", "listOfNotNull", "setOf", "setOfNotNull", "mapOf", "mutableListOf", "mutableSetOf", "linkedSetOf", "mutableMapOf", "emptyList", "emptySet", "emptyMap"]
                 try visit(file.topLevelDecls.filter { id in if case let .funDecl(f) = ast.arena.decl(id) { return factories.contains(context.interner.resolve(f.name)) }; return false }, path: "<kswiftk-jvm>/m20-factories-runtime.kt")
             }
-            if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-")
-                || path == "<kswiftk-jvm>/rangeFunctions.kt" {
+            if path == "<kswiftk-jvm>/rangeFunctions.kt" {
+                try visit(file.topLevelDecls.filter { id in
+                    guard case let .interfaceDecl(declaration) = ast.arena.decl(id) else { return false }
+                    return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
+                }, path: path)
+            } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
                 try visit(file.topLevelDecls, path: path)
             }
             if path == "<kswiftk-jvm>/delegates.kt" {
@@ -444,6 +462,50 @@ extension JVMFunctionBuilder {
     func durationRawValue(_ value: JVMValue) throws -> JVMValue {
         guard value.type != .long, value.type.referenceName == "kotlin/time/Duration" else { return value }
         return try jdkCall("kotlin/time/Duration", "unbox-impl", [], .long, receiver: value)!
+    }
+
+    func durationValueClassProperty(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
+        let bindings = program.sema.bindings
+        let call = bindings.callBinding(for: id)?.chosenCallee
+        let accessorProperty = call.flatMap { accessor -> SymbolID? in
+            if let property = program.sema.symbols.propertySymbol(forAccessor: accessor)
+                ?? program.sema.symbols.accessorOwnerProperty(for: accessor) { return property }
+            guard let parent = program.sema.symbols.parentSymbol(for: accessor),
+                  program.sema.symbols.symbol(parent)?.kind == .property else { return nil }
+            return parent
+        }
+        let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
+        guard let symbol,
+              let fqName = program.sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve),
+              fqName.count == 4, Array(fqName.prefix(3)) == ["kotlin", "time", "Duration"],
+              fqName[3].hasPrefix("inWhole")
+        else { return nil }
+        let receiverValue = try requireValue(receiver)
+        let getter = "get" + fqName[3].prefix(1).uppercased() + fqName[3].dropFirst() + "-impl"
+        return try jdkCall(
+            "kotlin/time/Duration", getter, [.long], .long,
+            arguments: [try durationRawValue(receiverValue)], resolved: program.expressionType(id)
+        )
+    }
+
+    func durationValueClassPlusCall(_ args: [CallArgument], receiver: ExprID?, receiverValue: JVMValue?, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
+        guard args.count == 1, !args[0].isSpread,
+              let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+              let symbol = program.sema.symbols.symbol(callee),
+              context.interner.resolve(symbol.name) == "plus"
+        else { return nil }
+        let fqName = symbol.fqName.map(context.interner.resolve).joined(separator: "/")
+        guard fqName == "kotlin/time/Duration/plus",
+              let receiverValue = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id)
+        else { return nil }
+        let lhs = try durationRawValue(receiverValue)
+        let rhs = try durationRawValue(requireValue(args[0].expr))
+        let resolved = try expectedResult ?? program.expressionType(id)
+        let resolvedResult = resolved.referenceName == "kotlin/time/Duration" && resolved.isNullable ? .long : resolved
+        return JVMIntrinsicResult(value: try jdkCall(
+            "kotlin/time/Duration", "plus-LRDsOJo", [.long, .long], .long,
+            arguments: [lhs, rhs], resolved: resolvedResult
+        ))
     }
 
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
@@ -573,6 +635,9 @@ extension JVMFunctionBuilder {
     }
 
     func textLibraryCall(_ args: [CallArgument], receiver: ExprID? = nil, receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
+        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: receiverValue, id: id, expectedResult: expectedResult) {
+            return result
+        }
         guard let binding = program.sema.bindings.callBinding(for: id),
               program.inlineDeclarations[binding.chosenCallee] == nil,
               let entry = program.textLibraryMethods[binding.chosenCallee] else { return nil }
@@ -685,7 +750,12 @@ extension JVMFunctionBuilder {
         }
         if method.isSuspend || superReceiver != nil {
             guard !usesDefaults else { throw fail("Unsupported JVM library defaults for a suspend or super call.", id) }
-            let target = try superReceiver.map { try superMethod(method, receiver: $0) } ?? method
+            let target: JVMForeignMethod
+            if superReceiver != nil, entry.adaptation == "charIteratorNext" {
+                target = method
+            } else {
+                target = try superReceiver.map { try superMethod(method, receiver: $0) } ?? method
+            }
             var converted: [JVMValue] = []
             for (argument, parameter) in zip(actual, params) { converted.append(try convert(argument, to: parameter)) }
             let resultType = try expectedResult ?? program.expressionType(id)

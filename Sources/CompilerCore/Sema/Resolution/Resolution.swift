@@ -2216,9 +2216,7 @@ extension OverloadResolver {
         allowsImplicitIntegerCoercion: Bool,
         types: TypeSystem
     ) -> TypeID? {
-        guard case let .primitive(primitive, _) = types.kind(of: types.makeNonNullable(parameterType)) else {
-            return nil
-        }
+        guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameterType) else { return nil }
         if let value = argument.signedIntegerLiteral {
             if allowsImplicitIntegerCoercion,
                let coercedType = implicitSignedIntegerCoercionTargetType(

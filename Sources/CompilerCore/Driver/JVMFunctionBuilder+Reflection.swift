@@ -24,7 +24,8 @@ extension JVMFunctionBuilder {
     func lazyGetValueReference(_ id: ExprID, receiver: ExprID?, unbound: Bool) throws -> JVMValue {
         guard let function = functionType(id), function.contextReceivers.isEmpty,
               let binding = program.sema.bindings.callableReferenceBinding(for: id),
-              binding.boundContextParameterTypes.isEmpty else {
+              binding.boundContextParameterTypes.isEmpty,
+              let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee) else {
             throw fail("Missing JVM Lazy.getValue callable reference shape.", id)
         }
         let boundReceiver = unbound ? nil : try receiver.map(requireValue) ?? instance(id)
@@ -34,6 +35,8 @@ extension JVMFunctionBuilder {
         let inputTypes = try ([function.receiver].compactMap { $0 } + function.params).map(program.type)
         guard !inputTypes.isEmpty else { throw fail("Missing JVM Lazy.getValue receiver input.", id) }
         let resultType = try program.type(function.returnType)
+        let arity = inputTypes.count + (function.isSuspend ? 1 : 0)
+        guard arity <= 22 else { throw fail("JVM Lazy.getValue reference arity exceeds 22.", id) }
         let number = program.nextClosure
         program.nextClosure += 1
         let container = owner?.name ?? program.facadeName
@@ -51,15 +54,16 @@ extension JVMFunctionBuilder {
             owner: owner
         )
         helper.isStaticBody = true
+        helper.isSuspendBody = function.isSuspend
         let values = try helperRef.parameters.map { try helper.value($0) }
         let lazyReceiver = try helper.convert(values[0], to: lazyType)
         guard let result = try helper.jdkCall(
             "kotlin/Lazy", "getValue", [], .reference("java/lang/Object", nullable: true),
-            receiver: lazyReceiver, interface: true, resolved: resultType
+            receiver: lazyReceiver, interface: true, resolved: resultType == .unit ? nil : resultType
         ) else { throw fail("JVM Lazy.getValue callable reference returned no value.", id) }
-        helper.instructions.append(.returnValue(result))
+        helper.instructions.append(.returnValue(resultType == .unit ? nil : result))
         program.syntheticFunctions[container, default: []].append(helper.finish())
-        program.functionArities.insert(inputTypes.count)
+        program.functionArities.insert(arity)
         let name = container + "$LazyGetValueReference" + String(number)
         var closure = try program.closureClass(
             name,
@@ -67,16 +71,19 @@ extension JVMFunctionBuilder {
             inputs: inputTypes,
             result: resultType,
             helper: helperRef,
+            suspend: function.isSuspend,
             superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
         )
+        var flags: Int32 = 1
+        if !signature.isSuspend && function.isSuspend { flags |= 4 }
         try initializeReferenceSuperclass(
             &closure,
-            arity: inputTypes.count,
+            arity: arity,
             bound: boundReceiver,
             sourceOwner: "kotlin/LazyKt",
             sourceName: "getValue",
             sourceDescriptor: "(Lkotlin/Lazy;Ljava/lang/Object;Lkotlin/reflect/KProperty;)Ljava/lang/Object;",
-            flags: 1
+            flags: flags
         )
         program.closureClasses.append(closure)
         let object = try constructJDK(name, parameters: captures.map(\.type), arguments: captures)

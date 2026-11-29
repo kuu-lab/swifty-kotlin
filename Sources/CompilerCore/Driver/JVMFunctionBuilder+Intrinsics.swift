@@ -15,7 +15,7 @@ extension JVMProgramBuilder {
         guard let symbol = sema.symbols.symbol(symbolID), symbol.kind == .constructor,
               let parent = sema.symbols.parentSymbol(for: symbolID), classes[parent] == nil,
               let source = try? className(parent), let name = source == "kotlin/Any" ? "java/lang/Object" : JVMClasspathIndex.builtinName(source),
-              (name.hasPrefix("java/lang/") || ["java/util/NoSuchElementException", "java/util/AbstractCollection", "java/util/AbstractList", "java/util/AbstractSet", "java/util/AbstractMap", "java/util/ArrayList", "kotlin/collections/AbstractList", "kotlin/collections/AbstractSet", "kotlin/collections/IntIterator", "kotlin/NotImplementedError", "kotlin/UninitializedPropertyAccessException"].contains(name)), let signature = sema.symbols.functionSignature(for: symbolID),
+              (name.hasPrefix("java/lang/") || ["java/util/NoSuchElementException", "java/util/AbstractCollection", "java/util/AbstractList", "java/util/AbstractSet", "java/util/AbstractMap", "java/util/ArrayList", "kotlin/collections/AbstractList", "kotlin/collections/AbstractSet", "kotlin/collections/IntIterator", "kotlin/collections/CharIterator", "kotlin/NotImplementedError", "kotlin/UninitializedPropertyAccessException"].contains(name)), let signature = sema.symbols.functionSignature(for: symbolID),
               let parameters = try? signature.parameterTypes.map(type) else { return nil }
         return JVMForeignMethod(owner: name, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V", parameters: parameters, result: .reference(name, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
     }
@@ -33,6 +33,15 @@ extension JVMFunctionBuilder {
               let receiverSymbol = symbols.symbol(type.classSymbol)
         else { return false }
         return receiverSymbol.fqName.map(context.interner.resolve) == ["kotlin", "Lazy"]
+    }
+
+    func isImplicitLazyGetValue(_ symbol: SymbolID, id: ExprID, argumentCount: Int) -> Bool {
+        guard let declaration = program.sema.symbols.symbol(symbol),
+              declaration.fqName.map(context.interner.resolve) == ["kotlin", "collections", "getValue"],
+              argumentCount == 2,
+              program.sema.symbols.functionSignature(for: symbol)?.parameterTypes.count == argumentCount,
+              let receiver = implicitExtensionReceiver(id) else { return false }
+        return isMemberReceiver(receiver, owner: "kotlin/Lazy")
     }
 
     func jdkCall(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ resultType: JVMValueType, receiver: JVMValue? = nil, arguments: [JVMValue] = [], interface: Bool = false, special: Bool = false, resolved: JVMValueType? = nil) throws -> JVMValue? {

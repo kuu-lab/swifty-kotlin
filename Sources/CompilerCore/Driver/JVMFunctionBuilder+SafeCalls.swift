@@ -78,16 +78,23 @@ extension JVMFunctionBuilder {
         return ["asUByteArray", "asUShortArray", "asUIntArray", "asULongArray", "asByteArray", "asShortArray", "asIntArray", "asLongArray"].contains(parts[2])
     }
 
+    func lazyGetValueCall(_ receiver: JVMValue, args: [CallArgument], id: ExprID) throws -> JVMValue? {
+        guard args.count == 2, args.allSatisfy({ !$0.isSpread }) else {
+            throw fail("Invalid JVM Lazy.getValue call.", id)
+        }
+        let lazy = try convert(receiver, to: .reference("kotlin/Lazy", nullable: false))
+        for argument in args { _ = try requireValue(argument.expr) }
+        return try jdkCall(
+            "kotlin/Lazy", "getValue", [], .reference("java/lang/Object", nullable: true),
+            receiver: lazy, interface: true, resolved: program.expressionType(id)
+        )
+    }
+
     func memberExpression(_ id: ExprID, receiver: ExprID, name: InternedString, typeArgs: [TypeRefID], args: [CallArgument]) throws -> JVMValue? {
         if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-           isStdlibLazyGetValue(callee), args.count == 2, args.allSatisfy({ !$0.isSpread }) {
-            let lazy = try convert(requireValue(receiver), to: .reference("kotlin/Lazy", nullable: false))
-            for argument in args { _ = try requireValue(argument.expr) }
-            return try jdkCall(
-                "kotlin/Lazy", "getValue", [], .reference("java/lang/Object", nullable: true),
-                receiver: lazy, interface: true, resolved: program.expressionType(id)
-            )
+           isStdlibLazyGetValue(callee) {
+            return try lazyGetValueCall(requireValue(receiver), args: args, id: id)
         }
         if context.interner.resolve(name) == "isInitialized", args.isEmpty, let result = try lateinitInitialized(receiver) { return result }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
@@ -120,6 +127,9 @@ extension JVMFunctionBuilder {
             if let value = try primitiveCompanionValue(for: receiverSymbol) { return value }
             if let value = try importedCompanionValue(for: receiverSymbol) { return value }
         }
+        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
+            return result.value
+        }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
         let collectionOwners: Set<String> = ["java/lang/Iterable", "java/util/Iterator", "java/util/ListIterator", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/Map", "java/util/ArrayList", "kotlin/enums/EnumEntries"]
@@ -129,6 +139,7 @@ extension JVMFunctionBuilder {
            let result = try intrinsicMember(receiver, name: name, args: args, id: id) {
             return result.value
         }
+        if !arena.isExplicitCall(id), let result = try durationValueClassProperty(id, receiver: receiver) { return result }
         if !arena.isExplicitCall(id), let property = propertyBinding(id) {
             if let literal = property.field?.constantValue,
                let symbol = program.sema.bindings.identifierSymbol(for: receiver),

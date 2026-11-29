@@ -4,7 +4,7 @@ open class CharProgression: Iterable<Char> {
     internal constructor(first: Char, last: Char, step: Int)
     val first: Char get() = 'a'
     val last: Char get() = 'a'
-    val step: Int get() = 0
+    val step: Int get() = 1
     open fun isEmpty(): Boolean = false
     override fun iterator(): kotlin.collections.CharIterator = null!!
     companion object {
