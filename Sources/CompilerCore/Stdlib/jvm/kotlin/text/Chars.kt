@@ -21,6 +21,8 @@ public inline operator fun Char.dec(): Char = (this.code - 1).toChar()
 
 public fun Char.isHighSurrogate(): Boolean = this >= '\uD800' && this <= '\uDBFF'
 
+public fun Char.isSurrogate(): Boolean = this >= '\uD800' && this <= '\uDFFF'
+
 public fun Char.isLowSurrogate(): Boolean = this >= '\uDC00' && this <= '\uDFFF'
 
 public fun Char.isDigit(): Boolean = __jvmIsDigit(this)
