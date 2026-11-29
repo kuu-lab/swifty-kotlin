@@ -164,6 +164,13 @@ enum LeanParser {
         return controlFlowTokenCode(tokens[tokens.count - 1 - offset].kind).rawValue
     }
 
+    private static let readCallArgumentToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let kind = tokens[index].kind
+        return tokenCode(kind).rawValue | (kind.isLabelName ? 512 : 0)
+    }
+
     private static let readSupertypeToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -258,7 +265,7 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
-        case supertypeConstructorArgument
+        case supertypeConstructorArgument, callArgumentPrefix
     }
 
     private static func lookahead(
@@ -981,6 +988,45 @@ enum LeanParser {
                 return ranges
             }
         }
+    }
+
+    struct CallArgumentPrefix: Equatable {
+        let labelIndex: Int?
+        let isSpread: Bool
+        let expressionStart: Int
+    }
+
+    static func scanCallArgumentPrefix(
+        _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> CallArgumentPrefix? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.lookahead(
+                    UnsafeMutableRawPointer(mutating: state), readCallArgumentToken,
+                    buffer.count, 0, LookaheadOperation.callArgumentPrefix.rawValue, 0
+                )
+            }
+        }
+        guard (1...16).contains(result) else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let packed = result - 1
+        let offset = Int(packed >> 2)
+        let hasLabel = packed & 1 != 0
+        guard offset <= tokens.count, !hasLabel || offset >= 2 else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        return CallArgumentPrefix(
+            labelIndex: hasLabel ? tokens.startIndex : nil,
+            isSpread: packed & 2 != 0,
+            expressionStart: tokens.startIndex + offset
+        )
     }
 
     private static func delegateTokenCode(_ kind: TokenKind) -> TokenCode {

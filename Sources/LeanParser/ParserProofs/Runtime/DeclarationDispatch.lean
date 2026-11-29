@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.DelegateSemicolons
 import ParserProofs.Runtime.FileHeaders
@@ -478,6 +479,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         | .typeOnly => 0
         | .call close => close + 1
     | 37 => some (constructorArgumentEnd input position {} (input.count - position))
+    | 38 =>
+      let scanned := scanCallArgumentPrefix input position
+      some ((scanned.expressionStart - position) * 4 +
+        (if scanned.isSpread then 2 else 0) + (if scanned.label.isSome then 1 else 0))
     | _ => none
   match result with
   | some index => index.toUSize + 1
