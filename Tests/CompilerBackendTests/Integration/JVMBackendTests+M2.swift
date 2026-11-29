@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = []) throws {
+    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
         try withWorkspace { root in
-            let compilation = try compile(source, root: root, mode: mode, classpath: classpath)
+            let compilation = try compile(source, root: root, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let arguments = classpath.isEmpty && mode == .jvmJar
