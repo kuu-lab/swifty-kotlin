@@ -94,18 +94,6 @@ extension JVMFunctionBuilder {
         )
     }
 
-    private func isJVMCharNumericConversion(_ symbol: SymbolID) throws -> Bool {
-        guard let declaration = program.inlineDeclarations[symbol],
-              ["toByte", "toShort", "toLong"].contains(context.interner.resolve(declaration.name)),
-              let signature = program.sema.symbols.functionSignature(for: symbol),
-              signature.parameterTypes.isEmpty,
-              let receiverType = signature.receiverType,
-              let site = program.sema.symbols.symbol(symbol)?.declSite,
-              context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/numbers.kt"
-        else { return false }
-        return try program.type(receiverType) == .char
-    }
-
     func reflectionReference(_ id: ExprID, receiver: ExprID?, member: InternedString) throws -> JVMValue {
         if context.interner.resolve(member) == "class" {
             let klass = try javaClassForClassReference(id, receiver: receiver)
@@ -138,8 +126,7 @@ extension JVMFunctionBuilder {
         let inlineOnly = program.inlineDeclarations[symbol]?.annotations.contains {
             KnownCompilerAnnotation.inlineOnly.matches($0.name)
         } == true
-        let inlineCharConversion = try isJVMCharNumericConversion(symbol)
-        if inlineOnly || inlineCharConversion
+        if inlineOnly
             || program.sema.symbols.functionSignature(for: symbol)?.reifiedTypeParameterIndices.isEmpty == false {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }

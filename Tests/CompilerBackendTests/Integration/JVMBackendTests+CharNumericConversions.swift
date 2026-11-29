@@ -27,10 +27,17 @@ extension JVMBackendTests {
                 val value = Char(65)
                 println(value.narrow())
                 println(value.widen())
+                val toByte: () -> Byte = value::toByte
                 val toShort: () -> Short = value::toShort
                 val toLong: () -> Long = value::toLong
+                println((toByte as kotlin.reflect.KFunction<*>).call())
                 println(toShort())
+                println((toShort as kotlin.reflect.KFunction<*>).call())
                 println(toLong())
+                println((toLong as kotlin.reflect.KFunction<*>).call())
+
+                val unboundToShort: (Char) -> Short = Char::toShort
+                println(unboundToShort(high))
             }
             """
             let app = try m22Build(
@@ -42,7 +49,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "0\n-10240\n55296\n55296\n55296\n55296\n65535\n65535\n65535\n65\n65\n65\n65\n")
+            #expect(execution.stdout == "0\n-10240\n55296\n55296\n55296\n55296\n65535\n65535\n65535\n65\n65\n65\n65\n65\n65\n65\n-10240\n")
             #expect(execution.stderr.isEmpty)
             for conversion in ["toByte", "toShort", "toLong"] {
                 #expect(app.2.contains { diagnostic in
