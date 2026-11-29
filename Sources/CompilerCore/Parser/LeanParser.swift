@@ -33,6 +33,9 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias ScanSupertypeHeader = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int, Int, Int, UInt8, UInt8
+    ) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -46,6 +49,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let scanSupertypeHeader: ScanSupertypeHeader
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -98,6 +102,11 @@ enum LeanParser {
     }
 
     private static let readPropertyTailToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
+        return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
+    }
+
+    private static let readSupertypeHeaderToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
     }
@@ -217,6 +226,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let scanSupertypeHeader = dlsym(handle, "kswiftk_lean_parser_scan_supertype_header"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -232,7 +242,8 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                scanSupertypeHeader: unsafeBitCast(scanSupertypeHeader, to: ScanSupertypeHeader.self)
             )
         }
         return nil
@@ -247,6 +258,111 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition
+    }
+
+    enum SupertypeHeaderMode: UInt8 {
+        case classDeclaration
+        case anonymousObject
+    }
+
+    enum SupertypeHeaderStop: UInt8 {
+        case body
+        case comma
+        case semicolon
+        case whereClause
+        case closeParen
+        case closeBrace
+        case eof
+    }
+
+    struct SupertypeHeaderEntry {
+        let range: Range<Int>
+        let delegateIndex: Int?
+        let stop: SupertypeHeaderStop
+    }
+
+    struct SupertypeHeaderScan {
+        let entries: [SupertypeHeaderEntry]
+        let boundaryIndex: Int
+        let stop: SupertypeHeaderStop
+    }
+
+    private enum SupertypeHeaderOperation: UInt8 {
+        case boundary
+        case delegateMarker
+    }
+
+    static func scanSupertypeHeader(
+        in tokens: [Token], from start: Int, mode: SupertypeHeaderMode,
+        diagnostics: DiagnosticEngine?
+    ) -> SupertypeHeaderScan? {
+        guard start >= 0, start <= tokens.count else {
+            reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
+            return nil
+        }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : nil)
+            return nil
+        }
+        let encoded = tokens.map { supertypeHeaderTokenCode($0.kind).rawValue }
+        var entries: [SupertypeHeaderEntry] = []
+        var entryStart = start
+        while true {
+            let boundary = encoded.withUnsafeBufferPointer { buffer -> UInt64 in
+                withUnsafePointer(to: buffer) { state in
+                    bindings.scanSupertypeHeader(
+                        UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
+                        buffer.count, entryStart, buffer.count, mode.rawValue,
+                        SupertypeHeaderOperation.boundary.rawValue
+                    )
+                }
+            }
+            guard boundary != UInt64.max,
+                  let end = Int(exactly: boundary >> 3),
+                  end >= entryStart, end <= tokens.count,
+                  let stop = SupertypeHeaderStop(rawValue: UInt8(boundary & 7))
+            else {
+                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
+                return nil
+            }
+            let delegateResult = encoded.withUnsafeBufferPointer { buffer -> UInt64 in
+                withUnsafePointer(to: buffer) { state in
+                    bindings.scanSupertypeHeader(
+                        UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
+                        buffer.count, entryStart, end, mode.rawValue,
+                        SupertypeHeaderOperation.delegateMarker.rawValue
+                    )
+                }
+            }
+            guard delegateResult != UInt64.max else {
+                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
+                return nil
+            }
+            let delegateIndex: Int?
+            if delegateResult & 1 == 0 {
+                delegateIndex = nil
+            } else if let decodedIndex = Int(exactly: delegateResult >> 1),
+                      entryStart <= decodedIndex, decodedIndex < end
+            {
+                delegateIndex = decodedIndex
+            } else {
+                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
+                return nil
+            }
+            entries.append(SupertypeHeaderEntry(
+                range: entryStart ..< end,
+                delegateIndex: delegateIndex,
+                stop: stop
+            ))
+            guard stop == .comma else {
+                return SupertypeHeaderScan(entries: entries, boundaryIndex: end, stop: stop)
+            }
+            entryStart = end + 1
+            guard entryStart <= tokens.count else {
+                reportUnavailable(diagnostics, at: tokens.indices.contains(end) ? tokens[end].rangeIfAvailable : nil)
+                return nil
+            }
+        }
     }
 
     private static func lookahead(
@@ -856,7 +972,7 @@ enum LeanParser {
         case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
-        case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case ifKeyword, forKeyword, whileKeyword, doKeyword, tryKeyword
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {
@@ -961,6 +1077,19 @@ enum LeanParser {
         case .softKeyword(.where): .whereKeyword
         case .keyword(.this), .keyword(.super): .constructorDelegationKeyword
         default: statementBoundaryTokenCode(kind)
+        }
+    }
+
+    private static func supertypeHeaderTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
+        case .keyword(.if): .ifKeyword
+        case .keyword(.try): .tryKeyword
+        case .keyword(.do): .doKeyword
+        case .keyword(.for): .forKeyword
+        case .keyword(.while): .whileKeyword
+        case .keyword(.when): .whenKeyword
+        case .softKeyword(.where): .whereKeyword
+        default: tokenCode(kind)
         }
     }
 

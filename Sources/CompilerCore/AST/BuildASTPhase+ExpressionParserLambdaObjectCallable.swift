@@ -65,83 +65,78 @@ extension BuildASTPhase.ExpressionParser {
         var bodyTokens: [Token] = []
 
         if consumeIf(.symbol(.colon)) != nil {
-            while true {
-                let typeStart = current()?.range.start ?? objectToken.range.start
-                guard let superType = parseTypeReference(
-                    current()?.range ?? objectToken.range,
-                    allowFunctionType: true
-                ) else {
-                    break
-                }
-                let typeEnd = index > 0 ? tokens[index - 1].range.end : typeStart
-                superTypes.append(superType)
-                var constructorArgs: [CallArgument] = []
-                var hasConstructorCallSyntax = false
-                if matches(.symbol(.lParen)) {
-                    hasConstructorCallSyntax = true
-                    let open = consume()
-                    constructorArgs = parseCallArguments()
-                    if let open {
-                        _ = consumeCallArgumentsClose(open: open)
+            let headerTokens = Array(tokens)
+            if let scan = LeanParser.scanSupertypeHeader(
+                in: headerTokens,
+                from: index,
+                mode: .anonymousObject,
+                diagnostics: diagnostics
+            ) {
+                for scannedEntry in scan.entries {
+                    let entryTokens = Array(headerTokens[scannedEntry.range])
+                    guard !entryTokens.isEmpty else {
+                        index = scannedEntry.range.lowerBound
+                        break
                     }
-                    if !constructorArgs.isEmpty {
-                        superTypeConstructorArgs = constructorArgs
-                    }
-                }
-                var delegateExpression: ExprID?
-                if consumeIf(.softKeyword(.by)) != nil {
-                    // The object's body is not a trailing lambda argument to
-                    // the delegate call. Parse the header expression separately,
-                    // retaining commas inside calls and generic argument lists.
-                    let delegateStart = index
-                    var depth = BuildASTPhase.BracketDepth()
-                    var delegateBraceTracker = DelegateExpressionBraceTracker()
-                    delegateBraceTracker.note(.softKeyword(.by), atTopLevel: true)
-                    while let token = current() {
-                        if depth.isAtTopLevel {
-                            if token.kind == .symbol(.lBrace),
-                               delegateBraceTracker.braceContinuesDelegateExpression()
-                            {
-                                delegateBraceTracker.note(token.kind, atTopLevel: true)
-                                depth.track(token.kind)
-                                _ = consume()
-                                continue
-                            }
-                            if [.symbol(.lBrace), .symbol(.semicolon),
-                                .symbol(.rParen), .symbol(.rBrace)].contains(token.kind)
-                                || (token.kind == .symbol(.comma)
-                                    && delegateBraceTracker.commaEndsSupertypeEntry)
-                            {
-                                break
-                            }
-                        }
-                        delegateBraceTracker.note(token.kind, atTopLevel: depth.isAtTopLevel)
-                        if depth.isBracketBraceParenTopLevel
-                            || (token.kind != .symbol(.lessThan) && token.kind != .symbol(.greaterThan))
-                        {
-                            depth.track(token.kind)
-                        }
-                        _ = consume()
-                    }
-                    let parser = BuildASTPhase.ExpressionParser(
-                        tokens: tokens[delegateStart ..< index],
+                    let entryParser = BuildASTPhase.ExpressionParser(
+                        tokens: entryTokens[...],
                         interner: interner,
                         astArena: astArena,
                         diagnostics: diagnostics
                     )
-                    delegateExpression = parser.parse()
+                    let typeStart = entryTokens[0].range.start
+                    guard let superType = entryParser.parseTypeReference(
+                        entryTokens[0].range,
+                        allowFunctionType: true
+                    ) else {
+                        index = scannedEntry.range.lowerBound
+                        break
+                    }
+                    let typeEnd = entryParser.index > 0
+                        ? entryTokens[entryParser.index - 1].range.end
+                        : typeStart
+                    var constructorArgs: [CallArgument] = []
+                    var hasConstructorCallSyntax = false
+                    if entryParser.matches(.symbol(.lParen)) {
+                        hasConstructorCallSyntax = true
+                        let open = entryParser.consume()
+                        constructorArgs = entryParser.parseCallArguments()
+                        if let open {
+                            _ = entryParser.consumeCallArgumentsClose(open: open)
+                        }
+                    }
+                    var delegateExpression: ExprID?
+                    if let delegateIndex = scannedEntry.delegateIndex {
+                        let localDelegateIndex = delegateIndex - scannedEntry.range.lowerBound
+                        guard entryParser.index == localDelegateIndex,
+                              entryParser.consumeIf(.softKeyword(.by)) != nil
+                        else {
+                            index = scannedEntry.range.lowerBound + entryParser.index
+                            break
+                        }
+                        delegateExpression = entryParser.parse()
+                    } else if entryParser.index < entryTokens.count {
+                        index = scannedEntry.range.lowerBound + entryParser.index
+                        break
+                    }
+                    superTypes.append(superType)
+                    if !constructorArgs.isEmpty {
+                        superTypeConstructorArgs = constructorArgs
+                    }
+                    superTypeEntries.append(SuperTypeEntry(
+                        typeRef: superType,
+                        delegateExpression: delegateExpression,
+                        constructorArgs: constructorArgs,
+                        hasConstructorCallSyntax: hasConstructorCallSyntax,
+                        range: SourceRange(start: typeStart, end: typeEnd)
+                    ))
+                    index = scannedEntry.range.upperBound
+                    if scannedEntry.stop == .comma {
+                        index += 1
+                        continue
+                    }
+                    break
                 }
-                superTypeEntries.append(SuperTypeEntry(
-                    typeRef: superType,
-                    delegateExpression: delegateExpression,
-                    constructorArgs: constructorArgs,
-                    hasConstructorCallSyntax: hasConstructorCallSyntax,
-                    range: SourceRange(start: typeStart, end: typeEnd)
-                ))
-                if consumeIf(.symbol(.comma)) != nil {
-                    continue
-                }
-                break
             }
             if index > 0 {
                 end = tokens[index - 1].range.end

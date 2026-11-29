@@ -43,6 +43,9 @@ extern lean_object *kswiftk_lean_annotation_prefix(size_t context, size_t count,
 extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, size_t start,
                                                uint8_t opening, uint8_t closing, uint8_t options,
                                                uint32_t work_limit, lean_object *world);
+extern lean_object *kswiftk_lean_supertype_header(size_t context, size_t count, size_t start,
+                                                  size_t limit, uint8_t mode, uint8_t operation,
+                                                  lean_object *world);
 
 static pthread_key_t thread_key;
 
@@ -141,6 +144,17 @@ uint64_t kswiftk_lean_parser_scan_group(void *state, read_token_fn read_token,
     };
     return unpack_scan_result(kswiftk_lean_balanced_group((size_t)&callbacks, count, start,
                                                          opening, closing, options, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_scan_supertype_header(void *state, read_token_fn read_token,
+                                                  size_t count, size_t start, size_t limit,
+                                                  uint8_t mode, uint8_t operation) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token};
+    return unpack_scan_result(kswiftk_lean_supertype_header((size_t)&callbacks, count, start, limit,
+                                                            mode, operation, lean_io_mk_world()));
 }
 
 int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read_token,
