@@ -1,7 +1,6 @@
 package kotlin.ranges
 
-open class CharProgression: Iterable<Char> {
-    internal constructor(first: Char, last: Char, step: Int)
+open class CharProgression(first: Char, last: Char, step: Int): Iterable<Char> {
     val first: Char get() = 'a'
     val last: Char get() = 'a'
     val step: Int get() = 1

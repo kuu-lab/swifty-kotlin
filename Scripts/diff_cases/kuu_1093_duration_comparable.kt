@@ -1,3 +1,4 @@
+// DIFF_JVM
 // KUU-1093: bundled kotlin.time.Duration declares `Comparable<Duration>` with
 // a member `compareTo` override (previously an extension operator, which left
 // every generic `T : Comparable<T>` context unsatisfiable).
