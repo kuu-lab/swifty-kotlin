@@ -60,7 +60,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
             "Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound_positive_controls.kt"
         )
         try #require(FileFingerprint.sha256Hex(source)
-                     == "0870ba6d01a612bbc1e0d1006ff65199d4f55d8705b9feac5b825641b90700bd")
+                     == "e32a333f7225b1e8ead1e3b1f8b907fa063210634ba9ec1cef54cba11a740ef9")
         try withTemporaryFile(contents: String(decoding: source, as: UTF8.self)) { path in
             let ctx = makeCompilationContext(inputs: [path])
             try runSema(ctx)
