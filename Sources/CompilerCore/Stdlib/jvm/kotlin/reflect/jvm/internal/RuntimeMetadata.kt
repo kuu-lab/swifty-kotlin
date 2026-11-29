@@ -136,7 +136,10 @@ internal class RuntimeMetadata(val owner: Any) {
         if (node.has(inlineKey)) return node.child(inlineKey)
         if (!node.has(idKey)) return Proto(emptyList())
         val types = if (node.has(30)) node.child(30) else root.child(30)
-        val index = node.number(idKey)
+        return indexedType(types, node.number(idKey))
+    }
+    fun indexedType(index: Int): Proto = indexedType(root.child(30), index)
+    private fun indexedType(types: Proto, index: Int): Proto {
         val values = types.children(1)
         if (index < 0 || index >= values.size) return Proto(emptyList())
         val result = values[index]

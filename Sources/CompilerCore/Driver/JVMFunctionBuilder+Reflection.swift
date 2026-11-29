@@ -79,6 +79,53 @@ extension JVMFunctionBuilder {
         return path[3]
     }
 
+    func reflectionHierarchyPropertyName(at id: ExprID, spelling: InternedString) -> String? {
+        let sema = program.sema
+        if let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee {
+            let symbol = sema.symbols.propertySymbol(forAccessor: selected)
+                ?? sema.symbols.accessorOwnerProperty(for: selected)
+                ?? selected
+            if let info = sema.symbols.symbol(symbol) {
+                let path = info.fqName.map(context.interner.resolve)
+                if path == ["kotlin", "reflect", "full", "superclasses"] { return "superclasses" }
+                if path == ["kotlin", "reflect", "KClass", "supertypes"] { return "supertypes" }
+                if info.kind == .backingField || info.kind == .property
+                    || sema.symbols.propertySymbol(forAccessor: selected) != nil
+                    || sema.symbols.accessorOwnerProperty(for: selected) != nil { return nil }
+            }
+        }
+        guard let range = arena.exprRange(id), let file = program.ast.file(for: range.start.file) else { return nil }
+        for imported in file.imports where imported.alias == spelling && !imported.isWildcard {
+            if imported.path.map(context.interner.resolve) == ["kotlin", "reflect", "full", "superclasses"] {
+                return "superclasses"
+            }
+        }
+        return nil
+    }
+
+    func reflectionHierarchyPropertyValue(
+        _ property: String,
+        receiver: JVMValue,
+        resolved: JVMValueType?
+    ) throws -> JVMValue? {
+        let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
+        let list = JVMValueType.reference("java/util/List", nullable: false)
+        switch property {
+        case "superclasses":
+            return try jdkCall(
+                "kotlin/reflect/full/KClasses", "getSuperclasses", [kClass], list,
+                arguments: [try convert(receiver, to: kClass)], resolved: resolved
+            )
+        case "supertypes":
+            return try jdkCall(
+                "kotlin/reflect/KClass", "getSupertypes", [], list,
+                receiver: try convert(receiver, to: kClass), interface: true, resolved: resolved
+            )
+        default:
+            return nil
+        }
+    }
+
     private func reflectionHierarchyJVMMethod(_ name: String?) -> JVMForeignMethod? {
         guard let name else { return nil }
         let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)

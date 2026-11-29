@@ -721,6 +721,69 @@
     "kind": "virtual"
   },
   {
+    "symbol": "__jvmClassGenericSuperclass",
+    "owner": "java/lang/Class",
+    "name": "getGenericSuperclass",
+    "descriptor": "()Ljava/lang/reflect/Type;",
+    "kind": "virtual"
+  },
+  {
+    "symbol": "__jvmClassIsInterface",
+    "owner": "java/lang/Class",
+    "name": "isInterface",
+    "descriptor": "()Z",
+    "kind": "virtual"
+  },
+  {
+    "symbol": "__jvmParameterizedTypeRawType",
+    "owner": "java/lang/reflect/ParameterizedType",
+    "name": "getRawType",
+    "descriptor": "()Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmParameterizedTypeArguments",
+    "owner": "java/lang/reflect/ParameterizedType",
+    "name": "getActualTypeArguments",
+    "descriptor": "()[Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmTypeVariableName",
+    "owner": "java/lang/reflect/TypeVariable",
+    "name": "getName",
+    "descriptor": "()Ljava/lang/String;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmTypeVariableBounds",
+    "owner": "java/lang/reflect/TypeVariable",
+    "name": "getBounds",
+    "descriptor": "()[Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmWildcardUpperBounds",
+    "owner": "java/lang/reflect/WildcardType",
+    "name": "getUpperBounds",
+    "descriptor": "()[Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmWildcardLowerBounds",
+    "owner": "java/lang/reflect/WildcardType",
+    "name": "getLowerBounds",
+    "descriptor": "()[Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
+    "symbol": "__jvmGenericArrayComponentType",
+    "owner": "java/lang/reflect/GenericArrayType",
+    "name": "getGenericComponentType",
+    "descriptor": "()Ljava/lang/reflect/Type;",
+    "kind": "interface"
+  },
+  {
     "symbol": "__jvmAtomicReference",
     "owner": "java/util/concurrent/atomic/AtomicReference",
     "name": "<init>",

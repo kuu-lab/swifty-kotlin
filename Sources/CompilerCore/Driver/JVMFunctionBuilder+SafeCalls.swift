@@ -116,6 +116,15 @@ extension JVMFunctionBuilder {
         }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
+        if !arena.isExplicitCall(id), args.isEmpty,
+           let receiverType = try? program.expressionType(receiver),
+           receiverType.referenceName == "kotlin/reflect/KClass",
+           let property = reflectionHierarchyPropertyName(at: id, spelling: name),
+           let result = try reflectionHierarchyPropertyValue(
+               property, receiver: requireValue(receiver), resolved: program.expressionType(id)
+           ) {
+            return result
+        }
         let collectionOwners: Set<String> = ["java/lang/Iterable", "java/util/Iterator", "java/util/ListIterator", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/Map", "java/util/ArrayList", "kotlin/enums/EnumEntries"]
         let collectionMembers: Set<String> = ["add", "addAll", "clear", "contains", "containsAll", "containsKey", "containsValue", "equals", "get", "hasNext", "hasPrevious", "hashCode", "indexOf", "isEmpty", "iterator", "lastIndexOf", "listIterator", "next", "nextIndex", "previous", "previousIndex", "put", "remove", "removeAll", "removeAt", "retainAll", "set", "subList", "toString"]
         if let receiverType = try? program.expressionType(receiver),
