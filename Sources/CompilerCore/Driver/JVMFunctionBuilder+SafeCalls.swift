@@ -111,6 +111,9 @@ extension JVMFunctionBuilder {
             if let value = try primitiveCompanionValue(for: receiverSymbol) { return value }
             if let value = try importedCompanionValue(for: receiverSymbol) { return value }
         }
+        if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
+            return result.value
+        }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
         let collectionOwners: Set<String> = ["java/lang/Iterable", "java/util/Iterator", "java/util/ListIterator", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/Map", "java/util/ArrayList", "kotlin/enums/EnumEntries"]
@@ -120,6 +123,7 @@ extension JVMFunctionBuilder {
            let result = try intrinsicMember(receiver, name: name, args: args, id: id) {
             return result.value
         }
+        if !arena.isExplicitCall(id), let result = try durationValueClassProperty(id, receiver: receiver) { return result }
         if !arena.isExplicitCall(id), let property = propertyBinding(id) {
             if let literal = property.field?.constantValue,
                let symbol = program.sema.bindings.identifierSymbol(for: receiver),
