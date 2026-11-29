@@ -35,4 +35,3 @@ open class ArithmeticException: RuntimeException { constructor(): super(); const
 open class NumberFormatException: IllegalArgumentException { constructor(): super(); constructor(message: String?): super(message) }
 open class NullPointerException: RuntimeException { constructor(): super(); constructor(message: String?): super(message) }
 open class ClassCastException: RuntimeException { constructor(): super(); constructor(message: String?): super(message) }
-open class TypeCastException: ClassCastException { constructor(): super(); constructor(message: String?): super(message) }

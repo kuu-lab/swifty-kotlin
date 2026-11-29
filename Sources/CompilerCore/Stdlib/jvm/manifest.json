@@ -628,6 +628,11 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "declarations/TypeCastException.kt",
+      "virtualPath": "<kswiftk-jvm>/type-cast-exception.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/StackTrace.kt",
       "virtualPath": "<kswiftk-jvm>/stack-trace.kt",
       "excludeFromStdlibBuild": true,
