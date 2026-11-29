@@ -10,8 +10,12 @@ extension JVMBackendTests {
             let source = """
             import kotlin.toShort as narrow
             import kotlin.toLong as widen
+            import kotlin.coroutines.*
 
-            fun acceptSuspending(block: suspend (Char) -> Unit) {}
+            suspend fun acceptSuspending(block: suspend (Char) -> Unit) {
+                block(Char(65))
+                println("suspend-adapter")
+            }
 
             fun main() {
                 val high = Char(0xD800)
@@ -47,7 +51,11 @@ extension JVMBackendTests {
                 discardByte(high)
                 discardShort(high)
                 discardLong(high)
-                acceptSuspending(Char::toLong)
+                val invokeSuspending: suspend () -> Unit = { acceptSuspending(Char::toLong) }
+                invokeSuspending.startCoroutine(object: Continuation<Unit> {
+                    override val context: CoroutineContext = EmptyCoroutineContext
+                    override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+                })
             }
             """
             let app = try m22Build(
@@ -59,7 +67,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "0\n-10240\n55296\n55296\n55296\n55296\n65535\n65535\n65535\n65\n65\n65\n65\n65\n65\n65\n-10240\n")
+            #expect(execution.stdout == "0\n-10240\n55296\n55296\n55296\n55296\n65535\n65535\n65535\n65\n65\n65\n65\n65\n65\n65\n-10240\nsuspend-adapter\n")
             #expect(execution.stderr.isEmpty)
             for conversion in ["toByte", "toShort", "toLong"] {
                 #expect(app.2.contains { diagnostic in

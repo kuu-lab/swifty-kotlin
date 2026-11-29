@@ -2398,13 +2398,15 @@ extension ExprTypeChecker {
             let suspendFunctionConversion = expectedFunctionType.map {
                 sema.types.suspendConversionType(from: resultType, to: $0) != nil
             } ?? false
+            let jvmSuspendFunctionConversion = driver.compilationContext?.options.emit.isJVM == true
+                && suspendFunctionConversion
             if let expectedFunctionType,
                expectedSamInterfaceType == nil,
                callableReferenceReturnRequiresBoxing(
                    resultType: resultType,
                    expectedFunctionType: expectedFunctionType,
                    sema: sema
-               ) || suspendFunctionConversion
+               ) || jvmSuspendFunctionConversion
             {
                 sema.bindings.bindFunctionValueExpectedType(id, type: expectedFunctionType)
             }
