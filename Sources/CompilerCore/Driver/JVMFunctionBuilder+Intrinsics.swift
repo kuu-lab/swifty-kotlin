@@ -22,6 +22,19 @@ extension JVMProgramBuilder {
 }
 
 extension JVMFunctionBuilder {
+    func isStdlibLazyGetValue(_ symbol: SymbolID) -> Bool {
+        let symbols = program.sema.symbols
+        guard let declaration = symbols.symbol(symbol),
+              declaration.fqName.map(context.interner.resolve) == ["kotlin", "getValue"],
+              declaration.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true,
+              let signature = symbols.functionSignature(for: symbol),
+              let receiver = signature.receiverType,
+              case let .classType(type) = program.sema.types.kind(of: receiver),
+              let receiverSymbol = symbols.symbol(type.classSymbol)
+        else { return false }
+        return receiverSymbol.fqName.map(context.interner.resolve) == ["kotlin", "Lazy"]
+    }
+
     func jdkCall(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ resultType: JVMValueType, receiver: JVMValue? = nil, arguments: [JVMValue] = [], interface: Bool = false, special: Bool = false, resolved: JVMValueType? = nil) throws -> JVMValue? {
         var args: [JVMValue] = []
         for (arg, type) in zip(arguments, parameters) { args.append(try convert(arg, to: type)) }

@@ -21,6 +21,68 @@ extension JVMFunctionBuilder {
         return try jdkCall("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false), receiver: receiver)
     }
 
+    func lazyGetValueReference(_ id: ExprID, receiver: ExprID?, unbound: Bool) throws -> JVMValue {
+        guard let function = functionType(id), function.contextReceivers.isEmpty,
+              let binding = program.sema.bindings.callableReferenceBinding(for: id),
+              binding.boundContextParameterTypes.isEmpty else {
+            throw fail("Missing JVM Lazy.getValue callable reference shape.", id)
+        }
+        let boundReceiver = unbound ? nil : try receiver.map(requireValue) ?? instance(id)
+        let lazyType = JVMValueType.reference("kotlin/Lazy", nullable: false)
+        var captures: [JVMValue] = []
+        if let boundReceiver { captures.append(try convert(boundReceiver, to: lazyType)) }
+        let inputTypes = try ([function.receiver].compactMap { $0 } + function.params).map(program.type)
+        guard !inputTypes.isEmpty else { throw fail("Missing JVM Lazy.getValue receiver input.", id) }
+        let resultType = try program.type(function.returnType)
+        let number = program.nextClosure
+        program.nextClosure += 1
+        let container = owner?.name ?? program.facadeName
+        let helperRef = JVMFunctionReference(
+            name: "$lazyGetValueReference" + String(number),
+            parameters: captures.map(\.type) + inputTypes,
+            result: resultType,
+            owner: container,
+            ownerIsInterface: owner?.isInterface == true
+        )
+        let helper = JVMFunctionBuilder(
+            program: program,
+            declaration: FunDecl(range: arena.exprRange(id)!, name: context.interner.intern(helperRef.name), modifiers: [], body: .unit),
+            reference: helperRef,
+            owner: owner
+        )
+        helper.isStaticBody = true
+        let values = try helperRef.parameters.map { try helper.value($0) }
+        let lazyReceiver = try helper.convert(values[0], to: lazyType)
+        guard let result = try helper.jdkCall(
+            "kotlin/Lazy", "getValue", [], .reference("java/lang/Object", nullable: true),
+            receiver: lazyReceiver, interface: true, resolved: resultType
+        ) else { throw fail("JVM Lazy.getValue callable reference returned no value.", id) }
+        helper.instructions.append(.returnValue(result))
+        program.syntheticFunctions[container, default: []].append(helper.finish())
+        program.functionArities.insert(inputTypes.count)
+        let name = container + "$LazyGetValueReference" + String(number)
+        var closure = try program.closureClass(
+            name,
+            captures: captures.enumerated().map { ("capture\($0.offset)", $0.element.type) },
+            inputs: inputTypes,
+            result: resultType,
+            helper: helperRef,
+            superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+        )
+        try initializeReferenceSuperclass(
+            &closure,
+            arity: inputTypes.count,
+            bound: boundReceiver,
+            sourceOwner: "kotlin/LazyKt",
+            sourceName: "getValue",
+            sourceDescriptor: "(Lkotlin/Lazy;Ljava/lang/Object;Lkotlin/reflect/KProperty;)Ljava/lang/Object;",
+            flags: 1
+        )
+        program.closureClasses.append(closure)
+        let object = try constructJDK(name, parameters: captures.map(\.type), arguments: captures)
+        return try convert(object, to: program.expressionType(id))
+    }
+
     func javaClass(_ type: JVMValueType) throws -> JVMValue {
         let result = try value(.reference("java/lang/Class", nullable: false))
         let wrappers: [JVMValueType: String] = [.byte: "Byte", .short: "Short", .char: "Character", .int: "Integer", .long: "Long", .float: "Float", .double: "Double", .boolean: "Boolean", .unit: "Void"]
@@ -102,6 +164,9 @@ extension JVMFunctionBuilder {
         guard let symbol = program.sema.bindings.callableReferenceBinding(for: id)?.chosenCallee ?? program.sema.bindings.identifierSymbol(for: id) else { throw fail("Missing JVM callable reference binding.", id) }
         let reflectionHierarchyName = reflectionHierarchyMethodName(for: symbol)
         guard !program.sema.composableFunctions.contains(symbol) else { throw fail("JVM @Composable callable references are unsupported.", id) }
+        if isStdlibLazyGetValue(symbol) {
+            return try lazyGetValueReference(id, receiver: receiver, unbound: program.sema.bindings.isUnboundCallableRef(id))
+        }
         if let local = program.localFunctions[symbol] {
             return try localFunctionReference(id, symbol: symbol, receiver: receiver, plan: local)
         }
