@@ -236,6 +236,7 @@ extension JVMClasspathIndex {
                     external fun isLowSurrogate(value: Char): Boolean
                     external fun isLowerCase(value: Char): Boolean
                     external fun isLowerCase(value: Int): Boolean
+                    external fun isSurrogate(value: Char): Boolean
                     external fun isUpperCase(value: Char): Boolean
                     external fun isUpperCase(value: Int): Boolean
                     external fun toLowerCase(value: Char): Char
@@ -253,6 +254,7 @@ extension JVMClasspathIndex {
                 method("java/lang/Character", "isLowSurrogate", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLowerCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLowerCase", [.int], .boolean, staticMember: true),
+                method("java/lang/Character", "isSurrogate", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "toLowerCase", [.char], .char, staticMember: true),

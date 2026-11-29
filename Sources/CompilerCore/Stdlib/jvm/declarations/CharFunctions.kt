@@ -8,6 +8,8 @@ public inline fun Char.isHighSurrogate(): Boolean = java.lang.Character.isHighSu
 @kotlin.internal.InlineOnly
 public inline fun Char.isLowSurrogate(): Boolean = java.lang.Character.isLowSurrogate(this)
 @kotlin.internal.InlineOnly
+public inline fun Char.isSurrogate(): Boolean = java.lang.Character.isSurrogate(this)
+@kotlin.internal.InlineOnly
 public inline fun Char.isDigit(): Boolean = java.lang.Character.isDigit(this)
 @kotlin.internal.InlineOnly
 public inline fun Char.isLetter(): Boolean = java.lang.Character.isLetter(this)
