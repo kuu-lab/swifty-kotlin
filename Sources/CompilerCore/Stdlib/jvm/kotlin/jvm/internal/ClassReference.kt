@@ -44,6 +44,17 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
                 val type = metadata.indexedType(supertypeID)
                 result.add(RuntimeType(metadata, type, parameters))
             }
+            val superclass = __jvmClassSuperclass(jClass)
+            if (superclass == null || __jvmClassName(superclass) == "java.lang.Object") {
+                var hasAny = false
+                for (supertype in result) {
+                    if (reflectionTypeClassifierName(supertype) == "kotlin.Any") {
+                        hasAny = true
+                        break
+                    }
+                }
+                if (!hasAny) result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
+            }
             return result
         }
         val result = mutableListOf<KType>()
