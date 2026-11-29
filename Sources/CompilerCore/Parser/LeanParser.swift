@@ -249,6 +249,10 @@ enum LeanParser {
         return (tail.controlFlow ? controlFlowTokenCode(token.kind) : syntaxPolicyTokenCode(token.kind)).rawValue
     }
 
+    private static let readSingleTokenCode: ReadToken = { state, _ in
+        state.assumingMemoryBound(to: UInt32.self).pointee
+    }
+
     private static let readFlatControlFlowTailToken: ReadToken = { state, offset in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
@@ -839,7 +843,8 @@ enum LeanParser {
         case objectExpression, ambiguousDeclarationPrefix
         case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
-        case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
+        case callArgumentList = 42
+        case labelStart = 22, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
         case pendingInfixOperator
@@ -980,6 +985,35 @@ enum LeanParser {
 
     static func findWhereKeywordIndex(in tokens: [Token], diagnostics: DiagnosticEngine?) -> Int? {
         tokenArrayLookahead(tokens, from: 0, operation: .whereClauseStart, diagnostics: diagnostics)
+    }
+
+    enum CallArgumentListAction: UInt {
+        case stop = 1, parseArgument, consumeComma, reportEmptyAndContinue, reportEmptyAndStop, reportSeparator
+    }
+
+    static func callArgumentListAction(
+        _ token: Token?, parsed: Bool? = nil, advanced: Bool = false, diagnosed: Bool = false,
+        diagnostics: DiagnosticEngine?
+    ) -> CallArgumentListAction {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: token?.range)
+            return .stop
+        }
+        let flags: UInt = parsed.map {
+            8 | ($0 ? 1 : 0) | (advanced ? 2 : 0) | (diagnosed ? 4 : 0)
+        } ?? 0
+        let code = token.map { tokenCode($0.kind).rawValue } ?? TokenCode.nonToken.rawValue
+        let result = withUnsafePointer(to: code) { state in
+            bindings.lookahead(
+                UnsafeMutableRawPointer(mutating: state), readSingleTokenCode,
+                1, 0, LookaheadOperation.callArgumentList.rawValue, flags
+            )
+        }
+        guard let action = CallArgumentListAction(rawValue: result) else {
+            reportUnavailable(diagnostics, at: token?.range)
+            return .stop
+        }
+        return action
     }
 
     static func whereClauseBoundEnd(

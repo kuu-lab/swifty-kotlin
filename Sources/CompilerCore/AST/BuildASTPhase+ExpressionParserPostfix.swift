@@ -355,41 +355,35 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func parseCallArguments(implicitLambdaLabel: InternedString? = nil) -> [CallArgument] {
+        guard LeanParser.callArgumentListAction(current(), diagnostics: diagnostics) == .parseArgument else {
+            return []
+        }
         var args: [CallArgument] = []
-        if !matches(.symbol(.rParen)) {
-            while true {
-                let argumentStart = index
-                let diagnosticsBefore = diagnostics?.diagnostics.count ?? 0
-                var missingArgument = false
-                if let argument = parseCallArgument(implicitLambdaLabel: implicitLambdaLabel) {
-                    args.append(argument)
-                } else if matches(.symbol(.comma)) || index > argumentStart {
-                    if (diagnostics?.diagnostics.count ?? 0) == diagnosticsBefore {
-                        diagnostics?.error(
-                            "KSWIFTK-PARSE-0022",
-                            "Expected an argument.",
-                            range: current()?.range
-                        )
-                    }
-                    missingArgument = true
-                }
-                if matches(.symbol(.comma)) {
-                    _ = consume()
-                    continue
-                }
-                if !missingArgument,
-                   let unexpected = current(), unexpected.kind != .symbol(.rParen)
-                {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0015",
-                        "Expected ',' or ')' after call argument.",
-                        range: unexpected.range
-                    )
-                }
+        while true {
+            let argumentStart = index
+            let diagnosticsBefore = diagnostics?.diagnostics.count ?? 0
+            let argument = parseCallArgument(implicitLambdaLabel: implicitLambdaLabel)
+            if let argument { args.append(argument) }
+            let next = current()
+            let action = LeanParser.callArgumentListAction(
+                next, parsed: argument != nil, advanced: index > argumentStart,
+                diagnosed: argument == nil && (diagnostics?.diagnostics.count ?? 0) != diagnosticsBefore,
+                diagnostics: diagnostics
+            )
+            switch action {
+            case .reportEmptyAndContinue, .reportEmptyAndStop:
+                diagnostics?.error("KSWIFTK-PARSE-0022", "Expected an argument.", range: next?.range)
+                if action == .reportEmptyAndStop { return args }
+            case .reportSeparator:
+                diagnostics?.error("KSWIFTK-PARSE-0015", "Expected ',' or ')' after call argument.", range: next?.range)
+                return args
+            case .stop, .parseArgument:
+                return args
+            case .consumeComma:
                 break
             }
+            _ = consume()
         }
-        return args
     }
 
     func consumeCallArgumentsClose(open: Token) -> Token? {

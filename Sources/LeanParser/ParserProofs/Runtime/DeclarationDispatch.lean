@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.CallArgumentList
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
@@ -456,6 +457,11 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         (input.get position).kind then 1 else 0)
     | 26 => some (if isCompanionObjectName (decodeToken argument.toUInt32) then 1 else 0)
     | 27 => some (if isBareDeclarationStart (decodeKind argument.toUInt8) then 1 else 0)
+    | 42 =>
+      let kind := (input.get position).kind
+      let action := if argument == 0 then beginCallArgumentList kind else
+        finishCallArgument kind (argument &&& 1 != 0) (argument &&& 2 != 0) (argument &&& 4 != 0)
+      some action.code
     | 28 => some (scanConstructorTail input position 0 (input.count - position + 1))
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)
