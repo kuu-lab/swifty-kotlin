@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
+import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
 
@@ -441,6 +442,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 15 => some (recoverFromNestingLimit input (argument != 0) position)
     | 16 => some (qualifiedPathEnd input (argument &&& 1 != 0) (argument &&& 2 != 0) position)
     | 17 => some ((scanHeaderDeclaration input (argument != 0) position).encode position)
+    | 41 =>
+      let scanned := scanCallArgumentPrefix input position
+      some ((scanned.expressionStart - position) * 4 +
+        (if scanned.isSpread then 2 else 0) + (if scanned.label.isSome then 1 else 0))
     | 19 =>
       match topLevelStatementRecovery input argument.toNat position with
       | none => some 0
