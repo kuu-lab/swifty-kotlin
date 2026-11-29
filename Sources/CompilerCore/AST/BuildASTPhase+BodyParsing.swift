@@ -189,7 +189,7 @@ extension BuildASTPhase {
         // name, and `if (a)\n    body`: the branch body may start on the line
         // after the condition. The CST parser splits both at the newline.
         if KotlinParser.endsWithPendingInfixOperator(previousTail)
-            || KotlinParser.endsWithControlFlowCondition(previousTail)
+            || KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics)
             || endsWithUnattachedAnnotation(previousTail)
         {
             return true

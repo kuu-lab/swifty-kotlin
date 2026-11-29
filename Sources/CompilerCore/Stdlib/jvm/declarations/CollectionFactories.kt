@@ -10,6 +10,7 @@ fun <T> setOf(vararg elements: T): Set<T> = null!!
 fun <T : Any> setOfNotNull(element: T?): Set<T> = null!!
 fun <T : Any> setOfNotNull(vararg elements: T?): Set<T> = null!!
 fun <T> mutableSetOf(vararg elements: T): MutableSet<T> = null!!
+fun <T> hashSetOf(vararg elements: T): java.util.HashSet<T> = null!!
 fun <T> linkedSetOf(vararg elements: T): java.util.LinkedHashSet<T> = null!!
 fun <T> emptyList(): List<T> = null!!
 fun <T> emptySet(): Set<T> = null!!

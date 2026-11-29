@@ -6,6 +6,7 @@ import kotlin.jvm.internal.__jvmTitleChar
 import kotlin.jvm.internal.__jvmWhitespace
 import kotlin.jvm.internal.__jvmSpaceChar
 import kotlin.jvm.internal.__jvmIsDigit
+import kotlin.jvm.internal.__jvmIsDefined
 import kotlin.jvm.internal.__jvmIsLetter
 import kotlin.jvm.internal.__jvmCharDigit
 import kotlin.jvm.internal.__jvmDirectionality
@@ -20,9 +21,13 @@ public inline operator fun Char.dec(): Char = (this.code - 1).toChar()
 
 public fun Char.isHighSurrogate(): Boolean = this >= '\uD800' && this <= '\uDBFF'
 
+public fun Char.isSurrogate(): Boolean = this >= '\uD800' && this <= '\uDFFF'
+
 public fun Char.isLowSurrogate(): Boolean = this >= '\uDC00' && this <= '\uDFFF'
 
 public fun Char.isDigit(): Boolean = __jvmIsDigit(this)
+
+public fun Char.isDefined(): Boolean = __jvmIsDefined(this)
 
 public fun Char.isLetter(): Boolean = __jvmIsLetter(this)
 

@@ -1,8 +1,28 @@
 #if canImport(Testing)
+@testable import CompilerCore
 import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func utf32beCharsetReadsResolveForKotlinSource(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.text.Charsets
+            fun main() { println(Charsets.UTF_32BE.name()) }
+            """
+            let result = try compile(source, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let arguments = mode == .jvmJar
+                ? ["-jar", root.appendingPathComponent("hello.jar").path]
+                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
+            let execution = try java(arguments)
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "UTF-32BE\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
     @Test
     func standardCharsetsLinkAsStaticFieldsAgainstOwnStdlib() throws {
         let library = try ownStdlibLibrary()
@@ -30,6 +50,39 @@ extension JVMBackendTests {
             let output = try jvmTool("java", ["-Xverify:all", "-cp", root.path + ":" + library.path, "CharsetConsumer"], root: root)
             #expect(output.exitCode == 0, "\(output.stderr)")
             #expect(output.stdout == "UTF-8\nUTF-16\nUTF-16BE\nUTF-16LE\nUTF-32\nUTF-32BE\nUTF-32LE\nUS-ASCII\nISO-8859-1\n")
+        }
+    }
+
+    @Test
+    func kotlinCharsetsUtf32LePropertyResolvesAndRunsOnJvm() throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.text.Charsets
+
+            fun charsetName(): String = Charsets.UTF_32LE.name()
+            """
+            let (exit, diagnostics) = try compile(
+                source,
+                root: root,
+                mode: .jvmClass,
+                additionalSources: [("CharProgression.kt", "package kotlin.ranges\nclass CharProgression")]
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let classes = root.appendingPathComponent("classes").path
+            let consumer = """
+            public class CharsetConsumer {
+                public static void main(String[] args) {
+                    System.out.println(HelloKt.charsetName());
+                }
+            }
+            """
+            let javaSource = root.appendingPathComponent("CharsetConsumer.java")
+            try consumer.write(to: javaSource, atomically: true, encoding: .utf8)
+            let javaCompilation = try javac(["-cp", classes, "-d", classes, javaSource.path])
+            try #require(javaCompilation.exitCode == 0, "\(javaCompilation.stderr)")
+            let run = try java(["-cp", classes, "CharsetConsumer"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "UTF-32LE\n")
         }
     }
 

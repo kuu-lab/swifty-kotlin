@@ -18,6 +18,10 @@
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
   ],
+  "requiredLazyClassNames": [
+    "kotlin/ranges/CharProgression",
+    "kotlin/collections/CharIterator"
+  ],
   "declarations": [
     {
       "path": "declarations/Random.kt",
@@ -226,7 +230,8 @@
     {
       "path": "declarations/Delegates.kt",
       "virtualPath": "<kswiftk-jvm>/delegates.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/LazyKt"
     },
     {
       "path": "declarations/PropertyDelegates.kt",
@@ -629,6 +634,11 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "declarations/TypeCastException.kt",
+      "virtualPath": "<kswiftk-jvm>/type-cast-exception.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/StackTrace.kt",
       "virtualPath": "<kswiftk-jvm>/stack-trace.kt",
       "excludeFromStdlibBuild": true,
@@ -763,13 +773,13 @@
       "onlyForStdlibBuild": true
     },
     {
-      "path": "declarations/IntIterator.kt",
-      "virtualPath": "<kswiftk-jvm>/m19-int-iterator.kt",
+      "path": "declarations/CharIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/CharIterator.kt",
-      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
+      "path": "declarations/IntIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-int-iterator.kt",
       "excludeFromStdlibBuild": true
     },
     {
@@ -861,6 +871,12 @@
       "runtimeFacade": "kotlin/collections/GroupingKt"
     },
     {
+      "path": "declarations/GroupingReduceTo.kt",
+      "virtualPath": "<kswiftk-jvm>/grouping-reduce-to.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/GroupingKt"
+    },
+    {
       "path": "declarations/JavaLang.kt",
       "virtualPath": "<kswiftk-jvm>/javaLang.kt",
       "excludeFromStdlibBuild": false
@@ -870,6 +886,27 @@
       "virtualPath": "<kswiftk-jvm>/rangeFunctions.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/ranges/RangesKt"
+    },
+    {
+      "path": "declarations/IntProgressionFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/int-progression-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ranges/RangesKt",
+      "consumerIdentifiers": [
+        "IntProgression",
+        "IntRange",
+        "reversed",
+        "step",
+        "contains",
+        "all"
+      ]
+    },
+    {
+      "path": "declarations/CharProgressionFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/char-progression-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ranges/RangesKt",
+      "consumerIdentifiers": ["CharProgression", "CharRange"]
     },
     {
       "path": "declarations/ListBuilders.kt",

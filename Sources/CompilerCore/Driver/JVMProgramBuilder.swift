@@ -897,6 +897,20 @@ final class JVMFunctionBuilder {
                 instructions.append(.getStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19), result))
                 return result
             }
+            if !scopes.contains(where: { $0[name] != nil }),
+               let property = reflectionHierarchyPropertyName(at: id, spelling: name) {
+                let receiver: JVMValue
+                if let boundProperty = propertyBinding(id) {
+                    receiver = try implicitPropertyReceiver(boundProperty, at: id)
+                } else if let extensionReceiver = implicitExtensionReceiver(id) {
+                    receiver = extensionReceiver
+                } else {
+                    receiver = try instance(id)
+                }
+                if let result = try reflectionHierarchyPropertyValue(
+                    property, receiver: receiver, resolved: program.expressionType(id)
+                ) { return result }
+            }
             if let property = backingProperty, context.interner.resolve(name) == "field", !scopes.contains(where: { $0[name] != nil }) {
                 guard let field = property.field else { throw fail("JVM accessor has no backing field.", id) }
                 let result = try value(field.type)
@@ -1009,7 +1023,7 @@ final class JVMFunctionBuilder {
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
             if !scopes.contains(where: { $0[name] != nil }), let property = propertyBinding(id) {
-                return try propertyCompound(property, receiver: instance(id), op: op, rhs: rhs, id: id)
+                return try propertyCompound(property, receiver: instance(id, property: property), op: op, rhs: rhs, id: id)
             }
             let local = try lookup(name)
             let loaded = try readLocal(local), old = try value(loaded.type)
@@ -1079,6 +1093,11 @@ final class JVMFunctionBuilder {
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
         case let .call(callee, _, args, _):
+            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+               isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
+                guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }
+                return try lazyGetValueCall(receiver, args: args, id: id)
+            }
             if let result = try kotlinAssertCall(args, id: id) { return result.value }
             if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
             if program.sema.bindings.stdlibSpecialCallKinds[id] == .arrayConstructor {

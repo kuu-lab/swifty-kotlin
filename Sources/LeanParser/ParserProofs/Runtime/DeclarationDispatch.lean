@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 
 set_option warningAsError true
@@ -375,6 +376,42 @@ theorem scanWhenSubjectBackwardsChecksKeyword
   generalize h : (input.get index).kind = kind at token ⊢
   cases kind <;> simp_all [scanWhenSubjectBackwards]
 
+def isUnqualifiedContext (input : Input) (index : Nat) : Bool :=
+  (input.get index).kind == .context &&
+    (input.get (index + 1)).kind != .dot && (input.get (index + 1)).kind != .questionDot
+
+def scanContextClauseBackwards (input : Input) (index depth : Nat) : Nat → Bool
+  | 0 => false
+  | fuel + 1 =>
+    match (input.get index).kind with
+    | .eof | .nonToken => false
+    | .closeParen => scanContextClauseBackwards input (index + 1) (depth + 1) fuel
+    | .openParen =>
+      if depth == 1 then isUnqualifiedContext input (index + 1)
+      else scanContextClauseBackwards input (index + 1) (depth - 1) fuel
+    | _ => scanContextClauseBackwards input (index + 1) depth fuel
+
+def endsWithContextClause (input : Input) (start : Nat) : Bool :=
+  (input.get start).kind == .closeParen &&
+    scanContextClauseBackwards input (start + 1) 1 (input.count - start)
+
+theorem contextClauseRequiresFinalClose
+    (notClose : (input.get start).kind ≠ .closeParen) :
+    endsWithContextClause input start = false := by
+  simp [endsWithContextClause, notClose]
+
+theorem contextClauseStopsAtNode (node : (input.get index).kind = .nonToken) :
+    scanContextClauseBackwards input index depth fuel = false := by
+  cases fuel <;> simp [scanContextClauseBackwards, node]
+
+theorem contextClauseChecksUnqualifiedKeywordAtOuterOpen
+    (openParen : (input.get index).kind = .openParen) :
+    scanContextClauseBackwards input index 1 (fuel + 1) = true ↔
+      (input.get (index + 1)).kind = .context ∧
+        (input.get (index + 2)).kind ≠ .dot ∧
+        (input.get (index + 2)).kind ≠ .questionDot := by
+  simp [scanContextClauseBackwards, openParen, isUnqualifiedContext, Bool.and_assoc, Nat.add_assoc]
+
 @[export kswiftk_lean_parser_lookahead]
 def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : USize) : USize :=
   let input := callbackInput context count
@@ -421,6 +458,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)
     | 30 => some (if scanWhenSubjectBackwards input position 0 input.count then 1 else 0)
+    | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
+    | 32 => some (if endsWithContextClause input position then 1 else 0)
+    | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1

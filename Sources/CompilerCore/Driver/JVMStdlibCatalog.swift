@@ -1,9 +1,13 @@
 import Foundation
 
 package enum JVMStdlibCatalog {
+    private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+
     struct Manifest: Decodable {
         let schemaVersion: Int
         let commonSources: [String]
+        let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
     }
@@ -119,17 +123,66 @@ package enum JVMStdlibCatalog {
         for file in ctx.sourceManager.fileIDs() where ctx.sourceManager.origin(of: file) == .user {
             let contents = ctx.sourceManager.contents(of: file)
             let text = String(decoding: contents, as: UTF8.self)
-            guard identifiers.contains(where: { text.contains($0) }) else { continue }
+            let mightUseRangeOperator = identifiers.contains("rangeTo") && text.contains("..")
+            guard mightUseRangeOperator || text.contains("downTo") || identifiers.contains(where: { text.contains($0) }) else { continue }
             let interner = StringInterner()
             let lexer = KotlinLexer(file: file, source: contents, interner: interner, diagnostics: DiagnosticEngine())
-            for token in lexer.lexAll() {
+            var fileReferences: Set<String> = []
+            var hasRangeType = false
+            var hasDescendingRange = false
+            var hasMembershipOperator = false
+            var beginsForHeader = false
+            var forHeaderParentheses: [Bool] = []
+            var hasCharacterRangeOperator = false
+            let tokens = lexer.lexAll()
+            for (index, token) in tokens.enumerated() {
                 switch token.kind {
+                case .keyword(.for):
+                    beginsForHeader = true
+                case .symbol(.lParen):
+                    forHeaderParentheses.append(beginsForHeader)
+                    beginsForHeader = false
+                case .symbol(.rParen):
+                    if !forHeaderParentheses.isEmpty { forHeaderParentheses.removeLast() }
+                    beginsForHeader = false
                 case let .identifier(name), let .backtickedIdentifier(name):
                     let name = interner.resolve(name)
-                    if identifiers.contains(name) { referenced.insert(name) }
+                    if identifiers.contains(name) { fileReferences.insert(name) }
+                    if rangeTypeIdentifiers.contains(name) { hasRangeType = true }
+                    if name == "downTo" { hasDescendingRange = true }
+                    beginsForHeader = false
+                case .keyword(.in):
+                    if forHeaderParentheses.last != true { hasMembershipOperator = true }
+                    beginsForHeader = false
+                case .symbol(.dotDot), .symbol(.dotDotLt):
+                    if identifiers.contains("rangeTo") { fileReferences.insert("rangeTo") }
+                    if index > 0, case .charLiteral = tokens[index - 1].kind {
+                        hasCharacterRangeOperator = true
+                    }
+                    beginsForHeader = false
                 default:
+                    beginsForHeader = false
                     break
                 }
+            }
+            let hasKotlinRangesImport = text.range(
+                of: #"(?m)^\s*import\s+kotlin\s*\.\s*ranges\s*\."#,
+                options: .regularExpression
+            ) != nil
+            let usesDescendingRangeFunctions = hasDescendingRange
+                && (!fileReferences.isDisjoint(with: rangeFunctionIdentifiers) || hasMembershipOperator)
+            if hasCharacterRangeOperator && fileReferences.contains("step") && identifiers.contains("CharRange") {
+                fileReferences.insert("CharRange")
+            }
+            let hasRangeContext = hasRangeType || hasKotlinRangesImport || usesDescendingRangeFunctions
+                || fileReferences.contains("rangeTo")
+            if hasRangeContext {
+                referenced.formUnion(fileReferences)
+                if usesDescendingRangeFunctions && hasMembershipOperator && identifiers.contains("contains") {
+                    referenced.insert("contains")
+                }
+            } else {
+                referenced.formUnion(fileReferences.subtracting(rangeFunctionIdentifiers))
             }
             if referenced == identifiers { break }
         }
