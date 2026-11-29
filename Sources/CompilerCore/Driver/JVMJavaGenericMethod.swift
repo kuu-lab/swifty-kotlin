@@ -98,8 +98,7 @@ extension JVMClasspathIndex {
 
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
-        let requiresNonNullOptionalFactoryTypeParameter = method.owner == "java/util/Optional"
-            && method.name == "of"
+        let isJavaOptionalOf = method.owner == "java/util/Optional" && method.name == "of"
         let canUseGenericMembers = isJavaOptionalFactory
             || !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
         var remaining = signature[...]
@@ -240,7 +239,7 @@ extension JVMClasspathIndex {
                 }
                 if remaining.first != ":" {
                     let objectBound = "Ljava/lang/Object;"
-                    if remaining.hasPrefix(objectBound) && !requiresNonNullOptionalFactoryTypeParameter {
+                    if remaining.hasPrefix(objectBound) {
                         remaining = remaining.dropFirst(objectBound.count)
                     } else {
                         guard appendBound() else { return nil }
@@ -258,8 +257,13 @@ extension JVMClasspathIndex {
         remaining.removeFirst()
 
         var parameters: [String] = []
-        for carrier in method.parameters {
-            guard let parameter = parseType(carrier) else { return nil }
+        for (index, carrier) in method.parameters.enumerated() {
+            guard var parameter = parseType(carrier) else { return nil }
+            if isJavaOptionalOf, index == 0,
+               let typeParameter = methodTypeParameters.first,
+               parameter == "`\(typeParameter)`" {
+                parameter += " & kotlin.Any"
+            }
             parameters.append(parameter)
         }
         guard remaining.first == ")" else { return nil }
