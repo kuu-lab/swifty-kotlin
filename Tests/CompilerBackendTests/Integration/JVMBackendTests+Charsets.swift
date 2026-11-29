@@ -3,6 +3,25 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func utf32beCharsetReadsResolveForKotlinSource(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.text.Charsets
+            fun main() { println(Charsets.UTF_32BE.name()) }
+            """
+            let result = try compile(source, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let arguments = mode == .jvmJar
+                ? ["-jar", root.appendingPathComponent("hello.jar").path]
+                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
+            let execution = try java(arguments)
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "UTF-32BE\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
     @Test
     func standardCharsetsLinkAsStaticFieldsAgainstOwnStdlib() throws {
         let library = try ownStdlibLibrary()
