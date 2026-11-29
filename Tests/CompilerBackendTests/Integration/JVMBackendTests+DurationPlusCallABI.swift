@@ -12,8 +12,8 @@ extension JVMBackendTests {
             import kotlin.time.Duration.Companion.seconds
 
             fun main() {
-                val duration = 30.seconds
-                println(duration.plus(20.seconds).inWholeSeconds)
+                val sum = 30.seconds.plus(20.seconds)
+                println(sum.inWholeSeconds)
             }
             """, expected: "50\n", mode: .jvmJar, root: root)
         }
