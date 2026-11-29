@@ -6,21 +6,34 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func charSequenceAsIterableExecutesWithBundledJvmRuntime() throws {
-        let library = try ownStdlibRuntime()
+    func charSequenceAsIterableMatchesRuntimeParity() throws {
         let source = try diffCaseSource("stdlib_kotlin_text_CharSequence_as.kt")
         let expected = [
-            "[a, b]", "[a, b]", "[a, b]", "[a, b]", "true", "[]", "[]", "[x, y]", "[x, y]",
+            "false", "false", "[a, b]", "[a, b]", "[a, b]", "[a, b]", "true", "[]", "[]", "[x, y]", "[x, y]",
         ].joined(separator: "\n") + "\n"
 
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
+        }
+    }
 
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path, "HelloKt"])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+    @Test
+    func collectionContainsDoesNotLoadRangeOnlyDeclarations() throws {
+        try withWorkspace { root in
+            let result = try compile("fun main() { println(\"ab\".contains(\"a\")) }", root: root, mode: .jvmClass)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+        }
+    }
+
+    @Test
+    func isolatedDownToReversedImportCompiles() throws {
+        let source = """
+        import kotlin.ranges.reversed
+        fun main() { println((5 downTo 1).reversed()) }
+        """
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: .jvmJar)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }
 }

@@ -5,6 +5,8 @@ fun main() {
     val text: CharSequence = "ab"
     val iterable: Iterable<Char> = text.asIterable()
     val sequence: Sequence<Char> = text.asSequence()
+    println(iterable is MutableIterable<*>)
+    println(iterable.iterator() is MutableIterator<*>)
     println(iterable.toList())
     println(iterable.toList())
     println(sequence.toList())

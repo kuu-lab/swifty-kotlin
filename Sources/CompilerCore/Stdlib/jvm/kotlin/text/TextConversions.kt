@@ -8,8 +8,8 @@ import kotlin.jvm.internal.__jvmUpperChar
 fun CharSequence.asIterable(): Iterable<Char> {
     if (this is String && isEmpty()) return emptyList()
     val source = this
-    return object: Iterable<Char> {
-        override fun iterator(): Iterator<Char> = object: Iterator<Char> {
+    return object: Iterable<Char>, kotlin.jvm.internal.markers.KMappedMarker {
+        override fun iterator(): Iterator<Char> = object: Iterator<Char>, kotlin.jvm.internal.markers.KMappedMarker {
             var index = 0
             override fun hasNext(): Boolean = index < source.length
             override fun next(): Char {
