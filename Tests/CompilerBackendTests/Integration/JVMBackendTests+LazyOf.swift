@@ -13,9 +13,12 @@ extension JVMBackendTests {
                 val direct = lazy { 42 }
                 println(direct.value)
                 val explicitlyTyped: Lazy<Int> = lazyOf(99)
+                println(explicitlyTyped.isInitialized())
                 println(explicitlyTyped.value)
                 val inferred = lazyOf(7)
                 println(inferred.value)
+                val make: (Int) -> Lazy<Int> = ::lazyOf
+                println(make(11).value)
             }
             """
             let app = try m22Build(
@@ -27,7 +30,7 @@ extension JVMBackendTests {
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
             let result = try java(["-cp", app.0.path + ":" + library.path, "MainKt"])
-            #expect(result.stdout == "42\n99\n7\n")
+            #expect(result.stdout == "42\ntrue\n99\n7\n11\n")
             #expect(result.stderr.isEmpty)
         }
     }

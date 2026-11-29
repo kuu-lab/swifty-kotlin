@@ -226,7 +226,8 @@
     {
       "path": "declarations/Delegates.kt",
       "virtualPath": "<kswiftk-jvm>/delegates.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/LazyKt"
     },
     {
       "path": "declarations/PropertyDelegates.kt",
@@ -754,6 +755,11 @@
       "virtualPath": "<kswiftk-jvm>/text-platform.kt",
       "excludeFromStdlibBuild": false,
       "onlyForStdlibBuild": true
+    },
+    {
+      "path": "declarations/CharIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
+      "excludeFromStdlibBuild": true
     },
     {
       "path": "declarations/IntIterator.kt",
