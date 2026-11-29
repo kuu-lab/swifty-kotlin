@@ -270,7 +270,7 @@ enum LeanParser {
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
         case supertypeConstructorArgument, callArgumentPrefix, callArgumentList, callArgumentsClose
-        case callArgumentExpressionStart, parenthesizedLambdaFallback
+        case callArgumentExpressionStart, parenthesizedLambdaFallback, braceBody
     }
 
     private static func lookahead(
@@ -1111,6 +1111,37 @@ enum LeanParser {
             isSpread: packed & 2 != 0,
             expressionStart: tokens.startIndex + offset
         )
+    }
+
+    static func scanBraceBody(
+        _ tokens: ArraySlice<Token>, rewindIfUnclosed: Bool, diagnostics: DiagnosticEngine?
+    ) -> (bodyEnd: Int, cursor: Int, balanced: Bool)? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.lookahead(
+                    UnsafeMutableRawPointer(mutating: state), readSupertypeToken,
+                    buffer.count, 0, LookaheadOperation.braceBody.rawValue, rewindIfUnclosed ? 1 : 0
+                )
+            }
+        }
+        guard result > 0, result != UInt.max else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let packed = result - 1
+        let offset = Int(packed >> 2)
+        let action = packed & 3
+        guard offset > 0, offset <= tokens.count, action <= 2, action != 1 || offset < tokens.count else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let bodyEnd = tokens.startIndex + offset
+        let cursor = action == 2 ? tokens.startIndex : bodyEnd + (action == 1 ? 1 : 0)
+        return (bodyEnd, cursor, action == 1)
     }
 
     private static func delegateTokenCode(_ kind: TokenKind) -> TokenCode {

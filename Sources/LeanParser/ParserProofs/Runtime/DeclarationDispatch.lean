@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.BraceBody
 import ParserProofs.Runtime.CallArgumentLambda
 import ParserProofs.Runtime.CallArgumentList
 import ParserProofs.Runtime.CallArgumentPrefix
@@ -496,6 +497,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let fallback := parenthesizedLambdaFallback (argument.toNat / 2) (argument &&& 1 != 0)
         (input.get position).kind
       some ((fallback.map (· + 1)).getD 0)
+    | 43 =>
+      let plan := planBraceBody input position (argument != 0)
+      some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
