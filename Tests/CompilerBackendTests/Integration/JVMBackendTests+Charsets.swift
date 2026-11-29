@@ -87,6 +87,27 @@ extension JVMBackendTests {
     }
 
     @Test
+    func jvmCharsetsAndCharProgressionResolveAgainstOwnStdlib() throws {
+        let library = try ownStdlibRuntime()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.ranges.CharProgression
+            import kotlin.text.Charsets
+
+            fun charsetName(progression: CharProgression): String =
+                Charsets.UTF_32LE.name() + progression.first
+            """
+            let (exit, diagnostics) = try compile(
+                source,
+                root: root,
+                mode: .jvmClass,
+                classpath: [library.path]
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+        }
+    }
+
+    @Test
     func accessorJvmNameRenamesPhysicalGetterAndSetter() throws {
         try withWorkspace { root in
             let source = #"""
