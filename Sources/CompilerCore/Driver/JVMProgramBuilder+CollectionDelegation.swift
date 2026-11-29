@@ -42,6 +42,7 @@ extension JVMProgramBuilder {
             let function = JVMValueType.reference("java/util/function/Function", nullable: false)
             let binary = JVMValueType.reference("java/util/function/BiFunction", nullable: false)
             let defaults = [
+                method("getOrDefault", [object, object], object, isAbstract: false),
                 method("replaceAll", [binary], .unit, mutating: true, readOnlyOnly: true),
                 method("putIfAbsent", [object, object], object, mutating: true, readOnlyOnly: true),
                 method("remove", [object, object], .boolean, mutating: true, readOnlyOnly: true),
@@ -166,6 +167,7 @@ extension JVMProgramBuilder {
             let mutable = String(source.split(separator: "/").last!).hasPrefix("Mutable")
             for contract in Self.collectionMethods(owner) {
                 if mutable && contract.readOnlyOnly { continue }
+                if owner == "java/util/Map", contract.name == "getOrDefault" { continue }
                 let target = contract.method
                 guard signatures.insert(target.name + target.descriptor).inserted else { continue }
                 let b = try nominalBuilder(plan, name: target.name, parameters: target.parameters, result: target.result)
