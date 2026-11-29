@@ -1,9 +1,12 @@
 // KSP-1365: CharSequence asIterable/asSequence preserve Char values, remain
 // repeatable, and observe mutations made after the lazy views are created.
+// DIFF_JVM
 fun main() {
     val text: CharSequence = "ab"
     val iterable: Iterable<Char> = text.asIterable()
     val sequence: Sequence<Char> = text.asSequence()
+    println(iterable is MutableIterable<*>)
+    println(iterable.iterator() is MutableIterator<*>)
     println(iterable.toList())
     println(iterable.toList())
     println(sequence.toList())

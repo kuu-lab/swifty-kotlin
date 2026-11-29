@@ -18,6 +18,10 @@
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
   ],
+  "requiredLazyClassNames": [
+    "kotlin/ranges/CharProgression",
+    "kotlin/collections/CharIterator"
+  ],
   "declarations": [
     {
       "path": "declarations/Random.kt",
@@ -873,7 +877,37 @@
       "path": "declarations/RangeFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/rangeFunctions.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/ranges/RangesKt"
+      "runtimeFacade": "kotlin/ranges/RangesKt",
+      "consumerIdentifiers": [
+        "ClosedRange",
+        "IntRange",
+        "coerceAtLeast",
+        "coerceAtMost",
+        "coerceIn",
+        "rangeTo",
+        "until"
+      ]
+    },
+    {
+      "path": "declarations/IntProgressionFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/int-progression-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ranges/RangesKt",
+      "consumerIdentifiers": [
+        "IntProgression",
+        "IntRange",
+        "reversed",
+        "step",
+        "contains",
+        "all"
+      ]
+    },
+    {
+      "path": "declarations/CharProgressionFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/char-progression-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ranges/RangesKt",
+      "consumerIdentifiers": ["CharProgression", "CharRange"]
     },
     {
       "path": "declarations/ListBuilders.kt",
