@@ -54,6 +54,39 @@ extension JVMBackendTests {
     }
 
     @Test
+    func kotlinCharsetsUtf32LePropertyResolvesAndRunsOnJvm() throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.text.Charsets
+
+            fun charsetName(): String = Charsets.UTF_32LE.name()
+            """
+            let (exit, diagnostics) = try compile(
+                source,
+                root: root,
+                mode: .jvmClass,
+                additionalSources: [("CharProgression.kt", "package kotlin.ranges\nclass CharProgression")]
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let classes = root.appendingPathComponent("classes").path
+            let consumer = """
+            public class CharsetConsumer {
+                public static void main(String[] args) {
+                    System.out.println(HelloKt.charsetName());
+                }
+            }
+            """
+            let javaSource = root.appendingPathComponent("CharsetConsumer.java")
+            try consumer.write(to: javaSource, atomically: true, encoding: .utf8)
+            let javaCompilation = try javac(["-cp", classes, "-d", classes, javaSource.path])
+            try #require(javaCompilation.exitCode == 0, "\(javaCompilation.stderr)")
+            let run = try java(["-cp", classes, "CharsetConsumer"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "UTF-32LE\n")
+        }
+    }
+
+    @Test
     func accessorJvmNameRenamesPhysicalGetterAndSetter() throws {
         try withWorkspace { root in
             let source = #"""
