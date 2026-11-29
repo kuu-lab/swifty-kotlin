@@ -9,9 +9,14 @@ extension JVMFunctionBuilder {
         }
         let collectionMethod = program.collectionInterfaceMethods[symbol]
         let supportedCollectionReference = collectionMethod?.owner == "java/util/Map" && collectionMethod?.name == "putIfAbsent"
-        let method = program.methods[symbol] ?? (supportedCollectionReference ? collectionMethod : nil) ?? context.jvmImports?.method(for: symbol), ref = program.references[symbol]
+        let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
+        let method = program.methods[symbol] ?? (supportedCollectionReference ? collectionMethod : nil) ?? context.jvmImports?.method(for: symbol) ?? sourceBacked?.method
+        let ref = program.references[symbol]
         guard method != nil || ref != nil else { throw fail("Missing JVM adapted reference target.", id) }
-        let constructor = method?.isConstructor == true, extensionMember = program.extensionSymbols.contains(symbol) || context.jvmImports?.extensionSymbols.contains(symbol) == true
+        let constructor = method?.isConstructor == true
+        let extensionMember = program.extensionSymbols.contains(symbol)
+            || context.jvmImports?.extensionSymbols.contains(symbol) == true
+            || sourceBacked?.extensionReceiver != nil
         let member = method?.isStatic == false && !constructor
         let plan = method.flatMap { m in program.classes.values.first { $0.name == m.owner } }
         let innerConstructor = constructor && plan?.isInner == true

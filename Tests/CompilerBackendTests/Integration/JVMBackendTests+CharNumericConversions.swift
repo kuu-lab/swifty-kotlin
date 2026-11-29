@@ -11,6 +11,8 @@ extension JVMBackendTests {
             import kotlin.toShort as narrow
             import kotlin.toLong as widen
 
+            fun acceptSuspending(block: suspend (Char) -> Unit) {}
+
             fun main() {
                 val high = Char(0xD800)
                 val max = Char(0xFFFF)
@@ -38,6 +40,14 @@ extension JVMBackendTests {
 
                 val unboundToShort: (Char) -> Short = Char::toShort
                 println(unboundToShort(high))
+
+                val discardByte: (Char) -> Unit = Char::toByte
+                val discardShort: (Char) -> Unit = Char::toShort
+                val discardLong: (Char) -> Unit = Char::toLong
+                discardByte(high)
+                discardShort(high)
+                discardLong(high)
+                acceptSuspending(Char::toLong)
             }
             """
             let app = try m22Build(
@@ -57,6 +67,33 @@ extension JVMBackendTests {
                         && diagnostic.message.contains("'kotlin.\(conversion)'")
                 })
             }
+
+            let standaloneSource = """
+            import kotlin.toByte as narrowByte
+            import kotlin.toShort as narrowShort
+            import kotlin.toLong as widen
+
+            fun main() {
+                val value = Char(0xD800)
+                println(value.toByte())
+                println(value.toShort())
+                println(value.toLong())
+                println(value.narrowByte())
+                println(value.narrowShort())
+                println(value.widen())
+            }
+            """
+            let standalone = try m22Build(
+                root: root,
+                sources: [("standalone.kt", standaloneSource)],
+                name: "standalone.jar",
+                classpath: []
+            )
+            try #require(standalone.1 == 0, "\(standalone.2.map(\.message))")
+            let standaloneExecution = try java(["-jar", standalone.0.path])
+            #expect(standaloneExecution.exitCode == 0, "\(standaloneExecution.stderr)")
+            #expect(standaloneExecution.stdout == "0\n-10240\n55296\n0\n-10240\n55296\n")
+            #expect(standaloneExecution.stderr.isEmpty)
         }
     }
 }
