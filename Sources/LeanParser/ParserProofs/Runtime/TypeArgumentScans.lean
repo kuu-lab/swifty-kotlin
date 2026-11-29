@@ -433,6 +433,8 @@ def decodeKind : UInt8 → Kind
   | 74 => .loopKeyword | 75 => .whenKeyword | 76 => .softWhenKeyword | 77 => .companionNameKeyword
   | 78 => .whereKeyword | 79 => .constructorDelegationKeyword | 80 => .nonToken
   | 81 => .ifKeyword | 82 => .forKeyword | 83 => .whileKeyword | 84 => .doKeyword
+  | 85 => .backtickedIdentifier | 86 => .thisKeyword | 87 => .superKeyword
+  | 88 => .booleanLiteral | 89 => .nullLiteral
   | _ => .other
 
 @[extern "kswiftk_lean_read_token"]
