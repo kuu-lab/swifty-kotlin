@@ -1,9 +1,13 @@
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.DelegateBraces
+import ParserProofs.Runtime.BracketLiterals
 
 set_option warningAsError true
 
 namespace TypeArguments.FFI
+
+@[extern "kswiftk_lean_parse_bracket_element"]
+opaque parseBracketElement (context index : USize) : IO UInt64
 
 def scanAccessorModifiers (input : Input) (index : Nat) (visibility : Bool) : Nat → Nat × Bool
   | 0 => (index, visibility)
@@ -211,5 +215,18 @@ def scanGroupFrom (context count start : USize) (opening closing options : UInt8
   let result ← scanBalancedGroup input queries start.toNat
     (decodeKind opening) (decodeKind closing) (options &&& 1 != 0) (options &&& 2 != 0)
   return ((result.endIndex - start.toNat) * 4 + groupStopCode result.stop).toUInt64
+
+def parseBracketElementAt (context : USize) (input : Input) (index : Nat) : IO BracketResult := do
+  let raw ← parseBracketElement context index.toUSize
+  let endIndex := (raw >>> 1).toNat
+  if index ≤ endIndex && endIndex ≤ input.count then
+    return ⟨raw &&& 1 != 0, endIndex⟩
+  return ⟨false, index⟩
+
+@[export kswiftk_lean_scan_bracket_literal]
+def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do
+  let input := callbackInput context count
+  let result ← scanBracketLiteral input (parseBracketElementAt context input) start.toNat
+  return ((result.endIndex - start.toNat) * 2 + (if result.accepted then 1 else 0)).toUInt64
 
 end TypeArguments.FFI

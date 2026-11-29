@@ -6,6 +6,7 @@ typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
+typedef uint64_t (*parse_bracket_element_fn)(void *, size_t);
 
 typedef struct {
     void *state;
@@ -15,6 +16,7 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
+    parse_bracket_element_fn parse_bracket_element;
 } parser_callbacks;
 
 extern void lean_initialize_runtime_module(void);
@@ -45,6 +47,8 @@ extern lean_object *kswiftk_lean_annotation_prefix(size_t context, size_t count,
 extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, size_t start,
                                                uint8_t opening, uint8_t closing, uint8_t options,
                                                uint32_t work_limit, lean_object *world);
+extern lean_object *kswiftk_lean_scan_bracket_literal(size_t context, size_t count, size_t start,
+                                                      lean_object *world);
 
 static pthread_key_t thread_key;
 
@@ -117,6 +121,12 @@ lean_object *kswiftk_lean_emit_file_item(size_t context, uint8_t action, size_t 
     return lean_io_result_mk_ok(lean_box_usize(callbacks->emit_file_item(callbacks->file_state, action, separators)));
 }
 
+lean_object *kswiftk_lean_parse_bracket_element(size_t context, size_t index, lean_object *world) {
+    (void)world;
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    return lean_io_result_mk_ok(lean_box_uint64(callbacks->parse_bracket_element(callbacks->state, index)));
+}
+
 uint64_t kswiftk_lean_parser_parse_file(void *state, void *file_state, read_token_fn read_token,
                                        record_cache_fn record_cache, report_budget_fn report_budget,
                                        parse_file_item_fn parse_file_item, emit_file_item_fn emit_file_item,
@@ -143,6 +153,19 @@ uint64_t kswiftk_lean_parser_scan_group(void *state, read_token_fn read_token,
     };
     return unpack_scan_result(kswiftk_lean_balanced_group((size_t)&callbacks, count, start,
                                                          opening, closing, options, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_scan_bracket_literal(void *state, read_token_fn read_token,
+                                                  parse_bracket_element_fn parse_bracket_element,
+                                                  size_t count, size_t start) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {
+        .state = state, .read_token = read_token, .parse_bracket_element = parse_bracket_element
+    };
+    return unpack_scan_result(kswiftk_lean_scan_bracket_literal((size_t)&callbacks, count, start,
+                                                               lean_io_mk_world()));
 }
 
 int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read_token,

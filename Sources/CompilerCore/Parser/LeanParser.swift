@@ -33,8 +33,21 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias ParseBracketElement = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
+    private typealias ScanBracketLiteral = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, ParseBracketElement, Int, Int
+    ) -> UInt64
 
     private typealias StepDelegateBraces = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> Int32
+
+    private final class BracketLiteralState {
+        let parser: BuildASTPhase.ExpressionParser
+        var arguments: [CallArgument] = []
+
+        init(parser: BuildASTPhase.ExpressionParser) {
+            self.parser = parser
+        }
+    }
 
     private struct Bindings: Sendable {
         let stepDelegateBraces: StepDelegateBraces
@@ -49,6 +62,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let scanBracketLiteral: ScanBracketLiteral
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -64,6 +78,28 @@ enum LeanParser {
     private static let readTypeArgumentToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         return encodeToken(parser, index: index, forTypeArgumentRecovery: true)
+    }
+
+    private static let readBracketToken: ReadToken = { state, index in
+        let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
+        guard literal.parser.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        return tokenCode(literal.parser.tokens[index].kind).rawValue
+    }
+
+    private static let parseBracketElement: ParseBracketElement = { state, index in
+        let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
+        let parser = literal.parser
+        guard index >= parser.tokens.startIndex, index <= parser.tokens.endIndex else {
+            return UInt64(max(index, 0)) << 1
+        }
+        parser.index = index
+        guard let expression = parser.parseExpression(minPrecedence: 0),
+              let endIndex = UInt64(exactly: parser.index), endIndex <= UInt64.max >> 1
+        else {
+            return UInt64(max(parser.index, 0)) << 1
+        }
+        literal.arguments.append(CallArgument(expr: expression))
+        return (endIndex << 1) | 1
     }
 
     private static let parseFileItem: ParseFileItem = { state, code in
@@ -237,6 +273,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let scanBracketLiteral = dlsym(handle, "kswiftk_lean_parser_scan_bracket_literal"),
                   let stepDelegateBraces = dlsym(handle, "kswiftk_lean_parser_step_delegate_braces"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -254,7 +291,8 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                scanBracketLiteral: unsafeBitCast(scanBracketLiteral, to: ScanBracketLiteral.self)
             )
         }
         return nil
@@ -708,6 +746,37 @@ enum LeanParser {
             )
         }
         return decodeScan(result, parser: parser)
+    }
+
+    static func scanBracketLiteral(
+        _ parser: BuildASTPhase.ExpressionParser
+    ) -> (accepted: Bool, arguments: [CallArgument])? {
+        guard let bindings else {
+            reportUnavailable(parser.diagnostics, at: parser.current()?.range)
+            return nil
+        }
+        let state = BracketLiteralState(parser: parser)
+        let start = parser.index
+        let count = parser.tokens.endIndex
+        let result = withExtendedLifetime(state) {
+            bindings.scanBracketLiteral(
+                Unmanaged.passUnretained(state).toOpaque(), readBracketToken, parseBracketElement,
+                count, start
+            )
+        }
+        guard result != UInt64.max,
+              let consumed = Int(exactly: result >> 1)
+        else {
+            reportUnavailable(parser.diagnostics, at: parser.current()?.range)
+            return nil
+        }
+        let (endIndex, overflow) = start.addingReportingOverflow(consumed)
+        guard !overflow, endIndex >= start, endIndex <= parser.tokens.endIndex else {
+            reportUnavailable(parser.diagnostics, at: parser.current()?.range)
+            return nil
+        }
+        parser.index = endIndex
+        return (result & 1 != 0, state.arguments)
     }
 
     static func canStartTypeArguments(_ parser: KotlinParser, hasAnchorToken: Bool) -> Bool? {
