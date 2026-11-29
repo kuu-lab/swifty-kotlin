@@ -230,6 +230,7 @@ extension JVMClasspathIndex {
                 companion object {
                     external fun isDigit(value: Char): Boolean
                     external fun isDigit(value: Int): Boolean
+                    external fun isDefined(value: Char): Boolean
                     external fun isHighSurrogate(value: Char): Boolean
                     external fun isLetter(value: Char): Boolean
                     external fun isLetterOrDigit(value: Char): Boolean
@@ -247,6 +248,7 @@ extension JVMClasspathIndex {
             """, 0x0011, "java/lang/Object", [
                 method("java/lang/Character", "isDigit", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isDigit", [.int], .boolean, staticMember: true),
+                method("java/lang/Character", "isDefined", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isHighSurrogate", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLetter", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLetterOrDigit", [.char], .boolean, staticMember: true),

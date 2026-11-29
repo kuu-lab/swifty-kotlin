@@ -203,6 +203,13 @@
     "kind": "static"
   },
   {
+    "symbol": "__jvmIsDefined",
+    "owner": "java/lang/Character",
+    "name": "isDefined",
+    "descriptor": "(C)Z",
+    "kind": "static"
+  },
+  {
     "symbol": "__jvmIsLetter",
     "owner": "java/lang/Character",
     "name": "isLetter",
