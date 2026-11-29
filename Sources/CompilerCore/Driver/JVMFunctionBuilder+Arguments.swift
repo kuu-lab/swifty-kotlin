@@ -182,7 +182,12 @@ extension JVMFunctionBuilder {
             return try localFunctionCall(local, symbol: symbol, args: args, receiver: receiver, id: id, expectedResult: expectedResult)
         }
         let reference = program.references[symbol]
-        let method = program.methods[symbol] ?? context.jvmImports?.method(for: symbol)
+        let method: JVMForeignMethod?
+        if let _ = reference {
+            method = nil
+        } else {
+            method = program.methods[symbol] ?? context.jvmImports?.method(for: symbol)
+        }
         guard reference != nil || method != nil else { return nil }
         if let method, let contract = context.jvmImports?.importedComposeCalls[symbol] {
             return try importedComposeCall(method, contract: contract, args: args, binding: binding,

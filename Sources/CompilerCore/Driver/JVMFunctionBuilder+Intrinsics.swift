@@ -39,7 +39,11 @@ extension JVMFunctionBuilder {
         guard let declaration = program.sema.symbols.symbol(symbol),
               declaration.fqName.map(context.interner.resolve) == ["kotlin", "collections", "getValue"],
               argumentCount == 2,
-              program.sema.symbols.functionSignature(for: symbol)?.parameterTypes.count == argumentCount,
+              let signature = program.sema.symbols.functionSignature(for: symbol),
+              signature.parameterTypes.count == argumentCount,
+              let receiverType = signature.receiverType,
+              case let .classType(receiverClass) = program.sema.types.kind(of: receiverType),
+              program.sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(context.interner.resolve) == ["kotlin", "Lazy"],
               let receiver = implicitExtensionReceiver(id) else { return false }
         return isMemberReceiver(receiver, owner: "kotlin/Lazy")
     }

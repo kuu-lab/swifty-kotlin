@@ -36,6 +36,7 @@ extension JVMFunctionBuilder {
         guard !inputTypes.isEmpty else { throw fail("Missing JVM Lazy.getValue receiver input.", id) }
         let resultType = try program.type(function.returnType)
         let arity = inputTypes.count + (function.isSuspend ? 1 : 0)
+        let isSuspendConversion = !signature.isSuspend && function.isSuspend
         guard arity <= 22 else { throw fail("JVM Lazy.getValue reference arity exceeds 22.", id) }
         let number = program.nextClosure
         program.nextClosure += 1
@@ -72,10 +73,10 @@ extension JVMFunctionBuilder {
             result: resultType,
             helper: helperRef,
             suspend: function.isSuspend,
-            superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+            superclass: "kotlin/jvm/internal/" + (isSuspendConversion ? "AdaptedFunctionReference" : "FunctionReferenceImpl")
         )
         var flags: Int32 = 1
-        if !signature.isSuspend && function.isSuspend { flags |= 4 }
+        if isSuspendConversion { flags |= 4 }
         try initializeReferenceSuperclass(
             &closure,
             arity: arity,
