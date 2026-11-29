@@ -33,6 +33,9 @@ extension JVMFunctionBuilder {
         let bindings = program.sema.bindings
         if let property {
             let propertyOwner = property.getter.owner
+            if let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
             if let extensionValue, isMemberReceiver(extensionValue, owner: propertyOwner) { return extensionValue }
             if let thisValue, !beforeDelegation, isMemberReceiver(thisValue, owner: propertyOwner) { return thisValue }
             if let lexical = program.classes.values.first(where: { $0.name == propertyOwner }),
@@ -49,8 +52,13 @@ extension JVMFunctionBuilder {
             return try singleton(object)
         }
         if property == nil {
-            if let symbol = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol,
-               let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
+            let dispatchReceiver: SymbolID?
+            if case .compoundAssign = arena.expr(id) {
+                dispatchReceiver = bindings.callBinding(for: id)?.dispatchReceiverSymbol
+            } else {
+                dispatchReceiver = bindings.implicitReceiverOuterReceiver(for: id) ?? bindings.callBinding(for: id)?.dispatchReceiverSymbol
+            }
+            if let symbol = dispatchReceiver, let receiver = contextualReceivers[symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
         }
         let objectName = memberOwner
         // For an unqualified ordinary member, the extension receiver precedes

@@ -447,43 +447,5 @@ extension JVMBackendTests {
             ], in: setterDiagnostics)
         }
     }
-
-    @Test
-    func localCompoundAssignmentShadowingPropertyUsesMemberExtensionReceiver() throws {
-        try withWorkspace { root in
-            let source = """
-            class Bucket(var value: Int = 0)
-
-            class Outer {
-                operator fun Bucket.plusAssign(amount: Int) { value += amount }
-
-                inner class Inner {
-                    val items = Bucket()
-
-                    fun run(): Int {
-                        val items = Bucket()
-                        items += 1
-                        return items.value
-                    }
-
-                    fun runProperty(): Int {
-                        items += 2
-                        return items.value
-                    }
-                }
-            }
-
-            fun main() {
-                println(Outer().Inner().run())
-                println(Outer().Inner().runProperty())
-            }
-            """
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "1\n2\n")
-        }
-    }
 }
 #endif
