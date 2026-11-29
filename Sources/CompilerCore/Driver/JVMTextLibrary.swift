@@ -77,7 +77,10 @@ extension JVMProgramBuilder {
                 } else {
                     methodName = name
                 }
-                try method(symbol, owner: owner, name: methodName, declarations: f.valueParams, interface: interface, adaptation: owner == "java/lang/StringBuilder" ? name : nil)
+                let adaptation = owner == "kotlin/collections/CharIterator" && name == "next"
+                    ? "charIteratorNext"
+                    : owner == "java/lang/StringBuilder" ? name : nil
+                try method(symbol, owner: owner, name: methodName, declarations: f.valueParams, interface: interface, adaptation: adaptation)
             }
             for id in properties {
                 guard case let .propertyDecl(p) = ast.arena.decl(id), let symbol = sema.bindings.declSymbol(for: id), let semantic = sema.symbols.propertyType(for: symbol) else { continue }
@@ -679,7 +682,12 @@ extension JVMFunctionBuilder {
         }
         if method.isSuspend || superReceiver != nil {
             guard !usesDefaults else { throw fail("Unsupported JVM library defaults for a suspend or super call.", id) }
-            let target = try superReceiver.map { try superMethod(method, receiver: $0) } ?? method
+            let target: JVMForeignMethod
+            if superReceiver != nil, entry.adaptation == "charIteratorNext" {
+                target = method
+            } else {
+                target = try superReceiver.map { try superMethod(method, receiver: $0) } ?? method
+            }
             var converted: [JVMValue] = []
             for (argument, parameter) in zip(actual, params) { converted.append(try convert(argument, to: parameter)) }
             let resultType = try expectedResult ?? program.expressionType(id)
