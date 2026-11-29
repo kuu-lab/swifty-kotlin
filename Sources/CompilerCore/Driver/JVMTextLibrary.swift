@@ -31,7 +31,10 @@ extension JVMProgramBuilder {
             }
             let mapsDurationValues = owner == "kotlin/time/Duration" || owner == "kotlin/time/Duration$Companion"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
-            let result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
+            let jvmResult = owner == "kotlin/collections/CharIterator" && resolvedName == "next"
+                ? JVMValueType.reference("java/lang/Character", nullable: false)
+                : signatureResult
+            let result = mapsDurationValues ? durationPhysical(jvmResult) : jvmResult
             var explicitParameters = parameters
             for (index, declaration) in declarations.enumerated() where declaration.isVararg { explicitParameters[index] = parameters[index].referenceName?.hasPrefix("[") == true ? parameters[index] : .reference("[" + JVMClasspathIndex.boxed(parameters[index]).descriptor, nullable: false) }
             let params = (extensionReceiver.map { [$0] } ?? []) + explicitParameters

@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 extension JVMBackendTests {
@@ -8,10 +9,12 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runRuntimeParity("""
             fun main() {
-                val iterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-                println(iterator.nextChar())
+                val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+                println(nextCharIterator.nextChar())
+                val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+                println(nextIterator.next())
             }
-            """, expected: "a\n", mode: .jvmJar, root: root)
+            """, expected: "a\na\n", mode: .jvmJar, root: root)
         }
     }
 
@@ -29,7 +32,9 @@ extension JVMBackendTests {
                     name: property + ".jar"
                 )
                 #expect(result.1 == 1, "\(property)")
-                #expect(result.2.contains { $0.severity == .error && $0.message.contains("final") }, "\(property)")
+                assertExpectedDiagnostics([
+                    .error("KSWIFTK-SEMA-FINAL", containing: "'\(property)' in 'CharProgression'")
+                ], in: result.2)
             }
         }
     }
