@@ -39,4 +39,20 @@ extension TypeArgumentsLeanParityTests {
         #expect(box.memberFunctions.count == 1)
         assertExpectedDiagnostics([], in: context)
     }
+
+    @Test
+    func delegateSemicolonLeavesFollowingClassSeparate() throws {
+        let (ast, context) = try buildASTModule(
+            from: "class Box(d: I) : I by d; class Next", includeStdlib: false
+        )
+        let box = try #require(firstClassDecl(named: "Box", in: ast, interner: context.interner))
+        let expression = try #require(box.superTypeEntries.first?.delegateExpression)
+        guard case let .nameRef(name, _) = ast.arena.expr(expression) else {
+            Issue.record("Expected a reference to the delegate")
+            return
+        }
+        #expect(context.interner.resolve(name) == "d")
+        #expect(firstClassDecl(named: "Next", in: ast, interner: context.interner) != nil)
+        assertExpectedDiagnostics([], in: context)
+    }
 }

@@ -402,7 +402,13 @@ extension BuildASTPhase {
             let parser = ExpressionParser(
                 tokens: exprTokens, interner: interner, astArena: astArena, diagnostics: diagnostics
             )
-            delegateExpr = parser.parse()
+            let expression = parser.parse()
+            if let unexpected = parser.current(), unexpected.kind == .symbol(.semicolon) {
+                diagnostics?.error("KSWIFTK-PARSE-0018", "Unexpected token after expression.", range: unexpected.range)
+                delegateExpr = nil
+            } else {
+                delegateExpr = expression
+            }
         }
 
         return SuperTypeEntry(
