@@ -5,6 +5,21 @@ import kotlin.jvm.internal.__jvmEqualsIgnoreCase
 import kotlin.jvm.internal.__jvmLowerChar
 import kotlin.jvm.internal.__jvmUpperChar
 
+fun CharSequence.asIterable(): Iterable<Char> {
+    if (this is String && isEmpty()) return emptyList()
+    val source = this
+    return object: Iterable<Char> {
+        override fun iterator(): Iterator<Char> = object: Iterator<Char> {
+            var index = 0
+            override fun hasNext(): Boolean = index < source.length
+            override fun next(): Char {
+                if (!hasNext()) throw NoSuchElementException()
+                return source[index++]
+            }
+        }
+    }
+}
+
 fun CharSequence.asSequence(): kotlin.sequences.Sequence<Char> {
     val source = this
     return object: kotlin.sequences.Sequence<Char> {

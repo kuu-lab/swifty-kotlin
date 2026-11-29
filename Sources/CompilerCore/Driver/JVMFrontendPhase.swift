@@ -83,12 +83,13 @@ final class JVMPreparationPhase: CompilerPhase {
                 }
             }
             let source = sourceDeclarations(in: ctx)
+            let stdlibRequiredLazyClassNames = try JVMStdlibCatalog.manifest().requiredLazyClassNames ?? []
             let imports = try JVMClasspathIndex.load(
                 classpath, lazilyInjecting: lazyPaths,
                 platformClassFiles: jdkClasspath?.classFiles ?? [],
                 fallbackClassFiles: ctx.androidResourceLink?.classFiles ?? [],
                 sourcePackages: source.packages, sourceClassNames: source.classes,
-                requiredLazyClassNames: jdkClasspath?.requiredLazyClassNames ?? [],
+                requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
                 archiveCache: ctx.jvmClasspathArchiveCache
             )
             ctx.jvmImports = imports

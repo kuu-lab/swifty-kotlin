@@ -4,6 +4,7 @@ package enum JVMStdlibCatalog {
     struct Manifest: Decodable {
         let schemaVersion: Int
         let commonSources: [String]
+        let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
     }
@@ -119,7 +120,8 @@ package enum JVMStdlibCatalog {
         for file in ctx.sourceManager.fileIDs() where ctx.sourceManager.origin(of: file) == .user {
             let contents = ctx.sourceManager.contents(of: file)
             let text = String(decoding: contents, as: UTF8.self)
-            guard identifiers.contains(where: { text.contains($0) }) else { continue }
+            let mightUseRangeOperator = identifiers.contains("rangeTo") && text.contains("..")
+            guard mightUseRangeOperator || identifiers.contains(where: { text.contains($0) }) else { continue }
             let interner = StringInterner()
             let lexer = KotlinLexer(file: file, source: contents, interner: interner, diagnostics: DiagnosticEngine())
             for token in lexer.lexAll() {
@@ -127,6 +129,8 @@ package enum JVMStdlibCatalog {
                 case let .identifier(name), let .backtickedIdentifier(name):
                     let name = interner.resolve(name)
                     if identifiers.contains(name) { referenced.insert(name) }
+                case .symbol(.dotDot), .symbol(.dotDotLt):
+                    if identifiers.contains("rangeTo") { referenced.insert("rangeTo") }
                 default:
                     break
                 }

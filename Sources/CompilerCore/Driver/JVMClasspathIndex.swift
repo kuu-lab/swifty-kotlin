@@ -1779,6 +1779,7 @@ final class JVMClasspathIndex {
     private func isCovered(_ name: String, covered: Set<String>) -> Bool {
         // The repository JVM profile does not define kotlin.uuid, so an explicit stdlib classpath must supply it.
         let providedByKotlinRuntime = name.hasPrefix("kotlin/") && !name.hasPrefix("kotlin/uuid/")
+            && !requiredLazyClassNames.contains(name)
         return providedByKotlinRuntime || covered.contains(name) || sourceClassNames.contains(name)
             || name.firstIndex(of: "$").map { sourceClassNames.contains(String(name.prefix(upTo: $0))) } == true
     }
