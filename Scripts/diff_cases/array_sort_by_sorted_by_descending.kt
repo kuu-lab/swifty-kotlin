@@ -1,3 +1,4 @@
+// DIFF_JVM
 fun main() {
     val values: Array<out Int> = arrayOf(1, 2)
     values.sortBy { -it }
