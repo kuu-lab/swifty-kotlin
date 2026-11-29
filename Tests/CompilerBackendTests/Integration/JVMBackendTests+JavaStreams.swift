@@ -60,6 +60,8 @@ extension JVMBackendTests {
             println(Optional.of("value").get())
             println(Optional.of("value").orElse("fallback"))
             println(Optional.of<String?>("nullable").get())
+            println(Optional.of<Byte>(1).get())
+            println(Optional.of<Short>(32767).get())
             println(Optional.of(42).orElse(0))
             println(Optional.ofNullable<String?>(null).isPresent())
             println(Optional.empty<String>().orElse("empty"))
@@ -68,7 +70,7 @@ extension JVMBackendTests {
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\nvalue\nnullable\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
+        """, "value\nvalue\nnullable\n1\n32767\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -81,6 +83,20 @@ extension JVMBackendTests {
             #expect(result.0 != 0)
             assertExpectedDiagnostics([
                 .error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch.")
+            ], in: result.1)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func javaOptionalOfRejectsAnOutOfRangeByteLiteral(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            import java.util.Optional
+            fun main() { Optional.of<Byte>(128) }
+            """, root: root, mode: mode)
+            #expect(result.0 != 0)
+            assertExpectedDiagnostics([
+                .error("KSWIFTK-TYPE-0001", containing: "Int <: Byte")
             ], in: result.1)
         }
     }
