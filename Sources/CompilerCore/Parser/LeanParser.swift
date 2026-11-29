@@ -113,6 +113,11 @@ enum LeanParser {
         return tokenCode(token.kind).rawValue | (token.kind.isLabelName ? 512 : 0)
     }
 
+    private static let readWhereClauseToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        return tokens.indices.contains(index) ? syntaxPolicyTokenCode(tokens[index].kind).rawValue : TokenCode.eof.rawValue
+    }
+
     private static let readStatementBoundaryToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         let token = parser.stream.peek(index - parser.stream.index)
@@ -259,7 +264,7 @@ enum LeanParser {
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
-        case controlFlowCondition
+        case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
     }
 
     private static func lookahead(
@@ -321,6 +326,43 @@ enum LeanParser {
 
     static func offsetPastAnnotation(_ parser: KotlinParser, from offset: Int) -> Int? {
         lookahead(parser, offset: offset, operation: .annotation).map { $0 - parser.stream.index }
+    }
+
+    static func findWhereKeywordIndex(in tokens: [Token], diagnostics: DiagnosticEngine?) -> Int? {
+        tokenArrayLookahead(tokens, from: 0, operation: .whereClauseStart, diagnostics: diagnostics)
+    }
+
+    static func whereClauseBoundEnd(
+        in tokens: [Token], from offset: Int, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        tokenArrayLookahead(tokens, from: offset, operation: .whereClauseBoundEnd, diagnostics: diagnostics)
+    }
+
+    private static func tokenArrayLookahead(
+        _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
+        guard start >= 0, start <= tokens.count, let bindings else {
+            reportUnavailable(diagnostics, at: failureRange)
+            return nil
+        }
+        let run: (UnsafeBufferPointer<Token>) -> Int? = { buffer in
+            withUnsafePointer(to: buffer) { pointer in
+                let state = UnsafeMutableRawPointer(mutating: pointer)
+                let encoded = bindings.lookahead(
+                    state, readWhereClauseToken, tokens.count, start, operation.rawValue, 0
+                )
+                guard encoded != UInt.max else {
+                    reportUnavailable(diagnostics, at: failureRange)
+                    return nil
+                }
+                guard encoded > 0, let index = Int(exactly: encoded - 1), index <= tokens.count else {
+                    return nil
+                }
+                return index
+            }
+        }
+        return tokens.withUnsafeBufferPointer(run)
     }
 
     enum LeadingPrefixMode: UInt {
