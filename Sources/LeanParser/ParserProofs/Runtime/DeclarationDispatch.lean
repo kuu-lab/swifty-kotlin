@@ -489,6 +489,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let action := if argument == 0 then beginCallArgumentList kind else
         finishCallArgument kind (argument &&& 1 != 0) (argument &&& 2 != 0) (argument &&& 4 != 0)
       some action.code
+    | 40 => some (closeCallArguments (input.get position).kind).code
     | _ => none
   match result with
   | some index => index.toUSize + 1

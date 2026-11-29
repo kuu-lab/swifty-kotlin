@@ -66,4 +66,35 @@ def CallArgumentListAction.code : CallArgumentListAction → Nat
   | .reportEmptyAndStop => 4
   | .reportSeparator => 5
 
+inductive CallArgumentsCloseAction where
+  | retain | consumeOne | reportAtOpeningParen
+
+def closeCallArguments (kind : Kind) : CallArgumentsCloseAction :=
+  match kind with
+  | .closeParen => .consumeOne
+  | .nonToken => .reportAtOpeningParen
+  | _ => .retain
+
+def CallArgumentsCloseAction.apply (action : CallArgumentsCloseAction) (cursor opening : Nat) :
+    Nat × Option Nat :=
+  match action with
+  | .retain => (cursor, none)
+  | .consumeOne => (cursor + 1, none)
+  | .reportAtOpeningParen => (cursor, some opening)
+
+theorem closeCallArgumentsConsumesOneParen :
+    (closeCallArguments .closeParen).apply cursor opening = (cursor + 1, none) := rfl
+
+theorem closeCallArgumentsReportsEndAtOpeningParen :
+    (closeCallArguments .nonToken).apply cursor opening = (cursor, some opening) := rfl
+
+theorem closeCallArgumentsRetainsOtherTokens (other : kind ≠ .closeParen) (present : kind ≠ .nonToken) :
+    (closeCallArguments kind).apply cursor opening = (cursor, none) := by
+  cases kind <;> simp_all [closeCallArguments, CallArgumentsCloseAction.apply]
+
+def CallArgumentsCloseAction.code : CallArgumentsCloseAction → Nat
+  | .retain => 0
+  | .consumeOne => 1
+  | .reportAtOpeningParen => 2
+
 end TypeArguments.FFI
