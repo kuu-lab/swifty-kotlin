@@ -44,6 +44,10 @@ private class UnsafeLazy<T>(private var initializer: (() -> T)?): Lazy<T> {
     override fun isInitialized(): Boolean = stored !== Uninitialized
     override fun toString(): String = if (isInitialized()) "$stored" else "Lazy value not initialized yet."
 }
+private class InitializedLazy<T>(override val value: T): Lazy<T> {
+    override fun isInitialized(): Boolean = true
+    override fun toString(): String = "$value"
+}
 fun <T> lazy(initializer: () -> T): Lazy<T> = LockedLazy(initializer, __jvmAtomicReference(null))
 fun <T> lazy(mode: LazyThreadSafetyMode, initializer: () -> T): Lazy<T> = when (mode) {
     LazyThreadSafetyMode.NONE -> UnsafeLazy(initializer)
@@ -51,4 +55,5 @@ fun <T> lazy(mode: LazyThreadSafetyMode, initializer: () -> T): Lazy<T> = when (
     else -> LockedLazy(initializer, __jvmAtomicReference(null))
 }
 fun <T> lazy(lock: Any?, initializer: () -> T): Lazy<T> = LockedLazy(initializer, lock ?: __jvmAtomicReference(null))
+fun <T> lazyOf(value: T): Lazy<T> = InitializedLazy(value)
 operator fun <T> Lazy<T>.getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): T = value
