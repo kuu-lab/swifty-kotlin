@@ -53,8 +53,8 @@ extension JVMProgramBuilder {
                 }
                 guard let target, let field = plan.delegateFields.first(where: { $0.0 == info.fieldSymbol })?.2, let sig = sema.symbols.functionSignature(for: symbol) else { throw JVMFrontendError(message: "Unsupported JVM delegated interface method.") }
                 let interfaceMemberName = context.interner.resolve(sema.symbols.symbol(info.interfaceMethodSymbol)!.name)
-                if target.owner == "java/util/Map", interfaceMemberName == "putIfAbsent" {
-                    // Keep Java's default method inherited so its virtual get/put calls use wrapper overrides.
+                if target.owner == "java/util/Map", ["getOrDefault", "putIfAbsent"].contains(target.name) {
+                    // Keep Java's default methods inherited so virtual map calls use wrapper overrides.
                     methods[symbol] = target
                     continue
                 }

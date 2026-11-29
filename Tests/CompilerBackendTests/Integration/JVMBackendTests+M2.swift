@@ -5,13 +5,15 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar) throws {
+    func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = []) throws {
         try withWorkspace { root in
-            let compilation = try compile(source, root: root, mode: mode)
+            let compilation = try compile(source, root: root, mode: mode, classpath: classpath)
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let arguments = classpath.isEmpty && mode == .jvmJar
+                ? ["-jar", artifact]
+                : ["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"]
+            let execution = try java(arguments)
             #expect(execution.exitCode == 0)
             #expect(Array(execution.stdout.utf8) == Array(expected.utf8))
             #expect(execution.stderr.isEmpty)
