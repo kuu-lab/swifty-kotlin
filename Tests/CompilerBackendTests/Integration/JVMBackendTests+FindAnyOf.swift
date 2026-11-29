@@ -27,6 +27,19 @@ extension JVMBackendTests {
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11(#"""
+            fun main() {
+                val text: CharSequence = "Kotlin"
+                println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
+                println(text.lastIndexOfAny(listOf("ot", "li"), 5, false))
+            }
+            """#, expected: "2\n3\n", mode: mode, root: root)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func findAnyOfAndFindLastAnyOfMatchKotlinRuntime(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11(#"""
