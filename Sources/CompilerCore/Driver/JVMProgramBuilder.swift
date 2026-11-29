@@ -807,6 +807,7 @@ final class JVMFunctionBuilder {
     func rawExpression(_ id: ExprID, discarded: Bool = false) throws -> JVMValue? {
         if program.sema.bindings.stdlibSpecialCallKinds[id] == .contract { return nil }
         guard let expr = arena.expr(id) else { throw fail("Missing JVM expression.", id) }
+        if let constant = try widenedIntegerConstantExpression(id, expr: expr) { return constant }
         switch expr {
         case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
             let container = try requireValue(rhs), element = try requireValue(lhs)
@@ -1252,6 +1253,26 @@ final class JVMFunctionBuilder {
                 if !terminated { instructions.append(.returnValue(result)) }
             }
             terminated = true; return nil
+        }
+    }
+
+    func widenedIntegerConstantExpression(_ id: ExprID, expr: Expr) throws -> JVMValue? {
+        switch expr {
+        case .binary, .memberCall, .unaryExpr:
+            break
+        default:
+            return nil
+        }
+        guard let value = program.sema.bindings.constExprValue(for: id) else { return nil }
+        let type = try program.expressionType(id)
+        switch value {
+        case let .intLiteral(number):
+            guard [.int, .byte, .short].contains(type), let number = Int32(exactly: number) else { return nil }
+            return try constant(.int(number), type)
+        case let .longLiteral(number) where type == .long:
+            return try constant(.long(number), .long)
+        default:
+            return nil
         }
     }
 }

@@ -62,6 +62,7 @@ extension JVMBackendTests {
             println(Optional.of<String?>("nullable").get())
             println(Optional.of<Byte>(1).get())
             println(Optional.of<Short>(32767).get())
+            println(Optional.of<Long>(1 shl 31).get())
             println(Optional.of(42).orElse(0))
             println(Optional.ofNullable<String?>(null).isPresent())
             println(Optional.empty<String>().orElse("empty"))
@@ -70,7 +71,7 @@ extension JVMBackendTests {
             println(OptionalDouble.of(2.5).orElse(0.0))
             println(LongStream.range(1L, 4L).findFirst().getAsLong())
         }
-        """, "value\nvalue\nnullable\n1\n32767\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
+        """, "value\nvalue\nnullable\n1\n32767\n-2147483648\n42\nfalse\nempty\n42\n43\n2.5\n1\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
