@@ -407,9 +407,11 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func parseCallArgument(implicitLambdaLabel: InternedString? = nil) -> CallArgument? {
-        guard current() != nil,
-              let prefix = LeanParser.scanCallArgumentPrefix(tokens[index...], diagnostics: diagnostics)
-        else {
+        guard current() != nil else {
+            _ = parseExpression(minPrecedence: 0)
+            return nil
+        }
+        guard let prefix = LeanParser.scanCallArgumentPrefix(tokens[index...], diagnostics: diagnostics) else {
             return nil
         }
         let label = prefix.labelIndex.flatMap { tokenText(tokens[$0]) }
