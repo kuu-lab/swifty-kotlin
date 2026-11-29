@@ -37,20 +37,50 @@ extension JVMBackendTests {
     }
 
     @Test
-    func innerClassReadsInheritedOuterPropertyReceiver() throws {
+    func nestedWithUsesOuterMemberExtensionOperatorReceiver() throws {
         try assertJVM("""
-        open class Base(val count: Int)
+        class Bucket(var value: Int = 0)
+        class Ops {
+            operator fun Bucket.plusAssign(amount: Int) { value += amount }
+            operator fun Bucket.inc(): Bucket { value += 1; return this }
+        }
+        class Other
 
-        class Outer : Base(7) {
-            inner class Inner {
-                fun read(): Int = count
+        fun main() {
+            with(Ops()) {
+                with(Other()) {
+                    var items = Bucket()
+                    items += 1
+                    items++
+                    println(items.value)
+                }
+            }
+        }
+        """, "2\n")
+    }
+
+    @Test
+    func compoundAssignmentUsesNearestPropertyReceiverAndOuterOperatorReceiver() throws {
+        try assertJVM("""
+        class Bucket(var value: Int = 0)
+        open class Base(val items: Bucket)
+
+        class Outer : Base(Bucket()) {
+            operator fun Bucket.plusAssign(amount: Int) { value += amount }
+
+            inner class Inner : Base(Bucket()) {
+                fun update() { items += 1 }
             }
         }
 
         fun main() {
-            println(Outer().Inner().read())
+            val outer = Outer()
+            val inner = outer.Inner()
+            inner.update()
+            println(outer.items.value)
+            println(inner.items.value)
         }
-        """, "7\n")
+        """, "0\n1\n")
     }
 }
 #endif

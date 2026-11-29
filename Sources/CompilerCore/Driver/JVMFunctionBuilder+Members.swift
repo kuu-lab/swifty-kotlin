@@ -33,11 +33,20 @@ extension JVMFunctionBuilder {
         let bindings = program.sema.bindings
         if let property {
             let propertyOwner = property.getter.owner
-            if let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+            let compoundAssignment: Bool
+            if case .compoundAssign = arena.expr(id) {
+                compoundAssignment = true
+            } else {
+                compoundAssignment = false
+            }
+            if !compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
                let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
                !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
             if let extensionValue, isMemberReceiver(extensionValue, owner: propertyOwner) { return extensionValue }
             if let thisValue, !beforeDelegation, isMemberReceiver(thisValue, owner: propertyOwner) { return thisValue }
+            if compoundAssignment, let symbol = bindings.implicitReceiverOuterReceiver(for: id),
+               let receiver = contextualReceivers[symbol], isMemberReceiver(receiver, owner: propertyOwner),
+               !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
             if let lexical = program.classes.values.first(where: { $0.name == propertyOwner }),
                let receiver = contextualReceivers[lexical.symbol], !beforeDelegation || receiver.slot != thisValue?.slot { return receiver }
         }

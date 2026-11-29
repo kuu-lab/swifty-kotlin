@@ -107,6 +107,7 @@ extension ExprTypeChecker {
             return nil
         }
 
+        let dispatchReceiverSymbol: SymbolID?
         if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
             let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
                 driver.helpers.allNominalSymbols(
@@ -116,9 +117,12 @@ extension ExprTypeChecker {
                 ).contains(dispatchOwner)
             }
             sema.bindings.markImplicitReceiverMember(exprID, name: operatorNames[0])
-            if let symbol = dispatchReceiver?.symbol {
+            dispatchReceiverSymbol = dispatchReceiver?.symbol
+            if let symbol = dispatchReceiverSymbol {
                 sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
             }
+        } else {
+            dispatchReceiverSymbol = nil
         }
 
         let returnType: TypeID
@@ -127,7 +131,8 @@ extension ExprTypeChecker {
                 exprID,
                 chosen: chosen,
                 resolved: resolved,
-                sema: sema
+                sema: sema,
+                dispatchReceiverSymbol: dispatchReceiverSymbol
             )
         } else if let signature = sema.symbols.functionSignature(for: chosen) {
             let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
@@ -243,6 +248,7 @@ extension ExprTypeChecker {
             )
         }
 
+        let dispatchReceiverSymbol: SymbolID?
         if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
             let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
                 driver.helpers.allNominalSymbols(
@@ -252,16 +258,20 @@ extension ExprTypeChecker {
                 ).contains(dispatchOwner)
             }
             sema.bindings.markImplicitReceiverMember(exprID, name: operatorName)
-            if let symbol = dispatchReceiver?.symbol {
+            dispatchReceiverSymbol = dispatchReceiver?.symbol
+            if let symbol = dispatchReceiverSymbol {
                 sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
             }
+        } else {
+            dispatchReceiverSymbol = nil
         }
 
         let returnType = driver.callChecker.bindCallAndResolveReturnType(
             exprID,
             chosen: chosen,
             resolved: resolved,
-            sema: sema
+            sema: sema,
+            dispatchReceiverSymbol: dispatchReceiverSymbol
         )
         guard sema.types.isSubtype(returnType, assignmentType) else {
             ctx.sema.diagnostics.error(
