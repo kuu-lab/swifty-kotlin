@@ -3,11 +3,13 @@ import Foundation
 private enum JVMTextReferenceTarget {
     case operation(JVMTextOperation)
     case facade(JVMForeignMethod, [ValueParamDecl])
+    case charIteratorNext(JVMForeignMethod)
 
     var parameters: [JVMTextParameter] {
         switch self {
         case let .operation(op): op.parameters
         case let .facade(method, _): method.parameters.dropFirst().enumerated().map { JVMTextParameter(name: "p\($0.offset)", type: $0.element) }
+        case .charIteratorNext: []
         }
     }
 }
@@ -19,6 +21,9 @@ extension JVMFunctionBuilder {
               let semanticReceiver = signature.receiverType,
               let declared = program.sema.symbols.symbol(symbol) else { return nil }
         if let entry = program.textLibraryMethods[symbol] {
+            if entry.adaptation == "charIteratorNext" {
+                return .charIteratorNext(entry.method)
+            }
             let method = entry.method
             guard entry.adaptation == nil, entry.extensionReceiver != nil, method.isStatic, !method.isConstructor,
                   !method.isSuspend, method.owner.hasPrefix("kotlin/text/"), !method.name.contains("$"),
@@ -131,6 +136,14 @@ extension JVMFunctionBuilder {
             }
             helper.instructions.append(.foreignCall(target, receiver: nil, arguments: arguments, result: output))
             returned = output
+        case let .charIteratorNext(method):
+            physicalResult = method.result
+            sourceOwner = "kotlin/collections/CharIterator"
+            signatureName = "next"
+            sourceDescriptor = "()Ljava/lang/Character;"
+            let output = try helper.value(method.result)
+            helper.instructions.append(.foreignCall(method, receiver: source, arguments: [], result: output))
+            returned = output
         }
         helper.instructions.append(.returnValue(resultType == .unit ? nil : try returned.map { try helper.convert($0, to: resultType) }))
         program.syntheticFunctions[container, default: []].append(helper.finish())
@@ -142,6 +155,7 @@ extension JVMFunctionBuilder {
         guard arity <= 22 else { throw fail("JVM callable reference arity exceeds 22.", id) }
         program.functionArities.insert(arity)
         var flags: Int32 = 1
+        if case .charIteratorNext = target { flags = 0 }
         if adapted, varargConversion { flags |= 2 }
         if function.isSuspend { flags |= 4 }
         if unitConversion { flags |= 8 }

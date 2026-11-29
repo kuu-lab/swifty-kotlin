@@ -73,14 +73,16 @@ extension TypeCheckHelpers {
         sema: SemaModule,
         interner: StringInterner,
         range: SourceRange?,
-        diagnostics: DiagnosticEngine
+        diagnostics: DiagnosticEngine,
+        annotationUseSiteTarget: String? = nil
     ) {
         checkDeprecation(
             for: symbolID,
             symbols: sema.symbols,
             interner: interner,
             range: range,
-            diagnostics: diagnostics
+            diagnostics: diagnostics,
+            annotationUseSiteTarget: annotationUseSiteTarget
         )
     }
 
@@ -89,9 +91,12 @@ extension TypeCheckHelpers {
         symbols: SymbolTable,
         interner: StringInterner,
         range: SourceRange?,
-        diagnostics: DiagnosticEngine
+        diagnostics: DiagnosticEngine,
+        annotationUseSiteTarget: String? = nil
     ) {
-        let directAnnotations = symbols.annotations(for: symbolID)
+        let directAnnotations = deprecationAnnotations(
+            for: symbolID, useSiteTarget: annotationUseSiteTarget, symbols: symbols
+        )
         let owner = symbols.symbol(symbolID)?.kind == .constructor
             ? symbols.parentSymbol(for: symbolID)
             : nil
@@ -663,8 +668,12 @@ extension TypeCheckHelpers {
     }
 }
 
-func isHiddenByDeprecationOrVersionAnnotation(_ symbol: SymbolID, symbols: SymbolTable) -> Bool {
-    let directAnnotations = symbols.annotations(for: symbol)
+func isHiddenByDeprecationOrVersionAnnotation(
+    _ symbol: SymbolID,
+    useSiteTarget: String? = nil,
+    symbols: SymbolTable
+) -> Bool {
+    let directAnnotations = deprecationAnnotations(for: symbol, useSiteTarget: useSiteTarget, symbols: symbols)
     let owner = symbols.symbol(symbol)?.kind == .constructor
         ? symbols.parentSymbol(for: symbol)
         : nil
@@ -722,6 +731,22 @@ func isHiddenByDeprecationOrVersionAnnotation(_ symbol: SymbolID, symbols: Symbo
         if level == "HIDDEN" { return true }
     }
     return false
+}
+
+private func deprecationAnnotations(
+    for symbol: SymbolID,
+    useSiteTarget: String?,
+    symbols: SymbolTable
+) -> [MetadataAnnotationRecord] {
+    let annotations = symbols.annotations(for: symbol)
+    guard symbols.symbol(symbol)?.kind == .property else { return annotations }
+    return annotations.filter { annotation in
+        let target = annotation.useSiteTarget?.lowercased()
+        if let useSiteTarget {
+            return target == nil || target == "property" || target == useSiteTarget.lowercased()
+        }
+        return target != "set"
+    }
 }
 
 func isLowPriorityInOverloadResolution(_ symbol: SymbolID, symbols: SymbolTable) -> Bool {

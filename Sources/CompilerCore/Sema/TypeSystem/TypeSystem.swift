@@ -436,6 +436,33 @@ public final class TypeSystem {
         withNullability(.nonNull, for: type)
     }
 
+    func primitiveTypeForIntegerLiteralContext(_ type: TypeID) -> PrimitiveType? {
+        switch kind(of: makeNonNullable(type)) {
+        case let .primitive(primitive, _):
+            return primitive
+        case let .intersection(parts):
+            guard parts.count == 2 else { return nil }
+            var primitive: PrimitiveType?
+            var hasNonNullAny = false
+            for part in parts {
+                switch kind(of: part) {
+                case let .primitive(value, _):
+                    guard primitive == nil else { return nil }
+                    primitive = value
+                case .any(.nonNull):
+                    guard !hasNonNullAny else { return nil }
+                    hasNonNullAny = true
+                default:
+                    return nil
+                }
+            }
+            guard hasNonNullAny else { return nil }
+            return primitive
+        default:
+            return nil
+        }
+    }
+
     public func definitelyNonNullForm(of type: TypeID) -> TypeID {
         if case .typeParam = kind(of: type) {
             return make(.intersection([makeNonNullable(type), anyType]))

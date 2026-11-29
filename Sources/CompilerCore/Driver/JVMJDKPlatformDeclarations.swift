@@ -575,17 +575,20 @@ extension JVMClasspathIndex {
             ]),
             ("java/nio/charset/Charset", """
             package java.nio.charset
+            import java.util.SortedMap
             abstract class Charset {
                 fun name(): String = null!!
                 companion object {
                     external fun forName(charsetName: String): Charset
                     external fun defaultCharset(): Charset
+                    external fun availableCharsets(): SortedMap<String, Charset>
                 }
             }
             """, 0x0401, "java/lang/Object", [
                 method("java/nio/charset/Charset", "name", [], .string),
                 method("java/nio/charset/Charset", "forName", [.string], .reference("java/nio/charset/Charset", nullable: false), staticMember: true),
                 method("java/nio/charset/Charset", "defaultCharset", [], .reference("java/nio/charset/Charset", nullable: false), staticMember: true),
+                method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
         let appendableName = "java/lang/Appendable"

@@ -13,7 +13,6 @@ open class CharProgression(first: Char, last: Char, step: Int): Iterable<Char> {
 
 class CharRange: CharProgression {
     constructor(start: Char, endInclusive: Char): super(start, endInclusive, 1)
-    override fun iterator(): kotlin.collections.CharIterator = null!!
     val start: Char get() = 'a'
     val endInclusive: Char get() = 'a'
     override fun isEmpty(): Boolean = false
