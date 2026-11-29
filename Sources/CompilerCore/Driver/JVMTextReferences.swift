@@ -153,6 +153,7 @@ extension JVMFunctionBuilder {
         guard arity <= 22 else { throw fail("JVM callable reference arity exceeds 22.", id) }
         program.functionArities.insert(arity)
         var flags: Int32 = 1
+        if case .charIteratorNext = target { flags = 0 }
         if adapted, varargConversion { flags |= 2 }
         if function.isSuspend { flags |= 4 }
         if unitConversion { flags |= 8 }

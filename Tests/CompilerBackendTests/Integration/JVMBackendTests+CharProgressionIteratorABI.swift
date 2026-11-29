@@ -10,12 +10,13 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let source = """
             fun main() {
-                val progression: CharProgression = CharRange('a', 'c')
+                val progression: CharProgression = CharRange('a', 'd')
                 val iterator: kotlin.collections.CharIterator = progression.iterator()
                 println(iterator.nextChar())
                 println(iterator.next())
-                val read: () -> Char = iterator::next
+                val read = iterator::next
                 println(read())
+                println(read.call())
                 println(Letters().read())
             }
 
@@ -30,11 +31,22 @@ extension JVMBackendTests {
             let bytecode = try javap(["-c", "-cp", app.0.path, "MainKt"])
             #expect(bytecode.stdout.components(separatedBy: "CharIterator.nextChar:()C").count >= 4)
             let official = try java(["-cp", app.0.path + ":" + officialRuntime, "MainKt"])
-            #expect(official.stdout == "a\nb\nc\nx\n")
+            #expect(official.stdout == "a\nb\nc\nd\nx\n")
             #expect(official.stderr.isEmpty)
             let own = try java(["-cp", app.0.path + ":" + library.path, "MainKt"])
-            #expect(own.stdout == "a\nb\nc\nx\n")
+            #expect(own.stdout == "a\nb\nc\nd\nx\n")
             #expect(own.stderr.isEmpty)
+
+            let officialClasspathApp = try m22Build(
+                root: root,
+                sources: [("Main.kt", source)],
+                name: "official-classpath-app.jar",
+                classpath: officialRuntime.components(separatedBy: ":")
+            )
+            try #require(officialClasspathApp.1 == 0, "\(officialClasspathApp.2.map(\.message))")
+            let officialClasspathRun = try java(["-cp", officialClasspathApp.0.path + ":" + officialRuntime, "MainKt"])
+            #expect(officialClasspathRun.stdout == "a\nb\nc\nd\nx\n")
+            #expect(officialClasspathRun.stderr.isEmpty)
         }
     }
 }
