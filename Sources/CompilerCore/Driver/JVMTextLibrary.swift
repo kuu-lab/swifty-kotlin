@@ -65,7 +65,18 @@ extension JVMProgramBuilder {
                     "parseOrNull": "parseOrNull-FghU774",
                     "parseIsoStringOrNull": "parseIsoStringOrNull-FghU774",
                 ]
-                let methodName = owner == "kotlin/time/Duration$Companion" ? durationCompanionNames[name] ?? name : owner == "java/util/List" && name == "removeAt" ? "remove" : owner == "java/lang/StringBuilder" ? aliases[name] ?? name : name
+                let methodName: String
+                if owner == "kotlin/collections/CharIterator", name == "next" {
+                    methodName = "nextChar"
+                } else if owner == "kotlin/time/Duration$Companion" {
+                    methodName = durationCompanionNames[name] ?? name
+                } else if owner == "java/util/List", name == "removeAt" {
+                    methodName = "remove"
+                } else if owner == "java/lang/StringBuilder" {
+                    methodName = aliases[name] ?? name
+                } else {
+                    methodName = name
+                }
                 try method(symbol, owner: owner, name: methodName, declarations: f.valueParams, interface: interface, adaptation: owner == "java/lang/StringBuilder" ? name : nil)
             }
             for id in properties {
