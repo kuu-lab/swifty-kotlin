@@ -41,16 +41,47 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
                 result.add(RuntimeType(metadata, supertype, parameters))
             }
             for (supertypeID in metadata.root.packed(2)) {
-                val type = metadata.type(Proto(listOf(16, supertypeID)), 6, 2)
+                val type = metadata.indexedType(supertypeID)
                 result.add(RuntimeType(metadata, type, parameters))
             }
             return result
         }
         val result = mutableListOf<KType>()
-        val superclass = __jvmClassSuperclass(jClass)
+        val isPrimitive = __jvmClassIsPrimitive(jClass)
+        val primitiveName = if (isPrimitive) __jvmClassName(jClass) else ""
+        val reflectionClass = normalizedClass(jClass)
+        val superclass = __jvmClassGenericSuperclass(reflectionClass)
         if (superclass != null) result.add(javaRuntimeType(superclass))
-        for (interfaceType in __jvmClassInterfaces(jClass)) {
-            result.add(javaRuntimeType(interfaceType))
+        for (interfaceType in __jvmGenericInterfaces(reflectionClass)) {
+            val supertype = javaRuntimeType(interfaceType)
+            val classifierName = reflectionTypeClassifierName(supertype)
+            if (isPrimitive && (classifierName == "java.lang.constant.Constable" || classifierName == "java.lang.constant.ConstantDesc")) continue
+            result.add(supertype)
+        }
+        if (isPrimitive && (primitiveName == "byte" || primitiveName == "short" || primitiveName == "char"
+                || primitiveName == "int" || primitiveName == "long" || primitiveName == "float"
+                || primitiveName == "double" || primitiveName == "boolean")) {
+            var hasSerializable = false
+            for (supertype in result) {
+                if (reflectionTypeClassifierName(supertype) == "java.io.Serializable") {
+                    hasSerializable = true
+                    break
+                }
+            }
+            if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
+        }
+        if (__jvmClassIsInterface(reflectionClass) && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
+            result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
+        }
+        if (isPrimitive && (primitiveName == "char" || primitiveName == "boolean")) {
+            var anyIndex = -1
+            for (index in result.indices) {
+                if (reflectionTypeClassifierName(result[index]) == "kotlin.Any") {
+                    anyIndex = index
+                    break
+                }
+            }
+            if (anyIndex >= 0 && anyIndex < result.lastIndex) result.add(result.removeAt(anyIndex))
         }
         return result
     }
@@ -163,6 +194,9 @@ private fun kotlinName(name: String): String? = when (name) {
     "[Z" -> "BooleanArray"
     else -> if (name.startsWith("[")) "Array" else if (name.startsWith("kotlin.jvm.functions.Function")) name.substringAfterLast(".") else null
 }
+
+private fun reflectionTypeClassifierName(type: KType): String? =
+    (type.classifier as? KClass<*>)?.qualifiedName
 
 internal fun normalizedClass(type: Any): Any {
     if (!__jvmClassIsPrimitive(type)) return type

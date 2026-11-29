@@ -118,26 +118,12 @@ extension JVMFunctionBuilder {
         let member = context.interner.resolve(name)
         if !arena.isExplicitCall(id), args.isEmpty,
            let receiverType = try? program.expressionType(receiver),
-           receiverType.referenceName == "kotlin/reflect/KClass" {
-            let property = reflectionHierarchyPropertyName(at: id) ?? member
-            let kClass = JVMValueType.reference("kotlin/reflect/KClass", nullable: false)
-            let result = JVMValueType.reference("java/util/List", nullable: false)
-            switch property {
-            case "superclasses":
-                return try jdkCall(
-                    "kotlin/reflect/full/KClasses", "getSuperclasses", [kClass], result,
-                    arguments: [try convert(requireValue(receiver), to: kClass)],
-                    resolved: program.expressionType(id)
-                )!
-            case "supertypes":
-                return try jdkCall(
-                    "kotlin/reflect/KClass", "getSupertypes", [], result,
-                    receiver: try convert(requireValue(receiver), to: kClass),
-                    interface: true, resolved: program.expressionType(id)
-                )!
-            default:
-                break
-            }
+           receiverType.referenceName == "kotlin/reflect/KClass",
+           let property = reflectionHierarchyPropertyName(at: id, spelling: name),
+           let result = try reflectionHierarchyPropertyValue(
+               property, receiver: requireValue(receiver), resolved: program.expressionType(id)
+           ) {
+            return result
         }
         let collectionOwners: Set<String> = ["java/lang/Iterable", "java/util/Iterator", "java/util/ListIterator", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/Map", "java/util/ArrayList", "kotlin/enums/EnumEntries"]
         let collectionMembers: Set<String> = ["add", "addAll", "clear", "contains", "containsAll", "containsKey", "containsValue", "equals", "get", "hasNext", "hasPrevious", "hashCode", "indexOf", "isEmpty", "iterator", "lastIndexOf", "listIterator", "next", "nextIndex", "previous", "previousIndex", "put", "remove", "removeAll", "removeAt", "retainAll", "set", "subList", "toString"]

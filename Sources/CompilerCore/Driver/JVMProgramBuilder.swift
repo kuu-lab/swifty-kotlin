@@ -897,6 +897,20 @@ final class JVMFunctionBuilder {
                 instructions.append(.getStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19), result))
                 return result
             }
+            if !scopes.contains(where: { $0[name] != nil }),
+               let property = reflectionHierarchyPropertyName(at: id, spelling: name) {
+                let receiver: JVMValue
+                if let boundProperty = propertyBinding(id) {
+                    receiver = try implicitPropertyReceiver(boundProperty, at: id)
+                } else if let extensionReceiver = implicitExtensionReceiver(id) {
+                    receiver = extensionReceiver
+                } else {
+                    receiver = try instance(id)
+                }
+                if let result = try reflectionHierarchyPropertyValue(
+                    property, receiver: receiver, resolved: program.expressionType(id)
+                ) { return result }
+            }
             if let property = backingProperty, context.interner.resolve(name) == "field", !scopes.contains(where: { $0[name] != nil }) {
                 guard let field = property.field else { throw fail("JVM accessor has no backing field.", id) }
                 let result = try value(field.type)
