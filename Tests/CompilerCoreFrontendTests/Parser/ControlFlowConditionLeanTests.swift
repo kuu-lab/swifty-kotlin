@@ -69,4 +69,16 @@ extension TypeArgumentsLeanParityTests {
             Issue.record("Expected the first statement to be a loop")
         }
     }
+
+    @Test(arguments: [64, 65])
+    func controlFlowConditionSyntaxTailHonorsTokenLimit(count: Int) {
+        let source = "while (" + String(repeating: "value ", count: count - 3) + ")"
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let children = lexed.tokens.dropLast().map { SyntaxChild.token(parser.arena.appendToken($0)) }
+
+        #expect(children.count == count)
+        #expect(parser.endsWithControlFlowCondition(children) == (count == 64))
+        #expect(parser.stream.index == 0)
+    }
 }
