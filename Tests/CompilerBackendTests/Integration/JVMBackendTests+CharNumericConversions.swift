@@ -8,10 +8,12 @@ extension JVMBackendTests {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let source = """
+            import kotlin.toShort as narrow
+            import kotlin.toLong as widen
+
             fun main() {
                 val high = Char(0xD800)
                 val max = Char(0xFFFF)
-
                 println(high.toByte())
                 println(high.toShort())
                 println(high.toInt())
@@ -21,6 +23,14 @@ extension JVMBackendTests {
                 println(max.code)
                 println(max.code.toUInt())
                 println(max.code.toULong())
+
+                val value = Char(65)
+                println(value.narrow())
+                println(value.widen())
+                val toShort: () -> Short = value::toShort
+                val toLong: () -> Long = value::toLong
+                println(toShort())
+                println(toLong())
             }
             """
             let app = try m22Build(
@@ -30,12 +40,10 @@ extension JVMBackendTests {
                 mode: .jvmJar,
                 classpath: [library.path]
             )
-            let conversions = ["toByte", "toShort", "toInt", "toLong"]
-            let unresolvedConversions = app.2.filter { diagnostic in
-                diagnostic.code == "KSWIFTK-SEMA-0024"
-                    && conversions.contains { diagnostic.message.contains("'\($0)'") }
-            }
-            #expect(unresolvedConversions.isEmpty)
+            try #require(app.1 == 0, "\(app.2.map(\.message))")
+            let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
+            #expect(execution.stdout == "0\n-10240\n55296\n55296\n55296\n55296\n65535\n65535\n65535\n65\n65\n65\n65\n")
+            #expect(execution.stderr.isEmpty)
             for conversion in ["toByte", "toShort", "toLong"] {
                 #expect(app.2.contains { diagnostic in
                     diagnostic.code == "KSWIFTK-SEMA-DEPRECATED"
