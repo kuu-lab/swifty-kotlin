@@ -473,21 +473,7 @@ extension BuildASTPhase {
     }
 
     func filterTopLevelSemicolons(_ tokens: ArraySlice<Token>) -> [Token] {
-        var result: [Token] = []
-        result.reserveCapacity(tokens.count)
-        var braceDepth = 0
-        for token in tokens {
-            switch token.kind {
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            default: break
-            }
-            if token.kind == .symbol(.semicolon), braceDepth == 0 {
-                continue
-            }
-            result.append(token)
-        }
-        return result
+        LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics)
     }
 
     private static func hasUnclosedStatementDelimiter<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {

@@ -896,6 +896,7 @@ enum LeanParser {
         case supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
         case supertypeConstructorArgument
         case braceBody = 46
+        case topLevelSemicolonSpan = 47
     }
 
     struct PendingInfixScan: Equatable {
@@ -1692,6 +1693,18 @@ enum LeanParser {
     static func filterDelegateExpressionSemicolons(
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token] {
+        filterSemicolonSpans(tokens, operation: .delegateExpressionSpan, diagnostics: diagnostics)
+    }
+
+    static func filterTopLevelSemicolons(
+        _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> [Token] {
+        filterSemicolonSpans(tokens, operation: .topLevelSemicolonSpan, diagnostics: diagnostics)
+    }
+
+    private static func filterSemicolonSpans(
+        _ tokens: ArraySlice<Token>, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
+    ) -> [Token] {
         guard !tokens.isEmpty else { return [] }
         guard let bindings else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
@@ -1705,10 +1718,11 @@ enum LeanParser {
                 while offset < buffer.count {
                     let result = bindings.lookahead(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeToken,
-                        buffer.count, offset, LookaheadOperation.delegateExpressionSpan.rawValue, 0
+                        buffer.count, offset, operation.rawValue, 0
                     )
                     guard result > 0, let end = Int(exactly: result - 1),
-                          end >= offset, end <= buffer.count
+                          end >= offset, end <= buffer.count,
+                          end == buffer.count || buffer[end].kind == .symbol(.semicolon)
                     else {
                         reportUnavailable(diagnostics, at: buffer[offset].range)
                         return []

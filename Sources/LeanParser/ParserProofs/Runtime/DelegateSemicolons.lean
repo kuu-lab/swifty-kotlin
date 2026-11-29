@@ -1,19 +1,19 @@
-import ParserProofs.Runtime.TokenInput
+import ParserProofs.Runtime.SemicolonScanning
 
 set_option warningAsError true
 
 namespace TypeArguments.FFI
 
 def dropsDelegateSemicolon (kind : Kind) (depth : GroupDepth) : Bool :=
-  kind == .semicolon && !depth.isNested
+  dropsSemicolonAtTopLevel kind depth.isNested
 
 theorem dropsDelegateSemicolonIff :
     dropsDelegateSemicolon kind depth = true ↔ kind = .semicolon ∧ depth.isNested = false := by
-  simp [dropsDelegateSemicolon]
+  simp [dropsDelegateSemicolon, dropsSemicolonAtTopLevel]
 
 theorem keepsDelegateSemicolonInGroup (depth : GroupDepth) (nested : depth.isNested = true) :
     dropsDelegateSemicolon .semicolon depth = false := by
-  simp [dropsDelegateSemicolon, nested]
+  simp [dropsDelegateSemicolon, dropsSemicolonAtTopLevel, nested]
 
 def delegateExpressionSpanEnd (input : Input) (index : Nat) (depth : GroupDepth) : Nat → Nat
   | 0 => index

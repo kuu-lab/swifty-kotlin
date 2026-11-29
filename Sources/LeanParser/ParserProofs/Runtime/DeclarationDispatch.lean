@@ -7,6 +7,7 @@ import ParserProofs.Runtime.DelegateSemicolons
 import ParserProofs.Runtime.SupertypeConstructorArguments
 import ParserProofs.Runtime.SupertypeConstructorTail
 import ParserProofs.Runtime.SupertypeList
+import ParserProofs.Runtime.TopLevelSemicolons
 
 set_option warningAsError true
 
@@ -489,6 +490,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 46 =>
       let plan := planBraceBody input position (argument != 0)
       some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
+    | 47 => some (topLevelSemicolonSpanEnd input position 0 (input.count - position))
     | _ => none
   match result with
   | some index => index.toUSize + 1

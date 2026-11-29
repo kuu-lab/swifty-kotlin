@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.TokenInput
+import ParserProofs.Runtime.SemicolonScanning
 
 set_option warningAsError true
 
@@ -15,10 +15,10 @@ def braceBodyBoundary (input : Input) (stopAtEOF : Bool) (index depth : Nat) : N
     match (input.get index).kind with
     | .eof =>
       if stopAtEOF then .exhausted index else braceBodyBoundary input stopAtEOF (index + 1) depth fuel
-    | .openBrace => braceBodyBoundary input stopAtEOF (index + 1) (depth + 1) fuel
+    | .openBrace => braceBodyBoundary input stopAtEOF (index + 1) (braceDepthStep depth .openBrace) fuel
     | .closeBrace =>
       if depth == 1 then .closed index
-      else braceBodyBoundary input stopAtEOF (index + 1) (depth - 1) fuel
+      else braceBodyBoundary input stopAtEOF (index + 1) (braceDepthStep depth .closeBrace) fuel
     | _ => braceBodyBoundary input stopAtEOF (index + 1) depth fuel
 
 structure BraceBodyPlan where
@@ -36,13 +36,13 @@ def planBraceBody (input : Input) (opening : Nat) (rewindIfUnclosed : Bool) : Br
 theorem braceBodyOpensNestedBrace (opening : (input.get index).kind = .openBrace) :
     braceBodyBoundary input mode index depth (fuel + 1) =
       braceBodyBoundary input mode (index + 1) (depth + 1) fuel := by
-  simp [braceBodyBoundary, opening]
+  simp [braceBodyBoundary, opening, braceDepthStep]
 
 theorem braceBodyPassesInnerClose
     (closing : (input.get index).kind = .closeBrace) (nested : 1 < depth) :
     braceBodyBoundary input mode index depth (fuel + 1) =
       braceBodyBoundary input mode (index + 1) (depth - 1) fuel := by
-  simp [braceBodyBoundary, closing, Nat.ne_of_gt nested]
+  simp [braceBodyBoundary, closing, Nat.ne_of_gt nested, braceDepthStep]
 
 theorem braceBodyStopsAtOuterClose (closing : (input.get index).kind = .closeBrace) :
     braceBodyBoundary input mode index 1 (fuel + 1) = .closed index := by
