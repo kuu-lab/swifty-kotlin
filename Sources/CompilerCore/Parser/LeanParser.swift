@@ -164,6 +164,10 @@ enum LeanParser {
         return controlFlowTokenCode(tokens[tokens.count - 1 - offset].kind).rawValue
     }
 
+    private static let readSingleTokenCode: ReadToken = { state, _ in
+        state.assumingMemoryBound(to: UInt32.self).pointee
+    }
+
     private static let readCallArgumentToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -265,7 +269,7 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, supertypeEntry, delegateExpressionSpan, supertypeConstructorTail
-        case supertypeConstructorArgument, callArgumentPrefix
+        case supertypeConstructorArgument, callArgumentPrefix, callArgumentList
     }
 
     private static func lookahead(
@@ -988,6 +992,35 @@ enum LeanParser {
                 return ranges
             }
         }
+    }
+
+    enum CallArgumentListAction: UInt {
+        case stop = 1, parseArgument, consumeComma, reportEmptyAndContinue, reportEmptyAndStop, reportSeparator
+    }
+
+    static func callArgumentListAction(
+        _ token: Token?, parsed: Bool? = nil, advanced: Bool = false, diagnosed: Bool = false,
+        diagnostics: DiagnosticEngine?
+    ) -> CallArgumentListAction {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: token?.range)
+            return .stop
+        }
+        let flags: UInt = parsed.map {
+            8 | ($0 ? 1 : 0) | (advanced ? 2 : 0) | (diagnosed ? 4 : 0)
+        } ?? 0
+        let code = token.map { tokenCode($0.kind).rawValue } ?? TokenCode.nonToken.rawValue
+        let result = withUnsafePointer(to: code) { state in
+            bindings.lookahead(
+                UnsafeMutableRawPointer(mutating: state), readSingleTokenCode,
+                1, 0, LookaheadOperation.callArgumentList.rawValue, flags
+            )
+        }
+        guard let action = CallArgumentListAction(rawValue: result) else {
+            reportUnavailable(diagnostics, at: token?.range)
+            return .stop
+        }
+        return action
     }
 
     struct CallArgumentPrefix: Equatable {
