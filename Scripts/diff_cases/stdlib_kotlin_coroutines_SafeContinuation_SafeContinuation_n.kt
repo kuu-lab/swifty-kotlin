@@ -1,3 +1,4 @@
+// DIFF_JVM
 @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
