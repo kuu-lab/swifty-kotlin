@@ -84,6 +84,14 @@ interface Map<K, out V> {
     val values: Collection<V>
     val entries: Set<Entry<K, V>>
     operator fun get(key: K): V?
+    fun getOrDefault(key: K, defaultValue: @UnsafeVariance V): V {
+        val value = get(key)
+        if (value != null || containsKey(key)) {
+            @Suppress("UNCHECKED_CAST")
+            return value as V
+        }
+        return defaultValue
+    }
     fun containsKey(key: K): Boolean
     fun containsValue(value: @UnsafeVariance V): Boolean
     fun isEmpty(): Boolean
