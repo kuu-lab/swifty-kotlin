@@ -6,6 +6,7 @@ extension JVMClasspathIndex {
     static let collectionNames = ["Iterable": "java/lang/Iterable", "MutableIterable": "java/lang/Iterable", "Iterator": "java/util/Iterator", "MutableIterator": "java/util/Iterator", "ListIterator": "java/util/ListIterator", "MutableListIterator": "java/util/ListIterator", "Collection": "java/util/Collection", "MutableCollection": "java/util/Collection", "List": "java/util/List", "MutableList": "java/util/List", "Set": "java/util/Set", "MutableSet": "java/util/Set", "Map": "java/util/Map", "MutableMap": "java/util/Map"]
     static let exceptionNames: Set<String> = ["NoSuchElementException", "UnsupportedOperationException", "Throwable", "Error", "AssertionError", "Exception", "RuntimeException", "IllegalArgumentException", "IllegalStateException", "IndexOutOfBoundsException", "ArrayIndexOutOfBoundsException", "ArithmeticException", "NumberFormatException", "NullPointerException", "ClassCastException", "NegativeArraySizeException", "OutOfMemoryError"]
     static func builtinName(_ name: String) -> String? {
+        if name == "kotlin/TypeCastException" { return name }
         if name == "java/util/MapEntry" { return "java/util/Map$Entry" }
         if ["java/io/InputStream", "java/io/Reader", "java/io/InputStreamReader"].contains(name) { return name }
         if ["java/util/AbstractCollection", "java/util/RandomAccess", "java/util/AbstractList", "java/util/AbstractSet", "java/util/AbstractMap", "java/util/ListIterator"].contains(name) { return name }
