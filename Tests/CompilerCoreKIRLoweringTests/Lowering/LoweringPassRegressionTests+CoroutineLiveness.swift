@@ -12,6 +12,11 @@ extension LoweringPassRegressionTests {
         let captured = arena.appendTemporary(type: types.intType)
         let condition = arena.appendTemporary(type: types.booleanType)
         let closure = arena.appendTemporary(type: types.anyType)
+        let expressions = [captured, condition, closure] + (0..<62).map { _ in
+            arena.appendTemporary(type: types.intType)
+        }
+        let expression63 = expressions[63]
+        let expression64 = expressions[64]
         let callableSymbol = SymbolID(rawValue: 4814)
         arena.callableValueInfoByExprID[closure] = KIRCallableValueInfo(
             symbol: callableSymbol,
@@ -26,9 +31,11 @@ extension LoweringPassRegressionTests {
             .jumpIfEqual(lhs: condition, rhs: condition, target: 20),
             .label(10),
             .call(callee: interner.intern("suspendPoint"), arguments: [], result: nil, canThrow: false),
+            .call(callee: interner.intern("consume63"), arguments: [expression63], result: nil, canThrow: false),
             .call(callee: interner.intern("launch"), arguments: [closure], result: nil, canThrow: false),
             .jump(10),
             .label(20),
+            .call(callee: interner.intern("consume64"), arguments: [expression64], result: nil, canThrow: false),
             .returnUnit,
         ]
 
@@ -37,6 +44,14 @@ extension LoweringPassRegressionTests {
 
         #expect(lean.liveIn == reference.liveIn)
         #expect(lean.liveOut == reference.liveOut)
+        #expect(expression63.rawValue == 63)
+        #expect(expression64.rawValue == 64)
+        #expect(lean.liveOut[3]?.contains(expression63) == true)
+        #expect(lean.liveOut[3]?.contains(expression64) == true)
+        #expect(lean.liveOut[5]?.contains(expression63) == true)
+        #expect(lean.liveOut[5]?.contains(expression64) == false)
+        #expect(lean.liveIn[10]?.contains(expression63) == false)
+        #expect(lean.liveIn[10]?.contains(expression64) == true)
         #expect(lean.liveOut[5]?.contains(captured) == true)
 
         let spillPlan = pass.buildSpillPlan(
