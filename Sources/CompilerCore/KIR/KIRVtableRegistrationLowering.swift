@@ -2065,9 +2065,15 @@ func kirMethodSignatureMatches(
             types: types
         ) else { return false }
     }
-    let alignedSource = alignedMethodParameterTypes(source: source, target: target,
-                                                    sourceOwner: sourceOwner, instanceOwner: instanceOwner, types: types)
-    let specializedTarget = target.parameterTypes.map {
+    let alignedSource = alignedMethodParameterTypes(
+        source: source,
+        target: target,
+        sourceOwner: sourceOwner,
+        instanceOwner: instanceOwner,
+        types: types,
+        parameterTypes: source.contextParameterTypes + source.parameterTypes
+    )
+    let specializedTarget = (target.contextParameterTypes + target.parameterTypes).map {
         specializeMethodOwnerType($0, owner: targetOwner, instanceOwner: instanceOwner, types: types)
     }
     if source.typeParameterSymbols.count > source.classTypeParameterCount {

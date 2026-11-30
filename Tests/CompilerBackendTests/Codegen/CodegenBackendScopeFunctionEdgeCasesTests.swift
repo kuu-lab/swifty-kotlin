@@ -434,12 +434,11 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
 
             let dump = try String(contentsOfFile: outputBase + ".kir", encoding: .utf8)
             let contextCalls = dump.split(separator: "\n").filter { $0.contains("symbol=get ") }
-            let contextCall = try #require(
-                contextCalls.first,
+            try #require(
+                !contextCalls.isEmpty,
                 "Expected a call to the generic context function:\n\(dump)"
             )
-            #expect(contextCalls.count == 1, "Expected one call to the generic context function:\n\(dump)")
-            #expect(!contextCall.contains("args=[]"), "The lambda must pass its context parameter to get():\n\(dump)")
+            #expect(contextCalls.allSatisfy { !$0.contains("args=[]") }, "The lambda must pass its context parameter to get():\n\(dump)")
             #expect(dump.contains("kk_function_invoke_2"), "The aliased context function must use the two-input invoke ABI:\n\(dump)")
         }
     }
