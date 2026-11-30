@@ -188,7 +188,7 @@ extension BuildASTPhase {
         // `a or\n    (b)`: Kotlin allows a newline after an infix function
         // name, and `if (a)\n    body`: the branch body may start on the line
         // after the condition. The CST parser splits both at the newline.
-        if KotlinParser.endsWithPendingInfixOperator(previousTail)
+        if KotlinParser.endsWithPendingInfixOperator(previousTail, diagnostics: diagnostics)
             || KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics)
             || endsWithUnattachedAnnotation(previousTail)
         {

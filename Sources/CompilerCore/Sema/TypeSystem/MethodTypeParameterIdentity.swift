@@ -85,11 +85,12 @@ func alignedMethodParameterTypes(
     target: FunctionSignature,
     sourceOwner: SymbolID?,
     instanceOwner: SymbolID,
-    types: TypeSystem
+    types: TypeSystem,
+    parameterTypes: [TypeID]? = nil
 ) -> [TypeID] {
     let sourceParameters = Array(source.typeParameterSymbols.dropFirst(source.classTypeParameterCount))
     let targetParameters = Array(target.typeParameterSymbols.dropFirst(target.classTypeParameterCount))
-    return source.parameterTypes.map {
+    return (parameterTypes ?? source.parameterTypes).map {
         let specialized = specializeMethodOwnerType($0, owner: sourceOwner, instanceOwner: instanceOwner, types: types)
         return alphaAlignedMethodType(specialized, sourceParameters: sourceParameters,
                                       targetParameters: targetParameters, types: types)

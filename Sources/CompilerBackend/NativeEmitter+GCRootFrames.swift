@@ -10,6 +10,12 @@ extension NativeEmitter.FunctionEmissionContext {
             .sorted { $0.rawValue < $1.rawValue }
         let rootCount = parameterIndices.count + expressionIDs.count
         guard rootCount > 0 else { return }
+        guard let rootPlan = LeanGCRootFramePlanner.slots(
+            parameterIndices: parameterIndices,
+            expressionIDs: expressionIDs.map(\.rawValue)
+        ) else {
+            throw LLVMBackendError.nativeEmissionFailed("Lean GC root frame planner unavailable")
+        }
         guard bindings.typeOfFn != nil, bindings.getTypeKindFn != nil,
               let pointerType = typeLowering?.dataPointerType,
               let arrayType = bindings.arrayType(element: int64Type, count: rootCount),
@@ -25,11 +31,6 @@ extension NativeEmitter.FunctionEmissionContext {
                   parameterTypes: [pointerType, int64Type],
                   returnType: int64Type
               ),
-              let storeFunction = declareExternalFunction(
-                  named: "kk_gc_root_store",
-                  parameterTypes: [outThrownPointerType, int64Type],
-                  returnType: int64Type
-              ),
               let leaveFunction = declareExternalFunction(
                   named: "kk_gc_frame_leave",
                   parameterTypes: [int64Type, int64Type],
@@ -40,37 +41,33 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         gcRootFrameActive = true
-        gcRootStoreFunction = storeFunction
         gcFrameLeaveFunction = leaveFunction
 
-        var slotIndex = 0
-        for parameterIndex in parameterIndices {
+        for (ordinal, parameterIndex) in parameterIndices.enumerated() {
             guard let slot = bindings.buildArrayElementPointer(
                 builder,
                 context: context,
                 arrayType: arrayType,
                 arrayPointer: arrayPointer,
-                index: slotIndex,
+                index: rootPlan.parameterSlots[ordinal],
                 name: "gc_param_root_\(parameterIndex)"
             ) else {
                 throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC parameter root")
             }
             gcRootSlotsByParameter[parameterIndex] = slot
-            slotIndex += 1
         }
-        for expressionID in expressionIDs {
+        for (ordinal, expressionID) in expressionIDs.enumerated() {
             guard let slot = bindings.buildArrayElementPointer(
                 builder,
                 context: context,
                 arrayType: arrayType,
                 arrayPointer: arrayPointer,
-                index: slotIndex,
+                index: rootPlan.expressionSlots[ordinal],
                 name: "gc_expr_root_\(expressionID.rawValue)"
             ) else {
                 throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC expression root")
             }
             gcRootSlotsByExpression[expressionID.rawValue] = slot
-            slotIndex += 1
         }
 
         for slot in Array(gcRootSlotsByParameter.values) + Array(gcRootSlotsByExpression.values) {
@@ -126,18 +123,12 @@ extension NativeEmitter.FunctionEmissionContext {
         value: LLVMCAPIBindings.LLVMValueRef,
         name: String
     ) {
-        guard !bindings.isAggregateStructValue(value),
-              let storeFunction = gcRootStoreFunction
-        else {
-            return
-        }
-        _ = bindings.buildCall(
-            builder,
-            functionType: storeFunction.type,
-            callee: storeFunction.value,
-            arguments: [slot, value],
-            name: nameCounter.nextName(name)
-        )
+        guard !bindings.isAggregateStructValue(value) else { return }
+        // The collector reads these slots only after the mutator parks at a
+        // safepoint, so the write itself does not need to enter the runtime or
+        // take the GC lock. Keeping the object in the caller-visible pending
+        // handoff set until that safepoint is conservative and correct.
+        _ = bindings.buildStore(builder, value: value, pointer: slot)
     }
 
     func storeGCRoot(for expressionID: KIRExprID, value: LLVMCAPIBindings.LLVMValueRef) {

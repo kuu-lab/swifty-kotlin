@@ -382,11 +382,31 @@ struct InlineCalleeFacts {
         }
         var rebound: Set<SymbolID> = []
         var mergeWriteCounts: [KIRExprID: Int] = [:]
+        var copyProvenance: [KIRExprID: KIRExprID] = [:]
+        func ultimateCopySource(of expr: KIRExprID) -> KIRExprID {
+            var current = expr
+            var hops = 0
+            while let source = copyProvenance[current], source != current, hops < 16 {
+                current = source
+                hops += 1
+            }
+            return current
+        }
         for instruction in function.body {
+            if case .label = instruction {
+                copyProvenance.removeAll(keepingCapacity: true)
+            }
             let reboundWritten: [KIRExprID]
             switch instruction {
-            case let .copy(_, to):
-                reboundWritten = [to]
+            case let .copy(from, to):
+                // Tailrec simultaneous assignment first copies parameters into
+                // temporaries and then copies the unchanged callable parameter
+                // back. Treating that copy-back as a rebound parameter blocks
+                // lambda devirtualization even though the callable is invariant
+                // across the loop (KUU-2463).
+                let ultimateSource = ultimateCopySource(of: from)
+                copyProvenance[to] = ultimateSource
+                reboundWritten = ultimateSource == to ? [] : [to]
             case let .constValue(result, value):
                 if case let .symbolRef(bound) = value, storageSymbols[result] == bound {
                     reboundWritten = []
@@ -400,6 +420,11 @@ struct InlineCalleeFacts {
                 reboundWritten = function != nil ? [value] : []
             default:
                 reboundWritten = InlineExprAliasing.definedResult(in: instruction).map { [$0] } ?? []
+            }
+            if case .copy = instruction {} else {
+                for expr in reboundWritten {
+                    copyProvenance.removeValue(forKey: expr)
+                }
             }
             for expr in reboundWritten {
                 if let symbol = storageSymbols[expr] {

@@ -182,16 +182,23 @@ theorem scanToSynchronizationPointDoesNotConsumeEOF
   intro past
   simpa [synchronizationPointAt, terminal, isSynchronizationPoint] using skipped eof lower past
 
+theorem nonEOFTokenSuccessorWithinEOF
+    {input : Input} (lower : index ≤ eof)
+    (terminal : (input.get eof).kind = .eof)
+    (notEOF : (input.get index).kind ≠ .eof) :
+    index + 1 ≤ eof := by
+  have different : index ≠ eof := by
+    intro same
+    exact notEOF (same ▸ terminal)
+  omega
+
 theorem skipToSynchronizationPointDoesNotConsumeEOF
     (lower : index ≤ eof) (terminal : (input.get eof).kind = .eof) :
     skipToSynchronizationPoint input inBlock index ≤ eof := by
   unfold skipToSynchronizationPoint
   split
   · next exception =>
-    have different : index ≠ eof := by
-      intro atEOF
-      simp [atEOF, terminal] at exception
-    omega
+    exact nonEOFTokenSuccessorWithinEOF lower terminal (by simp [exception.2.2])
   · exact scanToSynchronizationPointDoesNotConsumeEOF lower terminal
 
 structure TopLevelRecoveryPlan where
@@ -238,10 +245,7 @@ theorem topLevelRecoveryDoesNotConsumeEOF
   split
   · next force =>
     have ⟨stalled, _, notEOF⟩ := topLevelRecoveryForcesAdvanceIff.mp force
-    have different : start ≠ eof := by
-      intro same
-      exact notEOF (same ▸ terminal)
-    omega
+    simpa [stalled] using nonEOFTokenSuccessorWithinEOF lower terminal notEOF
   · simpa using skipToSynchronizationPointDoesNotConsumeEOF (inBlock := false) lower terminal
 
 def qualifiedPathCanConsume
@@ -356,19 +360,12 @@ theorem headerAliasDoesNotConsumeEOF
   unfold headerAliasLength
   split
   · next alias =>
-    have afterAs : start < eof := by
-      have different : eof ≠ start := by
-        intro same
-        subst eof
-        simp [terminal] at alias
-      omega
+    have afterAs : start + 1 ≤ eof :=
+      nonEOFTokenSuccessorWithinEOF lower terminal (by simp [alias.2])
     dsimp only
     split
     · next name =>
-      have different : eof ≠ start + 1 := by
-        intro same
-        rw [same] at terminal
-        exact name.1 terminal
+      have afterName := nonEOFTokenSuccessorWithinEOF afterAs terminal name.1
       omega
     · omega
   · simpa using lower
@@ -449,11 +446,9 @@ theorem headerKeywordDoesNotConsumeEOF
   unfold headerKeywordEnd
   split
   · next keyword =>
-    have different : start ≠ eof := by
-      intro same
-      subst eof
-      cases isImport <;> simp [headerKeywordKind, terminal] at keyword
-    omega
+    exact nonEOFTokenSuccessorWithinEOF lower terminal (by
+      intro eofKind
+      cases isImport <;> simp [headerKeywordKind, eofKind] at keyword)
   · exact lower
 
 theorem headerDeclarationDoesNotConsumeEOF

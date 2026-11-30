@@ -358,9 +358,11 @@ extension NativeEmitter.FunctionEmissionContext {
         emitRuntimeStackTraceEnter()
         emitStackOverflowGuard()
         try prepareGCSafepoints()
+        // Enroll before publishing any frame roots: the collector may ignore a
+        // thread until registration, so root writes must not precede it.
+        emitGCMutatorEnter()
         try prepareGCRootFrame(allocaBuilder: allocaBuilder)
         emitGCShadowPush()
-        emitGCMutatorEnter()
 
         if usesRuntimeCallbackRawABI {
             for (index, parameter) in function.params.enumerated() where stringAggregateBridge.isStringAggregateType(parameter.type) {

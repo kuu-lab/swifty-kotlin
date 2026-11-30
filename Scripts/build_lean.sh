@@ -23,8 +23,7 @@ case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib
         libraries=("$library")
-        sdk_root=$(xcrun --sdk macosx --show-sdk-path)
-        platform_flags=(-isysroot "$sdk_root" -dynamiclib -mmacosx-version-min=12.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
+        platform_flags=(-dynamiclib -mmacosx-version-min=12.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
         ;;
     Linux)
         library=liblean_parser.so
@@ -79,6 +78,23 @@ if [[ ${1:-} == --verify ]]; then
     exit 0
 fi
 
+c_compiler=${CC:-}
+if [[ $(uname -s) == Darwin ]]; then
+    sdk_root=${SDKROOT:-}
+    if [[ -z "$sdk_root" ]]; then
+        sdk_root=$(xcrun --sdk macosx --show-sdk-path)
+    fi
+    if [[ ! -f "$sdk_root/usr/include/pthread.h" ]]; then
+        echo "error: Selected macOS SDK does not provide pthread.h: $sdk_root" >&2
+        exit 1
+    fi
+    platform_flags=(-isysroot "$sdk_root" "${platform_flags[@]}")
+    if [[ -z "$c_compiler" ]]; then
+        c_compiler=$(xcrun --sdk macosx --find clang)
+    fi
+fi
+c_compiler=${c_compiler:-cc}
+
 lean_prefix=$(cd "$source_dir" && "$lean_bin" --print-prefix)
 version=$(cd "$source_dir" && "$lean_bin" --version)
 toolchain=$(<"$source_dir/lean-toolchain")
@@ -104,7 +120,7 @@ for module in "$source_dir"/ParserProofs/*.lean "$source_dir"/ParserProofs/Runti
     relative=${module#"$source_dir"/}
     generated+=("$source_dir/.lake/build/ir/${relative%.lean}.c")
 done
-"${CC:-cc}" -fPIC -O2 -I "$lean_prefix/include" "$source_dir/Bridge.c" "${generated[@]}" \
+"$c_compiler" -fPIC -O2 -I "$lean_prefix/include" "$source_dir/Bridge.c" "${generated[@]}" \
     "${runtime_link[@]}" "${platform_flags[@]}" -o "$build_dir/$library"
 if [[ "$library" == *.so ]]; then
     cp "$lean_lib/libleanshared.so" "$build_dir/"
