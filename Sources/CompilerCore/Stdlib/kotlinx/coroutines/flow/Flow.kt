@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.yield
 
 public interface Flow<out T>
 
@@ -232,9 +233,10 @@ public fun <T, R, V> Flow<T>.zip(
 
 private class FlowCombineEvent(val index: Int, val value: Any?, val completed: Boolean)
 
-// Collect every input in its own child and feed updates through a bounded
-// channel. The channel preserves backpressure while letting the downstream
-// transform run as soon as each input has produced its first value.
+// Producers yield after each send so a fast input cannot monopolize the
+// bounded channel before already-scheduled siblings run. Epoch batching follows
+// upstream combine; completion markers are control events and do not split a
+// value batch.
 internal fun <T, R> combineInternal(
     flows: List<Flow<T>>,
     transform: suspend FlowCollector<R>.(Array<T>) -> Unit
@@ -251,7 +253,10 @@ internal fun <T, R> combineInternal(
             sourceIndex += 1
             jobs.add(launch {
                 try {
-                    source.collect { value -> updates.send(FlowCombineEvent(index, value, false)) }
+                    source.collect { value ->
+                        updates.send(FlowCombineEvent(index, value, false))
+                        yield()
+                    }
                     updates.send(FlowCombineEvent(index, null, true))
                 } catch (failure: Throwable) {
                     updates.close(failure)
@@ -265,38 +270,53 @@ internal fun <T, R> combineInternal(
         val collector = SendingCollector<R> { value -> emit(value) }
         var missingValues = count
         var completed = 0
+        var emptyCompleted = false
+        val lastReceivedEpoch = IntArray(count)
+        var currentEpoch = 0
         try {
-            while (completed < count) {
+            while (completed < count && !emptyCompleted) {
+                currentEpoch += 1
                 val received = updates.receiveCatching()
                 if (!received.isSuccess) {
                     val failure = received.exceptionOrNull()
                     if (failure != null) throw failure
                     break
                 }
-                val event = received.getOrThrow()
-                if (event.completed) {
-                    completed += 1
-                    if (!hasValue[event.index]) {
-                        for (job in jobs) job.cancel()
-                        updates.cancel()
-                        break
-                    }
-                } else {
-                    if (!hasValue[event.index]) {
-                        hasValue[event.index] = true
-                        missingValues -= 1
-                    }
-                    latest[event.index] = event.value
-                    if (missingValues == 0) {
-                        val values = arrayOfNulls<Any?>(count)
-                        var index = 0
-                        while (index < count) {
-                            values[index] = latest[index]
-                            index += 1
+                var event = received.getOrThrow()
+                var batchHasValue = false
+                while (true) {
+                    if (event.completed) {
+                        completed += 1
+                        if (!hasValue[event.index]) {
+                            emptyCompleted = true
+                            for (job in jobs) job.cancel()
+                            updates.cancel()
                         }
-                        @Suppress("UNCHECKED_CAST")
-                        transform(collector, values as Array<T>)
+                    } else {
+                        batchHasValue = true
+                        if (!hasValue[event.index]) {
+                            hasValue[event.index] = true
+                            missingValues -= 1
+                        }
+                        latest[event.index] = event.value
                     }
+                    if (!event.completed) {
+                        if (lastReceivedEpoch[event.index] == currentEpoch) break
+                        lastReceivedEpoch[event.index] = currentEpoch
+                    }
+                    val next = updates.tryReceive()
+                    if (!next.isSuccess) break
+                    event = next.getOrThrow()
+                }
+                if (batchHasValue && missingValues == 0) {
+                    val values = arrayOfNulls<Any?>(count)
+                    var index = 0
+                    while (index < count) {
+                        values[index] = latest[index]
+                        index += 1
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    transform(collector, values as Array<T>)
                 }
             }
         } catch (failure: Throwable) {
