@@ -13,6 +13,27 @@ private func runtimeCanonicalSignedInt(_ value: Int) -> Int {
     return Int(Int32(truncatingIfNeeded: value))
 }
 
+private func runtimeSignedIntEqualityValue(_ value: Int) -> Int {
+    guard value != runtimeNullSentinelInt else { return value }
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: value),
+          runtimeIsRegisteredObjectPointer(UInt(bitPattern: pointer))
+    else {
+        return Int(Int32(truncatingIfNeeded: value))
+    }
+    // Value-class tags are nominal identity and must survive until
+    // runtimeValuesEqual compares them. Plain signed-Int boxes are values, so
+    // compare their canonical 32-bit payload even when a wide scalar leaked
+    // into the box through the runtime's raw Int container.
+    guard runtimeValueClassTypeID(rawValue: value) == nil,
+          let intBox = tryCast(pointer, to: RuntimeIntBox.self),
+          intBox.enumClassID == nil,
+          intBox.primitiveTypeBase == RuntimeTypeTokenEncoding.intBase
+    else {
+        return value
+    }
+    return Int(Int32(truncatingIfNeeded: intBox.value))
+}
+
 @_cdecl("kk_any_to_string")
 public func kk_any_to_string(_ value: Int, _ tag: Int) -> UnsafeMutableRawPointer {
     let tag = Int32(truncatingIfNeeded: tag)
@@ -604,11 +625,10 @@ func runtimeValueHash(_ value: Int) -> Int {
 public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) -> Int {
     let lhsTag = Int32(truncatingIfNeeded: lhsTag)
     let rhsTag = Int32(truncatingIfNeeded: rhsTag)
-    // Equality must preserve live object handles: a tagged primitive box can
-    // carry value-class nominal identity, which is part of boxed equals.
-    // runtimeValuesEqual performs the plain primitive box/raw comparisons.
-    let lhs = lhsTag == 14 ? runtimeCanonicalSignedInt(lhs) : lhs
-    let rhs = rhsTag == 14 ? runtimeCanonicalSignedInt(rhs) : rhs
+    // Equality must preserve live object handles long enough for nominal
+    // value-class identity to participate in boxed equals.
+    let lhs = lhsTag == 14 ? runtimeSignedIntEqualityValue(lhs) : lhs
+    let rhs = rhsTag == 14 ? runtimeSignedIntEqualityValue(rhs) : rhs
     if let lhsRange = runtimeRangeBox(from: lhs), let rhsRange = runtimeRangeBox(from: rhs) {
         return kk_box_bool(runtimeRangesEqual(lhsRange, rhsRange) ? 1 : 0)
     }

@@ -709,6 +709,11 @@ struct RuntimeAnyEqualityTests {
         #expect(!boolValue(kk_any_equals(lhs, 14, 1, 14)))
         #expect(boolValue(kk_any_equals(lhs, 14, rhs, 14)))
         #expect(boolValue(kk_any_equals(kk_box_int_static(1), 14, 1, 14)))
+
+        let wideOne = Int(bitPattern: 0xDEAD_BEEF_0000_0001)
+        #expect(boolValue(kk_any_equals(wideOne, 14, 1, 14)))
+        #expect(boolValue(kk_any_equals(wideOne, 14, kk_box_int_static(wideOne), 14)))
+        #expect(boolValue(kk_any_equals(kk_box_int_static(wideOne), 14, kk_box_int_static(1), 14)))
     }
 
     @Test
