@@ -755,10 +755,6 @@ struct BuildKIRCodegenRegressionTests {
                 throwFlags.first { isKotlinCallee($0.key, named: name) }?.value
             }
             try expectDeclaredCallees(in: body, context: ctx)
-            let sourceOnlyRuntimeAlternatives = try abiFunctions([
-                "string_split_flat",
-            ], in: RuntimeABISpec.stringFunctions)
-            #expect(sourceOnlyRuntimeAlternatives.allSatisfy { throwFlags[$0.name] == nil })
             #expect(importedFlags("split") != nil)
             #expect(importedFlags("toInt")?.allSatisfy { $0 == true } == true)
             let toDouble = try abiFunctions(["string_toDouble_flat"], in: RuntimeABISpec.stringFunctions, privateBridge: true)

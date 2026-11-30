@@ -1326,8 +1326,6 @@ jobs:
         with:
           swift-version: "6.3"
       - uses: ./.github/actions/setup-lean
-      - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
       - name: Configure actual Darwin SDK, modern Bash and LLVM
         shell: bash
         run: |
@@ -1380,6 +1378,8 @@ jobs:
           pathlib.Path("apple-candidate-receipts/toolchain-binaries.json").write_text(
               json.dumps([record(raw) for raw in sys.argv[1:]], indent=2) + "\n")
           PY
+      - name: Build bundled Lean parser
+        run: bash Scripts/build_lean.sh
       - name: Check focused Swift Testing summary parsing
         run: python3 Scripts/kotlinx_io_upstream/apple/test_run_candidate.py
       - name: Fresh build and exact focused gates, sequential ownership

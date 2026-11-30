@@ -23,9 +23,8 @@ theorem annotationTypeArgumentsStopAfterFirstOuterClose
     (outer : depth.isNested = false)
     (close : (input.get (start + steps)).kind = .closeAngle) :
     endOfAnnotationTypeArguments input start = start + steps + 1 := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, if_true, offsetPastAngles]
-  rw [fuel, skipAnglesThroughPath path]
+  rw [positiveFuelAfterSteps enough, skipAnglesThroughPath path]
   simp [skipAngles, angleStep, outer, close]
 
 theorem annotationTypeArgumentsLeaveEOF
@@ -34,9 +33,8 @@ theorem annotationTypeArgumentsLeaveEOF
     (enough : steps < input.count - start + 1)
     (eof : (input.get (start + steps)).kind = .eof) :
     endOfAnnotationTypeArguments input start = start + steps := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, if_true, offsetPastAngles]
-  rw [fuel, skipAnglesThroughPath path]
+  rw [positiveFuelAfterSteps enough, skipAnglesThroughPath path]
   simp [skipAngles, angleStep, eof]
 
 def annotationTail (input : Input) (start : Nat) : Option Nat := do
