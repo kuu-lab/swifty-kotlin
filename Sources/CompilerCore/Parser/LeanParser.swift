@@ -320,10 +320,9 @@ enum LeanParser {
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
-                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
-                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
-                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
+                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self)
             )
         }
         return nil
