@@ -96,6 +96,11 @@ struct ControlFlowBlockPlannerTests {
     }
 
     @Test
+    func leanPlannerRejectsTruncatedInputBeforeOutputAllocation() {
+        #expect(LeanControlFlowBlockPlanner.plan([4, 0, 0]) == nil)
+    }
+
+    @Test
     func leanBridgeReturnsAssignmentsAndEdges() throws {
         let input: [UInt64] = [
             4,
