@@ -508,12 +508,12 @@ final class WasmFunctionEmission {
     }
 
     private func branchDepth(to label: Int32) throws -> Int {
-        guard let position = activeStack.lastIndex(of: label) else {
+        guard let depth = LeanWasmBranchDepth.depth(for: label, in: activeStack) else {
             throw WasmEmitterError.nonLaminarControlFlow(
                 ctx.interner.resolve(function.name)
             )
         }
-        return activeStack.count - 1 - position
+        return depth
     }
 
     func resolveValue(_ id: KIRExprID) {

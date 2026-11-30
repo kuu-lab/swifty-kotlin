@@ -20,7 +20,9 @@ typedef struct {
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
+extern lean_object *initialize_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_wasm_branch_depth(size_t context, size_t count, uint32_t target);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
@@ -71,8 +73,25 @@ int kswiftk_lean_parser_init(void) {
     lean_object *result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(result);
     lean_dec_ref(result);
+    if (ok) {
+        result = initialize_ParserProofs_Runtime_WasmBranchDepth(1, lean_io_mk_world());
+        ok = lean_io_result_is_ok(result);
+        lean_dec_ref(result);
+    }
     lean_io_mark_end_initialization();
     return ok;
+}
+
+uint32_t kswiftk_lean_read_wasm_branch_label(size_t context, size_t index) {
+    const int32_t *labels = (const int32_t *)context;
+    return (uint32_t)labels[index];
+}
+
+uint64_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t count, uint32_t target) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    return kswiftk_lean_wasm_branch_depth((size_t)labels, count, target);
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {

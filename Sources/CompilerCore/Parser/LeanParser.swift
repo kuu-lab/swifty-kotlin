@@ -33,6 +33,7 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias WasmBranchDepth = @convention(c) (UnsafePointer<Int32>?, Int, UInt32) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -46,6 +47,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let wasmBranchDepth: WasmBranchDepth
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -217,6 +219,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -232,11 +235,21 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self)
             )
         }
         return nil
     }()
+
+    static func wasmBranchDepth(for label: Int32, in activeStack: [Int32]) -> Int? {
+        guard let bindings else { return nil }
+        let encoded = activeStack.withUnsafeBufferPointer {
+            bindings.wasmBranchDepth($0.baseAddress, $0.count, UInt32(bitPattern: label))
+        }
+        guard encoded > 0 else { return nil }
+        return Int(exactly: encoded - 1)
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
