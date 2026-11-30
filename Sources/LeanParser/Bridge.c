@@ -158,6 +158,10 @@ int kswiftk_lean_parser_init(void) {
     lean_object *control_flow_result = initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(control_flow_result);
     lean_dec_ref(control_flow_result);
+
+    if (!ok) {
+        return 0;
+    }
     lean_object *inline_budget_result = initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(inline_budget_result);
     lean_dec_ref(inline_budget_result);
