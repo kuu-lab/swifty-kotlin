@@ -10,12 +10,6 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_gcroot_clearance_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-def inputAt (values : List UInt64) (index : Nat) : UInt64 :=
-  values.getD index 0
-
-def natAt (values : List UInt64) (index : Nat) : Nat :=
-  (inputAt values index).toNat
-
 def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
   let mut values := []
   for index in List.range count do
@@ -28,25 +22,34 @@ def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
   return UInt64.ofNat values.length
 
 def natSlice (values : List UInt64) (start count : Nat) : List Nat :=
-  (List.range count).map fun index => natAt values (start + index)
+  (List.range count).map fun index => (values.getD (start + index) 0).toNat
 
-def slotEntries (values : List UInt64) (start count : Nat) : List (Nat × Nat) :=
-  (List.range count).map fun index =>
-    (natAt values (start + index * 2), natAt values (start + index * 2 + 1))
+def readNatArray (context : USize) (offset count : Nat) : IO (Array Nat) := do
+  let mut values := Array.replicate count 0
+  for index in List.range count do
+    let value := (readInput context (UInt64.ofNat (offset + index))).toNat
+    values := values.modify index (fun _ => value)
+  return values
+
+def readBoolArray (context : USize) (offset count : Nat) : IO (Array Bool) := do
+  let mut values := Array.replicate count false
+  for index in List.range count do
+    let value := readInput context (UInt64.ofNat (offset + index)) != 0
+    values := values.modify index (fun _ => value)
+  return values
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let values ← readValues context inputCount.toNat
-  if inputCount.toNat < 4 then
+  if inputCount.toNat < 3 then
     return (18446744073709551615 : UInt64)
-  let rootCount := natAt values 0
-  let candidateCount := natAt values 1
-  let liveCount := natAt values 2
-  let slotCount := natAt values 3
-  if inputCount.toNat != 4 + candidateCount + liveCount + slotCount * 2 then
+  let rootCount := (values.getD 0 0).toNat
+  let candidateCount := (values.getD 1 0).toNat
+  let valueCount := (values.getD 2 0).toNat
+  if inputCount.toNat != 3 + candidateCount + valueCount * 2 then
     return (18446744073709551615 : UInt64)
-  let candidates := natSlice values 4 candidateCount
-  let live := natSlice values (4 + candidateCount) liveCount
-  let slots := slotEntries values (4 + candidateCount + liveCount) slotCount
+  let candidates := natSlice values 3 candidateCount
+  let live ← readBoolArray context (3 + candidateCount) valueCount
+  let slots ← readNatArray context (3 + candidateCount + valueCount) valueCount
   let plan := ParserProofs.GCRootClearance.clearancePlan candidates live slots rootCount
   writeAll context ([UInt64.ofNat plan.length] ++ plan.map UInt64.ofNat)
 

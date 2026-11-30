@@ -1,6 +1,7 @@
 import Foundation
 
 public enum LeanGCRootClearancePlanner {
+    /// Plans clearance for zero-based expression bit indices.
     public static func plan(
         candidates: [Int32],
         live: [Int32],
@@ -13,19 +14,26 @@ public enum LeanGCRootClearancePlanner {
               slots.allSatisfy({ $0.key >= 0 && $0.value >= 0 })
         else { return nil }
 
+        let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1
+        let valueCount = maxIndex + 1
+        var liveWords = Array(repeating: UInt64(0), count: valueCount)
+        for expression in live {
+            liveWords[Int(expression)] = 1
+        }
+        var slotWords = Array(repeating: UInt64(rootCount), count: valueCount)
+        for (expression, slot) in slots {
+            slotWords[Int(expression)] = UInt64(slot)
+        }
+
         var input: [UInt64] = [
             UInt64(rootCount),
             UInt64(candidates.count),
-            UInt64(live.count),
-            UInt64(slots.count),
+            UInt64(valueCount),
         ]
-        input.reserveCapacity(4 + candidates.count + live.count + slots.count * 2)
+        input.reserveCapacity(3 + candidates.count + valueCount * 2)
         input.append(contentsOf: candidates.map { UInt64(bitPattern: Int64($0)) })
-        input.append(contentsOf: live.map { UInt64(bitPattern: Int64($0)) })
-        for (expression, slot) in slots.sorted(by: { $0.key < $1.key }) {
-            input.append(UInt64(bitPattern: Int64(expression)))
-            input.append(UInt64(slot))
-        }
+        input.append(contentsOf: liveWords)
+        input.append(contentsOf: slotWords)
         guard let output = LeanParser.gcRootClearancePlan(input, candidateCount: candidates.count),
               let count = Int(exactly: output.first ?? UInt64.max),
               output.count == count + 1
