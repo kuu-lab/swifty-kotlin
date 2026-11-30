@@ -24,6 +24,7 @@ extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t bui
 extern uint64_t kswiftk_lean_scan_unicode_escape(uint8_t count, uint8_t first, uint8_t second,
                                                 uint8_t third, uint8_t fourth, uint8_t fifth);
 extern uint64_t kswiftk_lean_scan_utf8_scalar(uint8_t count, uint8_t first, uint8_t second,
+                                              uint8_t third, uint8_t fourth, uint8_t fifth);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);

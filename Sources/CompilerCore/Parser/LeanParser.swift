@@ -301,14 +301,25 @@ enum LeanParser {
         let length = Int(result & 7)
         guard length == 5 else { return .unavailable }
         return .success((scalar: UInt32(result >> 3), length: length))
+    }
 
     static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
         guard let bindings else { return decodeUTF8ScalarScanResult(nil) }
         let result = bindings.scanUTF8Scalar(
+            input.count, input.first, input.second, input.third, input.fourth, input.fifth
+        )
         return decodeUTF8ScalarScanResult(result)
+    }
 
     static func decodeUTF8ScalarScanResult(
+        _ result: UInt64?
+    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard let result, result != UInt64.max else { return .unavailable }
+        guard result != 0 else { return .invalidInput }
+        let length = Int(result & 7)
         guard (1 ... 4).contains(length) else { return .unavailable }
+        return .success((scalar: UInt32(result >> 3), length: length))
+    }
 
     static func recognizeSymbol(
         _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
@@ -316,6 +327,7 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
