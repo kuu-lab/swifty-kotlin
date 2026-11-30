@@ -26,6 +26,7 @@ enum LeanParser {
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -83,6 +84,7 @@ enum LeanParser {
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let computeBlockNormalization: ComputeBlockNormalization
+        let computeStackMapFrames: ComputeStackMapFrames
         let inlineBudget: InlineBudget
     }
 
@@ -290,6 +292,7 @@ enum LeanParser {
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
+                  let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -314,6 +317,7 @@ enum LeanParser {
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
+                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
             )
         }
@@ -484,6 +488,27 @@ enum LeanParser {
             plan.append(Int(rawEntry))
         }
         return plan
+    }
+
+    static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
+        guard let bindings else { return nil }
+        if pcs.isEmpty { return [] }
+        var output = Array(repeating: UInt64.max, count: pcs.count * 2)
+        let count = pcs.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { frames in
+                bindings.computeStackMapFrames(input.baseAddress!, pcs.count, frames.baseAddress!, pcs.count)
+            }
+        }
+        guard count == pcs.count else { return nil }
+        var frames: [(pc: Int, delta: Int)] = []
+        frames.reserveCapacity(count)
+        for index in 0..<count {
+            let pc = output[index * 2]
+            let delta = output[index * 2 + 1]
+            guard pc <= UInt64(Int.max), delta <= UInt64(Int.max) else { return nil }
+            frames.append((pc: Int(pc), delta: Int(delta)))
+        }
+        return frames
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
