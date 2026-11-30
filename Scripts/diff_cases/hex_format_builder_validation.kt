@@ -118,7 +118,7 @@ fun main() {
             byteSuffix = "b"
         }
     }
-    check("A00BQ01BRA02BQ03BRA04BQ05B".hexToByteArray(caseInsensitiveTokens).contentEquals(data))
+    check("A00BQA01BRA02BQA03BRA04BQA05B".hexToByteArray(caseInsensitiveTokens).contentEquals(data))
 
     val numberTokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
     check("0XffH".hexToInt(numberTokens) == 255)
