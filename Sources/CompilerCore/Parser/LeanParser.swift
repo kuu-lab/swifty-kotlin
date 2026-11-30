@@ -466,7 +466,8 @@ enum LeanParser {
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
         guard let bindings, let instructionWord = input.first,
               let instructionCount = Int(exactly: instructionWord),
-              instructionCount <= (Int.max - 2) / 5
+              instructionCount <= (Int.max - 2) / 5,
+              input.count == 1 + instructionCount * 2
         else { return nil }
         var output = Array(repeating: UInt64.max, count: 2 + instructionCount * 5)
         let count = input.withUnsafeBufferPointer { inputBuffer in
