@@ -5,19 +5,40 @@
 import Foundation
 import Testing
 
+private let wasmBranchDepthNodePath: String? = {
+    let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+    for directory in path.split(separator: ":") {
+        let candidate = "\(directory)/node"
+        if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+    }
+    for candidate in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
+        if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+    }
+    return nil
+}()
+
 @Suite(.serialized)
 struct WasmBranchDepthTests {
     @Test
-    func resolvesInnermostLabelAndRejectsMissingLabels() {
+    func resolvesInnermostLabelAndRejectsMissingLabels() throws {
         let target: Int32 = -7
         let other: Int32 = 12
         let innermostMatch: [Int32] = [target, other, target]
         let outerMatch: [Int32] = [target, other]
         let missing: [Int32] = [other, other]
 
-        #expect(LeanWasmBranchDepth.depth(for: target, in: innermostMatch) == swiftBranchDepth(for: target, in: innermostMatch))
-        #expect(LeanWasmBranchDepth.depth(for: target, in: outerMatch) == swiftBranchDepth(for: target, in: outerMatch))
-        #expect(LeanWasmBranchDepth.depth(for: 99, in: missing) == swiftBranchDepth(for: 99, in: missing))
+        #expect(
+            try LeanWasmBranchDepth.depth(for: target, in: innermostMatch)
+                == swiftBranchDepth(for: target, in: innermostMatch)
+        )
+        #expect(
+            try LeanWasmBranchDepth.depth(for: target, in: outerMatch)
+                == swiftBranchDepth(for: target, in: outerMatch)
+        )
+        #expect(
+            try LeanWasmBranchDepth.depth(for: 99, in: missing)
+                == swiftBranchDepth(for: 99, in: missing)
+        )
     }
 
     @Test
@@ -67,14 +88,21 @@ struct WasmBranchDepthTests {
         }
 
         #expect(emissionError?.description == "wasm emitter: non-laminar control flow in 'main'")
-        #expect(diagnostics.diagnostics.contains {
-            $0.severity == .error && $0.code == "KSWIFTK-WASM-0003"
-        })
+        assertExpectedDiagnostics(
+            [.error("KSWIFTK-WASM-0003", containing: "wasm emission failed")],
+            in: diagnostics.diagnostics
+        )
     }
 
     @Test
+    func leanRuntimeFailureUsesDistinctWasmDiagnostic() {
+        #expect(WasmEmitterError.nonLaminarControlFlow("main").diagnosticCode == "KSWIFTK-WASM-0003")
+        #expect(WasmEmitterError.leanBranchDepthUnavailable("main").diagnosticCode == "KSWIFTK-WASM-0004")
+    }
+
+    @Test(.enabled(if: wasmBranchDepthNodePath != nil))
     func nestedBreakRunsUnderNodeWASI() throws {
-        guard let node = nodePath() else { return }
+        let node = try #require(wasmBranchDepthNodePath)
         let source = """
         fun main(): Int {
             var count = 0
@@ -144,18 +172,6 @@ struct WasmBranchDepthTests {
             files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])],
             arena: arena
         )
-    }
-
-    private func nodePath() -> String? {
-        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        for directory in path.split(separator: ":") {
-            let candidate = "\(directory)/node"
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-        }
-        for candidate in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-        }
-        return nil
     }
 
     private func runExportedMainUnderNode(_ bytes: [UInt8], node: String) throws -> CommandResult {

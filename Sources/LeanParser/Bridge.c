@@ -87,11 +87,17 @@ uint32_t kswiftk_lean_read_wasm_branch_label(size_t context, size_t index) {
     return (uint32_t)labels[index];
 }
 
-uint64_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t count, uint32_t target) {
-    if (!prepare_thread()) {
+int32_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t count, uint32_t target,
+                                             uint64_t *encoded_depth) {
+    if (!prepare_thread() || encoded_depth == NULL) {
+        return -1;
+    }
+    uint64_t result = kswiftk_lean_wasm_branch_depth((size_t)labels, count, target);
+    if (result == 0) {
         return 0;
     }
-    return kswiftk_lean_wasm_branch_depth((size_t)labels, count, target);
+    *encoded_depth = result;
+    return 1;
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
