@@ -426,4 +426,36 @@ struct GCShadowFrameCodegenTests {
         // transient return handoffs still use kk_gc_shadow_set.
         #expect(!ir.contains("call i64 @kk_gc_shadow_set(i64 0, i64 0)"))
     }
+    @Test
+    func rootlessReturnKeepsShadowAndStackExitOrder() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 91), name: interner.intern("gcRootless"),
+            params: [], returnType: types.unitType,
+            body: [.returnUnit],
+            isSuspend: false, isInline: false
+        )
+        let declaration = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: .O0, debugInfo: false,
+            diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gc-rootless-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        let lines = try String(contentsOfFile: irPath, encoding: .utf8).split(separator: "\n")
+        #expect(!lines.contains { $0.contains("call i64 @kk_gc_frame_leave(") })
+        guard let shadowPop = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_shadow_pop(") }),
+              let stackTraceExit = lines[shadowPop...].firstIndex(where: { $0.contains("call i64 @kk_runtime_stack_trace_exit(") }),
+              lines[stackTraceExit...].contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ") })
+        else {
+            Issue.record("rootless GC frame exit events are out of order")
+            return
+        }
+    }
+
 }
