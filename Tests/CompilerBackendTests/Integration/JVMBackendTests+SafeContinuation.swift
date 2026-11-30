@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -9,10 +10,10 @@ extension JVMBackendTests {
     func safeContinuationConstructorsAndStateTransitions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
-            @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
             import kotlin.coroutines.*
             import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
+            @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
             fun main() {
                 val completion = object : Continuation<Int> {
                     override val context: CoroutineContext get() = EmptyCoroutineContext
@@ -51,15 +52,16 @@ extension JVMBackendTests {
     func safeContinuationRequiresVisibilitySuppression(mode: EmitMode) throws {
         try withWorkspace { root in
             let result = try compile("""
-            import kotlin.coroutines.Continuation
-            import kotlin.coroutines.SafeContinuation
+            import kotlin.coroutines.*
 
             fun probe(completion: Continuation<Int>) {
-                SafeContinuation(completion).getOrThrow()
+                SafeContinuation(completion)
             }
             """, root: root, mode: mode)
             #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044" })
+            assertExpectedDiagnostics([
+                .error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")
+            ], in: result.1)
         }
     }
 }

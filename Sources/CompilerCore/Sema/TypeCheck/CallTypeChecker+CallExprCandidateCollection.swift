@@ -709,6 +709,7 @@ extension CallTypeChecker {
                             for: fallbackClassID,
                             to: &candidates,
                             typeNameCompanionInvokeCandidates: typeNameCompanionInvokeCandidates,
+                            usageRange: range,
                             ctx: ctx
                         )
                         outerNestedConstructorFallbacks.formUnion(appended.visible)
@@ -732,6 +733,7 @@ extension CallTypeChecker {
                             for: classSym,
                             to: &candidates,
                             typeNameCompanionInvokeCandidates: typeNameCompanionInvokeCandidates,
+                            usageRange: range,
                             ctx: ctx
                         )
                         if isInheritedNestedClassifier(classSym, in: ctx) {
