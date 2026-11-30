@@ -175,6 +175,38 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
+    func testContextOverloadDoesNotDispatchToOrdinaryParameterOverload() throws {
+        let source = """
+        import kotlin.ExperimentalContextParameters
+
+        class Scope(val value: String)
+
+        @OptIn(ExperimentalContextParameters::class)
+        interface Service {
+            context(scope: Scope)
+            fun foo(): String = scope.value
+        }
+
+        class Implementation : Service {
+            fun foo(scope: Scope): String = "ordinary"
+        }
+
+        @OptIn(ExperimentalContextParameters::class)
+        fun main() {
+            val service: Service = Implementation()
+            println(service.foo(scope = Scope("context")))
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "ContextOrdinaryParameterOverloadDispatch",
+            expected: "context\n",
+            frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"]
+        )
+    }
+
+    @Test
     func testGenericMemberContextParametersUseSubstitutedClassTypeArguments() throws {
         let source = """
         import kotlin.ExperimentalContextParameters

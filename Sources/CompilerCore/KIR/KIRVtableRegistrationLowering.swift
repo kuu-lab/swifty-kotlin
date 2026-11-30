@@ -2065,6 +2065,9 @@ func kirMethodSignatureMatches(
             types: types
         ) else { return false }
     }
+    guard source.contextParameterTypes.count == target.contextParameterTypes.count else {
+        return false
+    }
     let alignedSource = alignedMethodParameterTypes(
         source: source,
         target: target,
