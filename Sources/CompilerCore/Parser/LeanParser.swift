@@ -17,9 +17,13 @@ enum LeanParser {
         ParseFileItem, EmitFileItem, Int, Int, UInt32
     ) -> UInt64
     private typealias CanStart = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8) -> Int32
+    private typealias FunctionParameterBoundary = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int, Int, Int
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
+    private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -55,6 +59,7 @@ enum LeanParser {
     private struct Bindings: Sendable {
         let parseFile: ParseFile
         let canStart: CanStart
+        let functionParameterBoundary: FunctionParameterBoundary
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -65,6 +70,7 @@ enum LeanParser {
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
         let coroutineLiveness: CoroutineLiveness
+        let recognizeSymbol: RecognizeSymbol
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -119,6 +125,18 @@ enum LeanParser {
     private static let readPropertyTailToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
+    }
+
+    private static let readFunctionParameterToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let token = tokens[index]
+        return tokenCode(token.kind).rawValue | (token.kind.isLabelName ? 512 : 0)
+    }
+
+    private static let readWhereClauseToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        return tokens.indices.contains(index) ? syntaxPolicyTokenCode(tokens[index].kind).rawValue : TokenCode.eof.rawValue
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
@@ -227,6 +245,7 @@ enum LeanParser {
             guard let initialize = dlsym(handle, "kswiftk_lean_parser_init"),
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
+                  let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -237,6 +256,7 @@ enum LeanParser {
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
+                  let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -244,6 +264,7 @@ enum LeanParser {
             return Bindings(
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
+                functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -253,7 +274,8 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
-                coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self)
+                coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
+                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self)
             )
         }
         return nil
@@ -302,13 +324,6 @@ enum LeanParser {
                                             variableCountWord
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
         guard result == 1 else { return nil }
         func decode(_ words: [UInt64]) -> [[UInt]] {
             successors.indices.map { instruction in
@@ -319,11 +334,14 @@ enum LeanParser {
                     let word = words[wordIndex]
                     let mask = UInt64(1) << bitOffset
                     return word & mask == 0 ? nil : UInt(variable)
-                }
-            }
-        }
         return (decode(liveInWords), decode(liveOutWords))
-    }
+
+    static func recognizeSymbol(
+        _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
+        count: UInt8
+    ) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
@@ -333,7 +351,7 @@ enum LeanParser {
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
-        case controlFlowCondition
+        case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
     }
 
     private static func lookahead(
@@ -395,6 +413,43 @@ enum LeanParser {
 
     static func offsetPastAnnotation(_ parser: KotlinParser, from offset: Int) -> Int? {
         lookahead(parser, offset: offset, operation: .annotation).map { $0 - parser.stream.index }
+    }
+
+    static func findWhereKeywordIndex(in tokens: [Token], diagnostics: DiagnosticEngine?) -> Int? {
+        tokenArrayLookahead(tokens, from: 0, operation: .whereClauseStart, diagnostics: diagnostics)
+    }
+
+    static func whereClauseBoundEnd(
+        in tokens: [Token], from offset: Int, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        tokenArrayLookahead(tokens, from: offset, operation: .whereClauseBoundEnd, diagnostics: diagnostics)
+    }
+
+    private static func tokenArrayLookahead(
+        _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
+        guard start >= 0, start <= tokens.count, let bindings else {
+            reportUnavailable(diagnostics, at: failureRange)
+            return nil
+        }
+        let run: (UnsafeBufferPointer<Token>) -> Int? = { buffer in
+            withUnsafePointer(to: buffer) { pointer in
+                let state = UnsafeMutableRawPointer(mutating: pointer)
+                let encoded = bindings.lookahead(
+                    state, readWhereClauseToken, tokens.count, start, operation.rawValue, 0
+                )
+                guard encoded != UInt.max else {
+                    reportUnavailable(diagnostics, at: failureRange)
+                    return nil
+                }
+                guard encoded > 0, let index = Int(exactly: encoded - 1), index <= tokens.count else {
+                    return nil
+                }
+                return index
+            }
+        }
+        return tokens.withUnsafeBufferPointer(run)
     }
 
     enum LeadingPrefixMode: UInt {
@@ -800,6 +855,32 @@ enum LeanParser {
             )
         }
         return decodeScan(result, parser: parser)
+    }
+
+    static func nextFunctionParameterBoundary(
+        in tokens: [Token], from start: Int, to end: Int
+    ) -> (separator: Int, typeStart: Int, hasComma: Bool)? {
+        guard let bindings, start >= 0, start <= end, end <= tokens.count,
+              end < Int(UInt32.max)
+        else {
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.functionParameterBoundary(
+                    UnsafeMutableRawPointer(mutating: state), readFunctionParameterToken,
+                    buffer.count, start, end
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let separator = Int(exactly: UInt32(truncatingIfNeeded: result >> 32)),
+              let typeStart = Int(exactly: UInt32(truncatingIfNeeded: result)),
+              start <= separator, separator <= end, start <= typeStart, typeStart <= separator
+        else {
+            return nil
+        }
+        return (separator, typeStart, separator < end)
     }
 
     private enum DeclarationScanMode: UInt8 {

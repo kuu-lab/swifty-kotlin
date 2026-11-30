@@ -18,14 +18,15 @@ including proofs that use `sorry`.
 Pull requests and the merge queue run the proof build as part of the CI gate.
 Nightly verification runs the same proof build.
 
-## Reproduce the type-argument checks from CI
+## Reproduce the parser checks from CI
 
-Run these commands from the repository root to generate the 791-case oracle
-and exercise the Swift parser with the bundled Lean library:
+Run these commands from the repository root to generate the type-argument
+and function-parameter 791-case oracles and exercise the Swift parser with the
+bundled Lean library:
 
 ```bash
 bash Scripts/check_lean.sh
 ```
 
-The script builds the bundled library, checks the proofs, and sets the
-oracle path for the Swift parity suite.
+The script builds the bundled library, checks the proofs, and sets both
+oracle paths for the Swift parity suites.

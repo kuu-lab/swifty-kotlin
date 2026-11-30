@@ -23,7 +23,8 @@ case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib
         libraries=("$library")
-        platform_flags=(-dynamiclib -mmacosx-version-min=12.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
+        sdk_root=$(xcrun --sdk macosx --show-sdk-path)
+        platform_flags=(-isysroot "$sdk_root" -dynamiclib -mmacosx-version-min=12.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
         ;;
     Linux)
         library=liblean_parser.so

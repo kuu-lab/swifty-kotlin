@@ -1,9 +1,13 @@
+// DIFF_JVM
 @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 fun main() {
-    val completion = Continuation<Int>(EmptyCoroutineContext) { println(it.getOrThrow()) }
+    val completion = object : Continuation<Int> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    }
     println(SafeContinuation(completion, 42).getOrThrow())
     println(SafeContinuation(completion, null).getOrThrow())
     val immediate = SafeContinuation(completion)
@@ -22,7 +26,10 @@ fun main() {
     failed.resumeWith(Result.failure<Int>(IllegalStateException("failed-before-suspension")))
     try { println(failed.getOrThrow()) } catch (e: IllegalStateException) { println(e.message) }
 
-    val nullable = SafeContinuation(Continuation<String?>(EmptyCoroutineContext) { println("unexpected") })
+    val nullable = SafeContinuation(object : Continuation<String?> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String?>) { println("unexpected") }
+    })
     nullable.resumeWith(Result.success(null))
     println(nullable.getOrThrow())
 }

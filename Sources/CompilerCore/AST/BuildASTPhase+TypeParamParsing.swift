@@ -182,7 +182,7 @@ extension BuildASTPhase {
         if arena.node(nodeID).kind == .funDecl {
             startIndex = findFunctionWhereKeywordIndex(in: tokens)
         } else {
-            startIndex = findWhereKeywordIndex(in: tokens)
+            startIndex = LeanParser.findWhereKeywordIndex(in: tokens, diagnostics: diagnostics)
         }
         guard let startIndex else {
             return (whereClauses: [], range: nil)
@@ -195,17 +195,6 @@ extension BuildASTPhase {
             propertyAccessors: arena.node(nodeID).kind == .propertyDecl
         )
         return (whereClauses: clauses, range: tokens[startIndex].range)
-    }
-
-    private func findWhereKeywordIndex(in tokens: [Token]) -> Int? {
-        var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            depth.track(token.kind)
-            if depth.isAtTopLevel, case .softKeyword(.where) = token.kind {
-                return index
-            }
-        }
-        return nil
     }
 
     private func findFunctionWhereKeywordIndex(in tokens: [Token]) -> Int? {
@@ -244,7 +233,10 @@ extension BuildASTPhase {
         var index = startIndex + 1
         while index < tokens.count {
             let token = tokens[index]
-            if token.kind == .symbol(.lBrace) || token.kind == .symbol(.semicolon) {
+            if token.kind == .symbol(.lBrace)
+                || token.kind == .symbol(.semicolon)
+                || token.kind == .symbol(.assign)
+            {
                 break
             }
             guard TypeRefParserCore.isTypeLikeNameToken(token.kind),
@@ -259,7 +251,13 @@ extension BuildASTPhase {
             }
             let colonToken = tokens[index]
             index += 1
-            let boundTokens = collectBoundTokens(tokens: tokens, index: &index)
+            guard let boundEnd = LeanParser.whereClauseBoundEnd(
+                in: tokens, from: index, diagnostics: diagnostics
+            ), boundEnd >= index, boundEnd <= tokens.count else {
+                return result
+            }
+            let boundTokens = Array(tokens[index ..< boundEnd])
+            index = boundEnd
             if let parsed = TypeRefParserCore.parseTypeRefPrefix(
                 boundTokens[...], interner: interner, astArena: astArena,
                 options: .declaration, diagnostics: diagnostics
@@ -299,28 +297,6 @@ extension BuildASTPhase {
             }
         }
         return !tokens.isEmpty
-    }
-
-    private func collectBoundTokens(tokens: [Token], index: inout Int) -> [Token] {
-        var boundTokens: [Token] = []
-        var innerDepth = BracketDepth()
-        while index < tokens.count {
-            let tokenItem = tokens[index]
-            if innerDepth.isAtTopLevel {
-                let kind = tokenItem.kind
-                let shouldBreak = kind == .symbol(.comma)
-                    || kind == .symbol(.lBrace)
-                    || kind == .symbol(.semicolon)
-                    || kind == .symbol(.assign)
-                if shouldBreak {
-                    break
-                }
-            }
-            innerDepth.track(tokenItem.kind)
-            boundTokens.append(tokenItem)
-            index += 1
-        }
-        return boundTokens
     }
 
     func applyWhereClauses(
