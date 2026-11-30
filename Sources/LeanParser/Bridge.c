@@ -54,8 +54,14 @@ extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
+
+static uint64_t unpack_scan_result(lean_object *result);
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_StackMapFramesFFI(uint8_t builtin, lean_object *world);
+
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
@@ -84,6 +90,20 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
 extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
                                                            uint8_t third, uint8_t fourth,
                                                            uint8_t fifth, uint8_t count);
+extern lean_object *kswiftk_lean_stackmap_frames_compute(size_t context, uint64_t count,
+                                                        lean_object *world);
+
+static uint64_t unpack_scan_result(lean_object *result);
+
+typedef struct {
+    const uint64_t *input;
+    uint64_t *output;
+    size_t input_count;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} stackmap_frames_io;
+
 extern lean_object *kswiftk_lean_leb128_unsigned_compute(size_t context, uint64_t value,
                                                         lean_object *world);
 extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t bits,
@@ -146,9 +166,22 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *stackmap_result = initialize_ParserProofs_Runtime_StackMapFramesFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(stackmap_result);
+    lean_dec_ref(stackmap_result);
+
+    if (!ok) {
+        return 0;
+    }
     lean_object *leb128_result = initialize_ParserProofs_Runtime_LEB128FFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(leb128_result);
     lean_dec_ref(leb128_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *inline_budget_result = initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(inline_budget_result);
+    lean_dec_ref(inline_budget_result);
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -301,6 +334,41 @@ uint64_t kswiftk_lean_gc_root_frame_plan(
         (size_t)&callbacks, parameter_count, expression_count, lean_io_mk_world()));
 }
 
+uint64_t kswiftk_lean_stackmap_read_pc(size_t context, uint64_t index) {
+    stackmap_frames_io *io = (stackmap_frames_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return UINT64_MAX;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_stackmap_write_frame(size_t context, uint64_t pc, uint64_t delta,
+                                               lean_object *world) {
+    (void)world;
+    stackmap_frames_io *io = (stackmap_frames_io *)context;
+    if (io->written < io->capacity) {
+        io->output[io->written * 2] = pc;
+        io->output[io->written * 2 + 1] = delta;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+size_t kswiftk_lean_parser_stackmap_frames(const uint64_t *pcs, size_t count,
+                                           uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    stackmap_frames_io io = {.input = pcs, .output = output, .input_count = count, .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_stackmap_frames_compute((size_t)&io, count, lean_io_mk_world());
+    uint64_t encoded = unpack_scan_result(result);
+    if (encoded == UINT64_MAX || encoded != count || io.invalid || io.written != encoded || encoded > capacity) {
+        return 0;
+    }
+    return (size_t)encoded;
+}
+
 lean_object *kswiftk_lean_leb128_write_bytes(
     size_t context, uint32_t b0, uint32_t b1, uint32_t b2, uint32_t b3, uint32_t b4,
     uint32_t b5, uint32_t b6, uint32_t b7, uint32_t b8, uint32_t b9,
@@ -349,6 +417,52 @@ size_t kswiftk_lean_parser_leb128_signed(uint64_t bits, uint8_t *bytes, size_t c
     leb128_output output = {.bytes = bytes, .capacity = capacity, .written = 0, .invalid = 0};
     lean_object *result = kswiftk_lean_leb128_signed_compute((size_t)&output, bits, lean_io_mk_world());
     return finish_leb128(result, &output);
+}
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} inline_budget_io;
+
+uint64_t kswiftk_lean_inline_budget_read_input(size_t context, uint64_t index) {
+    inline_budget_io *io = (inline_budget_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return UINT64_MAX;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_inline_budget_write_output(size_t context, uint64_t index, uint64_t value,
+                                                     lean_object *world) {
+    (void)world;
+    inline_budget_io *io = (inline_budget_io *)context;
+    if (index >= io->capacity) {
+        io->invalid = 1;
+    } else {
+        io->output[index] = value;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_inline_budget(const uint64_t *input, size_t input_count,
+                                           uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    inline_budget_io io = {.input = input, .input_count = input_count, .output = output,
+                           .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_inline_budget_compute((size_t)&io, input_count, lean_io_mk_world());
+    uint64_t encoded = unpack_scan_result(result);
+    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
+        return UINT64_MAX;
+    }
+    return encoded;
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
