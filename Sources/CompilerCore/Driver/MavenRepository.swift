@@ -59,10 +59,14 @@ package struct MavenRepositorySet: Sendable {
     package let offline: Bool
 
     package init(repositories: [String], cacheDirectory: String, offline: Bool) {
-        self.repositories = (repositories.isEmpty ? Self.defaultRepositories : repositories).map {
+        let configuredRepositories = (repositories.isEmpty ? Self.defaultRepositories : repositories).map {
             $0.hasSuffix("/") ? String($0.dropLast()) : $0
         }
+        self.repositories = configuredRepositories
+        let identity = configuredRepositories.map { "\($0.utf8.count):\($0)" }.joined()
         self.cacheDirectory = URL(fileURLWithPath: cacheDirectory, isDirectory: true).standardizedFileURL
+            .appendingPathComponent(".repositories-v1", isDirectory: true)
+            .appendingPathComponent(FileFingerprint.sha256Hex(Data(identity.utf8)), isDirectory: true)
         self.offline = offline
     }
 
@@ -119,6 +123,9 @@ package struct MavenRepositorySet: Sendable {
             throw MavenResolutionError.download(address, detail: "invalid URL")
         }
         if url.isFileURL {
+            guard url.path.hasPrefix("/") else {
+                throw MavenResolutionError.download(address, detail: "Maven file repository requires an absolute path")
+            }
             return FileManager.default.contents(atPath: url.path)
         }
         let result = HTTPResult()
