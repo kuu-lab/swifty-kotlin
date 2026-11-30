@@ -47,6 +47,7 @@ struct InlineExpansionBudgetLeanTests {
         #expect(!instructionBudget.permitsOutput(2, arena: arena))
         #expect(instructionBudget.permitsAdditional(1, outputCount: 0, arena: arena))
         #expect(!instructionBudget.permitsAdditional(2, outputCount: 0, arena: arena))
+        #expect(!instructionBudget.permitsAdditional(0, outputCount: 2, arena: arena))
     }
 
     @Test
@@ -61,6 +62,8 @@ struct InlineExpansionBudgetLeanTests {
         _ = arena.appendExpr(.temporary(0))
         #expect(!expressionBudget.consumeWork(1, arena: arena))
         #expect(!expressionBudget.permitsOutput(0, arena: arena))
+        #expect(!expressionBudget.permitsAdditional(0, outputCount: 0, arena: arena))
     }
+
 }
 #endif

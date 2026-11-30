@@ -66,7 +66,7 @@ def permitsOutput (limits : Limits) (count expressionDelta : Nat) : Bool :=
   count <= limits.instructions && expressionDelta <= limits.expressions
 
 def permitsAdditional (limits : Limits) (count outputCount expressionDelta : Nat) : Bool :=
-  count <= limits.instructions - outputCount && count <= limits.expressions - expressionDelta
+  count + outputCount <= limits.instructions && count + expressionDelta <= limits.expressions
 
 theorem consume_work_within_limit (limits : Limits) (state : State) (count expressionDelta : Nat)
     (within : state.work ≤ limits.work) (accepted : (consumeWork limits state count expressionDelta).1 = true) :
@@ -129,7 +129,7 @@ theorem permits_output_bounds (limits : Limits) (count expressionDelta : Nat)
 
 theorem permits_additional_bounds (limits : Limits) (count outputCount expressionDelta : Nat)
     (permitted : permitsAdditional limits count outputCount expressionDelta = true) :
-    count ≤ limits.instructions - outputCount ∧ count ≤ limits.expressions - expressionDelta := by
+    count + outputCount ≤ limits.instructions ∧ count + expressionDelta ≤ limits.expressions := by
   unfold permitsAdditional at permitted
   have both := Bool.and_eq_true_iff.mp permitted
   exact ⟨of_decide_eq_true both.1, of_decide_eq_true both.2⟩
