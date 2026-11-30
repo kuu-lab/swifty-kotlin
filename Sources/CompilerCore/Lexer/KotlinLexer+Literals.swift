@@ -381,56 +381,7 @@ extension KotlinLexer {
         return false
     }
 
-    private func decodeUTF8Scalar(at start: Int) -> (scalar: UInt32, length: Int)? {
-        guard start < byteCount() else {
-            return nil
-        }
-        let leading = byte(at: start)
-        if leading < 0x80 {
-            return (UInt32(leading), 1)
-        }
-
-        let length: Int
-        var scalar: UInt32
-        switch leading {
-        case 0xC2 ... 0xDF:
-            length = 2
-            scalar = UInt32(leading & 0x1F)
-        case 0xE0 ... 0xEF:
-            length = 3
-            scalar = UInt32(leading & 0x0F)
-        case 0xF0 ... 0xF4:
-            length = 4
-            scalar = UInt32(leading & 0x07)
-        default:
-            return nil
-        }
-
-        guard start + length <= byteCount() else {
-            return nil
-        }
-
-        for index in 1 ..< length {
-            let next = byte(at: start + index)
-            guard (next & 0xC0) == 0x80 else {
-                return nil
-            }
-            scalar = (scalar << 6) | UInt32(next & 0x3F)
-        }
-
-        if length == 2, scalar < 0x80 {
-            return nil
-        }
-        if length == 3, scalar < 0x800 {
-            return nil
-        }
-        if length == 4, scalar < 0x10000 {
-            return nil
-        }
-        if scalar > 0x10FFFF || (0xD800 ... 0xDFFF).contains(scalar) {
-            return nil
-        }
-
-        return (scalar, length)
+    func decodeUTF8Scalar(at start: Int) -> (scalar: UInt32, length: Int)? {
+        LeanParser.scanUTF8Scalar(smallByteSlice(at: start, maximumCount: 4))
     }
 }

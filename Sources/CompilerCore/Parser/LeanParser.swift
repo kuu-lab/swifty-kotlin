@@ -5,6 +5,17 @@ import Darwin
 import Glibc
 #endif
 
+struct LeanLexerByteSlice {
+    let count: UInt8
+    let first: UInt8
+    let second: UInt8
+    let third: UInt8
+    let fourth: UInt8
+    let fifth: UInt8
+
+    static let empty = LeanLexerByteSlice(count: 0, first: 0, second: 0, third: 0, fourth: 0, fifth: 0)
+}
+
 enum LeanParser {
     private typealias Initialize = @convention(c) () -> Int32
     private typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
@@ -23,6 +34,8 @@ enum LeanParser {
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
+    private typealias ScanUnicodeEscape = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias ScanUTF8Scalar = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -45,6 +58,8 @@ enum LeanParser {
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
         let classifyStatementStop: ClassifyBoundary
+        let scanUnicodeEscape: ScanUnicodeEscape
+        let scanUTF8Scalar: ScanUTF8Scalar
         let scan: Scan
         let declarationPrefix: FlaggedScan
         let annotationPrefix: ScanAnnotationPrefix
@@ -224,6 +239,8 @@ enum LeanParser {
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
                   let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
+                  let scanUnicodeEscape = dlsym(handle, "kswiftk_lean_parser_scan_unicode_escape"),
+                  let scanUTF8Scalar = dlsym(handle, "kswiftk_lean_parser_scan_utf8_scalar"),
                   let scan = dlsym(handle, "kswiftk_lean_parser_scan"),
                   let declarationPrefix = dlsym(handle, "kswiftk_lean_parser_declaration_prefix"),
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
@@ -241,6 +258,8 @@ enum LeanParser {
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
                 classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
+                scanUnicodeEscape: unsafeBitCast(scanUnicodeEscape, to: ScanUnicodeEscape.self),
+                scanUTF8Scalar: unsafeBitCast(scanUTF8Scalar, to: ScanUTF8Scalar.self),
                 scan: unsafeBitCast(scan, to: Scan.self),
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
@@ -250,6 +269,42 @@ enum LeanParser {
         }
         return nil
     }()
+
+    static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> (scalar: UInt32, length: Int)? {
+        guard let bindings else {
+            preconditionFailure("Unable to load the bundled Lean lexer byte scanners.")
+        }
+        let result = bindings.scanUnicodeEscape(
+            input.count, input.first, input.second, input.third, input.fourth, input.fifth
+        )
+        guard result != UInt64.max else {
+            preconditionFailure("Unable to run the bundled Lean Unicode escape scanner.")
+        }
+        guard result != 0 else { return nil }
+        let length = Int(result & 7)
+        guard length == 5 else {
+            preconditionFailure("The Lean Unicode escape scanner returned an invalid byte width.")
+        }
+        return (UInt32(result >> 3), length)
+    }
+
+    static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> (scalar: UInt32, length: Int)? {
+        guard let bindings else {
+            preconditionFailure("Unable to load the bundled Lean lexer byte scanners.")
+        }
+        let result = bindings.scanUTF8Scalar(
+            input.count, input.first, input.second, input.third, input.fourth, input.fifth
+        )
+        guard result != UInt64.max else {
+            preconditionFailure("Unable to run the bundled Lean UTF-8 scalar scanner.")
+        }
+        guard result != 0 else { return nil }
+        let length = Int(result & 7)
+        guard (1 ... 4).contains(length) else {
+            preconditionFailure("The Lean UTF-8 scalar scanner returned an invalid byte width.")
+        }
+        return (UInt32(result >> 3), length)
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry

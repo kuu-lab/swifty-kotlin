@@ -10,6 +10,21 @@ extension KotlinLexer {
         }
     }
 
+    func smallByteSlice(at position: Int, maximumCount: Int) -> LeanLexerByteSlice {
+        bytes.withUnsafeBytes { buffer in
+            guard position >= 0, position <= buffer.count else { return .empty }
+            let count = max(0, min(5, min(maximumCount, buffer.count - position)))
+            return LeanLexerByteSlice(
+                count: UInt8(count),
+                first: count > 0 ? buffer[position] : 0,
+                second: count > 1 ? buffer[position + 1] : 0,
+                third: count > 2 ? buffer[position + 2] : 0,
+                fourth: count > 3 ? buffer[position + 3] : 0,
+                fifth: count > 4 ? buffer[position + 4] : 0
+            )
+        }
+    }
+
     func byteSlice(_ range: Range<Int>) -> [UInt8] {
         bytes.withUnsafeBytes { buffer in
             let start = max(0, min(range.lowerBound, buffer.count))
@@ -102,19 +117,7 @@ extension KotlinLexer {
     }
 
     func scanUnicodeEscape(escapeStart: Int) -> (scalar: UInt32, length: Int)? {
-        guard escapeStart < byteCount(), byte(at: escapeStart) == 0x75 else {
-            return nil
-        }
-        guard escapeStart + 4 < byteCount() else {
-            return nil
-        }
-        let raw = byteSlice((escapeStart + 1) ..< (escapeStart + 5))
-        let hex = raw.compactMap { hexValue(of: $0) }
-        guard hex.count == 4 else {
-            return nil
-        }
-        let scalar = UInt32((hex[0] << 12) + (hex[1] << 8) + (hex[2] << 4) + hex[3])
-        return (scalar: scalar, length: 5)
+        LeanParser.scanUnicodeEscape(smallByteSlice(at: escapeStart, maximumCount: 5))
     }
 
     func countConsecutiveDollars(at position: Int) -> Int {
