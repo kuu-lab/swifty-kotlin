@@ -49,10 +49,57 @@ struct LambdaParameterLeanMigrationTests {
 
         #expect(params.map { context.interner.resolve($0) } == ["first", "mapper"])
         #expect(context.interner.resolve(bodyName) == "first")
-        #expect(ast.arena.lambdaParamTypeRefs(for: lambdaID)?.count == 2)
+        let typeRefs = try #require(ast.arena.lambdaParamTypeRefs(for: lambdaID))
+        #expect(typeRefs.count == 2)
+        let genericType = try #require(typeRefs[0])
+        let functionType = try #require(typeRefs[1])
+        #expect(renderTypeRef(genericType, in: ast, interner: context.interner) == "Map<String, Pair<Int, String>>")
+        #expect(renderTypeRef(functionType, in: ast, interner: context.interner) == "(Int, String) -> Pair<Int, String>")
         let end = try #require(ast.arena.exprRange(lambdaID)?.end)
         let expectedEnd = try #require(lex(source).tokens.dropLast().last?.range.end)
         #expect(end == expectedEnd)
+    }
+
+    private func renderTypeRef(_ typeRefID: TypeRefID, in ast: ASTModule, interner: StringInterner) -> String {
+        guard let typeRef = ast.arena.typeRef(typeRefID) else { return "<missing>" }
+        switch typeRef {
+        case let .named(path, args, nullable):
+            return path.map(interner.resolve).joined(separator: ".")
+                + renderTypeArguments(args, in: ast, interner: interner)
+                + (nullable ? "?" : "")
+        case let .qualifiedNamed(segments, nullable):
+            let path = segments.map { segment in
+                interner.resolve(segment.name) + renderTypeArguments(segment.args, in: ast, interner: interner)
+            }.joined(separator: ".")
+            return path + (nullable ? "?" : "")
+        case let .functionType(contextReceivers, receiver, params, returnType, isSuspend, nullable):
+            let context = contextReceivers.isEmpty
+                ? ""
+                : "context(" + contextReceivers.map { renderTypeRef($0, in: ast, interner: interner) }.joined(separator: ", ") + ") "
+            let suspend = isSuspend ? "suspend " : ""
+            let receiver = receiver.map { renderTypeRef($0, in: ast, interner: interner) + "." } ?? ""
+            let parameters = params.map { renderTypeRef($0, in: ast, interner: interner) }.joined(separator: ", ")
+            return context + suspend + receiver + "(\(parameters)) -> "
+                + renderTypeRef(returnType, in: ast, interner: interner)
+                + (nullable ? "?" : "")
+        case let .intersection(parts):
+            return parts.map { renderTypeRef($0, in: ast, interner: interner) }.joined(separator: " & ")
+        case let .annotated(base, _):
+            return renderTypeRef(base, in: ast, interner: interner)
+        }
+    }
+
+    private func renderTypeArguments(_ args: [TypeArgRef], in ast: ASTModule, interner: StringInterner) -> String {
+        guard !args.isEmpty else { return "" }
+        let rendered = args.map { arg in
+            switch arg {
+            case let .invariant(typeRef): renderTypeRef(typeRef, in: ast, interner: interner)
+            case let .out(typeRef): "out " + renderTypeRef(typeRef, in: ast, interner: interner)
+            case let .in(typeRef): "in " + renderTypeRef(typeRef, in: ast, interner: interner)
+            case .star: "*"
+            }
+        }.joined(separator: ", ")
+        return "<\(rendered)>"
     }
 
     private func previousSwiftRanges(in tokens: [Token], preservingEmptyRanges: Bool) -> [Range<Int>] {
