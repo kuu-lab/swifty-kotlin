@@ -441,7 +441,7 @@ private final class KIRInterpreterEngine {
             // Floating-point/ULong tags are decoded before the null check
             // natively and need their own formatting; only Int/Boolean/Long
             // here (Long shares the Int rendering inside the `.int` domain).
-            guard tag == 1 || tag == 2 || tag == 8 else { throw InterpreterBail(reason: "kk_any_to_string tag \(tag)") }
+            guard tag == 1 || tag == 2 || tag == 8 || tag == 14 else { throw InterpreterBail(reason: "kk_any_to_string tag \(tag)") }
             return .string(tag == 2 ? (v != 0 ? "true" : "false") : String(v))
         case "__kk_print_raw", "__kk_println_raw":
             guard args.count == 1, case let .string(s) = args[0] else {

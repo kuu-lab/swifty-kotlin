@@ -30,7 +30,8 @@ extension NativeEmitter.FunctionEmissionContext {
         ) else { return }
         _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [], name: "gc_frame_push")
         for (index, parameter) in function.params.enumerated() {
-            guard isPotentialGCReference(parameter.type),
+            guard gcRootSlotsByParameter[index] == nil,
+                  isPotentialGCReference(parameter.type),
                   let value = bindings.getParam(function: llvmFunction.value, index: UInt32(index))
             else { continue }
             emitGCShadowSet(slot: index, value: value)
@@ -41,6 +42,10 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let result, result.rawValue >= 0,
               isPotentialGCReference(module.arena.exprType(result))
         else { return }
+        // Precise root frames already scan this expression's native stack slot.
+        // Mirroring it into the shadow frame costs a locked runtime call for
+        // every assignment without adding a root.
+        guard !hasGCRootSlot(for: result) else { return }
         emitGCShadowSet(slot: function.params.count + Int(result.rawValue), value: value)
     }
 
