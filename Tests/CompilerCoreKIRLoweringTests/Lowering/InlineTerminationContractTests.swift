@@ -812,5 +812,42 @@ struct InlineTerminationContractTests {
         ), interner: interner).map(\.callee)
         #expect(targets == ["regular", "plain"])
     }
+    @Test
+    func tailrecIdentityCopyBackDoesNotMarkCallableParameterRebound() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let parameter = SymbolID(rawValue: 77)
+        let parameterExpr = arena.appendExpr(.symbolRef(parameter), type: types.intType)
+        let saved = arena.appendTemporary(type: types.intType)
+        let identityCopyBack = KIRFunction(
+            symbol: SymbolID(rawValue: 78), name: interner.intern("identityCopyBack"),
+            params: [KIRParameter(symbol: parameter, type: types.intType)],
+            returnType: types.unitType,
+            body: [
+                .constValue(result: parameterExpr, value: .symbolRef(parameter)),
+                .copy(from: parameterExpr, to: saved),
+                .copy(from: saved, to: parameterExpr),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: true
+        )
+        #expect(!InlineCalleeFacts(function: identityCopyBack, sema: nil).reboundParamSymbols.contains(parameter))
+
+        let other = arena.appendTemporary(type: types.intType)
+        let rebound = KIRFunction(
+            symbol: SymbolID(rawValue: 79), name: interner.intern("rebound"),
+            params: [KIRParameter(symbol: parameter, type: types.intType)],
+            returnType: types.unitType,
+            body: [
+                .constValue(result: parameterExpr, value: .symbolRef(parameter)),
+                .copy(from: other, to: parameterExpr),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: true
+        )
+        #expect(InlineCalleeFacts(function: rebound, sema: nil).reboundParamSymbols.contains(parameter))
+    }
+
 }
 #endif
