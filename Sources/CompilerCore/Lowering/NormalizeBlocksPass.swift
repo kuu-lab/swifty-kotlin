@@ -12,6 +12,37 @@ final class NormalizeBlocksPass: LoweringPass {
     func run(module: KIRModule, ctx _: KIRContext) throws {
         module.arena.transformFunctions { function in
             var updated = function
+            let kinds = function.body.map { instruction -> UInt8 in
+                switch instruction {
+                case .beginBlock: 0
+                case .endBlock: 1
+                case .returnUnit: 2
+                case .returnValue: 3
+                default: 4
+                }
+            }
+            if let plan = LeanBlockNormalizationPlanner.plan(kinds: kinds) {
+                var normalizedBody: [KIRInstruction] = []
+                var normalizedLocations: [SourceRange?] = []
+                normalizedBody.reserveCapacity(plan.count)
+                normalizedLocations.reserveCapacity(plan.count)
+                for entry in plan {
+                    if entry == 0 {
+                        normalizedBody.append(.returnUnit)
+                        normalizedLocations.append(nil)
+                    } else {
+                        let sourceIndex = entry - 1
+                        normalizedBody.append(function.body[sourceIndex])
+                        normalizedLocations.append(
+                            sourceIndex < function.instructionLocations.count
+                                ? function.instructionLocations[sourceIndex]
+                                : nil
+                        )
+                    }
+                }
+                updated.replaceBody(normalizedBody, locations: normalizedLocations)
+                return updated
+            }
             var keptBody: [KIRInstruction] = []
             var keptLocations: [SourceRange?] = []
             for (index, instruction) in function.body.enumerated() {
