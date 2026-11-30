@@ -300,8 +300,10 @@ internal fun <T, R> combineInternal(
                         }
                         latest[event.index] = event.value
                     }
-                    if (lastReceivedEpoch[event.index] == currentEpoch) break
-                    lastReceivedEpoch[event.index] = currentEpoch
+                    if (!event.completed) {
+                        if (lastReceivedEpoch[event.index] == currentEpoch) break
+                        lastReceivedEpoch[event.index] = currentEpoch
+                    }
                     val next = updates.tryReceive()
                     if (!next.isSuccess) break
                     event = next.getOrThrow()
