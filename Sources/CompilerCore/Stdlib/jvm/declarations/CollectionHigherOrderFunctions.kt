@@ -75,6 +75,15 @@ inline fun <T> kotlin.Array<out T>.find(predicate: (T) -> Boolean): T? {
     }
     return null
 }
+public inline fun <T> kotlin.Array<out T>.indexOfFirst(predicate: (T) -> Boolean): Int {
+    var index = 0
+    val size = this.size
+    while (index < size) {
+        if (predicate(this[index])) return index
+        index++
+    }
+    return -1
+}
 inline fun <T, R> kotlin.Array<out T>.map(transform: (T) -> R): List<R> { val result = mutableListOf<R>(); for (item in this) result.add(transform(item)); return result }
 inline fun <T> kotlin.Array<out T>.filter(predicate: (T) -> Boolean): List<T> { val result = mutableListOf<T>(); for (item in this) if (predicate(item)) result.add(item); return result }
 inline fun <T> kotlin.Array<out T>.forEach(action: (T) -> Unit): Unit { for (item in this) action(item) }
