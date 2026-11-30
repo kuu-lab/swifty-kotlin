@@ -25,6 +25,7 @@ enum LeanParser {
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
@@ -82,6 +83,7 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
+        let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let inlineBudget: InlineBudget
     }
@@ -289,6 +291,7 @@ enum LeanParser {
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
@@ -313,6 +316,7 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
             )
@@ -457,6 +461,18 @@ enum LeanParser {
         }
         guard bytes.indices.contains(count - 1) else { return nil }
         return Array(bytes.prefix(count))
+    }
+
+    static func gcRootClearancePlan(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
+        guard let bindings, candidateCount >= 0, candidateCount <= Int.max - 1 else { return nil }
+        var output = Array(repeating: UInt64.max, count: candidateCount + 1)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.gcRootClearance(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
