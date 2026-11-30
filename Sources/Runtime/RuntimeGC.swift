@@ -63,6 +63,23 @@ final class GCActiveFrameStack {
     var records: [ActiveFrameRecord] = []
 }
 
+private final class RuntimeGCThreadFrameCache {
+    var activeStack: GCActiveFrameStack?
+    var shadowStack: GCShadowFrameStack?
+}
+
+private let runtimeGCThreadFrameCacheKey = makePthreadKey()
+
+@inline(__always)
+private func runtimeGCThreadFrameCache() -> RuntimeGCThreadFrameCache {
+    if let cached: RuntimeGCThreadFrameCache = pthreadGetValue(runtimeGCThreadFrameCacheKey) {
+        return cached
+    }
+    let cache = RuntimeGCThreadFrameCache()
+    pthreadSetValue(runtimeGCThreadFrameCacheKey, cache)
+    return cache
+}
+
 /// `ObjectIdentifier(Thread.current)` costs an Objective-C
 /// `+[NSThread currentThread]` round trip per call, and GC frame entry points
 /// run several times per generated call (KUU-3850). The same `ObjectIdentifier`
@@ -127,6 +144,21 @@ final class RuntimeGCResetWorkLease: @unchecked Sendable {
     }
 
     deinit { finish() }
+}
+
+/// Total multiplicity across `pendingGCRootCountsByThread`, mirrored for the
+/// safepoint fast path. Written only under the GC lock; a stale zero is safe
+/// because a concurrent add bumps the transient epoch and is retired at the
+/// next safepoint.
+nonisolated(unsafe) private let runtimeGCPendingRootTotal: UnsafeMutablePointer<Int> = {
+    let cell = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    cell.initialize(to: 0)
+    return cell
+}()
+
+@inline(__always)
+private func runtimeGCAddPendingRootTotal(_ delta: Int) {
+    _ = kkrt_atomic_word_fetch_add(runtimeGCPendingRootTotal, delta)
 }
 
 /// Bumped (under the GC lock) whenever any thread adds transient state that
@@ -367,6 +399,7 @@ struct GCState {
 func runtimeAddPendingGCRootLocked(_ key: UInt, threadID: ObjectIdentifier, state: inout GCState) {
     state.pendingGCRoots.insert(key)
     state.pendingGCRootCountsByThread[threadID, default: [:]][key, default: 0] += 1
+    runtimeGCAddPendingRootTotal(1)
     runtimeNoteTransientGCStateLocked()
 }
 
@@ -383,6 +416,7 @@ func runtimeConsumePendingGCRootLocked(_ key: UInt, threadID: ObjectIdentifier, 
     } else {
         state.pendingGCRootCountsByThread[threadID]?[key] = current - 1
     }
+    runtimeGCAddPendingRootTotal(-1)
     let hasRemainingOwner = state.pendingGCRootCountsByThread.values.contains { ($0[key] ?? 0) > 0 }
     if !hasRemainingOwner {
         state.pendingGCRoots.remove(key)
@@ -391,11 +425,17 @@ func runtimeConsumePendingGCRootLocked(_ key: UInt, threadID: ObjectIdentifier, 
 
 func runtimeRemovePendingGCRootLocked(_ key: UInt, state: inout GCState) {
     state.pendingGCRoots.remove(key)
+    var removedCount = 0
     for threadID in Array(state.pendingGCRootCountsByThread.keys) {
-        state.pendingGCRootCountsByThread[threadID]?.removeValue(forKey: key)
+        if let count = state.pendingGCRootCountsByThread[threadID]?.removeValue(forKey: key) {
+            removedCount += count
+        }
         if state.pendingGCRootCountsByThread[threadID]?.isEmpty == true {
             state.pendingGCRootCountsByThread.removeValue(forKey: threadID)
         }
+    }
+    if removedCount > 0 {
+        runtimeGCAddPendingRootTotal(-removedCount)
     }
 }
 
@@ -403,6 +443,7 @@ func runtimeClearThreadPendingGCRootsLocked(threadID: ObjectIdentifier, state: i
     guard let threadCounts = state.pendingGCRootCountsByThread.removeValue(forKey: threadID) else {
         return
     }
+    runtimeGCAddPendingRootTotal(-threadCounts.values.reduce(0, +))
     for key in threadCounts.keys {
         let hasRemainingOwner = state.pendingGCRootCountsByThread.values.contains { ($0[key] ?? 0) > 0 }
         if !hasRemainingOwner {
@@ -1202,14 +1243,25 @@ public func kk_gc_push_root_frame(_ rootSlots: UnsafeMutableRawPointer?, _ rootC
     guard let rootSlots, rootCount > 0 else { return 0 }
     let threadID = runtimeGCCurrentThreadID()
     runtimeGCSafepoints.enterFrame()
+    let cache = runtimeGCThreadFrameCache()
+    if runtimeGCMutatorTLSState() > 0,
+       let stack = cache.activeStack,
+       !stack.records.isEmpty
+    {
+        stack.records.append(
+            ActiveFrameRecord(functionID: 0, frameBase: rootSlots, rootCount: rootCount)
+        )
+        return 0
+    }
     runtimeStorage.withGCLock { state in
         let stack: GCActiveFrameStack
         if let existing = state.activeFrames[threadID] {
             stack = existing
         } else {
-            stack = GCActiveFrameStack()
+            stack = cache.activeStack ?? GCActiveFrameStack()
             state.activeFrames[threadID] = stack
         }
+        cache.activeStack = stack
         stack.records.append(
             ActiveFrameRecord(functionID: 0, frameBase: rootSlots, rootCount: rootCount)
         )
@@ -1231,6 +1283,15 @@ public func kk_gc_root_store(_ slot: UnsafeMutablePointer<Int>?, _ value: Int) -
 @_cdecl("kk_gc_frame_leave")
 public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
     let threadID = runtimeGCCurrentThreadID()
+    if hasRootFrame != 0,
+       runtimeGCMutatorTLSState() > 0,
+       let stack = runtimeGCThreadFrameCache().activeStack,
+       stack.records.count > 1
+    {
+        stack.records.removeLast()
+        runtimeGCSafepoints.leaveFrame()
+        return 0
+    }
     let didPop = runtimeStorage.withGCLock { state -> Bool in
         var popped = false
         if hasRootFrame != 0, let stack = state.activeFrames[threadID], !stack.records.isEmpty {
@@ -1260,14 +1321,23 @@ public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
 public func kk_gc_shadow_push() -> Int {
     let threadID = runtimeGCCurrentThreadID()
     runtimeGCSafepoints.enterFrame()
+    let cache = runtimeGCThreadFrameCache()
+    if runtimeGCMutatorTLSState() > 0,
+       let stack = cache.shadowStack,
+       !stack.frames.isEmpty
+    {
+        stack.frames.append(stack.spareFrames.popLast() ?? GCShadowFrame())
+        return 0
+    }
     runtimeStorage.withGCLock { state in
         let stack: GCShadowFrameStack
         if let existing = state.shadowFrames[threadID] {
             stack = existing
         } else {
-            stack = GCShadowFrameStack()
+            stack = cache.shadowStack ?? GCShadowFrameStack()
             state.shadowFrames[threadID] = stack
         }
+        cache.shadowStack = stack
         stack.frames.append(stack.spareFrames.popLast() ?? GCShadowFrame())
     }
     return 0
@@ -1287,6 +1357,39 @@ func clearTransientReturnHandoffsLocked(threadID: ObjectIdentifier, state: inout
 @discardableResult
 public func kk_gc_shadow_set(_ slot: Int, _ value: Int) -> Int {
     let threadID = runtimeGCCurrentThreadID()
+    if runtimeGCMutatorTLSState() > 0,
+       let frame = runtimeGCThreadFrameCache().shadowStack?.frames.last,
+       slot >= -1
+    {
+        // The collector cannot scan this enrolled thread while it is actively
+        // mutating its own frame; parking at the next safepoint publishes these
+        // writes through the coordinator's condition lock. Pending-root
+        // retirement is deliberately left to that safepoint, which is
+        // conservative but correct.
+        if slot == -1 {
+            if value == 0 {
+                frame.returnHandoff = nil
+                frame.thrownHandoff = nil
+                frame.handoffs.removeAll()
+                frame.pendingReturnHandoffs.removeAll()
+            } else {
+                frame.clearReturnHandoffs(matching: value)
+                if !frame.handoffs.isEmpty {
+                    frame.handoffs.remove(value)
+                }
+                if !frame.pendingReturnHandoffs.isEmpty {
+                    frame.pendingReturnHandoffs.remove(value)
+                }
+            }
+            return 0
+        }
+        frame.slots[slot] = value
+        frame.clearReturnHandoffs(matching: value)
+        if !frame.pendingReturnHandoffs.isEmpty {
+            frame.pendingReturnHandoffs.remove(value)
+        }
+        return 0
+    }
     runtimeStorage.withGCLock { state in
         guard let frame = state.shadowFrames[threadID]?.frames.last, slot >= -1 else {
             preconditionFailure("GC shadow root write requires an active frame and a nonnegative slot")
@@ -1323,6 +1426,17 @@ func runtimeClearTransientReturnHandoffs() {
     let cleared = Int(bitPattern: pthread_getspecific(runtimeGCTransientClearedEpochKey))
     guard epoch != cleared else { return }
     let threadID = runtimeGCCurrentThreadID()
+    if runtimeGCMutatorTLSState() > 0,
+       let frame = runtimeGCThreadFrameCache().shadowStack?.frames.last,
+       kkrt_atomic_word_load(runtimeGCPendingRootTotal) == 0
+    {
+        frame.returnHandoff = nil
+        frame.thrownHandoff = nil
+        frame.handoffs.removeAll()
+        frame.pendingReturnHandoffs.removeAll()
+        pthread_setspecific(runtimeGCTransientClearedEpochKey, UnsafeRawPointer(bitPattern: epoch))
+        return
+    }
     runtimeStorage.withGCLock { state in
         clearTransientReturnHandoffsLocked(threadID: threadID, state: &state)
     }
@@ -1347,6 +1461,32 @@ private func runtimePopGCShadowFrame(
     _ result: Int, _ thrown: Int, preservingParentHandoffs: Bool
 ) -> Int {
     let threadID = runtimeGCCurrentThreadID()
+    if runtimeGCMutatorTLSState() > 0,
+       let stack = runtimeGCThreadFrameCache().shadowStack,
+       stack.frames.count > 1
+    {
+        let count = stack.frames.count
+        if preservingParentHandoffs {
+            let parent = stack.frames[count - 2]
+            for handoff in [parent.returnHandoff, parent.thrownHandoff] {
+                guard let previous = handoff,
+                      previous != 0, previous != runtimeNullSentinelInt
+                else { continue }
+                parent.pendingReturnHandoffs.insert(previous)
+            }
+        }
+        let popped = stack.frames.removeLast()
+        if stack.spareFrames.count < 64 {
+            popped.resetForReuse()
+            stack.spareFrames.append(popped)
+        }
+        let parent = stack.frames[count - 2]
+        parent.returnHandoff = result
+        parent.thrownHandoff = thrown
+        runtimeNoteTransientGCStateLocked()
+        runtimeGCSafepoints.leaveFrame()
+        return 0
+    }
     runtimeStorage.withGCLock { state in
         guard let stack = state.shadowFrames[threadID], !stack.frames.isEmpty else {
             preconditionFailure("GC shadow frame pop requires an active frame")
@@ -1499,6 +1639,7 @@ private func runtimeTryResetGC() -> Bool {
             state.coroutineRoots.removeAll(keepingCapacity: false)
             state.pendingGCRoots.removeAll(keepingCapacity: false)
             state.pendingGCRootCountsByThread.removeAll(keepingCapacity: false)
+            kkrt_atomic_word_store(runtimeGCPendingRootTotal, 0)
             state.pinnedObjectCounts.removeAll(keepingCapacity: false)
             state.stableRefCounts.removeAll(keepingCapacity: false)
             state.gcEpoch = 0
@@ -1814,6 +1955,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
     }
     state.pendingGCRoots.removeAll(keepingCapacity: false)
     state.pendingGCRootCountsByThread.removeAll(keepingCapacity: false)
+    kkrt_atomic_word_store(runtimeGCPendingRootTotal, 0)
     pruneTracedObjectReferencesLocked(state: &state)
     return stats
 }
