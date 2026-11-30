@@ -70,7 +70,7 @@ extension JVMBackendTests {
             let javac = try jvmTool("javac", ["-cp", library.path, "ArrayIndexOfFirstConsumer.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "ArrayIndexOfFirstConsumer"])
-            #expect(result.exitCode == 0, result.stderr)
+            #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "0\n1\n2\n")
             #expect(result.stderr.isEmpty)
         }
