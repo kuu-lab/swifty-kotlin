@@ -21,6 +21,7 @@ extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_WhenCoverageFFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
@@ -43,6 +44,8 @@ extern lean_object *kswiftk_lean_annotation_prefix(size_t context, size_t count,
 extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, size_t start,
                                                uint8_t opening, uint8_t closing, uint8_t options,
                                                uint32_t work_limit, lean_object *world);
+extern lean_object *kswiftk_lean_when_coverage_from_lists(lean_object *candidates, lean_object *covered,
+                                                          uint8_t has_else, lean_object *world);
 
 static pthread_key_t thread_key;
 
@@ -68,11 +71,47 @@ int kswiftk_lean_parser_init(void) {
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
         return 0;
     }
-    lean_object *result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
-    int ok = lean_io_result_is_ok(result);
-    lean_dec_ref(result);
+    lean_object *coverage_result = initialize_ParserProofs_Runtime_WhenCoverageFFI(1, lean_io_mk_world());
+    int coverage_ok = lean_io_result_is_ok(coverage_result);
+    lean_dec_ref(coverage_result);
+    lean_object *parser_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
+    int parser_ok = lean_io_result_is_ok(parser_result);
+    lean_dec_ref(parser_result);
     lean_io_mark_end_initialization();
-    return ok;
+    return coverage_ok && parser_ok;
+}
+
+static lean_object *nat_list_from_uint64(const uint64_t *values, size_t count) {
+    lean_object *list = lean_box(0);
+    for (size_t index = count; index > 0; --index) {
+        lean_object *cell = lean_alloc_ctor(1, 2, 0);
+        lean_ctor_set(cell, 0, lean_box((size_t)values[index - 1]));
+        lean_ctor_set(cell, 1, list);
+        list = cell;
+    }
+    return list;
+}
+
+int32_t kswiftk_lean_parser_when_coverage(const uint64_t *candidates, size_t candidate_count,
+                                          const uint64_t *covered, size_t covered_count,
+                                          uint8_t has_else) {
+    if (!prepare_thread() || (candidate_count != 0 && candidates == NULL)
+        || (covered_count != 0 && covered == NULL)) {
+        return -1;
+    }
+    lean_object *result = kswiftk_lean_when_coverage_from_lists(
+        nat_list_from_uint64(candidates, candidate_count),
+        nat_list_from_uint64(covered, covered_count),
+        has_else,
+        lean_io_mk_world()
+    );
+    if (!lean_io_result_is_ok(result)) {
+        lean_dec_ref(result);
+        return -1;
+    }
+    uint64_t exhaustive = lean_unbox_uint64(lean_io_result_get_value(result));
+    lean_dec_ref(result);
+    return exhaustive <= 1 ? (int32_t)exhaustive : -1;
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {

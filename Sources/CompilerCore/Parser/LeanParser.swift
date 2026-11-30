@@ -20,6 +20,9 @@ enum LeanParser {
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
+    private typealias WhenCoverage = @convention(c) (
+        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int, UInt8
+    ) -> Int32
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -46,6 +49,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let whenCoverage: WhenCoverage
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -217,6 +221,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let whenCoverage = dlsym(handle, "kswiftk_lean_parser_when_coverage"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -232,11 +237,26 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                whenCoverage: unsafeBitCast(whenCoverage, to: WhenCoverage.self)
             )
         }
         return nil
     }()
+
+    static func whenCoverage(candidates: [UInt64], covered: [UInt64], hasElse: Bool) -> Bool? {
+        guard let bindings else { return nil }
+        let result = candidates.withUnsafeBufferPointer { candidateBuffer in
+            covered.withUnsafeBufferPointer { coveredBuffer in
+                bindings.whenCoverage(
+                    candidateBuffer.baseAddress, candidateBuffer.count,
+                    coveredBuffer.baseAddress, coveredBuffer.count,
+                    hasElse ? 1 : 0
+                )
+            }
+        }
+        return result < 0 ? nil : result == 1
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
