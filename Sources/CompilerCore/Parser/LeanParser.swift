@@ -107,8 +107,18 @@ enum LeanParser {
     }
 
     private static let readSupertypeHeaderToken: ReadToken = { state, index in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
-        return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
+        let reader = state.assumingMemoryBound(to: SupertypeHeaderTokenReader.self).pointee
+        guard index >= 0, index < reader.tokens.count else {
+            return TokenCode.eof.rawValue
+        }
+        let token = reader.tokens[reader.tokens.startIndex + index]
+        if reader.disambiguatesDelegateMarkers,
+           token.kind == .softKeyword(.by),
+           reader.delegateIndex != index
+        {
+            return TokenCode.identifier.rawValue
+        }
+        return supertypeHeaderTokenCode(token.kind).rawValue
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
@@ -292,62 +302,111 @@ enum LeanParser {
         case delegateMarker
     }
 
+    enum SupertypeDelegateMarker: Equatable {
+        case automatic
+        case none
+        case at(Int)
+    }
+
+    private struct SupertypeHeaderTokenReader {
+        let tokens: ArraySlice<Token>
+        let disambiguatesDelegateMarkers: Bool
+        let delegateIndex: Int?
+    }
+
     static func scanSupertypeHeader(
         in tokens: [Token], from start: Int, mode: SupertypeHeaderMode,
-        diagnostics: DiagnosticEngine?
+        diagnostics: DiagnosticEngine?,
+        delegateMarker: SupertypeDelegateMarker = .automatic,
+        stopAfterFirstEntry: Bool = false
+    ) -> SupertypeHeaderScan? {
+        scanSupertypeHeader(
+            in: tokens[...],
+            from: start,
+            mode: mode,
+            diagnostics: diagnostics,
+            delegateMarker: delegateMarker,
+            stopAfterFirstEntry: stopAfterFirstEntry
+        )
+    }
+
+    static func scanSupertypeHeader(
+        in tokens: ArraySlice<Token>, from start: Int, mode: SupertypeHeaderMode,
+        diagnostics: DiagnosticEngine?,
+        delegateMarker: SupertypeDelegateMarker = .automatic,
+        stopAfterFirstEntry: Bool = false
     ) -> SupertypeHeaderScan? {
         guard start >= 0, start <= tokens.count else {
             reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
             return nil
         }
         guard let bindings else {
-            reportUnavailable(diagnostics, at: tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : nil)
+            reportUnavailable(diagnostics, at: token(at: start, in: tokens)?.rangeIfAvailable)
             return nil
         }
-        let encoded = tokens.map { supertypeHeaderTokenCode($0.kind).rawValue }
+        let confirmedDelegateIndex: Int?
+        if case let .at(index) = delegateMarker {
+            confirmedDelegateIndex = index
+        } else {
+            confirmedDelegateIndex = nil
+        }
+        let reader = SupertypeHeaderTokenReader(
+            tokens: tokens,
+            disambiguatesDelegateMarkers: delegateMarker != .automatic,
+            delegateIndex: confirmedDelegateIndex
+        )
         var entries: [SupertypeHeaderEntry] = []
         var entryStart = start
         while true {
-            let boundary = encoded.withUnsafeBufferPointer { buffer -> UInt64 in
-                withUnsafePointer(to: buffer) { state in
+            let boundary = withUnsafePointer(to: reader) { state in
                     bindings.scanSupertypeHeader(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
-                        buffer.count, entryStart, buffer.count, mode.rawValue,
+                        tokens.count, entryStart, tokens.count, mode.rawValue,
                         SupertypeHeaderOperation.boundary.rawValue
                     )
-                }
             }
             guard boundary != UInt64.max,
                   let end = Int(exactly: boundary >> 3),
                   end >= entryStart, end <= tokens.count,
                   let stop = SupertypeHeaderStop(rawValue: UInt8(boundary & 7))
             else {
-                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
-                return nil
-            }
-            let delegateResult = encoded.withUnsafeBufferPointer { buffer -> UInt64 in
-                withUnsafePointer(to: buffer) { state in
-                    bindings.scanSupertypeHeader(
-                        UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
-                        buffer.count, entryStart, end, mode.rawValue,
-                        SupertypeHeaderOperation.delegateMarker.rawValue
-                    )
-                }
-            }
-            guard delegateResult != UInt64.max else {
-                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
+                reportUnavailable(diagnostics, at: token(at: entryStart, in: tokens)?.rangeIfAvailable)
                 return nil
             }
             let delegateIndex: Int?
-            if delegateResult & 1 == 0 {
+            switch delegateMarker {
+            case .none:
                 delegateIndex = nil
-            } else if let decodedIndex = Int(exactly: delegateResult >> 1),
-                      entryStart <= decodedIndex, decodedIndex < end
-            {
-                delegateIndex = decodedIndex
-            } else {
-                reportUnavailable(diagnostics, at: tokens.indices.contains(entryStart) ? tokens[entryStart].rangeIfAvailable : nil)
-                return nil
+            case let .at(index):
+                guard index >= entryStart, index < end,
+                      token(at: index, in: tokens)?.kind == .softKeyword(.by)
+                else {
+                    reportUnavailable(diagnostics, at: token(at: entryStart, in: tokens)?.rangeIfAvailable)
+                    return nil
+                }
+                delegateIndex = index
+            case .automatic:
+                let delegateResult = withUnsafePointer(to: reader) { state in
+                    bindings.scanSupertypeHeader(
+                        UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
+                        tokens.count, entryStart, end, mode.rawValue,
+                        SupertypeHeaderOperation.delegateMarker.rawValue
+                    )
+                }
+                guard delegateResult != UInt64.max else {
+                    reportUnavailable(diagnostics, at: token(at: entryStart, in: tokens)?.rangeIfAvailable)
+                    return nil
+                }
+                if delegateResult & 1 == 0 {
+                    delegateIndex = nil
+                } else if let decodedIndex = Int(exactly: delegateResult >> 1),
+                          entryStart <= decodedIndex, decodedIndex < end
+                {
+                    delegateIndex = decodedIndex
+                } else {
+                    reportUnavailable(diagnostics, at: token(at: entryStart, in: tokens)?.rangeIfAvailable)
+                    return nil
+                }
             }
             entries.append(SupertypeHeaderEntry(
                 range: entryStart ..< end,
@@ -357,12 +416,20 @@ enum LeanParser {
             guard stop == .comma else {
                 return SupertypeHeaderScan(entries: entries, boundaryIndex: end, stop: stop)
             }
+            if stopAfterFirstEntry || delegateMarker != .automatic {
+                return SupertypeHeaderScan(entries: entries, boundaryIndex: end, stop: stop)
+            }
             entryStart = end + 1
             guard entryStart <= tokens.count else {
-                reportUnavailable(diagnostics, at: tokens.indices.contains(end) ? tokens[end].rangeIfAvailable : nil)
+                reportUnavailable(diagnostics, at: token(at: end, in: tokens)?.rangeIfAvailable)
                 return nil
             }
         }
+    }
+
+    private static func token(at offset: Int, in tokens: ArraySlice<Token>) -> Token? {
+        guard offset >= 0, offset < tokens.count else { return nil }
+        return tokens[tokens.startIndex + offset]
     }
 
     private static func lookahead(

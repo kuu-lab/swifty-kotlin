@@ -26,6 +26,20 @@ struct ExpressionParserDepthTests {
         #expect(!diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0012" })
     }
 
+    @Test("Nested anonymous object constructor arguments share expression recursion depth")
+    func testNestedObjectSupertypeArgumentsReportDepthDiagnostic() throws {
+        var expression = "null"
+        for _ in 0..<(BuildASTPhase.ExpressionParser.maxRecursionDepth + 8) {
+            expression = "object : Box(\(expression)) {}"
+        }
+        let (_, ctx) = try buildASTModule(from: """
+        open class Box(val child: Box?)
+        fun make() = \(expression)
+        """, includeStdlib: false)
+
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0012" })
+    }
+
     private func parseParenthesized(depth: Int) -> (result: ExprID?, diagnostics: DiagnosticEngine) {
         let diagnostics = DiagnosticEngine()
         let result = BuildASTPhase.ExpressionParser(

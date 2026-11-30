@@ -127,6 +127,34 @@ struct SupertypeHeaderLeanMigrationTests {
         #expect(superTypes.first?.count == 1)
     }
 
+    @Test
+    func softKeywordByRemainsAnAnonymousObjectSupertypeName() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        interface by {}
+        fun accept(value: by): by = value
+        fun make(): by = accept(object : by {})
+        """, includeStdlib: false)
+
+        #expect(ctx.diagnostics.diagnostics.isEmpty, "Got: \(ctx.diagnostics.diagnostics)")
+        let objectSuperTypes = ast.arena.exprs.compactMap { expr -> [TypeRefID]? in
+            guard case let .objectLiteral(superTypes, _, _) = expr else { return nil }
+            return superTypes
+        }
+        #expect(objectSuperTypes.count == 1)
+        #expect(objectSuperTypes.first?.count == 1)
+    }
+
+    @Test
+    func malformedAnonymousObjectDelegateReportsExpectedExpression() throws {
+        let (_, ctx) = try buildASTModule(from: """
+        interface Marker {}
+        fun accept(value: Marker): Marker = value
+        fun make(): Marker = accept(object : Marker by * {})
+        """, includeStdlib: false)
+
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0001" }.count == 1)
+    }
+
     private func legacyClassScan(_ tokens: [Token]) -> LegacyScan {
         var ranges: [Range<Int>] = []
         var rangeStart = 0

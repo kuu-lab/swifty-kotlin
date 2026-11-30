@@ -1,5 +1,10 @@
 
 extension BuildASTPhase {
+    final class ExpressionRecursionState {
+        var depth = 0
+        var depthLimitReported = false
+    }
+
     struct BracketDepth {
         var angle: Int = 0
         var paren: Int = 0
@@ -61,9 +66,12 @@ extension BuildASTPhase {
 
         static let maxRecursionDepth = 64
 
-        var recursionDepth = 0
+        let recursionState: ExpressionRecursionState
 
-        private var depthLimitReported = false
+        var recursionDepth: Int {
+            get { recursionState.depth }
+            set { recursionState.depth = newValue }
+        }
 
         private var incDecTempCounter = 0
 
@@ -74,10 +82,10 @@ extension BuildASTPhase {
 
         /// Callers must pair this with `defer { leaveRecursion() }`.
         func enterRecursion() -> Bool {
-            recursionDepth += 1
+            recursionState.depth += 1
             guard recursionDepth > Self.maxRecursionDepth else { return true }
-            if !depthLimitReported {
-                depthLimitReported = true
+            if !recursionState.depthLimitReported {
+                recursionState.depthLimitReported = true
                 diagnostics?.error(
                     "KSWIFTK-PARSE-0012",
                     "Expression nesting is too deep (exceeded maximum depth of \(Self.maxRecursionDepth)).",
@@ -88,19 +96,21 @@ extension BuildASTPhase {
         }
 
         func leaveRecursion() {
-            recursionDepth -= 1
+            recursionState.depth -= 1
         }
 
         init(
             tokens: ArraySlice<Token>,
             interner: StringInterner,
             astArena: ASTArena,
-            diagnostics: DiagnosticEngine? = nil
+            diagnostics: DiagnosticEngine? = nil,
+            recursionState: ExpressionRecursionState? = nil
         ) {
             self.tokens = tokens
             self.interner = interner
             self.astArena = astArena
             self.diagnostics = diagnostics
+            self.recursionState = recursionState ?? ExpressionRecursionState()
             index = tokens.startIndex
         }
 
@@ -108,9 +118,16 @@ extension BuildASTPhase {
             tokens: [Token],
             interner: StringInterner,
             astArena: ASTArena,
-            diagnostics: DiagnosticEngine? = nil
+            diagnostics: DiagnosticEngine? = nil,
+            recursionState: ExpressionRecursionState? = nil
         ) {
-            self.init(tokens: tokens[...], interner: interner, astArena: astArena, diagnostics: diagnostics)
+            self.init(
+                tokens: tokens[...],
+                interner: interner,
+                astArena: astArena,
+                diagnostics: diagnostics,
+                recursionState: recursionState
+            )
         }
 
         func parse() -> ExprID? {
