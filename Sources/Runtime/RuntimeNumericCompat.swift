@@ -7,6 +7,9 @@
 
 private func runtimeCanonicalSignedInt(_ value: Int) -> Int {
     guard value != runtimeNullSentinelInt else { return value }
+    if runtimeIsRegisteredObjectPointer(UInt(bitPattern: value)) {
+        return value
+    }
     return Int(Int32(truncatingIfNeeded: value))
 }
 
@@ -601,8 +604,11 @@ func runtimeValueHash(_ value: Int) -> Int {
 public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) -> Int {
     let lhsTag = Int32(truncatingIfNeeded: lhsTag)
     let rhsTag = Int32(truncatingIfNeeded: rhsTag)
-    let lhs = lhsTag == 14 ? runtimeCanonicalSignedInt(kk_unbox_int_static(lhs)) : lhs
-    let rhs = rhsTag == 14 ? runtimeCanonicalSignedInt(kk_unbox_int_static(rhs)) : rhs
+    // Equality must preserve live object handles: a tagged primitive box can
+    // carry value-class nominal identity, which is part of boxed equals.
+    // runtimeValuesEqual performs the plain primitive box/raw comparisons.
+    let lhs = lhsTag == 14 ? runtimeCanonicalSignedInt(lhs) : lhs
+    let rhs = rhsTag == 14 ? runtimeCanonicalSignedInt(rhs) : rhs
     if let lhsRange = runtimeRangeBox(from: lhs), let rhsRange = runtimeRangeBox(from: rhs) {
         return kk_box_bool(runtimeRangesEqual(lhsRange, rhsRange) ? 1 : 0)
     }
