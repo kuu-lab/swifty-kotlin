@@ -6,6 +6,7 @@ typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
+typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
     void *state;
@@ -17,10 +18,27 @@ typedef struct {
     emit_file_item_fn emit_file_item;
 } parser_callbacks;
 
+typedef struct {
+    const size_t *successor_offsets;
+    const size_t *successor_values;
+    const size_t *use_offsets;
+    const size_t *use_values;
+    const size_t *def_offsets;
+    const size_t *def_values;
+    uint64_t *live_in_words;
+    uint64_t *live_out_words;
+    size_t instruction_count;
+    size_t variable_count;
+    size_t word_count;
+} liveness_callbacks;
+
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
+                                                           size_t variable_count, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
@@ -71,8 +89,95 @@ int kswiftk_lean_parser_init(void) {
     lean_object *result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(result);
     lean_dec_ref(result);
+    if (ok) {
+        result = initialize_ParserProofs_Runtime_CoroutineLivenessFFI(1, lean_io_mk_world());
+        ok = lean_io_result_is_ok(result);
+        lean_dec_ref(result);
+    }
     lean_io_mark_end_initialization();
     return ok;
+}
+
+size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count) return 0;
+    return callbacks->successor_offsets[instruction + 1] - callbacks->successor_offsets[instruction];
+}
+
+size_t kswiftk_lean_liveness_successor_at(size_t context, size_t instruction, size_t ordinal) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count ||
+        ordinal >= kswiftk_lean_liveness_successor_count(context, instruction)) return callbacks->instruction_count;
+    return callbacks->successor_values[callbacks->successor_offsets[instruction] + ordinal];
+}
+
+size_t kswiftk_lean_liveness_use_count(size_t context, size_t instruction) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count) return 0;
+    return callbacks->use_offsets[instruction + 1] - callbacks->use_offsets[instruction];
+}
+
+size_t kswiftk_lean_liveness_use_at(size_t context, size_t instruction, size_t ordinal) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count ||
+        ordinal >= kswiftk_lean_liveness_use_count(context, instruction)) return SIZE_MAX;
+    return callbacks->use_values[callbacks->use_offsets[instruction] + ordinal];
+}
+
+size_t kswiftk_lean_liveness_def_count(size_t context, size_t instruction) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count) return 0;
+    return callbacks->def_offsets[instruction + 1] - callbacks->def_offsets[instruction];
+}
+
+size_t kswiftk_lean_liveness_def_at(size_t context, size_t instruction, size_t ordinal) {
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction >= callbacks->instruction_count ||
+        ordinal >= kswiftk_lean_liveness_def_count(context, instruction)) return SIZE_MAX;
+    return callbacks->def_values[callbacks->def_offsets[instruction] + ordinal];
+}
+
+lean_object *kswiftk_lean_liveness_write_word(size_t context, size_t instruction, size_t word_index,
+                                              uint64_t word, size_t is_out, lean_object *world) {
+    (void)world;
+    liveness_callbacks *callbacks = (liveness_callbacks *)context;
+    if (instruction < callbacks->instruction_count && word_index < (callbacks->variable_count + 63) / 64) {
+        uint64_t *output = is_out == 0 ? callbacks->live_in_words : callbacks->live_out_words;
+        output[instruction * callbacks->word_count + word_index] = word;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static uint64_t unpack_liveness_result(lean_object *result) {
+    uint64_t iterations = lean_io_result_is_ok(result)
+        ? lean_unbox_uint64(lean_io_result_get_value(result))
+        : UINT64_MAX;
+    lean_dec_ref(result);
+    return iterations == 0 ? UINT64_MAX : iterations;
+}
+
+uint64_t kswiftk_lean_coroutine_liveness(
+    const size_t *successor_offsets, const size_t *successor_values,
+    const size_t *use_offsets, const size_t *use_values,
+    const size_t *def_offsets, const size_t *def_values,
+    uint64_t *live_in_words, uint64_t *live_out_words,
+    size_t instruction_count, size_t variable_count) {
+    if (!prepare_thread()) return UINT64_MAX;
+    liveness_callbacks callbacks = {
+        .successor_offsets = successor_offsets,
+        .successor_values = successor_values,
+        .use_offsets = use_offsets,
+        .use_values = use_values,
+        .def_offsets = def_offsets,
+        .def_values = def_values,
+        .live_in_words = live_in_words,
+        .live_out_words = live_out_words,
+        .instruction_count = instruction_count,
+        .variable_count = variable_count,
+        .word_count = (variable_count + 63) / 64
+    };
+    return unpack_liveness_result(kswiftk_lean_coroutine_liveness_compute(
+        (size_t)&callbacks, instruction_count, variable_count, lean_io_mk_world()));
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
