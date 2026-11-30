@@ -22,8 +22,11 @@ extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_WhenCoverageFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
+extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
+                                                        size_t start, size_t end_index);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
                                           uint8_t operation, size_t argument);
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
@@ -46,6 +49,9 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
                                                uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_when_coverage_from_lists(lean_object *candidates, lean_object *covered,
                                                           uint8_t has_else, lean_object *world);
+extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
+                                                           uint8_t third, uint8_t fourth,
+                                                           uint8_t fifth, uint8_t count);
 
 static pthread_key_t thread_key;
 
@@ -71,14 +77,23 @@ int kswiftk_lean_parser_init(void) {
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
         return 0;
     }
+    lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
+    int ok = lean_io_result_is_ok(type_arguments_result);
+    lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(symbol_recognition_result);
+    lean_dec_ref(symbol_recognition_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *coverage_result = initialize_ParserProofs_Runtime_WhenCoverageFFI(1, lean_io_mk_world());
-    int coverage_ok = lean_io_result_is_ok(coverage_result);
+    ok = lean_io_result_is_ok(coverage_result);
     lean_dec_ref(coverage_result);
-    lean_object *parser_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
-    int parser_ok = lean_io_result_is_ok(parser_result);
-    lean_dec_ref(parser_result);
     lean_io_mark_end_initialization();
-    return coverage_ok && parser_ok;
+    return ok;
 }
 
 static lean_object *nat_list_from_uint64(const uint64_t *values, size_t count) {
@@ -112,6 +127,15 @@ int32_t kswiftk_lean_parser_when_coverage(const uint64_t *candidates, size_t can
     uint64_t exhaustive = lean_unbox_uint64(lean_io_result_get_value(result));
     lean_dec_ref(result);
     return exhaustive <= 1 ? (int32_t)exhaustive : -1;
+}
+
+uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
+                                               uint8_t third, uint8_t fourth,
+                                               uint8_t fifth, uint8_t count) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
@@ -189,6 +213,15 @@ int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_can_start_type_arguments((size_t)&callbacks, count, start, has_anchor);
+}
+
+uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token_fn read_token,
+                                                        size_t count, size_t start, size_t end_index) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token};
+    return kswiftk_lean_function_parameter_boundary((size_t)&callbacks, count, start, end_index);
 }
 
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,

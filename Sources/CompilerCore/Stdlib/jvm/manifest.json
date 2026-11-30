@@ -656,6 +656,11 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/SafeContinuation.kt",
+      "virtualPath": "<kswiftk-jvm>/safe-continuation.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/CoroutineContexts.kt",
       "virtualPath": "<kswiftk-jvm>/coroutine-context.kt",
       "excludeFromStdlibBuild": true

@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ParameterPrefixes
+import ParserProofs.FunctionParameterBoundaries
 
 set_option warningAsError true
 
@@ -462,6 +463,12 @@ def decodeToken (raw : UInt32) : LexToken :=
 
 def callbackInput (context count : USize) : Input :=
   ⟨count.toNat, fun index => decodeToken (readToken context index.toUSize)⟩
+
+@[export kswiftk_lean_function_parameter_boundary]
+def functionParameterBoundaryFrom (context count start endIndex : USize) : UInt64 :=
+  match FunctionParameterBoundaries.nextBoundary (callbackInput context count) start.toNat endIndex.toNat with
+  | none => UInt64.ofNat 18446744073709551615
+  | some boundary => (boundary.separator.toUInt64 <<< 32) ||| boundary.typeStart.toUInt64
 
 @[export kswiftk_lean_can_start_type_arguments]
 def canStartFrom (context count start : USize) (hasAnchor : UInt8) : UInt8 :=

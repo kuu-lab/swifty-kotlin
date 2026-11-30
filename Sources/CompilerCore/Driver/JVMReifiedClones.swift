@@ -170,7 +170,7 @@ extension JVMFunctionBuilder {
             let helper = try reifiedTypeOfHelper(type, nullable: nullable, host: &host, display: display, id: id)
             return patch(.helperCall(name: helper, descriptor: "()Lkotlin/reflect/KType;", checkcast: nil))
         }
-        var (className, kotlinName) = try reifiedClassName(type, display: display, id: id)
+        var (className, kotlinName) = try reifiedClassName(type, display: display)
         for _ in 0..<dimensions {
             className = className.hasPrefix("[") ? "[" + className : "[L" + className + ";"
             kotlinName = "kotlin.Array<" + kotlinName + ">"
@@ -201,7 +201,7 @@ extension JVMFunctionBuilder {
     /// The class named by instanceof/checkcast/ldc for `type`, and its Kotlin
     /// spelling for failure messages. Types whose runtime checks are not a
     /// plain class test (mutable collections, function types) are rejected.
-    private func reifiedClassName(_ type: TypeID, display: String, id: ExprID) throws -> (String, String) {
+    private func reifiedClassName(_ type: TypeID, display: String) throws -> (String, String) {
         func unsupported(_ detail: String) -> ReifiedUnsupported {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
