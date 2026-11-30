@@ -24,6 +24,7 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -40,6 +41,19 @@ enum LeanParser {
     private typealias ScanSupertypeHeader = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int, UInt8, UInt8
     ) -> UInt64
+    private typealias CoroutineLiveness = @convention(c) (
+        UnsafePointer<UInt>?, UnsafePointer<UInt>?,
+        UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?, UInt, UInt
+
+    private struct FlatLivenessRows {
+        var offsets: [UInt] = [0]
+        var values: [UInt] = []
+
+        init(_ rows: [[UInt]]) {
+            for row in rows {
+                values.append(contentsOf: row)
+                offsets.append(UInt(values.count))
+            }
     private typealias GCRootFramePlan = @convention(c) (
         UnsafePointer<UInt32>?, Int,
         UnsafePointer<UInt32>?, Int,
@@ -60,8 +74,11 @@ enum LeanParser {
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
         let scanSupertypeHeader: ScanSupertypeHeader
+        let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
+        let encodeUnsignedLEB128: EncodeLEB128
+        let encodeSignedLEB128: EncodeLEB128
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -306,8 +323,11 @@ enum LeanParser {
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let scanSupertypeHeader = dlsym(handle, "kswiftk_lean_parser_scan_supertype_header"),
+                  let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
+                  let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -326,12 +346,81 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 scanSupertypeHeader: unsafeBitCast(scanSupertypeHeader, to: ScanSupertypeHeader.self),
+                coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
-                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
+                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self)
             )
         }
         return nil
     }()
+
+    static func computeCoroutineLiveness(
+        successors: [[UInt]],
+        uses: [[UInt]],
+        defs: [[UInt]],
+        variableCount: Int
+    ) -> (liveIn: [[UInt]], liveOut: [[UInt]])? {
+        guard let bindings,
+              let instructionCount = UInt(exactly: successors.count),
+              let variableCountWord = UInt(exactly: variableCount),
+              uses.count == successors.count,
+              defs.count == successors.count
+        else { return nil }
+        let successorRows = FlatLivenessRows(successors)
+        let useRows = FlatLivenessRows(uses)
+        let defRows = FlatLivenessRows(defs)
+        let (roundedVariableCount, additionOverflow) = variableCountWord.addingReportingOverflow(63)
+        guard !additionOverflow else { return nil }
+        guard let wordCount = Int(exactly: roundedVariableCount / 64) else { return nil }
+        let (outputCount, outputOverflow) = successors.count.multipliedReportingOverflow(by: wordCount)
+        guard !outputOverflow else { return nil }
+        var liveInWords = Array(repeating: UInt64(0), count: outputCount)
+        var liveOutWords = Array(repeating: UInt64(0), count: outputCount)
+        let result = successorRows.offsets.withUnsafeBufferPointer { successorOffsets in
+            successorRows.values.withUnsafeBufferPointer { successorValues in
+                useRows.offsets.withUnsafeBufferPointer { useOffsets in
+                    useRows.values.withUnsafeBufferPointer { useValues in
+                        defRows.offsets.withUnsafeBufferPointer { defOffsets in
+                            defRows.values.withUnsafeBufferPointer { defValues in
+                                liveInWords.withUnsafeMutableBufferPointer { liveIn in
+                                    liveOutWords.withUnsafeMutableBufferPointer { liveOut in
+                                        bindings.coroutineLiveness(
+                                            successorOffsets.baseAddress,
+                                            successorValues.baseAddress,
+                                            useOffsets.baseAddress,
+                                            useValues.baseAddress,
+                                            defOffsets.baseAddress,
+                                            defValues.baseAddress,
+                                            liveIn.baseAddress,
+                                            liveOut.baseAddress,
+                                            instructionCount,
+                                            variableCountWord
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard result == 1 else { return nil }
+        func decode(_ words: [UInt64]) -> [[UInt]] {
+            successors.indices.map { instruction in
+                (0 ..< variableCount).compactMap { variable in
+                    let wordOffset = instruction * wordCount
+                    let wordIndex = wordOffset + variable / 64
+                    let bitOffset = UInt64(variable % 64)
+                    let word = words[wordIndex]
+                    let mask = UInt64(1) << bitOffset
+                    return word & mask == 0 ? nil : UInt(variable)
+                }
+            }
+        }
+        return (decode(liveInWords), decode(liveOutWords))
+    }
 
     static func recognizeSymbol(
         _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
@@ -392,6 +481,26 @@ enum LeanParser {
             offset: parameterValues.count, totalCount: totalCount
         ) else { return nil }
         return (parameterSlots, expressionSlots)
+    }
+
+    private static func encodeLEB128(
+        _ value: UInt64, encoder: (Bindings) -> EncodeLEB128
+    ) -> [UInt8]? {
+        guard let bindings else { return nil }
+        var bytes = Array(repeating: UInt8(0), count: 10)
+        let count = bytes.withUnsafeMutableBufferPointer { buffer in
+            encoder(bindings)(value, buffer.baseAddress!, buffer.count)
+        }
+        guard bytes.indices.contains(count - 1) else { return nil }
+        return Array(bytes.prefix(count))
+    }
+
+    static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
+        encodeLEB128(value, encoder: \.encodeUnsignedLEB128)
+    }
+
+    static func signedLEB128(_ value: Int64) -> [UInt8]? {
+        encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
     }
 
     private enum LookaheadOperation: UInt8 {
