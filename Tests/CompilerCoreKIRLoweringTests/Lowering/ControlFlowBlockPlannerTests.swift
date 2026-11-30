@@ -79,6 +79,22 @@ struct ControlFlowBlockPlannerTests {
         ])
     }
 
+
+    @Test
+    func leanPathExercisesInputConversionAndOutputValidation() throws {
+        let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks([
+            .jumpIfEqual(lhs: expr(1), rhs: expr(2), target: 2),
+            .nop,
+            .label(2),
+            .returnUnit,
+        ]))
+        #expect(shapes(blocks) == [
+            BlockShape(instructions: [0], successors: [2, 1]),
+            BlockShape(instructions: [1], successors: [2]),
+            BlockShape(instructions: [2, 3], successors: []),
+        ])
+    }
+
     @Test
     func leanBridgeReturnsAssignmentsAndEdges() throws {
         let input: [UInt64] = [

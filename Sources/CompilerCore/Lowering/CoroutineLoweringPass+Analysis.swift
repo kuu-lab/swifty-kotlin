@@ -193,7 +193,7 @@ extension CoroutineLoweringPass {
         return blocks
     }
 
-    private func leanControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock]? {
+    func leanControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock]? {
         guard let input = controlFlowInput(instructions),
               let output = LeanControlFlowBlockPlanner.plan(input),
               output.count >= 2 + instructions.count,
