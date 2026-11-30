@@ -1,4 +1,5 @@
 // KUU-1889: preserve the Day10 maze reproducer and Array.indexOfFirst boundaries.
+// DIFF_JVM
 fun main() {
     val maze=arrayOf(charArrayOf('S','.'));println(maze.indexOfFirst { 'S' in it })
 

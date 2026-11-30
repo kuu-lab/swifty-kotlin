@@ -777,84 +777,31 @@ enum TypeRefParserCore {
 
         var refs: [TypeRefID] = []
         var segmentStart = range.lowerBound
-        var labelColonIndex: Int?
-        var depth = BuildASTPhase.BracketDepth()
-
-        for index in range {
-            let token = tokens[index]
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                let typeStart = parameterTypeStart(
-                    tokens: tokens,
-                    segmentStart: segmentStart,
-                    segmentEnd: index,
-                    labelColonIndex: labelColonIndex
-                )
-                guard typeStart < index,
-                      let parsed = parseTypeRefPrefix(
-                          tokens,
-                          from: typeStart,
-                          interner: interner,
-                          astArena: astArena,
-                          options: options,
-                          diagnostics: diagnostics,
-                          recursionDepth: recursionDepth + 1
-                      ),
-                      parsed.next == index
-                else {
-                    return nil
-                }
-                refs.append(parsed.ref)
-                segmentStart = index + 1
-                labelColonIndex = nil
-                continue
-            }
-            if token.kind == .symbol(.colon), depth.isAtTopLevel, labelColonIndex == nil {
-                labelColonIndex = index
-            }
-            depth.track(token.kind)
-        }
-
-        if segmentStart < range.upperBound {
-            let typeStart = parameterTypeStart(
-                tokens: tokens,
-                segmentStart: segmentStart,
-                segmentEnd: range.upperBound,
-                labelColonIndex: labelColonIndex
-            )
-            guard typeStart < range.upperBound,
+        while segmentStart < range.upperBound {
+            guard let boundary = LeanParser.nextFunctionParameterBoundary(
+                in: tokens,
+                from: segmentStart,
+                to: range.upperBound
+            ),
+                  boundary.typeStart < boundary.separator,
                   let parsed = parseTypeRefPrefix(
                       tokens,
-                      from: typeStart,
+                      from: boundary.typeStart,
                       interner: interner,
                       astArena: astArena,
                       options: options,
                       diagnostics: diagnostics,
                       recursionDepth: recursionDepth + 1
                   ),
-                  parsed.next == range.upperBound
+                  parsed.next == boundary.separator
             else {
                 return nil
             }
             refs.append(parsed.ref)
+            segmentStart = boundary.hasComma ? boundary.separator + 1 : range.upperBound
         }
 
         return refs
-    }
-
-    private static func parameterTypeStart(
-        tokens: [Token],
-        segmentStart: Int,
-        segmentEnd: Int,
-        labelColonIndex: Int?
-    ) -> Int {
-        guard let colonIndex = labelColonIndex,
-              colonIndex > segmentStart,
-              colonIndex < segmentEnd
-        else {
-            return segmentStart
-        }
-        let nameIndex = colonIndex - 1
-        return tokens[nameIndex].kind.isLabelName ? colonIndex + 1 : segmentStart
     }
 
     private static func nullableVariant(of ref: TypeRefID, astArena: ASTArena) -> TypeRefID {

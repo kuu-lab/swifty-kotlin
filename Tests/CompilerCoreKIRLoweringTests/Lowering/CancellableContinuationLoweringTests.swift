@@ -49,8 +49,11 @@ struct CancellableContinuationLoweringTests {
             let adapterCalls = findAllKIRFunctions(in: module).filter {
                 LoweringTestRuntime.operation(of: ctx.interner.resolve($0.name))?.hasPrefix("function_value_adapter_") == true
             }.flatMap(\.body).compactMap { instruction -> (Bool, KIRExprID?)? in
-                guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction,
-                      LoweringTestRuntime.operation(of: ctx.interner.resolve(callee))?.hasPrefix("lambda_") == true else {
+                guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction else {
+                    return nil
+                }
+                let calleeName = ctx.interner.resolve(callee)
+                guard calleeName.hasPrefix("kk_lambda_") || calleeName.hasPrefix("kk_closure_invoke_") else {
                     return nil
                 }
                 return (canThrow, thrownResult)
