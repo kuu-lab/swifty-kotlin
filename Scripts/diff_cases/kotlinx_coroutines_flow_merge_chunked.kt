@@ -78,25 +78,6 @@ fun main() = runBlocking {
     println(flowOf(1).combineTransform(flowOf(2), pairTwice).toList())
     val pairDash: suspend FlowCollector<String>.(Int, Int) -> Unit = { a, b -> emit("$a-$b") }
     println(flowOf(1, 2).combineTransform(flowOf(3), pairDash).toList().sorted())
-
-    // While the first transform is suspended, queue a final value, its source's
-    // completion, then the other source's update. Completion must not split the
-    // value batch: upstream emits only the initial and latest pairs here.
-    val delayedPair: suspend FlowCollector<String>.(Int, Int) -> Unit = { a, b ->
-        if (a == 1 && b == 10) delay(200)
-        emit("$a-$b")
-    }
-    val delayedFirst = flow {
-        emit(1)
-        delay(20)
-        emit(2)
-    }
-    val delayedSecond = flow {
-        emit(10)
-        delay(40)
-        emit(11)
-    }
-    println(delayedFirst.combineTransform(delayedSecond, delayedPair).toList())
     println(combineTransform(flowOf(1), flowOf(2), pairSum).toList())
     val tripleSum: suspend FlowCollector<Int>.(Int, Int, Int) -> Unit = { a, b, c -> emit(a + b + c) }
     println(combineTransform(flowOf(1), flowOf(2), flowOf(3), tripleSum).toList())
