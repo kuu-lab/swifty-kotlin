@@ -233,11 +233,10 @@ public fun <T, R, V> Flow<T>.zip(
 
 private class FlowCombineEvent(val index: Int, val value: Any?, val completed: Boolean)
 
-// Collect every input in its own child and feed updates through a bounded
-// channel. Producers yield after each send so every sibling (and the receiver)
-// runs before another burst; the receiver then drains one batch per epoch and
-// transforms once, matching upstream combine fairness without coalescing the
-// first values of independent flows.
+// Producers yield after each send so a fast input cannot monopolize the
+// bounded channel before already-scheduled siblings run. Epoch batching follows
+// upstream combine; completion markers are control events and do not split a
+// value batch.
 internal fun <T, R> combineInternal(
     flows: List<Flow<T>>,
     transform: suspend FlowCollector<R>.(Array<T>) -> Unit
