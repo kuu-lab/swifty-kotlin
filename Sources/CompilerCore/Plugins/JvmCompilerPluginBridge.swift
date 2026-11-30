@@ -239,30 +239,20 @@ public final class JvmPluginHostClient: @unchecked Sendable {
     }
 
     public func findJvmPluginHostSource() -> String? {
-        if let env = ProcessInfo.processInfo.environment["KSWIFTK_JVM_PLUGIN_HOST"],
-           FileManager.default.fileExists(atPath: env) {
-            return env
+        findJvmPluginHostSource(overridePath: ProcessInfo.processInfo.environment["KSWIFTK_JVM_PLUGIN_HOST"])
+    }
+
+    func findJvmPluginHostSource(overridePath: String?) -> String? {
+        if let overridePath, !overridePath.isEmpty {
+            guard overridePath.hasPrefix("/") else { return nil }
+            let resolved = URL(fileURLWithPath: overridePath).resolvingSymlinksInPath()
+            guard (try? resolved.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
+                return nil
+            }
+            return overridePath
         }
 
-        let relativeHostPath = "Scripts/jvm_plugin_host/JvmPluginHost.java"
-        let searchRoots: [URL] = [
-            URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
-            Bundle.main.bundleURL,
-            URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent(),
-        ]
-        for root in searchRoots {
-            var current = root
-            for _ in 0 ..< 8 {
-                let candidate = current.appendingPathComponent(relativeHostPath).path
-                if FileManager.default.fileExists(atPath: candidate) {
-                    return candidate
-                }
-                let parent = current.deletingLastPathComponent()
-                if parent.path == current.path { break }
-                current = parent
-            }
-        }
-        return nil
+        return Bundle.module.url(forResource: "JvmPluginHost", withExtension: "java")?.path
     }
 
     public func inspectPlugin(pluginJarPath: String) throws -> JvmPluginInspectionResult {

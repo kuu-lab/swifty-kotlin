@@ -499,13 +499,26 @@ final class JVMMethodEmitter {
         assembler.mark(yes); assembler.code.u1(0x04); store(result); assembler.mark(end)
     }
     func stackMaps(codeSize: Int) throws -> Data? {
-        let offsets = assembler.frames.sorted()
-        guard !offsets.isEmpty else { return nil }
-        var bytes = JVMBytes(); bytes.u2(UInt16(offsets.count))
-        var previous = -1
-        for offset in offsets {
-            guard offset < codeSize else { throw JVMEmissionError.limit("JVM stack-map frame is outside method code.") }
-            bytes.u1(255); bytes.u2(UInt16(offset - previous - 1))
+        guard !assembler.frames.isEmpty else { return nil }
+        let pcs = assembler.frames.map(UInt64.init)
+        let frames: [(pc: Int, delta: Int)]
+        if let leanFrames = LeanStackMapFramePlanner.frames(pcs) {
+            frames = leanFrames
+        } else {
+            let offsets = assembler.frames.sorted()
+            var previous = -1
+            frames = offsets.map { offset in
+                let delta = offset - previous - 1
+                previous = offset
+                return (pc: offset, delta: delta)
+            }
+        }
+        guard frames.count <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame count exceeds classfile capacity.") }
+        var bytes = JVMBytes(); bytes.u2(UInt16(frames.count))
+        for (offset, delta) in frames {
+            guard offset >= 0, offset < codeSize else { throw JVMEmissionError.limit("JVM stack-map frame is outside method code.") }
+            guard delta >= 0, delta <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame delta exceeds classfile capacity.") }
+            bytes.u1(255); bytes.u2(UInt16(delta))
             bytes.u2(UInt16(function.locals.count))
             let allocationSlots = Set(function.instructions.compactMap { instruction -> Int? in if case let .allocate(_, object) = instruction { return object.slot }; return nil })
             for value in function.locals {
@@ -526,7 +539,6 @@ final class JVMMethodEmitter {
             }
             if let exception = handlerStacks[offset] { bytes.u2(1); bytes.u1(7); bytes.u2(try pool.classInfo(exception)) }
             else { bytes.u2(0) }
-            previous = offset
         }
         return bytes.data
     }
