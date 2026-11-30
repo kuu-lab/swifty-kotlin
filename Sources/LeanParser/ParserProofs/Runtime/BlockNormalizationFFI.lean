@@ -24,17 +24,9 @@ def readInput (context : USize) (count : Nat) : IO (List ParserProofs.BlockNorma
     instructions := decodeKind (readKind context (UInt64.ofNat index)) :: instructions
   return instructions.reverse
 
-def outputEntries (instructions : List ParserProofs.BlockNormalization.InstructionKind) : List Nat :=
-  let indexed := (instructions.zipIdx.filter (fun pair =>
-    !ParserProofs.BlockNormalization.isBlock pair.1)).map (fun pair => pair.2 + 1)
-  if ParserProofs.BlockNormalization.terminates (ParserProofs.BlockNormalization.kept instructions) then
-    indexed
-  else
-    indexed ++ [0]
-
 def run (context : USize) (count : UInt64) : IO UInt64 := do
   let instructions ← readInput context count.toNat
-  let entries := outputEntries instructions
+  let entries := ParserProofs.BlockNormalization.outputEntries instructions
   for entry in entries do
     writeEntry context (UInt64.ofNat entry)
   return UInt64.ofNat entries.length
