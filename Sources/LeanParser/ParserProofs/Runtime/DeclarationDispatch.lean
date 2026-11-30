@@ -1,6 +1,7 @@
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
+import ParserProofs.Runtime.WhereClauseScans
 
 set_option warningAsError true
 
@@ -462,7 +463,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
     | 32 => some (if endsWithContextClause input position then 1 else 0)
     | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
-    | 34 =>
+    | 34 => findWhereClauseStart input position {} (input.count - position + 1)
+    | 35 => some (whereClauseBoundEnd input position {} (input.count - position + 1))
+    | 36 =>
       let result := scanPendingInfixOperator input
       some (result.stop * 2 + if result.accepted then 1 else 0)
     | _ => none
