@@ -34,6 +34,7 @@ extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -61,6 +62,19 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
 extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
                                                            uint8_t third, uint8_t fourth,
                                                            uint8_t fifth, uint8_t count);
+extern lean_object *kswiftk_lean_leb128_unsigned_compute(size_t context, uint64_t value,
+                                                        lean_object *world);
+extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t bits,
+                                                      lean_object *world);
+
+static uint64_t unpack_scan_result(lean_object *result);
+
+typedef struct {
+    uint8_t *bytes;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} leb128_output;
 
 static pthread_key_t thread_key;
 
@@ -101,6 +115,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *gc_root_result = initialize_ParserProofs_Runtime_GCRootFramePlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(gc_root_result);
     lean_dec_ref(gc_root_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *leb128_result = initialize_ParserProofs_Runtime_LEB128FFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(leb128_result);
+    lean_dec_ref(leb128_result);
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -169,6 +189,56 @@ uint64_t kswiftk_lean_gc_root_frame_plan(
     };
     return unpack_gc_root_plan_result(kswiftk_lean_gc_root_frame_plan_compute(
         (size_t)&callbacks, parameter_count, expression_count, lean_io_mk_world()));
+}
+
+lean_object *kswiftk_lean_leb128_write_bytes(
+    size_t context, uint32_t b0, uint32_t b1, uint32_t b2, uint32_t b3, uint32_t b4,
+    uint32_t b5, uint32_t b6, uint32_t b7, uint32_t b8, uint32_t b9,
+    uint64_t count, lean_object *world
+) {
+    (void)world;
+    leb128_output *output = (leb128_output *)context;
+    uint32_t encoded[10] = {b0, b1, b2, b3, b4, b5, b6, b7, b8, b9};
+    if (count > 10 || count > output->capacity) {
+        output->invalid = 1;
+    } else {
+        for (size_t index = 0; index < count; index++) {
+            if (encoded[index] > 255) {
+                output->invalid = 1;
+            } else {
+                output->bytes[index] = (uint8_t)encoded[index];
+            }
+        }
+    }
+    output->written += (size_t)count;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static size_t finish_leb128(lean_object *result, leb128_output *output) {
+    uint64_t count = unpack_scan_result(result);
+    if (count == UINT64_MAX || count == 0 || output->invalid ||
+        output->written != count || count > output->capacity) {
+        return 0;
+    }
+    return (size_t)count;
+}
+
+size_t kswiftk_lean_parser_leb128_unsigned(uint64_t value, uint8_t *bytes, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    leb128_output output = {.bytes = bytes, .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_leb128_unsigned_compute((size_t)&output, value, lean_io_mk_world());
+    return finish_leb128(result, &output);
+}
+
+size_t kswiftk_lean_parser_leb128_signed(uint64_t bits, uint8_t *bytes, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    leb128_output output = {.bytes = bytes, .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_leb128_signed_compute((size_t)&output, bits, lean_io_mk_world());
+    return finish_leb128(result, &output);
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {

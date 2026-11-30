@@ -24,6 +24,7 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -58,6 +59,8 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
+        let encodeUnsignedLEB128: EncodeLEB128
+        let encodeSignedLEB128: EncodeLEB128
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -260,6 +263,8 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
+                  let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -278,7 +283,9 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
-                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
+                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self)
             )
         }
         return nil
@@ -343,6 +350,26 @@ enum LeanParser {
             offset: parameterValues.count, totalCount: totalCount
         ) else { return nil }
         return (parameterSlots, expressionSlots)
+    }
+
+    private static func encodeLEB128(
+        _ value: UInt64, encoder: (Bindings) -> EncodeLEB128
+    ) -> [UInt8]? {
+        guard let bindings else { return nil }
+        var bytes = Array(repeating: UInt8(0), count: 10)
+        let count = bytes.withUnsafeMutableBufferPointer { buffer in
+            encoder(bindings)(value, buffer.baseAddress!, buffer.count)
+        }
+        guard bytes.indices.contains(count - 1) else { return nil }
+        return Array(bytes.prefix(count))
+    }
+
+    static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
+        encodeLEB128(value, encoder: \.encodeUnsignedLEB128)
+    }
+
+    static func signedLEB128(_ value: Int64) -> [UInt8]? {
+        encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
     }
 
     private enum LookaheadOperation: UInt8 {
