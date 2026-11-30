@@ -59,12 +59,12 @@ struct GCShadowFrameCodegenTests {
                 KIRParameter(symbol: secondParameter, type: types.makeNullable(types.intType)),
                 KIRParameter(symbol: SymbolID(rawValue: 6104), type: types.intType),
             ],
-            returnType: types.unitType,
+            returnType: types.anyType,
             body: [
-                .constValue(result: firstRoot, value: .null),
+                .constValue(result: firstRoot, value: .symbolRef(firstParameter)),
                 .copy(from: firstRoot, to: secondRoot),
                 .constValue(result: integerExpression, value: .intLiteral(0)),
-                .returnUnit,
+                .returnValue(secondRoot),
             ],
             isSuspend: false, isInline: false
         )

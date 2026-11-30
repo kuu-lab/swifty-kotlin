@@ -41,6 +41,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         gcRootFrameActive = true
+        gcRootFrameSlotCount = rootCount
         gcFrameLeaveFunction = leaveFunction
 
         for (ordinal, parameterIndex) in parameterIndices.enumerated() {
@@ -68,6 +69,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC expression root")
             }
             gcRootSlotsByExpression[expressionID.rawValue] = slot
+            gcRootFrameSlotOrdinalByExpression[expressionID.rawValue] = rootPlan.expressionSlots[ordinal]
         }
 
         for slot in Array(gcRootSlotsByParameter.values) + Array(gcRootSlotsByExpression.values) {
