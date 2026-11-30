@@ -77,6 +77,7 @@ let package = Package(
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),
+                .copy("Plugins/JvmPluginHost.java"),
             ],
             swiftSettings: compilerCoreSwiftSettings,
             plugins: [.plugin(name: "VerifyLeanParser")]
