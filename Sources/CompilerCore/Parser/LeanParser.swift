@@ -42,6 +42,7 @@ enum LeanParser {
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias ScanUnicodeEscape = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias ScanUTF8Scalar = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -71,6 +72,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let recognizeSymbol: RecognizeSymbol
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -257,6 +259,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -275,7 +278,8 @@ enum LeanParser {
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
-                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self)
+                scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self)
             )
         }
         return nil
@@ -297,25 +301,21 @@ enum LeanParser {
         let length = Int(result & 7)
         guard length == 5 else { return .unavailable }
         return .success((scalar: UInt32(result >> 3), length: length))
-    }
 
     static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
         guard let bindings else { return decodeUTF8ScalarScanResult(nil) }
         let result = bindings.scanUTF8Scalar(
-            input.count, input.first, input.second, input.third, input.fourth, input.fifth
-        )
         return decodeUTF8ScalarScanResult(result)
-    }
 
     static func decodeUTF8ScalarScanResult(
-        _ result: UInt64?
-    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let result, result != UInt64.max else { return .unavailable }
-        guard result != 0 else { return .invalidInput }
-        let length = Int(result & 7)
         guard (1 ... 4).contains(length) else { return .unavailable }
-        return .success((scalar: UInt32(result >> 3), length: length))
-    }
+
+    static func recognizeSymbol(
+        _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
+        count: UInt8
+    ) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
