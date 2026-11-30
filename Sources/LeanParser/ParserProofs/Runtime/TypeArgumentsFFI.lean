@@ -84,9 +84,8 @@ theorem accessorPrefixesSkipLeadingAnnotations
     (enough : steps ≤ input.count - start + 1) :
     accessorPrefixesAt input start =
       some (scanAccessorModifiers input last false (input.count - last + 1)) := by
-  have fuel : input.count - start + 1 = steps + (input.count - start + 1 - steps) := by omega
   unfold accessorPrefixesAt
-  rw [fuel, skipAnnotationsStopsAtFirstNonAnnotation path notAnnotation]
+  rw [(Nat.add_sub_of_le enough).symm, skipAnnotationsStopsAtFirstNonAnnotation path notAnnotation]
   simp
 
 theorem propertyAccessorRejectsMissingAnnotationName
@@ -95,9 +94,8 @@ theorem propertyAccessorRejectsMissingAnnotationName
     (missing : (input.get (annotationName input (index + 1))).identifierLike = false)
     (enough : steps < input.count - start + 1) :
     isPropertyAccessorStart input declarationAt start allowsBodyless = pure false := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   unfold isPropertyAccessorStart accessorPrefixesAt
-  rw [fuel, skipAnnotationsThroughPath path]
+  rw [positiveFuelAfterSteps enough, skipAnnotationsThroughPath path]
   simp [skipAnnotations, atSign, annotationTailRequiresName missing]
 
 theorem propertyAccessorRejectsAnnotationListEndingAtEOF
