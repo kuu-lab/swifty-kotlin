@@ -315,8 +315,18 @@ enum LeanParser {
         guard !children.isEmpty else {
             return PendingInfixScan(accepted: false, stopOffset: 0)
         }
-        let tail = SyntaxTail(arena: parser.arena, children: Array(children.suffix(64)), controlFlow: false)
-        let range = children.reversed().compactMap { child -> SourceRange? in
+        let recent = Array(children.suffix(64))
+        var suffixStart = recent.endIndex
+        while suffixStart > recent.startIndex {
+            guard case let .token(id) = recent[suffixStart - 1], parser.arena.token(id) != nil else { break }
+            suffixStart -= 1
+        }
+        guard suffixStart < recent.endIndex else {
+            return PendingInfixScan(accepted: false, stopOffset: 0)
+        }
+        let trailing = Array(recent[suffixStart...])
+        let tail = SyntaxTail(arena: parser.arena, children: trailing, controlFlow: false)
+        let range = tail.children.reversed().lazy.compactMap { child -> SourceRange? in
             guard case let .token(id) = child else { return nil }
             return parser.arena.token(id)?.rangeIfAvailable
         }.first

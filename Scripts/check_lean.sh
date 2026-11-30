@@ -31,6 +31,8 @@ pending_infix_oracle="$work_dir/pending-infix.json"
     "$lean_prefix/bin/lake" env "$lean_bin" --run ../../Tests/Formal/PendingInfixOperators.lean > "$pending_infix_oracle"
 )
 KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
+    bash Scripts/swift_test.sh "$@" --no-parallel \
+    --filter '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/'
 KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
     bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.(TypeArgumentsLeanParityTests|PendingInfixOperatorLeanTests)/'
+    --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
