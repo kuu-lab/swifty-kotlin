@@ -1,16 +1,16 @@
 import CompilerCore
 
 func adoptGCRootClearancePlan(dead: [KIRExprID], plan: [Int32]?) -> [KIRExprID] {
-        guard let plan, plan.count <= dead.count else { return dead }
-        let candidateSet = Set(dead.map(\.rawValue))
-        var filtered: [KIRExprID] = []
-        filtered.reserveCapacity(plan.count)
-        for rawValue in plan {
-            guard candidateSet.contains(rawValue) else { return dead }
-            filtered.append(KIRExprID(rawValue: rawValue))
-        }
-        return filtered
+    guard let plan, plan.count <= dead.count else { return dead }
+    let candidateSet = Set(dead.map(\.rawValue))
+    var filtered: [KIRExprID] = []
+    filtered.reserveCapacity(plan.count)
+    for rawValue in plan {
+        guard candidateSet.contains(rawValue) else { return dead }
+        filtered.append(KIRExprID(rawValue: rawValue))
     }
+    return filtered
+}
 
 
 extension NativeEmitter.FunctionEmissionContext {
