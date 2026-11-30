@@ -163,6 +163,175 @@ theorem stateWeight_strict (program : Program) {left right : State program}
   stateWeight_strict_aux left.val right.val program.instructionCount program.variableCount
     (fun instruction hInstruction value hValue hLive =>
       hLe instruction hInstruction value hValue hLive) witness
+
+theorem replaceInstructionState_eq_of_row_eq (program : Program) (state : State program)
+    (instruction : Fin program.instructionCount)
+    (hRow : (replaceInstructionState program state instruction).val.getD instruction.val #[] =
+      state.val.getD instruction.val #[]) :
+    replaceInstructionState program state instruction = state := by
+  apply stateLe_antisymm
+  · intro index hIndex value hValue hLive
+    by_cases hSame : instruction.val = index
+    · subst index
+      change ((replaceInstructionState program state instruction).val.getD instruction.val #[]).getD value false = true at hLive
+      rw [hRow] at hLive
+      simpa [stateBit] using hLive
+    · have hOriginal : stateBit state.val index value = true := by
+        simpa [stateBit, replaceInstructionState, getD_set, hSame] using hLive
+      exact hOriginal
+  · intro index hIndex value hValue hLive
+    by_cases hSame : instruction.val = index
+    · subst index
+      change ((replaceInstructionState program state instruction).val.getD instruction.val #[]).getD value false = true
+      rw [hRow]
+      simpa [stateBit] using hLive
+    · simpa [stateBit, replaceInstructionState, getD_set, hSame] using hLive
+
+theorem replaceInstructionState_preserves_other_row (program : Program) (state : State program)
+    (instruction : Fin program.instructionCount) (index : Nat)
+    (hDifferent : instruction.val ≠ index) :
+    (replaceInstructionState program state instruction).val.getD index #[] =
+      state.val.getD index #[] := by
+  simp [replaceInstructionState, getD_set, hDifferent]
+
+theorem reverseSweepAux_preserves_later_row (program : Program) :
+    ∀ count (hCount : count ≤ program.instructionCount) (state : State program)
+      (index : Nat), count ≤ index →
+        (reverseSweepAux program count hCount state).val.getD index #[] =
+          state.val.getD index #[] := by
+  intro count
+  induction count with
+  | zero =>
+      intro _ state index _
+      rfl
+  | succ count ih =>
+      intro hCount state index hIndex
+      have hDifferent : (⟨count, Nat.lt_of_succ_le hCount⟩ : Fin program.instructionCount).val ≠ index := by
+        simp
+        omega
+      calc
+        (reverseSweepAux program (count + 1) hCount state).val.getD index #[] =
+            (reverseSweepAux program count (Nat.le_of_succ_le hCount)
+              (replaceInstructionState program state ⟨count, Nat.lt_of_succ_le hCount⟩)).val.getD index #[] := rfl
+        _ = (replaceInstructionState program state ⟨count, Nat.lt_of_succ_le hCount⟩).val.getD index #[] :=
+          ih (Nat.le_of_succ_le hCount) _ index (by omega)
+        _ = state.val.getD index #[] :=
+          replaceInstructionState_preserves_other_row program state ⟨count, Nat.lt_of_succ_le hCount⟩ index hDifferent
+
+theorem reverseSweepAux_eq_of_all_replacements_fixed (program : Program) :
+    ∀ count (hCount : count ≤ program.instructionCount) (state : State program),
+      (∀ index, (hIndex : index < count) →
+        replaceInstructionState program state ⟨index, Nat.lt_of_lt_of_le hIndex hCount⟩ = state) →
+      reverseSweepAux program count hCount state = state := by
+  intro count
+  induction count with
+  | zero =>
+      intro hCount state _
+      rfl
+  | succ count ih =>
+      intro hCount state hReplacements
+      change reverseSweepAux program count (Nat.le_of_succ_le hCount)
+        (replaceInstructionState program state ⟨count, Nat.lt_of_succ_le hCount⟩) = state
+      rw [hReplacements count (Nat.lt_succ_self count)]
+      apply ih (Nat.le_of_succ_le hCount)
+      intro index hIndex
+      exact hReplacements index (by omega)
+
+theorem reverseSweepAux_eq_implies_each_replacement_fixed (program : Program) :
+    ∀ count (hCount : count ≤ program.instructionCount) (state : State program),
+      reverseSweepAux program count hCount state = state →
+      ∀ index, (hIndex : index < count) →
+        replaceInstructionState program state ⟨index, Nat.lt_of_lt_of_le hIndex hCount⟩ = state := by
+  intro count
+  induction count with
+  | zero =>
+      intro _ state _ index hIndex
+      omega
+  | succ count ih =>
+      intro hCount state hSweep index hIndex
+      let instruction : Fin program.instructionCount := ⟨count, Nat.lt_of_succ_le hCount⟩
+      let updated := replaceInstructionState program state instruction
+      have hSweepUpdated : reverseSweepAux program count (Nat.le_of_succ_le hCount) updated = state := by
+        simpa [reverseSweepAux, updated, instruction] using hSweep
+      have hPreserved := reverseSweepAux_preserves_later_row program count
+        (Nat.le_of_succ_le hCount) updated count (Nat.le_refl count)
+      have hRow : updated.val.getD count #[] = state.val.getD count #[] := by
+        calc
+          updated.val.getD count #[] =
+              (reverseSweepAux program count (Nat.le_of_succ_le hCount) updated).val.getD count #[] := hPreserved.symm
+          _ = state.val.getD count #[] :=
+            congrArg (fun current : State program => current.val.getD count #[]) hSweepUpdated
+      have hUpdated : updated = state := replaceInstructionState_eq_of_row_eq program state instruction hRow
+      by_cases hCurrent : index = count
+      · subst index
+        simpa [updated, instruction] using hUpdated
+      · have hPrevious : index < count := by omega
+        have hPreviousSweep : reverseSweepAux program count (Nat.le_of_succ_le hCount) state = state := by
+          simpa [hUpdated] using hSweepUpdated
+        exact ih (Nat.le_of_succ_le hCount) state hPreviousSweep index hPrevious
+
+theorem stepState_fixed_implies_reverseSweep_fixed (program : Program) (state : State program)
+    (hFixed : stepState program state = state) :
+    reverseSweepState program state = state := by
+  apply reverseSweepAux_eq_of_all_replacements_fixed program
+  intro index hIndex
+  have hRow : (replaceInstructionState program state ⟨index, hIndex⟩).val.getD index #[] =
+      state.val.getD index #[] := by
+    apply Array.ext
+    · have hStateRowSize := state.property.2 index hIndex
+      simpa [replaceInstructionState, hIndex] using hStateRowSize.symm
+    · intro value hUpdated hOriginal
+      have hStep := congrArg (fun current : State program => stateBit current.val index value) hFixed
+      have hStateRowSize := state.property.2 index hIndex
+      have hValue : value < program.variableCount := Nat.lt_of_lt_of_eq hOriginal hStateRowSize
+      have hStateIndex : index < state.val.size := by simpa [state.property.1] using hIndex
+      have hOriginalIndex : value < state.val[index].size := by
+        simpa [Array.getD, hStateIndex] using hOriginal
+      have hTransfer : transferBit program state.val index value = stateBit state.val index value := by
+        simpa [stateBit, stepState, step, hIndex, hValue] using hStep
+      simpa [replaceInstructionState, getD_set, Array.getElem_ofFn, stateBit,
+        Array.getD, state.property.1, hIndex, hValue, hOriginal, hOriginalIndex] using hTransfer
+  exact replaceInstructionState_eq_of_row_eq program state ⟨index, hIndex⟩ hRow
+
+theorem transferBit_eq_of_replacement_fixed (program : Program) (state : State program)
+    (instruction : Fin program.instructionCount) (value : Nat)
+    (hValue : value < program.variableCount)
+    (hFixed : replaceInstructionState program state instruction = state) :
+    transferBit program state.val instruction.val value = stateBit state.val instruction.val value := by
+  have hBit := congrArg
+    (fun current : State program => stateBit current.val instruction.val value) hFixed
+  simpa [stateBit, replaceInstructionState, getD_set, Array.getElem_ofFn,
+    state.property.1, instruction.isLt, hValue] using hBit
+
+theorem stepState_fixed_of_all_replacements_fixed (program : Program) (state : State program)
+    (hFixed : ∀ instruction (hInstruction : instruction < program.instructionCount),
+      replaceInstructionState program state ⟨instruction, hInstruction⟩ = state) :
+    stepState program state = state := by
+  apply stateLe_antisymm
+  · intro instruction hInstruction value hValue hLive
+    have hTransfer := transferBit_eq_of_replacement_fixed program state ⟨instruction, hInstruction⟩
+      value hValue (hFixed instruction hInstruction)
+    have hStep : transferBit program state.val instruction value = true := by
+      simpa [stepState, step, stateBit, hInstruction, hValue] using hLive
+    rw [hTransfer] at hStep
+    exact hStep
+  · intro instruction hInstruction value hValue hLive
+    have hTransfer := transferBit_eq_of_replacement_fixed program state ⟨instruction, hInstruction⟩
+      value hValue (hFixed instruction hInstruction)
+    have hStep : transferBit program state.val instruction value = true := by
+      rw [hTransfer]
+      exact hLive
+    simpa [stepState, step, stateBit, hInstruction, hValue] using hStep
+
+theorem stepState_fixed_of_reverseSweep_fixed (program : Program) (state : State program)
+    (hFixed : reverseSweepState program state = state) :
+    stepState program state = state := by
+  apply stepState_fixed_of_all_replacements_fixed
+  intro instruction hInstruction
+  exact reverseSweepAux_eq_implies_each_replacement_fixed program program.instructionCount
+    (Nat.le_refl program.instructionCount) state (by simpa [reverseSweepState] using hFixed)
+    instruction hInstruction
+
 namespace LivenessProof
 
 structure OrderedFinite (α : Type) [DecidableEq α] where
@@ -271,14 +440,16 @@ theorem fixedProgress_least (program : Program) (candidate : State program)
     (candidateFixed : stepState program candidate = candidate) :
     stateLe program (fixedProgress program).val candidate := by
   let candidateProgress : ProgressState program := ⟨candidate, by
-    simpa [candidateFixed] using stateLe_refl program candidate⟩
+    rw [stepState_fixed_implies_reverseSweep_fixed program candidate candidateFixed]
+    exact stateLe_refl program candidate⟩
   have hStart : stateLe program (initialProgressState program).val candidateProgress.val :=
     stateLe_empty program candidate
   have hStepFixed : advance program candidateProgress = candidateProgress := by
     apply Subtype.ext
-    simp [advance, candidateProgress, candidateFixed]
+    change reverseSweepState program candidate = candidate
+    exact stepState_fixed_implies_reverseSweep_fixed program candidate candidateFixed
   have hLeast := LivenessProof.run_below_fixed (orderedFinite program) (advance program)
-    (fun {left right} h => stepState_mono program h)
+    (fun {left right} h => reverseSweepState_mono program h)
     (iterationBound program) (initialProgressState program) candidateProgress hStart hStepFixed
   exact hLeast
 
@@ -301,7 +472,9 @@ theorem loopValueReachesBackedge :
 theorem branchLoopCaptureSolverIsFixed :
     stepState branchLoopCaptureProgram (fixedProgress branchLoopCaptureProgram).val =
       (fixedProgress branchLoopCaptureProgram).val := by
-  exact congrArg Subtype.val (fixedProgress_isFixed branchLoopCaptureProgram)
+  exact stepState_fixed_of_reverseSweep_fixed branchLoopCaptureProgram
+    (fixedProgress branchLoopCaptureProgram).val
+    (congrArg Subtype.val (fixedProgress_isFixed branchLoopCaptureProgram))
 
 theorem branchLoopCaptureSolverIsLeast (candidate : State branchLoopCaptureProgram)
     (candidateFixed : stepState branchLoopCaptureProgram candidate = candidate) :

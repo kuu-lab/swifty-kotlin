@@ -55,6 +55,45 @@ theorem stateShape_step (program : Program) (state : State program) :
 def stepState (program : Program) (state : State program) : State program :=
   ⟨step program state.val, stateShape_step program state⟩
 
+theorem getD_set {α : Type} (values : Array α) (index target : Nat) (value fallback : α)
+    (hIndex : index < values.size) :
+    (values.set index value hIndex).getD target fallback =
+      if index = target then value else values.getD target fallback := by
+  by_cases hTarget : target < values.size
+  · simp [Array.getD, hTarget, Array.getElem_set, hIndex]
+  · have hNe : index ≠ target := by
+      intro hEq
+      subst target
+      exact hTarget hIndex
+    simp [Array.getD, hTarget, Array.size_set hIndex, hNe]
+
+def replaceInstructionState (program : Program) (state : State program)
+    (instruction : Fin program.instructionCount) : State program :=
+  let row := Array.ofFn (fun (value : Fin program.variableCount) =>
+    transferBit program state.val instruction.val value.val)
+  let hIndex : instruction.val < state.val.size := by
+    simp [state.property.1]
+  ⟨state.val.set instruction.val row hIndex, by
+    constructor
+    · simp [state.property.1]
+    · intro index hInstruction
+      by_cases hSame : instruction.val = index
+      · subst index
+        have hRow : row.size = program.variableCount := by simp [row]
+        simpa [Array.getD, hIndex] using hRow
+      · have hRow := state.property.2 index hInstruction
+        simpa [hSame] using hRow⟩
+
+def reverseSweepAux (program : Program) :
+    (count : Nat) → count ≤ program.instructionCount → State program → State program
+  | 0, _, state => state
+  | count + 1, hCount, state =>
+      reverseSweepAux program count (Nat.le_of_succ_le hCount)
+        (replaceInstructionState program state ⟨count, Nat.lt_of_succ_le hCount⟩)
+
+def reverseSweepState (program : Program) (state : State program) : State program :=
+  reverseSweepAux program program.instructionCount (Nat.le_refl program.instructionCount) state
+
 def emptyState (program : Program) : State program :=
   ⟨emptyValues program, by
     constructor
@@ -130,19 +169,62 @@ theorem stepState_mono (program : Program) {left right : State program}
   have hTransferRight := transferBit_mono program h instruction value hValue hTransfer
   simpa [stateBit, stepState, step, Array.getD, hInstruction, hValue] using hTransferRight
 
+theorem replaceInstructionState_mono (program : Program) {left right : State program}
+    (h : stateLe program left right) (instruction : Fin program.instructionCount) :
+    stateLe program (replaceInstructionState program left instruction)
+      (replaceInstructionState program right instruction) := by
+  intro index hInstruction value hValue hLive
+  have hLeftIndex : instruction.val < left.val.size := by
+    simp [left.property.1]
+  have hRightIndex : instruction.val < right.val.size := by
+    simp [right.property.1]
+  by_cases hSame : instruction.val = index
+  · subst index
+    have hTransfer : transferBit program left.val instruction.val value = true := by
+      simpa [stateBit, replaceInstructionState, getD_set, Array.getElem_ofFn,
+        hLeftIndex, hValue] using hLive
+    have hTransferRight := transferBit_mono program h instruction.val value hValue hTransfer
+    simpa [stateBit, replaceInstructionState, getD_set, Array.getElem_ofFn,
+      hRightIndex, hValue] using hTransferRight
+  · have hOriginal : stateBit left.val index value = true := by
+      simpa [stateBit, replaceInstructionState, getD_set, hSame, hLeftIndex] using hLive
+    have hOriginalRight := h index hInstruction value hValue hOriginal
+    simpa [stateBit, replaceInstructionState, getD_set, hSame, hRightIndex] using hOriginalRight
+
+theorem reverseSweepAux_mono (program : Program) :
+    ∀ count (hCount : count ≤ program.instructionCount) {left right : State program},
+      stateLe program left right →
+        stateLe program (reverseSweepAux program count hCount left)
+          (reverseSweepAux program count hCount right) := by
+  intro count
+  induction count with
+  | zero =>
+      intro _ left right h
+      exact h
+  | succ count ih =>
+      intro hCount left right h
+      apply ih (Nat.le_of_succ_le hCount)
+      exact replaceInstructionState_mono program h ⟨count, Nat.lt_of_succ_le hCount⟩
+
+theorem reverseSweepState_mono (program : Program) {left right : State program}
+    (h : stateLe program left right) :
+    stateLe program (reverseSweepState program left) (reverseSweepState program right) :=
+  reverseSweepAux_mono program program.instructionCount
+    (Nat.le_refl program.instructionCount) h
+
 theorem stateLe_empty (program : Program) (state : State program) : stateLe program (emptyState program) state := by
   intro instruction hInstruction value hValue hLive
   simp [emptyState, emptyValues, stateBit, hInstruction, hValue] at hLive
 
 def ProgressState (program : Program) :=
-  {state : State program // stateLe program state (stepState program state)}
+  {state : State program // stateLe program state (reverseSweepState program state)}
 
 instance (program : Program) : DecidableEq (ProgressState program) := by
   unfold ProgressState
   infer_instance
 
 def advance (program : Program) (state : ProgressState program) : ProgressState program :=
-  ⟨stepState program state.val, stepState_mono program state.property⟩
+  ⟨reverseSweepState program state.val, reverseSweepState_mono program state.property⟩
 
 def initialProgressState (program : Program) : ProgressState program :=
   ⟨emptyState program, by
