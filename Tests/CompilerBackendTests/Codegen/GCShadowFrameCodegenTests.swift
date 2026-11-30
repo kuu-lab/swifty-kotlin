@@ -18,13 +18,15 @@ struct GCShadowFrameCodegenTests {
         line.hasSuffix("i64 \(index)") || line.hasSuffix("i32 \(index)")
     }
 
-    private func hasRootSlotReference(_ ir: String, name: String, index: Int) -> Bool {
+    private func hasRootSlotReference(
+        _ ir: String, name: String, index: Int, directStoreValue: String? = nil
+    ) -> Bool {
         if let line = gepLine(named: name, in: ir) {
             return hasGEPIndex(line, index)
         }
-        guard index == 0 else { return false }
+        guard index == 0, let directStoreValue else { return false }
         return ir.split(separator: "\n").contains { line in
-            line.contains("store") && line.contains("%gc_root_slots") && !line.contains("alloca")
+            line.contains("store i64 \(directStoreValue), ptr %gc_root_slots")
         }
     }
 
@@ -78,7 +80,7 @@ struct GCShadowFrameCodegenTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
 
-        #expect(hasRootSlotReference(ir, name: "gc_param_root_1", index: 0))
+        #expect(hasRootSlotReference(ir, name: "gc_param_root_1", index: 0, directStoreValue: "%1"))
         #expect(hasRootSlotReference(ir, name: "gc_param_root_2", index: 1))
         #expect(hasRootSlotReference(ir, name: "gc_expr_root_\(firstRoot.rawValue)", index: 2))
         #expect(hasRootSlotReference(ir, name: "gc_expr_root_\(secondRoot.rawValue)", index: 3))
