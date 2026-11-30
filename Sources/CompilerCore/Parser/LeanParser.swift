@@ -44,6 +44,11 @@ enum LeanParser {
     private enum WasmBranchDepthFailure: Error {
         case runtimeUnavailable
     }
+    private typealias GCRootFramePlan = @convention(c) (
+        UnsafePointer<UInt32>?, Int,
+        UnsafePointer<UInt32>?, Int,
+        UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
+    ) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -60,6 +65,7 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let wasmBranchDepth: WasmBranchDepth
         let recognizeSymbol: RecognizeSymbol
+        let gcRootFramePlan: GCRootFramePlan
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -187,6 +193,22 @@ enum LeanParser {
         return controlFlowTokenCode(tokens[tokens.count - 1 - offset].kind).rawValue
     }
 
+    private static let readFlatPendingInfixToken: ReadToken = { state, offset in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
+        return pendingInfixTokenCode(tokens[tokens.count - 1 - offset].kind)
+    }
+
+    private static let readSyntaxPendingInfixToken: ReadToken = { state, offset in
+        let tail = state.assumingMemoryBound(to: SyntaxTail.self).pointee
+        guard tail.children.indices.contains(offset) else { return TokenCode.eof.rawValue }
+        let index = tail.children.count - 1 - offset
+        guard case let .token(id) = tail.children[index], let token = tail.arena.token(id) else {
+            return TokenCode.nonToken.rawValue
+        }
+        return pendingInfixTokenCode(token.kind)
+    }
+
     private static let recordCache: RecordCache = { state, start, end, declares in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         for index in start ..< end {
@@ -246,6 +268,7 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
+                  let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -264,7 +287,8 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
-                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self)
+                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
             )
         }
         return nil
@@ -282,8 +306,12 @@ enum LeanParser {
         case 1:
             guard encoded > 0, let depth = Int(exactly: encoded - 1) else {
                 throw WasmBranchDepthFailure.runtimeUnavailable
+            }
             return depth
         default:
+            throw WasmBranchDepthFailure.runtimeUnavailable
+        }
+    }
 
     static func recognizeSymbol(
         _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
@@ -291,6 +319,60 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
+
+    static func gcRootFrameSlots(
+        parameterIndices: [Int],
+        expressionIDs: [Int32]
+    ) -> (parameterSlots: [Int], expressionSlots: [Int])? {
+        guard let bindings,
+              parameterIndices.allSatisfy({ $0 >= 0 && UInt64($0) <= UInt64(UInt32.max) })
+        else { return nil }
+        let parameterValues = parameterIndices.map { UInt32($0) }
+        let expressionValues = expressionIDs.map { UInt32(bitPattern: $0) }
+        var parameterAssignments = Array(repeating: UInt64.max, count: parameterValues.count)
+        var expressionAssignments = Array(repeating: UInt64.max, count: expressionValues.count)
+        let result = parameterValues.withUnsafeBufferPointer { parameters in
+            expressionValues.withUnsafeBufferPointer { expressions in
+                parameterAssignments.withUnsafeMutableBufferPointer { parameterOutput in
+                    expressionAssignments.withUnsafeMutableBufferPointer { expressionOutput in
+                        bindings.gcRootFramePlan(
+                            parameters.baseAddress, parameters.count,
+                            expressions.baseAddress, expressions.count,
+                            parameterOutput.baseAddress, expressionOutput.baseAddress
+                        )
+                    }
+                }
+            }
+        }
+        guard result == 1 else { return nil }
+
+        func decodeSlots(
+            _ assignments: [UInt64], targets: [UInt32], offset: Int, totalCount: Int
+        ) -> [Int]? {
+            guard assignments.count == targets.count else { return nil }
+            var slots: [Int] = []
+            slots.reserveCapacity(assignments.count)
+            for (ordinal, word) in assignments.enumerated() {
+                let target = UInt32(truncatingIfNeeded: word >> 32)
+                let slotWord = UInt32(truncatingIfNeeded: word)
+                guard target == targets[ordinal], let slot = Int(exactly: slotWord),
+                      slot == offset + ordinal, slot < totalCount
+                else { return nil }
+                slots.append(slot)
+            }
+            return slots
+        }
+
+        let totalCount = parameterValues.count + expressionValues.count
+        guard let parameterSlots = decodeSlots(
+            parameterAssignments, targets: parameterValues, offset: 0, totalCount: totalCount
+        ), let expressionSlots = decodeSlots(
+            expressionAssignments, targets: expressionValues,
+            offset: parameterValues.count, totalCount: totalCount
+        ) else { return nil }
+        return (parameterSlots, expressionSlots)
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
@@ -301,6 +383,79 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
+        case pendingInfixOperator
+    }
+
+    struct PendingInfixScan: Equatable {
+        let accepted: Bool
+        let stopOffset: Int
+    }
+
+    private static func decodePendingInfixScan(_ result: UInt, count: Int) -> PendingInfixScan? {
+        guard result != 0, result != UInt.max else { return nil }
+        let encoded = result - 1
+        guard let stopOffset = Int(exactly: encoded >> 1), stopOffset <= count else { return nil }
+        return PendingInfixScan(accepted: encoded & 1 != 0, stopOffset: stopOffset)
+    }
+
+    private static func pendingInfixScan(
+        state: UnsafeMutableRawPointer, reader: ReadToken, count: Int, diagnostics: DiagnosticEngine?,
+        range: SourceRange?
+    ) -> PendingInfixScan? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        let result = bindings.lookahead(
+            state, reader, count, 0, LookaheadOperation.pendingInfixOperator.rawValue, 0
+        )
+        guard let scan = decodePendingInfixScan(result, count: count) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return scan
+    }
+
+    static func pendingInfixScan<C: BidirectionalCollection>(
+        _ tokens: C, diagnostics: DiagnosticEngine? = nil
+    ) -> PendingInfixScan? where C.Element == Token {
+        let range = tokens.last?.rangeIfAvailable
+        let scan: (UnsafeBufferPointer<Token>) -> PendingInfixScan? = { buffer in
+            withUnsafePointer(to: buffer) { state in
+                pendingInfixScan(
+                    state: UnsafeMutableRawPointer(mutating: state), reader: readFlatPendingInfixToken,
+                    count: buffer.count, diagnostics: diagnostics, range: range
+                )
+            }
+        }
+        return tokens.withContiguousStorageIfAvailable(scan) ?? Array(tokens).withUnsafeBufferPointer(scan)
+    }
+
+    static func pendingInfixScan(_ parser: KotlinParser, children: [SyntaxChild]) -> PendingInfixScan? {
+        guard !children.isEmpty else {
+            return PendingInfixScan(accepted: false, stopOffset: 0)
+        }
+        let recent = Array(children.suffix(64))
+        var suffixStart = recent.endIndex
+        while suffixStart > recent.startIndex {
+            guard case let .token(id) = recent[suffixStart - 1], parser.arena.token(id) != nil else { break }
+            suffixStart -= 1
+        }
+        guard suffixStart < recent.endIndex else {
+            return PendingInfixScan(accepted: false, stopOffset: 0)
+        }
+        let trailing = Array(recent[suffixStart...])
+        let tail = SyntaxTail(arena: parser.arena, children: trailing, controlFlow: false)
+        let range = tail.children.reversed().lazy.compactMap { child -> SourceRange? in
+            guard case let .token(id) = child else { return nil }
+            return parser.arena.token(id)?.rangeIfAvailable
+        }.first
+        return withUnsafePointer(to: tail) { state in
+            pendingInfixScan(
+                state: UnsafeMutableRawPointer(mutating: state), reader: readSyntaxPendingInfixToken,
+                count: tail.children.count, diagnostics: parser.diagnostics, range: range
+            )
+        }
     }
 
     private static func lookahead(
@@ -1079,6 +1234,20 @@ enum LeanParser {
         case .keyword(.this), .keyword(.super): .constructorDelegationKeyword
         default: statementBoundaryTokenCode(kind)
         }
+    }
+
+    private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
+        let code: UInt32 = switch kind {
+        case .backtickedIdentifier: 85
+        case .keyword(.this): 86
+        case .keyword(.super): 87
+        case .keyword(.true), .keyword(.false): 88
+        case .keyword(.null): 89
+        case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):
+            controlFlowTokenCode(kind).rawValue
+        default: tokenCode(kind).rawValue
+        }
+        return code | (kind.isLabelName ? 512 : 0)
     }
 
     private static func tokenCode(_ kind: TokenKind) -> TokenCode {
