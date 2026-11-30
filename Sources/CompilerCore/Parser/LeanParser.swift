@@ -244,8 +244,20 @@ enum LeanParser {
         return nil
     }()
 
+    private static func sortedUnique(_ values: [UInt64]) -> [UInt64] {
+        let sorted = values.sorted()
+        var unique: [UInt64] = []
+        unique.reserveCapacity(sorted.count)
+        for value in sorted where unique.last != value {
+            unique.append(value)
+        }
+        return unique
+    }
+
     static func whenCoverage(candidates: [UInt64], covered: [UInt64], hasElse: Bool) -> Bool? {
         guard let bindings else { return nil }
+        let candidates = sortedUnique(candidates)
+        let covered = sortedUnique(covered)
         let result = candidates.withUnsafeBufferPointer { candidateBuffer in
             covered.withUnsafeBufferPointer { coveredBuffer in
                 bindings.whenCoverage(

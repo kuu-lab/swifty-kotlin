@@ -85,7 +85,7 @@ static lean_object *nat_list_from_uint64(const uint64_t *values, size_t count) {
     lean_object *list = lean_box(0);
     for (size_t index = count; index > 0; --index) {
         lean_object *cell = lean_alloc_ctor(1, 2, 0);
-        lean_ctor_set(cell, 0, lean_box((size_t)values[index - 1]));
+        lean_ctor_set(cell, 0, lean_uint64_to_nat(values[index - 1]));
         lean_ctor_set(cell, 1, list);
         list = cell;
     }

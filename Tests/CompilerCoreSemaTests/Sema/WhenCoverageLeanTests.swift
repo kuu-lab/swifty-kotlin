@@ -44,6 +44,42 @@ struct WhenCoverageLeanTests {
             covered: [encodedSymbol],
             hasElse: false
         ) == true)
+
+        let highBitID = UInt64(1) << 63
+        #expect(LeanParser.whenCoverage(
+            candidates: [highBitID],
+            covered: [highBitID],
+            hasElse: false
+        ) == true)
+        #expect(LeanParser.whenCoverage(
+            candidates: [highBitID],
+            covered: [0],
+            hasElse: false
+        ) == false)
+        #expect(LeanParser.whenCoverage(
+            candidates: [UInt64.max],
+            covered: [UInt64.max],
+            hasElse: false
+        ) == true)
+    }
+
+    @Test func testLargeFiniteSetCoverage() {
+        let candidates = (0 ..< 4_096).map { UInt64($0) + 3 }
+        let start = DispatchTime.now().uptimeNanoseconds
+        let result = LeanParser.whenCoverage(
+            candidates: candidates,
+            covered: candidates,
+            hasElse: false
+        )
+        let elapsed = DispatchTime.now().uptimeNanoseconds - start
+
+        #expect(result == true)
+        print("KUU-4812 4096-candidate Lean coverage: \(elapsed / 1_000_000) ms")
+        #expect(LeanParser.whenCoverage(
+            candidates: candidates,
+            covered: Array(candidates.dropLast()),
+            hasElse: false
+        ) == false)
     }
 
     @Test func testBooleanWhenHotPathCostIncludesLeanBridgeConversion() {
