@@ -23,6 +23,7 @@ extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -49,6 +50,9 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
                                                uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_lambda_parameter_ranges(size_t context, size_t count,
                                                         uint8_t preserve_empty, lean_object *world);
+extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
+                                                           uint8_t third, uint8_t fourth,
+                                                           uint8_t fifth, uint8_t count);
 
 static pthread_key_t thread_key;
 
@@ -74,11 +78,26 @@ int kswiftk_lean_parser_init(void) {
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
         return 0;
     }
-    lean_object *result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
-    int ok = lean_io_result_is_ok(result);
-    lean_dec_ref(result);
+    lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
+    int ok = lean_io_result_is_ok(type_arguments_result);
+    lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(symbol_recognition_result);
+    lean_dec_ref(symbol_recognition_result);
     lean_io_mark_end_initialization();
     return ok;
+}
+
+uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
+                                               uint8_t third, uint8_t fourth,
+                                               uint8_t fifth, uint8_t count) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {

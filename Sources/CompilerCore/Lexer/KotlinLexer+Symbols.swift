@@ -1,93 +1,51 @@
 extension KotlinLexer {
     func symbolKind() -> Symbol? {
         guard offset < byteCount() else { return nil }
-        let ch = byte(at: offset)
-        // `!is` and `!in` take precedence over a `!!` token when the second
-        // exclamation mark starts one of those operators. Kotlin rejects
-        // `!!is`/`!!in` without trivia, while `!! is`/`!! in` remain valid.
-        if (starts(with: "!!is", at: offset) || starts(with: "!!in", at: offset)),
-           !isIdentifierContinue(byte(at: offset + 4))
+        let start = offset
+        let encoded = bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) -> UInt64? in
+            guard start < buffer.count else { return nil }
+            let count = UInt8(min(5, buffer.count - start))
+            func byte(_ index: Int) -> UInt8 {
+                index < Int(count) ? buffer[start + index] : 0
+            }
+            return symbolRecognizer(
+                byte(0), byte(1), byte(2), byte(3), byte(4), count
+            )
+        }
+        guard let encoded else { return swiftFallbackSymbolKind(at: start) }
+        guard encoded != 0 else { return nil }
+        let code = Int(encoded & 0xFF) - 1
+        let consumed = Int(encoded >> 8)
+        guard Self.symbolsByLeanCode.indices.contains(code),
+              consumed > 0,
+              consumed <= min(5, byteCount() - start)
+        else {
+            return nil
+        }
+        offset += consumed
+        return Self.symbolsByLeanCode[code]
+    }
+
+    private func swiftFallbackSymbolKind(at start: Int) -> Symbol? {
+        if (starts(with: "!!is", at: start) || starts(with: "!!in", at: start)),
+           !isIdentifierContinue(byte(at: start + 4))
         {
             offset += 1
             return .bang
         }
-        // Preserve the double colon after a nullable callable-reference type;
-        // `?::` is a question mark followed by `::`, not Elvis plus a colon.
-        if starts(with: [0x3F, 0x3A, 0x3A], at: offset) {
+        if starts(with: [0x3F, 0x3A, 0x3A], at: start) {
             offset += 1
             return .question
         }
-        for candidate in Self.symbolsByFirstByte[ch] ?? [] where starts(with: candidate.bytes, at: offset) {
-            offset += candidate.bytes.count
-            return candidate.symbol
-        }
-        if let sym = Self.singleCharSymbols[ch] {
-            offset += 1
-            return sym
+        for symbol in Self.symbolsByLongestSpelling where starts(with: symbol.rawValue, at: start) {
+            offset += symbol.rawValue.utf8.count
+            return symbol
         }
         return nil
     }
 
-    private static let symbolTable: [(String, Symbol)] = [
-        ("..<", .dotDotLt),
-        ("??", .questionQuestion),
-        ("?.", .questionDot),
-        ("?:", .questionColon),
-        ("!!", .bangBang),
-        ("::", .doubleColon),
-        ("=>", .fatArrow),
-        ("->", .arrow),
-        ("&&", .ampAmp),
-        ("||", .barBar),
-        ("===", .tripleEqual),
-        ("!==", .notTripleEqual),
-        ("==", .equalEqual),
-        ("!=", .bangEqual),
-        ("<=", .lessOrEqual),
-        (">=", .greaterOrEqual),
-        ("+=", .plusAssign),
-        ("-=", .minusAssign),
-        ("*=", .starAssign),
-        ("/=", .slashAssign),
-        ("%=", .percentAssign),
-        ("++", .plusPlus),
-        ("--", .minusMinus),
-        ("..", .dotDot),
-    ]
-
-    private static let symbolsByFirstByte: [UInt8: [(bytes: [UInt8], symbol: Symbol)]] = {
-        var grouped: [UInt8: [(bytes: [UInt8], symbol: Symbol)]] = [:]
-        for (literal, symbol) in symbolTable {
-            let bytes = Array(literal.utf8)
-            // Preserve the table's matching order within each prefix group.
-            grouped[bytes[0], default: []].append((bytes, symbol))
-        }
-        return grouped
-    }()
-
-    private static let singleCharSymbols: [UInt8: Symbol] = [
-        0x26: .amp,
-        0x2B: .plus,
-        0x2D: .minus,
-        0x2A: .star,
-        0x2F: .slash,
-        0x25: .percent,
-        0x21: .bang,
-        0x3D: .assign,
-        0x3C: .lessThan,
-        0x3E: .greaterThan,
-        0x2E: .dot,
-        0x2C: .comma,
-        0x3B: .semicolon,
-        0x3A: .colon,
-        0x28: .lParen,
-        0x29: .rParen,
-        0x5B: .lBracket,
-        0x5D: .rBracket,
-        0x7B: .lBrace,
-        0x7D: .rBrace,
-        0x40: .at,
-        0x23: .hash,
-        0x3F: .question,
-    ]
+    private static let symbolsByLeanCode = Symbol.allCases
+    private static let symbolsByLongestSpelling = Symbol.allCases.sorted {
+        $0.rawValue.utf8.count > $1.rawValue.utf8.count
+    }
 }
