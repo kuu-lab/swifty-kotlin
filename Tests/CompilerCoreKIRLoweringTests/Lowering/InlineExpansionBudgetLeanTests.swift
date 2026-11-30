@@ -65,5 +65,22 @@ struct InlineExpansionBudgetLeanTests {
         #expect(!expressionBudget.permitsAdditional(0, outputCount: 0, arena: arena))
     }
 
+    @Test
+    func leanBridgeReturnsVerifiedBudgetDecisions() throws {
+        let enterInput: [UInt64] = [
+            1, 20, 100, 200, 128,
+            0, 0, 0, 7, 0, 1, 0, 0, 0,
+        ]
+        let enterResult = try #require(LeanInlineExpansionBudget.evaluate(enterInput))
+        #expect(enterResult == [1, 1, 1])
+
+        let reentryInput: [UInt64] = [
+            1, 20, 100, 200, 128,
+            1, 1, 0, 7, 0, 1, 0, 0, 1,
+            7,
+        ]
+        let reentryResult = try #require(LeanInlineExpansionBudget.evaluate(reentryInput))
+        #expect(reentryResult == [0, 2, 1])
+    }
 }
 #endif
