@@ -61,6 +61,7 @@ enum LeanParser {
         UnsafePointer<UInt32>?, Int,
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
+    private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -80,6 +81,7 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
+        let controlFlowBlocks: ControlFlowBlocks
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -285,6 +287,7 @@ enum LeanParser {
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -306,7 +309,8 @@ enum LeanParser {
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
-                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self)
+                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self)
             )
         }
         return nil
@@ -457,6 +461,21 @@ enum LeanParser {
 
     static func signedLEB128(_ value: Int64) -> [UInt8]? {
         encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
+    }
+
+    static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings, let instructionWord = input.first,
+              let instructionCount = Int(exactly: instructionWord),
+              instructionCount <= (Int.max - 2) / 5
+        else { return nil }
+        var output = Array(repeating: UInt64.max, count: 2 + instructionCount * 5)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.controlFlowBlocks(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
     }
 
     private enum LookaheadOperation: UInt8 {
