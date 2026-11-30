@@ -81,5 +81,23 @@ extension BuildKIRRegressionTests {
         #expect(literals.isSuperset(of: ["p true", "a false", "t true"]), "\(literals)")
         #expect(literals.isDisjoint(with: ["p false", "a true", "t false", "v 12", "w 12"]), "\(literals)")
     }
+
+    @Test func testBuildKIRUsesSignedIntTagForStringInterpolation() throws {
+        let ctx = try kirContext(from: """
+        fun render(value: Int): String = "v=$value"
+        """)
+        let module = try #require(ctx.kir)
+        let renderFunction = try #require(
+            findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "render" }
+        )
+        #expect(renderFunction.body.contains { instruction in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == runtimeCallee(.anyToString),
+                  arguments.count == 2,
+                  module.arena.expr(arguments[1]) == .intLiteral(14)
+            else { return false }
+            return true
+        })
+    }
 }
 #endif

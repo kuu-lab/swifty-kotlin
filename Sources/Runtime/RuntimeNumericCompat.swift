@@ -5,9 +5,44 @@
     import Glibc
 #endif
 
+private func runtimeCanonicalSignedInt(_ value: Int) -> Int {
+    guard value != runtimeNullSentinelInt else { return value }
+    if runtimeIsRegisteredObjectPointer(UInt(bitPattern: value)) {
+        return value
+    }
+    return Int(Int32(truncatingIfNeeded: value))
+}
+
+private func runtimeSignedIntEqualityValue(_ value: Int) -> Int {
+    guard value != runtimeNullSentinelInt else { return value }
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: value),
+          runtimeIsRegisteredObjectPointer(UInt(bitPattern: pointer))
+    else {
+        return Int(Int32(truncatingIfNeeded: value))
+    }
+    // Value-class tags are nominal identity and must survive until
+    // runtimeValuesEqual compares them. Plain signed-Int boxes are values, so
+    // compare their canonical 32-bit payload even when a wide scalar leaked
+    // into the box through the runtime's raw Int container.
+    guard runtimeValueClassTypeID(rawValue: value) == nil,
+          let intBox = tryCast(pointer, to: RuntimeIntBox.self),
+          intBox.enumClassID == nil,
+          intBox.primitiveTypeBase == RuntimeTypeTokenEncoding.intBase
+    else {
+        return value
+    }
+    return Int(Int32(truncatingIfNeeded: intBox.value))
+}
+
 @_cdecl("kk_any_to_string")
 public func kk_any_to_string(_ value: Int, _ tag: Int) -> UnsafeMutableRawPointer {
     let tag = Int32(truncatingIfNeeded: tag)
+    if tag == 14 {
+        if value == runtimeNullSentinelInt {
+            return runtimeMakeStringPointer("null")
+        }
+        return runtimeMakeStringPointer(String(Int32(truncatingIfNeeded: kk_unbox_int_static(value))))
+    }
     if runtimeIsUnitBox(value) {
         return runtimeMakeStringPointer("kotlin.Unit")
     }
@@ -479,6 +514,8 @@ private func runtimeUnboxedAnyKind(_ tag: Int32) -> Int32 {
         return 4 // Long
     case 9:
         return 12 // UInt
+    case 14:
+        return 1 // Int
     case 10:
         return 13 // UByte
     case 11:
@@ -559,7 +596,11 @@ private func runtimeAnyKind(_ value: Int, _ tag: Int32) -> Int32 {
 
 @_cdecl("kk_any_hashCode")
 public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
-    Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, Int32(truncatingIfNeeded: tag))))
+    let tag32 = Int32(truncatingIfNeeded: tag)
+    if tag32 == 14 {
+        return Int(Int32(truncatingIfNeeded: runtimeCanonicalSignedInt(kk_unbox_int_static(value))))
+    }
+    return Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, tag32)))
 }
 
 func runtimeValueHash(_ value: Int) -> Int {
@@ -584,14 +625,18 @@ func runtimeValueHash(_ value: Int) -> Int {
 public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) -> Int {
     let lhsTag = Int32(truncatingIfNeeded: lhsTag)
     let rhsTag = Int32(truncatingIfNeeded: rhsTag)
+    // Equality must preserve live object handles long enough for nominal
+    // value-class identity to participate in boxed equals.
+    let lhs = lhsTag == 14 ? runtimeSignedIntEqualityValue(lhs) : lhs
+    let rhs = rhsTag == 14 ? runtimeSignedIntEqualityValue(rhs) : rhs
     if let lhsRange = runtimeRangeBox(from: lhs), let rhsRange = runtimeRangeBox(from: rhs) {
         return kk_box_bool(runtimeRangesEqual(lhsRange, rhsRange) ? 1 : 0)
     }
     if let overridden = runtimeObjectEqualsOverride(lhs, rhs) {
         return kk_box_bool(overridden ? 1 : 0)
     }
-    let lhsKind = runtimeAnyKind(lhs, lhsTag)
-    let rhsKind = runtimeAnyKind(rhs, rhsTag)
+    let lhsKind = lhsTag == 14 ? 1 : runtimeAnyKind(lhs, lhsTag)
+    let rhsKind = rhsTag == 14 ? 1 : runtimeAnyKind(rhs, rhsTag)
     if lhsKind != rhsKind {
         return kk_box_bool(0)
     }
