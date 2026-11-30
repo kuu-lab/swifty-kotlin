@@ -81,6 +81,13 @@ struct InlineExpansionBudgetLeanTests {
         ]
         let reentryResult = try #require(LeanInlineExpansionBudget.evaluate(reentryInput))
         #expect(reentryResult == [0, 2, 1])
+
+        let additionalInput: [UInt64] = [
+            4, 20, 1, 1, 128,
+            0, 0, 0, 0, 0, 0, 0, 2, 0,
+        ]
+        let additionalResult = try #require(LeanInlineExpansionBudget.evaluate(additionalInput))
+        #expect(additionalResult == [0])
     }
 }
 #endif
