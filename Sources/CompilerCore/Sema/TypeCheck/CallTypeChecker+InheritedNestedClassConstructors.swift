@@ -39,6 +39,7 @@ extension CallTypeChecker {
         for classID: SymbolID,
         to candidates: inout [SymbolID],
         typeNameCompanionInvokeCandidates: Set<SymbolID>,
+        usageRange: SourceRange,
         ctx: TypeInferenceContext
     ) -> (visible: [SymbolID], invisible: [SemanticSymbol]) {
         let sema = ctx.sema
@@ -54,7 +55,7 @@ extension CallTypeChecker {
             return ([], [])
         }
 
-        let (ctorVis, ctorInvis) = ctx.filterByVisibility(ctorSymbols)
+        let (ctorVis, ctorInvis) = ctx.filterByVisibility(ctorSymbols, usageRange: usageRange)
         let constructorParameterTypes = ctorVis.compactMap {
             sema.symbols.functionSignature(for: $0)?.parameterTypes
         }

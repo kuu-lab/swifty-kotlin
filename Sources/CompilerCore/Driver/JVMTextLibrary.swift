@@ -196,6 +196,21 @@ extension JVMProgramBuilder {
         let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
         for file in ast.files {
             let path = context.sourceManager.path(of: file.fileID)
+            if path == "<kswiftk-jvm>/safe-continuation.kt" {
+                try visit(file.topLevelDecls, path: path)
+                for id in file.topLevelDecls {
+                    guard case .classDecl = ast.arena.decl(id),
+                          let symbol = sema.bindings.declSymbol(for: id),
+                          let declaration = sema.symbols.symbol(symbol) else { continue }
+                    for constructor in sema.symbols.lookupAll(
+                        fqName: declaration.fqName + [context.interner.intern("<init>")]
+                    ) {
+                        if let method = textLibraryMethods[constructor]?.method {
+                            methods[constructor] = method
+                        }
+                    }
+                }
+            }
             if path == "<kswiftk-jvm>/kotlin-time-duration.kt" {
                 for id in file.topLevelDecls {
                     guard case let .classDecl(duration) = ast.arena.decl(id),
@@ -655,6 +670,13 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try convert(receiver, to: resultType))
         }
         let method = entry.method
+        if method.isStatic, entry.adaptation == nil, entry.extensionReceiver == .char,
+           let target = try charNumericConversionTarget(binding.chosenCallee, args: args) {
+            guard let char = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id) else {
+                throw fail("Missing JVM Char conversion receiver.", id)
+            }
+            return JVMIntrinsicResult(value: try convert(char, to: target))
+        }
         if method.owner == "java/lang/Comparable", method.name == "compareTo", let receiver,
            case .memberCall = arena.expr(id), case let .nameRef(name, _) = arena.expr(receiver),
            let local = scopes.reversed().compactMap({ $0[name] }).first,

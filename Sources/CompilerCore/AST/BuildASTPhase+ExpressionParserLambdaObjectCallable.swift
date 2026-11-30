@@ -79,7 +79,8 @@ extension BuildASTPhase.ExpressionParser {
                 guard let typeToken = entryParser.current(),
                       let superType = entryParser.parseTypeReference(
                         typeToken.range,
-                        allowFunctionType: true
+                        allowFunctionType: true,
+                        recursionDepth: 0
                       )
                 else {
                     index = headerTokens.startIndex + entryStart

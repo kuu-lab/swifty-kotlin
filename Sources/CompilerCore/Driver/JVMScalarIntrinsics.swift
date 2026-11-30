@@ -6,6 +6,21 @@ extension JVMFunctionBuilder {
         "toLong": .long, "toFloat": .float, "toDouble": .double,
         "toUByte": .ubyte, "toUShort": .ushort, "toUInt": .uint, "toULong": .ulong,
     ]
+
+    func charNumericConversionTarget(_ symbolID: SymbolID, args: [CallArgument]) throws -> JVMValueType? {
+        guard args.isEmpty,
+              let symbol = program.sema.symbols.symbol(symbolID),
+              let signature = program.sema.symbols.functionSignature(for: symbolID),
+              signature.parameterTypes.isEmpty,
+              let receiverType = signature.receiverType,
+              try program.type(receiverType) == .char else { return nil }
+        let name = context.interner.resolve(symbol.name)
+        guard symbol.fqName.map(context.interner.resolve) == ["kotlin", name],
+              let target = Self.numericConversions[name],
+              [.byte, .short, .long].contains(target) else { return nil }
+        return target
+    }
+
     // The consumer contracts declare these as `null!!` stubs, so they must be inlined.
     static let charSurrogateConstants: [String: Int32] = [
         "MIN_HIGH_SURROGATE": 0xD800, "MAX_HIGH_SURROGATE": 0xDBFF,

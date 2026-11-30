@@ -424,6 +424,7 @@
     {
       "path": "declarations/Numbers.kt",
       "virtualPath": "<kswiftk-jvm>/numbers.kt",
+      "runtimeFacade": "kotlin/NumbersKt",
       "excludeFromStdlibBuild": false
     },
     {
@@ -652,6 +653,11 @@
     {
       "path": "declarations/Coroutines.kt",
       "virtualPath": "<kswiftk-jvm>/coroutines.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "declarations/SafeContinuation.kt",
+      "virtualPath": "<kswiftk-jvm>/safe-continuation.kt",
       "excludeFromStdlibBuild": true
     },
     {
