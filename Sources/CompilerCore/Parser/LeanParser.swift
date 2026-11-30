@@ -285,8 +285,8 @@ enum LeanParser {
         else { return nil }
         let parameterValues = parameterIndices.map { UInt32($0) }
         let expressionValues = expressionIDs.map { UInt32(bitPattern: $0) }
-        var parameterAssignments = Array(repeating: UInt64(0), count: parameterValues.count)
-        var expressionAssignments = Array(repeating: UInt64(0), count: expressionValues.count)
+        var parameterAssignments = Array(repeating: UInt64.max, count: parameterValues.count)
+        var expressionAssignments = Array(repeating: UInt64.max, count: expressionValues.count)
         let result = parameterValues.withUnsafeBufferPointer { parameters in
             expressionValues.withUnsafeBufferPointer { expressions in
                 parameterAssignments.withUnsafeMutableBufferPointer { parameterOutput in
