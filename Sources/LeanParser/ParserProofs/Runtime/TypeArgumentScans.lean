@@ -50,9 +50,8 @@ theorem enumEntryAfterAnnotationsUsesFirstNonAnnotation
     (notAnnotation : (input.get last).kind ≠ .at)
     (enough : steps ≤ input.count - start + 1) :
     enumEntryAfterAnnotations input start = enumEntryNameAt input last := by
-  have fuel : input.count - start + 1 = steps + (input.count - start + 1 - steps) := by omega
   unfold enumEntryAfterAnnotations
-  rw [fuel, skipAnnotationsStopsAtFirstNonAnnotation path notAnnotation]
+  rw [(Nat.add_sub_of_le enough).symm, skipAnnotationsStopsAtFirstNonAnnotation path notAnnotation]
   simp [atSign]
 
 theorem enumEntryRejectsMissingAnnotationName
@@ -61,9 +60,8 @@ theorem enumEntryRejectsMissingAnnotationName
     (missing : (input.get (annotationName input (index + 1))).identifierLike = false)
     (enough : steps < input.count - start + 1) :
     enumEntryAfterAnnotations input start = false := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   unfold enumEntryAfterAnnotations
-  rw [fuel, skipAnnotationsThroughPath path]
+  rw [positiveFuelAfterSteps enough, skipAnnotationsThroughPath path]
   simp [skipAnnotations, atSign, annotationTailRequiresName missing]
 
 theorem enumEntryRejectsAnnotationListEndingAtEOF
@@ -83,11 +81,10 @@ theorem enumEntryRejectsAnnotationTailReachingEOF
     (eof : (input.get endIndex).kind = .eof)
     (enough : steps < input.count - start + 1) :
     enumEntryAfterAnnotations input start = false := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   have stopped : skipAnnotations input endIndex (input.count - start - steps) = (some endIndex, none) := by
     cases input.count - start - steps <;> simp [skipAnnotations, eof]
   unfold enumEntryAfterAnnotations
-  rw [fuel, skipAnnotationsThroughPath path]
+  rw [positiveFuelAfterSteps enough, skipAnnotationsThroughPath path]
   simp [first, skipAnnotations, atSign, tail, stopped, enumEntryNameAt, eof]
 
 inductive ConstructorPrefixStep where
@@ -149,9 +146,8 @@ theorem primaryConstructorHeaderAtFirstNonPrefixIff
     (enough : steps < input.count - start + 1) :
     startsPrimaryConstructorHeader input start = true ↔
       (input.get last).constructorKeyword = true ∧ (input.get (last + 1)).kind = .openParen := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   unfold startsPrimaryConstructorHeader
-  rw [fuel, scanConstructorPrefixStopsAtFirstNonPrefix path notAnnotation notModifier]
+  rw [positiveFuelAfterSteps enough, scanConstructorPrefixStopsAtFirstNonPrefix path notAnnotation notModifier]
   simp [constructorHeaderAt, notEOF]
 
 theorem primaryConstructorRejectsMissingAnnotationName
@@ -160,9 +156,8 @@ theorem primaryConstructorRejectsMissingAnnotationName
     (missing : (input.get (annotationName input (index + 1))).identifierLike = false)
     (enough : steps < input.count - start + 1) :
     startsPrimaryConstructorHeader input start = false := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   unfold startsPrimaryConstructorHeader
-  rw [fuel, scanConstructorPrefixThroughPath path]
+  rw [positiveFuelAfterSteps enough, scanConstructorPrefixThroughPath path]
   simp [scanConstructorPrefix, constructorPrefixStep, atSign, annotationTailRequiresName missing]
 
 theorem primaryConstructorRejectsAnnotationTailReachingEOF
@@ -172,9 +167,8 @@ theorem primaryConstructorRejectsAnnotationTailReachingEOF
     (eof : (input.get endIndex).kind = .eof)
     (enough : steps < input.count - start + 1) :
     startsPrimaryConstructorHeader input start = false := by
-  have fuel : input.count - start + 1 = steps + (input.count - start - steps + 1) := by omega
   unfold startsPrimaryConstructorHeader
-  rw [fuel, scanConstructorPrefixThroughPath path]
+  rw [positiveFuelAfterSteps enough, scanConstructorPrefixThroughPath path]
   simp only [scanConstructorPrefix, constructorPrefixStep, atSign, tail]
   cases input.count - start - steps <;> simp [scanConstructorPrefix, constructorPrefixStep, constructorHeaderAt, eof]
 
@@ -434,6 +428,8 @@ def decodeKind : UInt8 → Kind
   | 74 => .loopKeyword | 75 => .whenKeyword | 76 => .softWhenKeyword | 77 => .companionNameKeyword
   | 78 => .whereKeyword | 79 => .constructorDelegationKeyword | 80 => .nonToken
   | 81 => .ifKeyword | 82 => .forKeyword | 83 => .whileKeyword | 84 => .doKeyword | 85 => .tryKeyword
+  | 86 => .backtickedIdentifier | 87 => .thisKeyword | 88 => .superKeyword
+  | 89 => .booleanLiteral | 90 => .nullLiteral
   | _ => .other
 
 @[extern "kswiftk_lean_read_token"]

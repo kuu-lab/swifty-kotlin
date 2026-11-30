@@ -4,6 +4,11 @@ set_option warningAsError true
 
 namespace TypeArguments.FFI
 
+theorem positiveFuelAfterSteps {base steps : Nat}
+    (enough : steps < base + 1) :
+    base + 1 = steps + (base - steps + 1) := by
+  omega
+
 inductive Kind where
   | other | openAngle | closeAngle | at | dot | colon
   | openParen | closeParen | openBracket | closeBracket | openBrace | closeBrace
@@ -21,6 +26,7 @@ inductive Kind where
   | loopKeyword | whenKeyword | softWhenKeyword | companionNameKeyword | whereKeyword
   | constructorDelegationKeyword | nonToken
   | ifKeyword | forKeyword | whileKeyword | doKeyword | tryKeyword
+  | backtickedIdentifier | thisKeyword | superKeyword | booleanLiteral | nullLiteral
   deriving DecidableEq
 
 structure LexToken where

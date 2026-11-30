@@ -230,197 +230,15 @@ extension KotlinParser {
     }
 
     func endsWithPendingInfixOperator(_ children: [SyntaxChild]) -> Bool {
-        let trailing = trailingTokens(of: children, limit: 64)
-        return Self.endsWithPendingInfixOperator(trailing[...])
+        LeanParser.pendingInfixScan(self, children: children)?.accepted ?? false
     }
 
-    /// An infix chain alternates operands and operator names
-    /// (`a or b shl c`), so the tail of a statement is a *pending* infix
-    /// operator exactly when the trailing run of operand / identifier tokens
-    /// has even length and ends in an identifier: `x = a or` (2) is pending,
-    /// `x = a or b` (3) is complete. Parenthesized / indexed groups count as
-    /// one operand together with their call target and qualified receiver; a group that
-    /// is an `if (...)` / `when (...)` condition ends the run, so
-    /// `if (c) foo` is a branch body rather than a pending `foo` operator.
-    static func endsWithPendingInfixOperator<C: BidirectionalCollection>(_ tokens: C) -> Bool
+    static func endsWithPendingInfixOperator<C: BidirectionalCollection>(
+        _ tokens: C, diagnostics: DiagnosticEngine? = nil
+    ) -> Bool
         where C.Element == Token
     {
-        guard let last = tokens.last else {
-            return false
-        }
-        // A trailing symbolic operator or member-access separator can never
-        // complete a statement — `a ||`, `x +`, `foo.`, `a is` all require a
-        // following operand, so a newline after them continues the expression
-        // rather than starting a new one.
-        // Bare `<`/`>` are excluded: they also close type-argument lists
-        // (`is List<Int>`), which legitimately end a condition or statement.
-        switch last.kind {
-        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
-             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
-             .symbol(.tripleEqual), .symbol(.notTripleEqual),
-             .symbol(.lessOrEqual), .symbol(.greaterOrEqual),
-             .symbol(.ampAmp), .symbol(.barBar), .symbol(.questionColon),
-             .symbol(.dotDot), .symbol(.dotDotLt), .symbol(.dot),
-             .symbol(.questionDot), .symbol(.doubleColon):
-            return true
-        case .keyword(.is), .keyword(.in):
-            return true
-        default:
-            break
-        }
-        guard case .identifier = last.kind else {
-            return false
-        }
-        let lastIndex = tokens.index(before: tokens.endIndex)
-        if lastIndex > tokens.startIndex {
-            let beforeLast = tokens[tokens.index(before: lastIndex)].kind
-            if beforeLast == .symbol(.dot) || beforeLast == .symbol(.questionDot) || beforeLast == .symbol(.doubleColon) {
-                return false
-            }
-        }
-        var runLength = 0
-        var index = tokens.endIndex
-        while index > tokens.startIndex {
-            let current = tokens.index(before: index)
-            let token = tokens[current]
-            if token.kind.isLabelName, current > tokens.startIndex {
-                let at = tokens.index(before: current)
-                if tokens[at].kind == .symbol(.at) {
-                    if at > tokens.startIndex {
-                        let receiver = tokens.index(before: at)
-                        if tokens[receiver].kind == .keyword(.this) || tokens[receiver].kind == .keyword(.super) {
-                            runLength += 1
-                            index = receiver
-                            continue
-                        }
-                    }
-                    return runLength >= 2 && runLength.isMultiple(of: 2)
-                }
-            }
-            switch token.kind {
-            case .identifier, .backtickedIdentifier,
-                 .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
-                 .floatLiteral, .doubleLiteral, .charLiteral,
-                 .keyword(.this), .keyword(.true), .keyword(.false), .keyword(.null):
-                runLength += 1
-                index = postfixOperandStart(in: tokens, endingAt: current)
-            case .symbol(.bangBang):
-                // `!!` is a postfix on the operand that precedes it, not a
-                // separate alternation element. Skip it so `a!! or b`
-                // keeps operand parity.
-                index = current
-            case .symbol(.rParen), .symbol(.rBracket):
-                let open: TokenKind = token.kind == .symbol(.rParen) ? .symbol(.lParen) : .symbol(.lBracket)
-                guard matchingOpenIndex(in: tokens, closingAt: current, open: open, close: token.kind) != nil else {
-                    return false
-                }
-                if token.kind == .symbol(.rParen), endsWithControlFlowCondition(tokens[tokens.startIndex ... current]) {
-                    return runLength >= 2 && runLength.isMultiple(of: 2)
-                }
-                runLength += 1
-                index = postfixOperandStart(in: tokens, endingAt: current)
-            default:
-                return runLength >= 2 && runLength.isMultiple(of: 2)
-            }
-        }
-        return runLength >= 2 && runLength.isMultiple(of: 2)
-    }
-
-    private static func postfixOperandStart<C: BidirectionalCollection>(
-        in tokens: C, endingAt end: C.Index
-    ) -> C.Index where C.Element == Token {
-        var start = end
-        var current = end
-
-        if tokens[current].kind == .symbol(.bangBang), current > tokens.startIndex {
-            return postfixOperandStart(in: tokens, endingAt: tokens.index(before: current))
-        }
-
-        if tokens[current].kind == .symbol(.rParen) || tokens[current].kind == .symbol(.rBracket) {
-            let open: TokenKind = tokens[current].kind == .symbol(.rParen) ? .symbol(.lParen) : .symbol(.lBracket)
-            guard let openIndex = matchingOpenIndex(in: tokens, closingAt: current, open: open, close: tokens[current].kind) else {
-                return end
-            }
-            start = openIndex
-            current = openIndex
-
-            // A `(`/`[` group is a call-argument or index postfix only when
-            // the token in front of the opener completes an operand (`f()`,
-            // `a.b()`, `a[i]`). After an infix *name* the group is the next
-            // operand instead — `a or (b)` keeps `or` in the name slot and
-            // `(b)` as its operand. Checking operand position rather than
-            // only `.`-adjacency keeps an unqualified `f()` receiver inside
-            // one operand; otherwise `x = f() or y` counts `f` and `()`
-            // separately, flips the pending-infix parity, and swallows the
-            // next statement.
-            if current > tokens.startIndex,
-               isOperandEnd(in: tokens, endingAt: tokens.index(before: current))
-            {
-                let target = tokens.index(before: current)
-                start = postfixOperandStart(in: tokens, endingAt: target)
-                current = start
-            }
-        }
-
-        while current > tokens.startIndex {
-            let prev = tokens.index(before: current)
-            switch tokens[prev].kind {
-            case .symbol(.bangBang):
-                current = prev
-                start = prev
-            case .symbol(.dot), .symbol(.questionDot):
-                guard prev > tokens.startIndex else { break }
-                let receiverEnd = tokens.index(before: prev)
-                let receiverStart = postfixOperandStart(in: tokens, endingAt: receiverEnd)
-                current = receiverStart
-                start = receiverStart
-            default:
-                return start
-            }
-        }
-
-        return start
-    }
-
-    private static func isOperandEnd<C: BidirectionalCollection>(
-        in tokens: C, endingAt end: C.Index
-    ) -> Bool where C.Element == Token {
-        switch tokens[end].kind {
-        case .identifier, .backtickedIdentifier:
-            guard end > tokens.startIndex else { return true }
-            return !isOperandEnd(in: tokens, endingAt: tokens.index(before: end))
-        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
-             .floatLiteral, .doubleLiteral, .charLiteral,
-             .stringQuote, .rawStringQuote, .multiDollarStringQuote,
-             .multiDollarRawStringQuote, .templateExprEnd,
-             .keyword(.this), .keyword(.super), .keyword(.true),
-             .keyword(.false), .keyword(.null),
-             .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace),
-             .symbol(.bangBang):
-            return true
-        default:
-            return false
-        }
-    }
-
-    private static func matchingOpenIndex<C: BidirectionalCollection>(
-        in tokens: C, closingAt closeIndex: C.Index, open: TokenKind, close: TokenKind
-    ) -> C.Index? where C.Element == Token {
-        var depth = 0
-        var index = closeIndex
-        while true {
-            let kind = tokens[index].kind
-            if kind == close {
-                depth += 1
-            } else if kind == open {
-                depth -= 1
-                if depth == 0 {
-                    return index
-                }
-            }
-            guard index > tokens.startIndex else { return nil }
-            index = tokens.index(before: index)
-        }
+        LeanParser.pendingInfixScan(tokens, diagnostics: diagnostics)?.accepted ?? false
     }
 
     func endsWithControlFlowCondition(_ children: [SyntaxChild]) -> Bool {
@@ -431,20 +249,6 @@ extension KotlinParser {
         _ tokens: C, diagnostics: DiagnosticEngine? = nil
     ) -> Bool where C.Element == Token {
         LeanParser.endsWithControlFlowCondition(tokens, diagnostics: diagnostics)
-    }
-
-    private func trailingTokens(of children: [SyntaxChild], limit: Int) -> [Token] {
-        var collected: [Token] = []
-        for child in children.reversed() {
-            guard case let .token(tokenID) = child, let token = arena.token(tokenID) else {
-                break
-            }
-            collected.append(token)
-            if collected.count == limit {
-                break
-            }
-        }
-        return collected.reversed()
     }
 
     var invalidRange: SourceRange {

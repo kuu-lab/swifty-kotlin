@@ -17,11 +17,23 @@ typedef struct {
     emit_file_item_fn emit_file_item;
 } parser_callbacks;
 
+typedef struct {
+    const uint32_t *parameter_indices;
+    const uint32_t *expression_ids;
+    uint64_t *parameter_assignments;
+    uint64_t *expression_assignments;
+    size_t parameter_count;
+    size_t expression_count;
+} gc_root_plan_callbacks;
+
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
+                                                            size_t expression_count, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -86,6 +98,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(symbol_recognition_result);
     lean_dec_ref(symbol_recognition_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *gc_root_result = initialize_ParserProofs_Runtime_GCRootFramePlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(gc_root_result);
+    lean_dec_ref(gc_root_result);
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -97,6 +115,63 @@ uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
         return UINT64_MAX;
     }
     return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
+}
+
+uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {
+    gc_root_plan_callbacks *callbacks = (gc_root_plan_callbacks *)context;
+    if (ordinal >= callbacks->parameter_count) return 0;
+    return callbacks->parameter_indices[ordinal];
+}
+
+uint32_t kswiftk_lean_gc_root_expression_at(size_t context, size_t ordinal) {
+    gc_root_plan_callbacks *callbacks = (gc_root_plan_callbacks *)context;
+    if (ordinal >= callbacks->expression_count) return 0;
+    return callbacks->expression_ids[ordinal];
+}
+
+lean_object *kswiftk_lean_gc_root_write_parameter_assignment(
+    size_t context, size_t ordinal, uint64_t assignment, lean_object *world) {
+    (void)world;
+    gc_root_plan_callbacks *callbacks = (gc_root_plan_callbacks *)context;
+    if (ordinal < callbacks->parameter_count) {
+        callbacks->parameter_assignments[ordinal] = assignment;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+lean_object *kswiftk_lean_gc_root_write_expression_assignment(
+    size_t context, size_t ordinal, uint64_t assignment, lean_object *world) {
+    (void)world;
+    gc_root_plan_callbacks *callbacks = (gc_root_plan_callbacks *)context;
+    if (ordinal < callbacks->expression_count) {
+        callbacks->expression_assignments[ordinal] = assignment;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static uint64_t unpack_gc_root_plan_result(lean_object *result) {
+    uint64_t status = lean_io_result_is_ok(result)
+        ? lean_unbox_uint64(lean_io_result_get_value(result))
+        : UINT64_MAX;
+    lean_dec_ref(result);
+    return status;
+}
+
+uint64_t kswiftk_lean_gc_root_frame_plan(
+    const uint32_t *parameter_indices, size_t parameter_count,
+    const uint32_t *expression_ids, size_t expression_count,
+    uint64_t *parameter_assignments, uint64_t *expression_assignments) {
+    if (!prepare_thread()) return UINT64_MAX;
+    gc_root_plan_callbacks callbacks = {
+        .parameter_indices = parameter_indices,
+        .expression_ids = expression_ids,
+        .parameter_assignments = parameter_assignments,
+        .expression_assignments = expression_assignments,
+        .parameter_count = parameter_count,
+        .expression_count = expression_count
+    };
+    return unpack_gc_root_plan_result(kswiftk_lean_gc_root_frame_plan_compute(
+        (size_t)&callbacks, parameter_count, expression_count, lean_io_mk_world()));
 }
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {

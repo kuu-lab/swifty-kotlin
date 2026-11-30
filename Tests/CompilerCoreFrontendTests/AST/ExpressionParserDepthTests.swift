@@ -21,9 +21,16 @@ struct ExpressionParserDepthTests {
         let expression = makeParenthesizedExpression(
             depth: (BuildASTPhase.ExpressionParser.maxRecursionDepth / 3) - 1
         )
-        let (_, ctx) = try buildASTModule(from: "fun make() = \(expression)", includeStdlib: false)
+        let (ast, ctx) = try buildASTModule(from: "fun make() = \(expression)", includeStdlib: false)
 
         #expect(ctx.errorDiagnostics.isEmpty, "Got: \(ctx.errorDiagnostics)")
+
+        let function = try #require(firstFunDecl(named: "make", in: ast, interner: ctx.interner))
+        guard case let .expr(body, _) = function.body,
+              case .intLiteral(1, _) = ast.arena.expr(body) else {
+            Issue.record("Expected make to retain its expression body")
+            return
+        }
     }
 
     @Test("Nested anonymous object constructor arguments share expression recursion depth")
