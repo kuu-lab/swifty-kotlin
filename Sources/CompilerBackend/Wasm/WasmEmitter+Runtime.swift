@@ -4443,6 +4443,13 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.i64And)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32And)
+        // Tag 14 is always a raw signed Int on wasm (integer boxing is the
+        // identity there), so an address-valued bit pattern is a collision,
+        // not an object reference to inspect.
+        code.localGet(1)
+        code.i64Const(14)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
@@ -4478,7 +4485,8 @@ enum WasmRuntimeHelpers {
         // [dataEnd, heap) carrying the string typeID are already their own
         // string — covers tag-1 dispatch of collection string elements
         // (`setOf("a","b").joinToString("+")` → "a+b", not raw addresses).
-        // UInt and ULong tags carry raw integers even at valid heap addresses.
+        // UInt, ULong, and signed-Int tags carry raw integers even at valid
+        // heap addresses.
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
         code.op(WasmOpcode.i64GeU)
@@ -4486,7 +4494,7 @@ enum WasmRuntimeHelpers {
         code.globalGet(ctx.heapGlobal)
         code.op(WasmOpcode.i64LtU)
         code.op(WasmOpcode.i32And)
-        for tag: Int64 in [7, 9] {
+        for tag: Int64 in [7, 9, 14] {
             code.localGet(1)
             code.i64Const(tag)
             code.op(WasmOpcode.i64Ne)
