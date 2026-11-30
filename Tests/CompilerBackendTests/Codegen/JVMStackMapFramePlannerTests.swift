@@ -47,4 +47,17 @@ struct JVMStackMapFramePlannerTests {
         }
     }
 
+    @Test
+    func leanPlannerHandlesMaximumDenseFrameInput() throws {
+        let pcs = (0..<65_535).map(UInt64.init)
+        let frames = try #require(LeanStackMapFramePlanner.frames(pcs))
+        #expect(frames.count == pcs.count)
+        #expect(frames.first?.pc == 0)
+        #expect(frames.last?.pc == 65_534)
+        var previous = -1
+        for frame in frames {
+            #expect(previous + frame.delta + 1 == frame.pc)
+            previous = frame.pc
+        }
+    }
 }
