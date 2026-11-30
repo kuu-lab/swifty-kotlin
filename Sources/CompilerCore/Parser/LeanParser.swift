@@ -23,6 +23,7 @@ enum LeanParser {
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
+    private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -54,6 +55,7 @@ enum LeanParser {
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
         let scanSupertypeHeader: ScanSupertypeHeader
+        let recognizeSymbol: RecognizeSymbol
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -282,6 +284,7 @@ enum LeanParser {
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let scanSupertypeHeader = dlsym(handle, "kswiftk_lean_parser_scan_supertype_header"),
+                  let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -299,11 +302,20 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
-                scanSupertypeHeader: unsafeBitCast(scanSupertypeHeader, to: ScanSupertypeHeader.self)
+                scanSupertypeHeader: unsafeBitCast(scanSupertypeHeader, to: ScanSupertypeHeader.self),
+                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self)
             )
         }
         return nil
     }()
+
+    static func recognizeSymbol(
+        _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
+        count: UInt8
+    ) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
