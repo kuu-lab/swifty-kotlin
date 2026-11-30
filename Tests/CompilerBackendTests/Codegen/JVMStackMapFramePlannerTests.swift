@@ -17,6 +17,13 @@ struct JVMStackMapFramePlannerTests {
     }
 
     @Test
+    func leanPlannerTreatsPCsAsASet() throws {
+        let frames = try #require(LeanStackMapFramePlanner.frames([3, 3, 9, 3, 9]))
+        #expect(frames.map(\.pc) == [3, 9])
+        #expect(frames.map(\.delta) == [3, 5])
+    }
+
+    @Test
     func leanPlannerPreservesSeededFrameSets() throws {
         var state = UInt64(0x9E3779B97F4A7C15)
         func next() -> UInt64 {
@@ -39,4 +46,5 @@ struct JVMStackMapFramePlannerTests {
             })
         }
     }
+
 }
