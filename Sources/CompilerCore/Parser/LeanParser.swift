@@ -17,6 +17,9 @@ enum LeanParser {
         ParseFileItem, EmitFileItem, Int, Int, UInt32
     ) -> UInt64
     private typealias CanStart = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8) -> Int32
+    private typealias FunctionParameterBoundary = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int, Int, Int
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
@@ -37,6 +40,7 @@ enum LeanParser {
     private struct Bindings: Sendable {
         let parseFile: ParseFile
         let canStart: CanStart
+        let functionParameterBoundary: FunctionParameterBoundary
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -100,6 +104,13 @@ enum LeanParser {
     private static let readPropertyTailToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
+    }
+
+    private static let readFunctionParameterToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let token = tokens[index]
+        return tokenCode(token.kind).rawValue | (token.kind.isLabelName ? 512 : 0)
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
@@ -224,6 +235,7 @@ enum LeanParser {
             guard let initialize = dlsym(handle, "kswiftk_lean_parser_init"),
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
+                  let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -240,6 +252,7 @@ enum LeanParser {
             return Bindings(
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
+                functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -802,6 +815,32 @@ enum LeanParser {
             )
         }
         return decodeScan(result, parser: parser)
+    }
+
+    static func nextFunctionParameterBoundary(
+        in tokens: [Token], from start: Int, to end: Int
+    ) -> (separator: Int, typeStart: Int, hasComma: Bool)? {
+        guard let bindings, start >= 0, start <= end, end <= tokens.count,
+              end < Int(UInt32.max)
+        else {
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.functionParameterBoundary(
+                    UnsafeMutableRawPointer(mutating: state), readFunctionParameterToken,
+                    buffer.count, start, end
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let separator = Int(exactly: UInt32(truncatingIfNeeded: result >> 32)),
+              let typeStart = Int(exactly: UInt32(truncatingIfNeeded: result)),
+              start <= separator, separator <= end, start <= typeStart, typeStart <= separator
+        else {
+            return nil
+        }
+        return (separator, typeStart, separator < end)
     }
 
     private enum DeclarationScanMode: UInt8 {
