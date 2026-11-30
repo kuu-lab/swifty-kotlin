@@ -24,6 +24,7 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -58,6 +59,7 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
+        let computeStackMapFrames: ComputeStackMapFrames
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -260,6 +262,7 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -278,7 +281,8 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
-                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self)
             )
         }
         return nil
@@ -343,6 +347,27 @@ enum LeanParser {
             offset: parameterValues.count, totalCount: totalCount
         ) else { return nil }
         return (parameterSlots, expressionSlots)
+    }
+
+    static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
+        guard let bindings else { return nil }
+        if pcs.isEmpty { return [] }
+        var output = Array(repeating: UInt64.max, count: pcs.count * 2)
+        let count = pcs.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { frames in
+                bindings.computeStackMapFrames(input.baseAddress!, pcs.count, frames.baseAddress!, pcs.count)
+            }
+        }
+        guard count == pcs.count else { return nil }
+        var frames: [(pc: Int, delta: Int)] = []
+        frames.reserveCapacity(count)
+        for index in 0..<count {
+            let pc = output[index * 2]
+            let delta = output[index * 2 + 1]
+            guard pc <= UInt64(Int.max), delta <= UInt64(Int.max) else { return nil }
+            frames.append((pc: Int(pc), delta: Int(delta)))
+        }
+        return frames
     }
 
     private enum LookaheadOperation: UInt8 {
