@@ -45,7 +45,12 @@ struct VisibilityChecker {
         }
         if let parent = symbols.parentSymbol(for: symbol.id),
            let owner = symbols.symbol(parent),
-           !isAccessible(owner, fromFile: accessFileID, enclosingClass: enclosingClass) {
+           !isAccessible(
+                owner,
+                fromFile: accessFileID,
+                enclosingClass: enclosingClass,
+                usageRange: usageRange
+           ) {
             return false
         }
         // An implicit constructor inherits the effective visibility of its
@@ -55,7 +60,12 @@ struct VisibilityChecker {
         if symbol.flags.contains(.constructorVisibilityInherited),
            let parent = symbols.parentSymbol(for: symbol.id),
            let ownerSymbol = symbols.symbol(parent) {
-            return isAccessible(ownerSymbol, fromFile: accessFileID, enclosingClass: enclosingClass)
+            return isAccessible(
+                ownerSymbol,
+                fromFile: accessFileID,
+                enclosingClass: enclosingClass,
+                usageRange: usageRange
+            )
         }
         switch symbol.visibility {
         case .public:
@@ -110,7 +120,12 @@ struct VisibilityChecker {
             }
             if symbol.flags.contains(.constructorVisibilityInherited),
                let ownerSymbol = symbols.symbol(ownerClass) {
-                return isAccessible(ownerSymbol, fromFile: accessFileID, enclosingClass: enclosingClass)
+                return isAccessible(
+                    ownerSymbol,
+                    fromFile: accessFileID,
+                    enclosingClass: enclosingClass,
+                    usageRange: usageRange
+                )
             }
             guard let enclosingClass else {
                 return false

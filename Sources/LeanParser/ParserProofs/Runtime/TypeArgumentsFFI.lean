@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.LexerByteScans
+import ParserProofs.Runtime.WhereClauseScans
 
 set_option warningAsError true
 
