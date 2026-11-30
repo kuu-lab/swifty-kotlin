@@ -43,7 +43,7 @@ struct CancellableContinuationLoweringTests {
         fun wrapped(block: (Int) -> Int): (Int) -> Int = { value -> block(value) }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ThrowingCallback", emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "ThrowingCallback", emit: .kirDump, includeStdlib: false)
             try runToLowering(ctx)
             let module = try #require(ctx.kir)
             let adapterCalls = findAllKIRFunctions(in: module).filter {
