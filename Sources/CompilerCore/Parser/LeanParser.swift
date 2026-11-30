@@ -62,6 +62,7 @@ enum LeanParser {
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -82,6 +83,7 @@ enum LeanParser {
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let inlineBudget: InlineBudget
+        let gcFrameExit: GCFrameExit
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -288,6 +290,7 @@ enum LeanParser {
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -310,7 +313,8 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
-                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
+                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
             )
         }
         return nil
@@ -469,6 +473,18 @@ enum LeanParser {
         let count = input.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in
                 bindings.inlineBudget(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings, input.count == 3 else { return nil }
+        var output = Array(repeating: UInt64.max, count: 7)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.gcFrameExit(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }

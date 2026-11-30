@@ -346,6 +346,36 @@ struct GCShadowFrameCodegenTests {
         #expect(!ir.contains("call i64 @kk_gc_shadow_set("))
         #expect(ir.components(separatedBy: "call i64 @kk_gc_push_root_frame(").count - 1 == 2)
         #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_leave(").count - 1 == 2)
+        func indexOfLine(_ lines: [Substring], containing token: String, from start: Int) -> Int? {
+            guard start < lines.count else { return nil }
+            for index in start ..< lines.count where lines[index].contains(token) {
+                return index
+            }
+            return nil
+        }
+        let exitSections = ir.components(separatedBy: "\ndefine ").dropFirst().filter {
+            $0.contains("call i64 @kk_gc_frame_leave(")
+        }
+        #expect(exitSections.count == 2)
+        for section in exitSections {
+            let lines = section.split(separator: "\n")
+            guard let frameLeave = indexOfLine(lines, containing: "call i64 @kk_gc_frame_leave(", from: 0),
+                  let shadowPop = indexOfLine(lines, containing: "call i64 @kk_gc_shadow_pop(", from: frameLeave + 1)
+            else {
+                Issue.record("GC frame leave is not followed by shadow pop")
+                continue
+            }
+            if optimization == 0 {
+                guard let stackTraceExit = indexOfLine(lines, containing: "call i64 @kk_runtime_stack_trace_exit(", from: shadowPop + 1)
+                else {
+                    Issue.record("GC frame exit events are out of order")
+                    continue
+                }
+                #expect(lines[(stackTraceExit + 1) ..< lines.count].contains {
+                    $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ")
+                })
+            }
+        }
         #expect(!ir.contains("call i64 @kk_gc_root_store("))
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_enter()").count - 1 == 2)
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_leave()").count - 1 == 2)
