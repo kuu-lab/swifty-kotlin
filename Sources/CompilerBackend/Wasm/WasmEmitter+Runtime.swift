@@ -4779,6 +4779,17 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.i64ShrS)
         code.localSet(0)
         code.end()
+        code.localGet(1)
+        code.i64Const(14)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrS)
+        code.localSet(0)
+        code.end()
         // sign + magnitude (magnitude uses unsigned math so Int64.min is
         // fine). Tag 7 (ULong) skips negation entirely — the payload is
         // already the full unsigned magnitude.

@@ -38,6 +38,18 @@ struct RuntimeFunctionStringTests {
         #expect(extractString(from: kk_any_to_string(raw, 0)) == text)
     }
 
+    @Test func signedIntTagWinsOverFunctionDescriptionCollision() {
+        let raw = 902_000_000
+        defer { removeRuntimeObjectMetadata(forObjectKey: UInt(bitPattern: raw)) }
+        __kk_function_set_description(raw, runtimeMakeStringRaw("compareAndExchangeField"), 0)
+        #expect(extractString(from: kk_any_to_string(raw, 1)) == "compareAndExchangeField")
+        #expect(extractString(from: kk_any_to_string(raw, 14)) == "902000000")
+        #expect(extractString(from: kk_any_to_string(runtimeNullSentinelInt, 14)) == "null")
+        #expect(extractString(from: kk_any_to_string(Int(Int32.min), 14)) == "-2147483648")
+        #expect(kk_unbox_bool(kk_any_equals(runtimeNullSentinelInt, 14, 0, 14)) == 0)
+        #expect(kk_unbox_bool(kk_any_equals(runtimeNullSentinelInt, 14, runtimeNullSentinelInt, 14)) == 1)
+    }
+
     @Test func capturingFunctionBoxUsesIdentityWithoutCompilerMetadata() {
         let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 1, closureRaw: 0, arity: 2))
         #expect(runtimeElementToString(raw).hasPrefix("kotlin.Function2@"))
