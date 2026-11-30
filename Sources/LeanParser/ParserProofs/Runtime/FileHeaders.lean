@@ -22,17 +22,34 @@ def topLevelDeclarationItem : DeclarationNodeKind → FileItem
   | .importHeader => .importHeader
   | .other => .body
 
+theorem topLevelDeclarationItemInjective :
+    ∀ {a b : DeclarationNodeKind},
+      topLevelDeclarationItem a = topLevelDeclarationItem b → a = b := by
+  intro a b same
+  cases a <;> cases b <;> simp [topLevelDeclarationItem] at same ⊢
+
+theorem topLevelDeclarationItemEqImageIff
+    (image : topLevelDeclarationItem base = item) :
+    topLevelDeclarationItem kind = item ↔ kind = base := by
+  subst item
+  constructor
+  · exact topLevelDeclarationItemInjective
+  · intro same
+    rw [same]
+
 theorem topLevelDeclarationIsPrefixedPackageIff :
-    topLevelDeclarationItem kind = .prefixedPackage ↔ kind = .packageHeader := by
-  cases kind <;> simp [topLevelDeclarationItem]
+    topLevelDeclarationItem kind = .prefixedPackage ↔ kind = .packageHeader :=
+  topLevelDeclarationItemEqImageIff rfl
 
 theorem topLevelDeclarationIsImportIff :
-    topLevelDeclarationItem kind = .importHeader ↔ kind = .importHeader := by
-  cases kind <;> simp [topLevelDeclarationItem]
+    topLevelDeclarationItem kind = .importHeader ↔ kind = .importHeader :=
+  topLevelDeclarationItemEqImageIff rfl
 
 theorem topLevelDeclarationIsBodyIff :
     topLevelDeclarationItem kind = .body ↔ kind ≠ .packageHeader ∧ kind ≠ .importHeader := by
-  cases kind <;> simp [topLevelDeclarationItem]
+  have otherOnly : kind = .other ↔ kind ≠ .packageHeader ∧ kind ≠ .importHeader := by
+    cases kind <;> simp
+  exact (topLevelDeclarationItemEqImageIff (base := .other) rfl).trans otherOnly
 
 structure FilePlacement where
   sawPackage : Bool
