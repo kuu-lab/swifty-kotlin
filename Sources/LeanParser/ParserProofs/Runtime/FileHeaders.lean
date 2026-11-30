@@ -248,10 +248,7 @@ theorem recoverFromNestingLimitDoesNotConsumeEOF
   dsimp only [recoverFromNestingLimit]
   split
   · next exception =>
-    have different : index ≠ eof := by
-      intro atEOF
-      simp [atEOF, terminal] at exception
-    omega
+    exact nonEOFTokenSuccessorWithinEOF lower terminal exception.2.2
   · exact scanToSynchronizationPointDoesNotConsumeEOF lower terminal
 
 def continuesAfterBlockAcrossNewline (sawTry : Bool) : Kind → Bool
