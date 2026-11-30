@@ -327,8 +327,15 @@ extension CoroutineLoweringPass {
         _ instructions: [KIRInstruction],
         arena: KIRArena
     ) -> [Int: Set<KIRExprID>] {
+        computeLiveSetsByInstruction(instructions, arena: arena).liveOut
+    }
+
+    func computeLiveSetsByInstruction(
+        _ instructions: [KIRInstruction],
+        arena: KIRArena
+    ) -> (liveIn: [Int: Set<KIRExprID>], liveOut: [Int: Set<KIRExprID>]) {
         guard !instructions.isEmpty else {
-            return [:]
+            return ([:], [:])
         }
 
         var labelToInstructionIndex: [Int32: Int] = [:]
@@ -338,9 +345,9 @@ extension CoroutineLoweringPass {
             }
         }
 
-        var successorsByInstruction: [Int: [Int]] = [:]
-        var useByInstruction: [Int: Set<KIRExprID>] = [:]
-        var defByInstruction: [Int: Set<KIRExprID>] = [:]
+        var successorsByInstruction = Array(repeating: [Int](), count: instructions.count)
+        var useByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
+        var defByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
 
         for (index, instruction) in instructions.enumerated() {
             let successors = instructionSuccessors(
@@ -378,39 +385,39 @@ extension CoroutineLoweringPass {
             defByInstruction[index] = definedExprIDs(in: instruction)
         }
 
-        var liveIn: [Int: Set<KIRExprID>] = [:]
-        var liveOut: [Int: Set<KIRExprID>] = [:]
-        for index in instructions.indices {
-            liveIn[index] = []
-            liveOut[index] = []
+        let expressionIDs = Set(useByInstruction.flatMap { $0 } + defByInstruction.flatMap { $0 })
+            .sorted { $0.rawValue < $1.rawValue }
+        var denseIndexByExprID: [KIRExprID: UInt] = [:]
+        for (index, expressionID) in expressionIDs.enumerated() {
+            denseIndexByExprID[expressionID] = UInt(index)
         }
 
-        var changed = true
-        while changed {
-            changed = false
-            for index in instructions.indices.reversed() {
-                let oldLiveIn = liveIn[index] ?? []
-                let oldLiveOut = liveOut[index] ?? []
-                let successors = successorsByInstruction[index] ?? []
-
-                var newLiveOut: Set<KIRExprID> = []
-                for successor in successors {
-                    newLiveOut.formUnion(liveIn[successor] ?? [])
-                }
-
-                let uses = useByInstruction[index] ?? []
-                let defs = defByInstruction[index] ?? []
-                let newLiveIn = uses.union(newLiveOut.subtracting(defs))
-
-                if newLiveIn != oldLiveIn || newLiveOut != oldLiveOut {
-                    liveIn[index] = newLiveIn
-                    liveOut[index] = newLiveOut
-                    changed = true
-                }
-            }
+        let result = LeanParser.computeCoroutineLiveness(
+            successors: successorsByInstruction.map { $0.map(UInt.init) },
+            uses: useByInstruction.map { set in
+                set.sorted { $0.rawValue < $1.rawValue }.compactMap { denseIndexByExprID[$0] }
+            },
+            defs: defByInstruction.map { set in
+                set.sorted { $0.rawValue < $1.rawValue }.compactMap { denseIndexByExprID[$0] }
+            },
+            variableCount: expressionIDs.count
+        )
+        guard let result else {
+            preconditionFailure("Lean coroutine liveness is unavailable")
         }
 
-        return liveOut
+        func decode(_ rows: [[UInt]]) -> [Int: Set<KIRExprID>] {
+            Dictionary(uniqueKeysWithValues: rows.enumerated().map { index, row in
+                (index, Set(row.compactMap { denseIndex in
+                    guard let index = Int(exactly: denseIndex), expressionIDs.indices.contains(index) else {
+                        return nil
+                    }
+                    return expressionIDs[index]
+                }))
+            })
+        }
+
+        return (decode(result.liveIn), decode(result.liveOut))
     }
 
     func instructionSuccessors(

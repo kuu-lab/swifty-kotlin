@@ -120,11 +120,8 @@ struct GCShadowFrameCodegenTests {
         let pushDeclaration = try #require(ir.split(separator: "\n").first {
             $0.hasPrefix("declare i64 @kk_gc_push_root_frame(")
         })
-        let storeDeclaration = try #require(ir.split(separator: "\n").first {
-            $0.hasPrefix("declare i64 @kk_gc_root_store(")
-        })
         #expect(pushDeclaration.contains("(i8*, i64)") || pushDeclaration.contains("(ptr, i64)"))
-        #expect(storeDeclaration.contains("(i64*, i64)") || storeDeclaration.contains("(ptr, i64)"))
+        #expect(!ir.contains("call i64 @kk_gc_root_store("))
         let overflowCheck = try #require(ir.range(of: "call i64 @kk_stack_overflow_check("))
         #expect(overflowCheck.lowerBound < push.lowerBound)
         #expect(!beforePush.contains("call i64 @kk_gc_frame_leave("))
@@ -137,8 +134,14 @@ struct GCShadowFrameCodegenTests {
         let types = TypeSystem()
         let arena = KIRArena()
         let parameter = SymbolID(rawValue: 1011)
+        let symbols = SymbolTable()
+        let functionSymbol = symbols.define(
+            kind: .function, name: interner.intern("fixture__AnonymousFunction_1012"),
+            fqName: [interner.intern("fixture"), interner.intern("fixture__AnonymousFunction_1012")],
+            declSite: nil, visibility: .public, flags: [.localFunction, .anonymousFunction]
+        )
         let function = KIRFunction(
-            symbol: SymbolID(rawValue: 1012), name: interner.intern("fixture__AnonymousFunction_1012"),
+            symbol: functionSymbol, name: interner.intern("fixture__AnonymousFunction_1012"),
             params: [KIRParameter(symbol: parameter, type: types.stringType)],
             returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
         )
@@ -169,7 +172,7 @@ struct GCShadowFrameCodegenTests {
         let irPath = FileManager.default.temporaryDirectory
             .appendingPathComponent("gc-raw-string-\(UUID().uuidString).ll").path
         defer { try? FileManager.default.removeItem(atPath: irPath) }
-        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types, symbols: symbols)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         let push = try #require(ir.range(of: "call i64 @kk_gc_push_root_frame("))
         let conversion = try #require(
@@ -183,7 +186,7 @@ struct GCShadowFrameCodegenTests {
     }
 
     @Test(arguments: [0, 2])
-    func weakReadPublishesItsResultAtomically(optimization: Int) throws {
+    func weakReadPublishesItsResultIntoPreciseRoot(optimization: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -212,7 +215,10 @@ struct GCShadowFrameCodegenTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         let read = try #require(ir.range(of: "call i64 @kk_weak_ref_get_rooted("))
-        #expect(ir[read.upperBound...].contains("call i64 @kk_gc_shadow_set("))
+        // Precise root slots make the weak result visible to the collector at
+        // the next safepoint without a locked shadow-frame commit.
+        #expect(ir[read.upperBound...].contains("gc_expr_root"))
+        #expect(!ir[read.upperBound...].contains("call i64 @kk_gc_shadow_set("))
         #expect(!ir.contains("call i64 @kk_weak_ref_get("))
     }
 
@@ -335,14 +341,15 @@ struct GCShadowFrameCodegenTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         #expect(ir.components(separatedBy: "call i64 @kk_gc_shadow_push(").count - 1 == 2)
         #expect(ir.components(separatedBy: "call i64 @kk_gc_shadow_pop(").count - 1 == 2)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_shadow_set(").count - 1 >= 4)
+        // Reference expressions already have precise native-stack root slots;
+        // mirroring them through the shadow frame would be redundant work.
+        #expect(!ir.contains("call i64 @kk_gc_shadow_set("))
         #expect(ir.components(separatedBy: "call i64 @kk_gc_push_root_frame(").count - 1 == 2)
         #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_leave(").count - 1 == 2)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_root_store(").count - 1 >= 4)
+        #expect(!ir.contains("call i64 @kk_gc_root_store("))
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_enter()").count - 1 == 2)
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_leave()").count - 1 == 2)
         #expect(ir.contains("declare i64 @kk_gc_shadow_push()"))
-        #expect(ir.contains("declare i64 @kk_gc_shadow_set(i64, i64)"))
         #expect(ir.contains("declare i64 @kk_gc_shadow_pop(i64, i64)"))
         #expect(ir.contains("declare void @__kk_gc_mutator_enter()"))
         #expect(ir.contains("declare void @__kk_gc_mutator_leave()"))
@@ -385,6 +392,8 @@ struct GCShadowFrameCodegenTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         #expect(ir.contains("call void @__kk_gc_mutator_enter()"))
         #expect(ir.contains("call void @__kk_gc_safepoint()"))
-        #expect(ir.contains("call i64 @kk_gc_shadow_set(i64 0, i64 0)"))
+        // Clearing the precise root slot is a direct native-stack store; only
+        // transient return handoffs still use kk_gc_shadow_set.
+        #expect(!ir.contains("call i64 @kk_gc_shadow_set(i64 0, i64 0)"))
     }
 }

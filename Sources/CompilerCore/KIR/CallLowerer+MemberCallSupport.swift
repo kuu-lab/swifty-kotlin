@@ -18,11 +18,13 @@ struct MemberCallReceiver {
 /// Tag scheme shared by every `kk_any_to_string`/`kk_any_hashCode`/`kk_any_equals`
 /// call site (Any-fallback member calls, string concatenation/interpolation,
 /// data class `toString()` synthesis, `println(dataClass)` rewriting, ...):
-/// 1=default (Int/erased Any), 2=Boolean, 3=String, 4=Char, 5=Float,
+/// 1=default (erased Any), 2=Boolean, 3=String, 4=Char, 5=Float,
 /// 6=Double, 7=ULong, 8=Long, 9=UInt, 10=UByte, 11=UShort, 12=Byte,
-/// 13=Short. ULong spans the full 64 bits, so `kk_any_to_string` must
-/// reinterpret it as unsigned; the default Int tag would print its signed
-/// representation or even "null" when the bits equal Int.min. UInt/UByte/
+/// 13=Short, 14=Int. Tag 14 keeps raw signed Int payloads distinct from
+/// erased object/function handles at Any boundaries. ULong spans the full 64
+/// bits, so `kk_any_to_string` must reinterpret it as unsigned; treating it as
+/// signed would print a negative value or even "null" when the bits equal
+/// Int.min. UInt/UByte/
 /// UShort are zero-extended into this container, so their dedicated tags let
 /// `kk_any_hashCode` reinterpret the low 32/8/16 bits as Kotlin's signed
 /// backing value. UIntArray views may retain sign-extended IntArray words, so
@@ -41,6 +43,14 @@ func computeAnyFallbackTag(for type: TypeID, sema: SemaModule) -> Int64 {
         types: sema.types,
         symbols: sema.symbols
     ) ?? sema.types.makeNonNullable(type)
+    // Enum entries use ordinal-backed RuntimeIntBox boxes, but their Any
+    // rendering and identity are nominal. Do not let the value-class kind
+    // resolution below reclassify them as plain signed integers.
+    if case let .classType(classType) = sema.types.kind(of: tagType),
+       sema.symbols.symbol(classType.classSymbol)?.kind == .enumClass
+    {
+        return 1
+    }
     // Value-class receivers are unboxed at this call boundary, so their raw
     // payload needs the same tag as the underlying primitive (e.g. Long).
     // Otherwise an explicitly-invoked Any.equals compares a raw Long as Int
@@ -64,6 +74,8 @@ func computeAnyFallbackTag(for type: TypeID, sema: SemaModule) -> Int64 {
         7
     case .primitive(.long, _):
         8
+    case .primitive(.int, _):
+        14
     case .primitive(.uint, _):
         9
     case .primitive(.ubyte, _):

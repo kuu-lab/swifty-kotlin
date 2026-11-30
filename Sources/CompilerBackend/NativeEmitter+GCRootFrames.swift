@@ -31,11 +31,6 @@ extension NativeEmitter.FunctionEmissionContext {
                   parameterTypes: [pointerType, int64Type],
                   returnType: int64Type
               ),
-              let storeFunction = declareExternalFunction(
-                  named: "kk_gc_root_store",
-                  parameterTypes: [outThrownPointerType, int64Type],
-                  returnType: int64Type
-              ),
               let leaveFunction = declareExternalFunction(
                   named: "kk_gc_frame_leave",
                   parameterTypes: [int64Type, int64Type],
@@ -46,7 +41,6 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         gcRootFrameActive = true
-        gcRootStoreFunction = storeFunction
         gcFrameLeaveFunction = leaveFunction
 
         for (ordinal, parameterIndex) in parameterIndices.enumerated() {
@@ -129,18 +123,12 @@ extension NativeEmitter.FunctionEmissionContext {
         value: LLVMCAPIBindings.LLVMValueRef,
         name: String
     ) {
-        guard !bindings.isAggregateStructValue(value),
-              let storeFunction = gcRootStoreFunction
-        else {
-            return
-        }
-        _ = bindings.buildCall(
-            builder,
-            functionType: storeFunction.type,
-            callee: storeFunction.value,
-            arguments: [slot, value],
-            name: nameCounter.nextName(name)
-        )
+        guard !bindings.isAggregateStructValue(value) else { return }
+        // The collector reads these slots only after the mutator parks at a
+        // safepoint, so the write itself does not need to enter the runtime or
+        // take the GC lock. Keeping the object in the caller-visible pending
+        // handoff set until that safepoint is conservative and correct.
+        _ = bindings.buildStore(builder, value: value, pointer: slot)
     }
 
     func storeGCRoot(for expressionID: KIRExprID, value: LLVMCAPIBindings.LLVMValueRef) {
