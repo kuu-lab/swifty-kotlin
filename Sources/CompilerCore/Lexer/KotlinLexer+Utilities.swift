@@ -116,8 +116,16 @@ extension KotlinLexer {
         }
     }
 
-    func scanUnicodeEscape(escapeStart: Int) -> (scalar: UInt32, length: Int)? {
+    func scanUnicodeEscape(escapeStart: Int) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
         LeanParser.scanUnicodeEscape(smallByteSlice(at: escapeStart, maximumCount: 5))
+    }
+
+    func reportUnavailableLeanLexer(at range: SourceRange) {
+        diagnostics.error(
+            "KSWIFTK-LEX-0008",
+            "Unable to run the bundled Lean lexer byte scanners. Build them with Scripts/build_lean.sh and rebuild the compiler.",
+            range: range
+        )
     }
 
     func countConsecutiveDollars(at position: Int) -> Int {

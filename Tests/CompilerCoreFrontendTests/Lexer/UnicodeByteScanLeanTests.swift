@@ -19,8 +19,15 @@ struct UnicodeByteScanLeanTests {
         ]
 
         for input in inputs {
-            let actual = LeanParser.scanUnicodeEscape(makeSlice(input, maximumCount: 5)).map {
-                ByteScan(scalar: $0.scalar, length: $0.length)
+            let actual: ByteScan?
+            switch LeanParser.scanUnicodeEscape(makeSlice(input, maximumCount: 5)) {
+            case let .success(scan):
+                actual = ByteScan(scalar: scan.scalar, length: scan.length)
+            case .invalidInput:
+                actual = nil
+            case .unavailable:
+                Issue.record("Lean Unicode escape scanner is unavailable.")
+                actual = nil
             }
             #expect(actual == referenceUnicodeEscape(input))
         }
@@ -51,11 +58,28 @@ struct UnicodeByteScanLeanTests {
         ]
 
         for input in inputs {
-            let actual = LeanParser.scanUTF8Scalar(makeSlice(input, maximumCount: 4)).map {
-                ByteScan(scalar: $0.scalar, length: $0.length)
+            let actual: ByteScan?
+            switch LeanParser.scanUTF8Scalar(makeSlice(input, maximumCount: 4)) {
+            case let .success(scan):
+                actual = ByteScan(scalar: scan.scalar, length: scan.length)
+            case .invalidInput:
+                actual = nil
+            case .unavailable:
+                Issue.record("Lean UTF-8 scalar scanner is unavailable.")
+                actual = nil
             }
             #expect(actual == referenceUTF8Scalar(input))
         }
+    }
+
+    @Test
+    func unavailableScannersAreDistinctFromInvalidInput() {
+        #expect(isUnavailable(LeanParser.decodeUnicodeEscapeScanResult(nil)))
+        #expect(isUnavailable(LeanParser.decodeUnicodeEscapeScanResult(UInt64.max)))
+        #expect(isInvalidInput(LeanParser.decodeUnicodeEscapeScanResult(0)))
+        #expect(isUnavailable(LeanParser.decodeUTF8ScalarScanResult(nil)))
+        #expect(isUnavailable(LeanParser.decodeUTF8ScalarScanResult(UInt64.max)))
+        #expect(isInvalidInput(LeanParser.decodeUTF8ScalarScanResult(0)))
     }
 
     @Test
@@ -110,11 +134,14 @@ struct UnicodeByteScanLeanTests {
     func hotPathTimingsIncludeByteSliceAndResultConversions() {
         let iterations = 20_000
         let unicodeSource = Data([0x27, 0x5C, 0x75, 0x30, 0x30, 0x34, 0x31, 0x27])
+        let asciiUTF8Source = Data([0x27, 0x41, 0x27])
         let utf8Source = Data([0x27, 0xF0, 0x9F, 0x98, 0x80, 0x27])
         let unicodeLexer = makeLexer(unicodeSource)
+        let asciiUTF8Lexer = makeLexer(asciiUTF8Source)
         let utf8Lexer = makeLexer(utf8Source)
 
         _ = unicodeLexer.scanUnicodeEscape(escapeStart: 2)
+        _ = asciiUTF8Lexer.decodeUTF8Scalar(at: 1)
         _ = utf8Lexer.decodeUTF8Scalar(at: 1)
 
         var swiftUnicodeChecksum: UInt64 = 0
@@ -127,7 +154,9 @@ struct UnicodeByteScanLeanTests {
         var leanUnicodeChecksum: UInt64 = 0
         let leanUnicodeStart = ContinuousClock.now
         for _ in 0 ..< iterations {
-            leanUnicodeChecksum &+= UInt64(unicodeLexer.scanUnicodeEscape(escapeStart: 2)?.scalar ?? 0)
+            if case let .success(scan) = unicodeLexer.scanUnicodeEscape(escapeStart: 2) {
+                leanUnicodeChecksum &+= UInt64(scan.scalar)
+            }
         }
         let leanUnicodeTime = ContinuousClock.now - leanUnicodeStart
 
@@ -138,16 +167,36 @@ struct UnicodeByteScanLeanTests {
         }
         let swiftUTF8Time = ContinuousClock.now - swiftUTF8Start
 
+        var swiftASCIIUTF8Checksum: UInt64 = 0
+        let swiftASCIIUTF8Start = ContinuousClock.now
+        for _ in 0 ..< iterations {
+            swiftASCIIUTF8Checksum &+= UInt64(referenceUTF8Scalar(asciiUTF8Source, at: 1)?.scalar ?? 0)
+        }
+        let swiftASCIIUTF8Time = ContinuousClock.now - swiftASCIIUTF8Start
+
+        var productionASCIIUTF8Checksum: UInt64 = 0
+        let productionASCIIUTF8Start = ContinuousClock.now
+        for _ in 0 ..< iterations {
+            if case let .success(scan) = asciiUTF8Lexer.decodeUTF8Scalar(at: 1) {
+                productionASCIIUTF8Checksum &+= UInt64(scan.scalar)
+            }
+        }
+        let productionASCIIUTF8Time = ContinuousClock.now - productionASCIIUTF8Start
+
         var leanUTF8Checksum: UInt64 = 0
         let leanUTF8Start = ContinuousClock.now
         for _ in 0 ..< iterations {
-            leanUTF8Checksum &+= UInt64(utf8Lexer.decodeUTF8Scalar(at: 1)?.scalar ?? 0)
+            if case let .success(scan) = utf8Lexer.decodeUTF8Scalar(at: 1) {
+                leanUTF8Checksum &+= UInt64(scan.scalar)
+            }
         }
         let leanUTF8Time = ContinuousClock.now - leanUTF8Start
 
         #expect(leanUnicodeChecksum == swiftUnicodeChecksum)
+        #expect(productionASCIIUTF8Checksum == swiftASCIIUTF8Checksum)
         #expect(leanUTF8Checksum == swiftUTF8Checksum)
         print("Unicode escape Swift: \(nanoseconds(swiftUnicodeTime) / Double(iterations)) ns/call; Lean bridge: \(nanoseconds(leanUnicodeTime) / Double(iterations)) ns/call")
+        print("UTF-8 ASCII Swift baseline: \(nanoseconds(swiftASCIIUTF8Time) / Double(iterations)) ns/call; lexer path: \(nanoseconds(productionASCIIUTF8Time) / Double(iterations)) ns/call")
         print("UTF-8 scalar Swift: \(nanoseconds(swiftUTF8Time) / Double(iterations)) ns/call; Lean bridge: \(nanoseconds(leanUTF8Time) / Double(iterations)) ns/call")
     }
 }
@@ -195,6 +244,16 @@ private func makeLexer(_ source: Data) -> KotlinLexer {
 private func nanoseconds(_ duration: Duration) -> Double {
     let components = duration.components
     return Double(components.seconds) * 1_000_000_000 + Double(components.attoseconds) / 1_000_000_000
+}
+
+private func isUnavailable<Value>(_ result: LeanByteScanResult<Value>) -> Bool {
+    if case .unavailable = result { return true }
+    return false
+}
+
+private func isInvalidInput<Value>(_ result: LeanByteScanResult<Value>) -> Bool {
+    if case .invalidInput = result { return true }
+    return false
 }
 
 private func referenceUnicodeEscape(_ bytes: [UInt8]) -> ByteScan? {

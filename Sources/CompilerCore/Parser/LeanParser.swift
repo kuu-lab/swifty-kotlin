@@ -16,6 +16,12 @@ struct LeanLexerByteSlice {
     static let empty = LeanLexerByteSlice(count: 0, first: 0, second: 0, third: 0, fourth: 0, fifth: 0)
 }
 
+enum LeanByteScanResult<Value> {
+    case success(Value)
+    case invalidInput
+    case unavailable
+}
+
 enum LeanParser {
     private typealias Initialize = @convention(c) () -> Int32
     private typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
@@ -270,40 +276,40 @@ enum LeanParser {
         return nil
     }()
 
-    static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> (scalar: UInt32, length: Int)? {
-        guard let bindings else {
-            preconditionFailure("Unable to load the bundled Lean lexer byte scanners.")
-        }
+    static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard let bindings else { return decodeUnicodeEscapeScanResult(nil) }
         let result = bindings.scanUnicodeEscape(
             input.count, input.first, input.second, input.third, input.fourth, input.fifth
         )
-        guard result != UInt64.max else {
-            preconditionFailure("Unable to run the bundled Lean Unicode escape scanner.")
-        }
-        guard result != 0 else { return nil }
-        let length = Int(result & 7)
-        guard length == 5 else {
-            preconditionFailure("The Lean Unicode escape scanner returned an invalid byte width.")
-        }
-        return (UInt32(result >> 3), length)
+        return decodeUnicodeEscapeScanResult(result)
     }
 
-    static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> (scalar: UInt32, length: Int)? {
-        guard let bindings else {
-            preconditionFailure("Unable to load the bundled Lean lexer byte scanners.")
-        }
+    static func decodeUnicodeEscapeScanResult(
+        _ result: UInt64?
+    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard let result, result != UInt64.max else { return .unavailable }
+        guard result != 0 else { return .invalidInput }
+        let length = Int(result & 7)
+        guard length == 5 else { return .unavailable }
+        return .success((scalar: UInt32(result >> 3), length: length))
+    }
+
+    static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard let bindings else { return decodeUTF8ScalarScanResult(nil) }
         let result = bindings.scanUTF8Scalar(
             input.count, input.first, input.second, input.third, input.fourth, input.fifth
         )
-        guard result != UInt64.max else {
-            preconditionFailure("Unable to run the bundled Lean UTF-8 scalar scanner.")
-        }
-        guard result != 0 else { return nil }
+        return decodeUTF8ScalarScanResult(result)
+    }
+
+    static func decodeUTF8ScalarScanResult(
+        _ result: UInt64?
+    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard let result, result != UInt64.max else { return .unavailable }
+        guard result != 0 else { return .invalidInput }
         let length = Int(result & 7)
-        guard (1 ... 4).contains(length) else {
-            preconditionFailure("The Lean UTF-8 scalar scanner returned an invalid byte width.")
-        }
-        return (UInt32(result >> 3), length)
+        guard (1 ... 4).contains(length) else { return .unavailable }
+        return .success((scalar: UInt32(result >> 3), length: length))
     }
 
     private enum LookaheadOperation: UInt8 {
