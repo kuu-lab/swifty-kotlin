@@ -221,7 +221,7 @@ struct CodegenBackendCollectionBuilderDSLTests {
         try assertKotlinOutput(
             source,
             moduleName: "ReadOnlyMapMutationRuntime",
-            expected: "mapOf-cce\nmapOf-size=1\nbuildMap-uoe\nbuildMap-size=1\nmutable-size=1\n"
+            expected: "mapOf-uoe\nmapOf-size=1\nbuildMap-uoe\nbuildMap-size=1\nmutable-size=1\n"
         )
     }
 }
