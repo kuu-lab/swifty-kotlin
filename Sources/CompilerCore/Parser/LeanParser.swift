@@ -62,6 +62,7 @@ enum LeanParser {
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
     private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -82,6 +83,7 @@ enum LeanParser {
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let controlFlowBlocks: ControlFlowBlocks
+        let inlineBudget: InlineBudget
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -288,6 +290,7 @@ enum LeanParser {
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
+                  let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -311,6 +314,7 @@ enum LeanParser {
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self)
+                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
             )
         }
         return nil
@@ -473,6 +477,18 @@ enum LeanParser {
         let count = input.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in
                 bindings.controlFlowBlocks(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: 3)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.inlineBudget(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
