@@ -368,10 +368,8 @@ theorem annotationArgumentsStopBeforeDeclaration
   have notEOF : (input.get index).kind ≠ .eof := by
     intro eof
     simp [annotationArgumentBoundary, eof] at boundary
-  have fuel : input.count - opening + 1 =
-      steps + (input.count - opening - steps + 1) := by omega
   simp only [scanAnnotationArguments, opens, beq_self_eq_true, ne_eq, not_true_eq_false, if_false]
-  rw [fuel, annotationScanLeavesOuterRecoveryBoundary path newline boundary]
+  rw [positiveFuelAfterSteps withinInput, annotationScanLeavesOuterRecoveryBoundary path newline boundary]
   simp [notEOF]
 
 theorem annotationArgumentsStopBeforeEOF
@@ -380,10 +378,8 @@ theorem annotationArgumentsStopBeforeEOF
     (withinInput : steps < input.count - opening + 1)
     (eof : (input.get index).kind = .eof) :
     scanAnnotationArguments input opening = ⟨.eof, index⟩ := by
-  have fuel : input.count - opening + 1 =
-      steps + (input.count - opening - steps + 1) := by omega
   simp only [scanAnnotationArguments, opens, beq_self_eq_true, ne_eq, not_true_eq_false, if_false]
-  rw [fuel, annotationScanLeavesEOFInArguments path eof]
+  rw [positiveFuelAfterSteps withinInput, annotationScanLeavesEOFInArguments path eof]
   simp [eof]
 
 end TypeArguments.FFI
