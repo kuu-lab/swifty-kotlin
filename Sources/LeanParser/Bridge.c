@@ -158,7 +158,6 @@ int kswiftk_lean_parser_init(void) {
     return ok;
 }
 
-<<<<<<< HEAD
 static lean_object *nat_list_from_uint64(const uint64_t *values, size_t count) {
     lean_object *list = lean_box(0);
     for (size_t index = count; index > 0; --index) {
@@ -192,8 +191,6 @@ int32_t kswiftk_lean_parser_when_coverage(const uint64_t *candidates, size_t can
     return exhaustive <= 1 ? (int32_t)exhaustive : -1;
 }
 
-||||||| b0198162a2
-=======
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
     liveness_callbacks *callbacks = (liveness_callbacks *)context;
     if (instruction >= callbacks->instruction_count) return 0;
@@ -276,7 +273,6 @@ uint64_t kswiftk_lean_coroutine_liveness(
         (size_t)&callbacks, instruction_count, variable_count, lean_io_mk_world()));
 }
 
->>>>>>> origin/master
 uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
                                                uint8_t third, uint8_t fourth,
                                                uint8_t fifth, uint8_t count) {
