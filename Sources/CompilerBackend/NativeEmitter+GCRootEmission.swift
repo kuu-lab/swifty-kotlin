@@ -1,5 +1,18 @@
 import CompilerCore
 
+func adoptGCRootClearancePlan(dead: [KIRExprID], plan: [Int32]?) -> [KIRExprID] {
+        guard let plan, plan.count <= dead.count else { return dead }
+        let candidateSet = Set(dead.map(\.rawValue))
+        var filtered: [KIRExprID] = []
+        filtered.reserveCapacity(plan.count)
+        for rawValue in plan {
+            guard candidateSet.contains(rawValue) else { return dead }
+            filtered.append(KIRExprID(rawValue: rawValue))
+        }
+        return filtered
+    }
+
+
 extension NativeEmitter.FunctionEmissionContext {
     func emitGCGlobalStore(
         symbol: SymbolID,
@@ -406,17 +419,12 @@ extension NativeEmitter.FunctionEmissionContext {
                 slots: clearanceSlotsByBit,
                 rootCount: clearanceRootCount
             ), plan.count <= deadBits.count else { return dead }
-            let candidateSet = Set(deadBits)
-            var filtered: [KIRExprID] = []
-            filtered.reserveCapacity(plan.count)
-            for rawBit in plan {
-                guard let bit = Int(exactly: rawBit),
-                      candidateSet.contains(bit),
-                      trackedByRawValue.indices.contains(bit)
-                else { return dead }
-                filtered.append(trackedByRawValue[bit])
+            let plannedExpressions = plan.compactMap { bit -> Int32? in
+                guard let index = Int(exactly: bit), trackedByRawValue.indices.contains(index) else { return nil }
+                return trackedByRawValue[index].rawValue
             }
-            return filtered
+            guard plannedExpressions.count == plan.count else { return dead }
+            return adoptGCRootClearancePlan(dead: dead, plan: plannedExpressions)
         }
 
         var deadAfterInstruction = Array(repeating: [KIRExprID](), count: count)
