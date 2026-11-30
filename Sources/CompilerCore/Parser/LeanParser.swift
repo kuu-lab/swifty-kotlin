@@ -37,6 +37,11 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias GCRootFramePlan = @convention(c) (
+        UnsafePointer<UInt32>?, Int,
+        UnsafePointer<UInt32>?, Int,
+        UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
+    ) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -52,6 +57,7 @@ enum LeanParser {
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
         let recognizeSymbol: RecognizeSymbol
+        let gcRootFramePlan: GCRootFramePlan
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -237,6 +243,7 @@ enum LeanParser {
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
+                  let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -254,7 +261,8 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
-                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self)
+                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
             )
         }
         return nil
@@ -266,6 +274,59 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
+
+    static func gcRootFrameSlots(
+        parameterIndices: [Int],
+        expressionIDs: [Int32]
+    ) -> (parameterSlots: [Int], expressionSlots: [Int])? {
+        guard let bindings,
+              parameterIndices.allSatisfy({ $0 >= 0 && UInt64($0) <= UInt64(UInt32.max) })
+        else { return nil }
+        let parameterValues = parameterIndices.map { UInt32($0) }
+        let expressionValues = expressionIDs.map { UInt32(bitPattern: $0) }
+        var parameterAssignments = Array(repeating: UInt64(0), count: parameterValues.count)
+        var expressionAssignments = Array(repeating: UInt64(0), count: expressionValues.count)
+        let result = parameterValues.withUnsafeBufferPointer { parameters in
+            expressionValues.withUnsafeBufferPointer { expressions in
+                parameterAssignments.withUnsafeMutableBufferPointer { parameterOutput in
+                    expressionAssignments.withUnsafeMutableBufferPointer { expressionOutput in
+                        bindings.gcRootFramePlan(
+                            parameters.baseAddress, parameters.count,
+                            expressions.baseAddress, expressions.count,
+                            parameterOutput.baseAddress, expressionOutput.baseAddress
+                        )
+                    }
+                }
+            }
+        }
+        guard result == 1 else { return nil }
+
+        func decodeSlots(
+            _ assignments: [UInt64], targets: [UInt32], offset: Int, totalCount: Int
+        ) -> [Int]? {
+            guard assignments.count == targets.count else { return nil }
+            var slots: [Int] = []
+            slots.reserveCapacity(assignments.count)
+            for (ordinal, word) in assignments.enumerated() {
+                let target = UInt32(truncatingIfNeeded: word >> 32)
+                let slotWord = UInt32(truncatingIfNeeded: word)
+                guard target == targets[ordinal], let slot = Int(exactly: slotWord),
+                      slot == offset + ordinal, slot < totalCount
+                else { return nil }
+                slots.append(slot)
+            }
+            return slots
+        }
+
+        let totalCount = parameterValues.count + expressionValues.count
+        guard let parameterSlots = decodeSlots(
+            parameterAssignments, targets: parameterValues, offset: 0, totalCount: totalCount
+        ), let expressionSlots = decodeSlots(
+            expressionAssignments, targets: expressionValues,
+            offset: parameterValues.count, totalCount: totalCount
+        ) else { return nil }
+        return (parameterSlots, expressionSlots)
     }
 
     private enum LookaheadOperation: UInt8 {

@@ -10,6 +10,75 @@ struct GCShadowFrameCodegenTests {
             .contains { text.contains($0) }
     }
 
+    private func gepLine(named name: String, in ir: String) -> Substring? {
+        ir.split(separator: "\n").first { $0.contains("%\(name) = getelementptr") }
+    }
+
+    private func hasGEPIndex(_ line: Substring, _ index: Int) -> Bool {
+        line.hasSuffix("i64 \(index)") || line.hasSuffix("i32 \(index)")
+    }
+
+    @Test
+    func leanPlanMatchesLegacyContiguousSlotAssignment() throws {
+        let plan = try #require(LeanGCRootFramePlanner.slots(
+            parameterIndices: [1, 2, 4],
+            expressionIDs: [-7, 0, 42]
+        ))
+
+        #expect(plan.parameterSlots == [0, 1, 2])
+        #expect(plan.expressionSlots == [3, 4, 5])
+    }
+
+    @Test(arguments: [0, 2])
+    func rootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: Int) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let firstParameter = SymbolID(rawValue: 6101)
+        let secondParameter = SymbolID(rawValue: 6102)
+        let firstRoot = arena.appendTemporary(type: types.anyType)
+        let secondRoot = arena.appendTemporary(type: types.anyType)
+        let integerExpression = arena.appendTemporary(type: types.intType)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 6103), name: interner.intern("gcSlotOrder"),
+            params: [
+                KIRParameter(symbol: SymbolID(rawValue: 6100), type: types.intType),
+                KIRParameter(symbol: firstParameter, type: types.anyType),
+                KIRParameter(symbol: secondParameter, type: types.makeNullable(types.intType)),
+                KIRParameter(symbol: SymbolID(rawValue: 6104), type: types.intType),
+            ],
+            returnType: types.unitType,
+            body: [
+                .constValue(result: firstRoot, value: .null),
+                .copy(from: firstRoot, to: secondRoot),
+                .constValue(result: integerExpression, value: .intLiteral(0)),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: false
+        )
+        let declaration = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: optimization == 0 ? .O0 : .O2,
+            debugInfo: false, diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gc-slot-order-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        let ir = try String(contentsOfFile: irPath, encoding: .utf8)
+
+        let firstParameterGEP = try #require(gepLine(named: "gc_param_root_1", in: ir))
+        let secondParameterGEP = try #require(gepLine(named: "gc_param_root_2", in: ir))
+        let firstExpressionGEP = try #require(gepLine(named: "gc_expr_root_\(firstRoot.rawValue)", in: ir))
+        let secondExpressionGEP = try #require(gepLine(named: "gc_expr_root_\(secondRoot.rawValue)", in: ir))
+        #expect(hasGEPIndex(firstParameterGEP, 0))
+        #expect(hasGEPIndex(secondParameterGEP, 1))
+        #expect(hasGEPIndex(firstExpressionGEP, 2))
+        #expect(hasGEPIndex(secondExpressionGEP, 3))
+        #expect(ir.contains("[4 x i64]"))
+    }
+
     @Test(arguments: [false, true], [0, 2])
     func referenceParametersAreInitializedBeforeFrameRegistration(withoutTypeInformation: Bool, optimization: Int) throws {
         let interner = StringInterner()
@@ -65,8 +134,26 @@ struct GCShadowFrameCodegenTests {
             params: [KIRParameter(symbol: parameter, type: types.stringType)],
             returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
         )
+        let callbackReference = arena.appendExpr(.symbolRef(function.symbol), type: types.anyType)
+        let zero = arena.appendExpr(.intLiteral(0), type: types.intType)
+        let registration = KIRFunction(
+            symbol: SymbolID(rawValue: 1013), name: interner.intern("registerRawStringCallback"),
+            params: [], returnType: types.unitType,
+            body: [
+                .call(
+                    callee: interner.intern("kk_create_coroutine_unintercepted_no_receiver"),
+                    arguments: [callbackReference, zero, zero], result: nil, canThrow: false
+                ),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: false
+        )
         let declaration = arena.appendDecl(.function(function))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let registrationDeclaration = arena.appendDecl(.function(registration))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration, registrationDeclaration])],
+            arena: arena
+        )
         let backend = try LLVMBackend(
             target: TargetTriple.hostDefault(), optLevel: optimization == 0 ? .O0 : .O2, debugInfo: false,
             diagnostics: DiagnosticEngine()
