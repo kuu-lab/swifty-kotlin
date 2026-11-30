@@ -42,6 +42,19 @@ enum LeanParser {
         UnsafePointer<UInt32>?, Int,
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
+    private typealias MultiDollarInterpolation = @convention(c) (UInt, UInt, UInt8) -> UInt64
+
+    enum MultiDollarInterpolationKind {
+        case literal
+        case expression
+        case simpleName
+    }
+
+    struct MultiDollarInterpolationDecision {
+        let kind: MultiDollarInterpolationKind
+        let literalDollars: Int
+        let consumedLength: Int
+    }
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -58,6 +71,7 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
+        let multiDollarInterpolation: MultiDollarInterpolation
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -260,6 +274,7 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let multiDollarInterpolation = dlsym(handle, "kswiftk_lean_parser_multi_dollar_interpolation"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -278,7 +293,8 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
-                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self)
+                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                multiDollarInterpolation: unsafeBitCast(multiDollarInterpolation, to: MultiDollarInterpolation.self)
             )
         }
         return nil
@@ -343,6 +359,39 @@ enum LeanParser {
             offset: parameterValues.count, totalCount: totalCount
         ) else { return nil }
         return (parameterSlots, expressionSlots)
+    }
+
+    static func multiDollarInterpolation(
+        requiredWidth: Int, consecutiveDollars: Int, followingByteKind: UInt8
+    ) -> MultiDollarInterpolationDecision? {
+        guard let bindings,
+              let required = UInt(exactly: requiredWidth),
+              let runLength = UInt(exactly: consecutiveDollars)
+        else {
+            return nil
+        }
+
+        let packed = bindings.multiDollarInterpolation(required, runLength, followingByteKind)
+        guard let literalDollars = Int(exactly: packed >> 2) else {
+            return nil
+        }
+        let kind: MultiDollarInterpolationKind
+        switch packed & 3 {
+        case 0: kind = .literal
+        case 1: kind = .expression
+        case 2: kind = .simpleName
+        default: return nil
+        }
+        let consumedLength: Int
+        switch kind {
+        case .expression: consumedLength = consecutiveDollars + 1
+        case .literal, .simpleName: consumedLength = consecutiveDollars
+        }
+        return MultiDollarInterpolationDecision(
+            kind: kind,
+            literalDollars: literalDollars,
+            consumedLength: consumedLength
+        )
     }
 
     private enum LookaheadOperation: UInt8 {

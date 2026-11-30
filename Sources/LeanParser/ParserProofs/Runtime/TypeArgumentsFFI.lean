@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.MultiDollarInterpolation
 
 set_option warningAsError true
 
@@ -196,6 +197,26 @@ def runWhenSubjectPrefixAt (context : USize) (input : Input) (index workLimit : 
   | .budget position =>
     reportBudget context position.toUSize
     return none
+
+def followingByteFromCode (code : UInt8) : ParserProofs.MultiDollarInterpolation.FollowingByte :=
+  match code with
+  | 0 => .braced
+  | 1 => .backticked
+  | 2 => .identifierStart
+  | _ => .other
+
+def interpolationKindCode : ParserProofs.MultiDollarInterpolation.InterpolationKind → Nat
+  | .literal => 0
+  | .expression => 1
+  | .simpleName => 2
+
+def encodeInterpolationDecision (decision : ParserProofs.MultiDollarInterpolation.Decision) : UInt64 :=
+  (decision.literalDollars * 4 + interpolationKindCode decision.kind).toUInt64
+
+@[export kswiftk_lean_multi_dollar_interpolation]
+def multiDollarInterpolationFrom (requiredWidth runLength : USize) (following : UInt8) : UInt64 :=
+  encodeInterpolationDecision <| ParserProofs.MultiDollarInterpolation.decideInterpolation
+    requiredWidth.toNat runLength.toNat (followingByteFromCode following)
 
 @[export kswiftk_lean_balanced_group]
 def scanGroupFrom (context count start : USize) (opening closing options : UInt8)

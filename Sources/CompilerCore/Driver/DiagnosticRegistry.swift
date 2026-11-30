@@ -216,6 +216,12 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "String template nesting exceeds the supported depth."
         ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-LEX-0008",
+            pass: "LEX",
+            defaultSeverity: .error,
+            summary: "Unable to run the bundled Lean lexer."
+        ),
     ]
 
 
