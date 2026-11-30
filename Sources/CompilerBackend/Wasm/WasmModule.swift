@@ -145,10 +145,7 @@ struct WasmCode {
     }
 
     mutating func s(_ value: Int64) {
-        guard let encoded = LeanLEB128Encoder.signed(value) else {
-            fatalError("Lean LEB128 encoder unavailable")
-        }
-        bytes.append(contentsOf: encoded)
+        bytes.append(contentsOf: wasmSignedLEB128(value))
     }
 
     mutating func localGet(_ index: Int) { op(WasmOpcode.localGet); u(UInt64(index)) }
@@ -204,10 +201,31 @@ struct WasmCode {
 }
 
 private func wasmUnsignedLEB128(_ value: UInt64) -> [UInt8] {
-    guard let encoded = LeanLEB128Encoder.unsigned(value) else {
-        fatalError("Lean LEB128 encoder unavailable")
+    if let encoded = LeanLEB128Encoder.unsigned(value) { return encoded }
+    var bytes: [UInt8] = []
+    var v = value
+    repeat {
+        var byte = UInt8(v & 0x7F)
+        v >>= 7
+        if v != 0 { byte |= 0x80 }
+        bytes.append(byte)
+    } while v != 0
+    return bytes
+}
+
+private func wasmSignedLEB128(_ value: Int64) -> [UInt8] {
+    if let encoded = LeanLEB128Encoder.signed(value) { return encoded }
+    var bytes: [UInt8] = []
+    var v = value
+    while true {
+        let byte = UInt8(UInt64(bitPattern: v) & 0x7F)
+        v >>= 7
+        if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
+            bytes.append(byte)
+            return bytes
+        }
+        bytes.append(byte | 0x80)
     }
-    return encoded
 }
 
 private func wasmEncodeName(_ string: String) -> [UInt8] {
