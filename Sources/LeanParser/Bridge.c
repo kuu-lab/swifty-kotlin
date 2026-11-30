@@ -104,18 +104,23 @@ int32_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t coun
                                              uint64_t *encoded_depth) {
     if (!prepare_thread() || encoded_depth == NULL) {
         return -1;
+    }
     uint64_t result = kswiftk_lean_wasm_branch_depth((size_t)labels, count, target);
     if (result == 0) {
         return 0;
+    }
     *encoded_depth = result;
     return 1;
+}
 
 uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
                                                uint8_t third, uint8_t fourth,
                                                uint8_t fifth, uint8_t count) {
     if (!prepare_thread()) {
         return UINT64_MAX;
+    }
     return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
+}
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
