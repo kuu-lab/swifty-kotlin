@@ -1,4 +1,5 @@
 import Foundation
+import CompilerCore
 
 enum WasmValType: UInt8 {
     case i64 = 0x7E
@@ -140,26 +141,14 @@ struct WasmCode {
     mutating func append(_ other: WasmCode) { bytes.append(contentsOf: other.bytes) }
 
     mutating func u(_ value: UInt64) {
-        var v = value
-        repeat {
-            var byte = UInt8(v & 0x7F)
-            v >>= 7
-            if v != 0 { byte |= 0x80 }
-            bytes.append(byte)
-        } while v != 0
+        bytes.append(contentsOf: wasmUnsignedLEB128(value))
     }
 
     mutating func s(_ value: Int64) {
-        var v = value
-        while true {
-            let byte = UInt8(v & 0x7F)
-            v >>= 7
-            if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
-                bytes.append(byte)
-                return
-            }
-            bytes.append(byte | 0x80)
+        guard let encoded = LeanLEB128Encoder.signed(value) else {
+            fatalError("Lean LEB128 encoder unavailable")
         }
+        bytes.append(contentsOf: encoded)
     }
 
     mutating func localGet(_ index: Int) { op(WasmOpcode.localGet); u(UInt64(index)) }
@@ -214,18 +203,16 @@ struct WasmCode {
     mutating func i64ExtendFromComparison() { op(WasmOpcode.i64ExtendI32U) }
 }
 
+private func wasmUnsignedLEB128(_ value: UInt64) -> [UInt8] {
+    guard let encoded = LeanLEB128Encoder.unsigned(value) else {
+        fatalError("Lean LEB128 encoder unavailable")
+    }
+    return encoded
+}
+
 private func wasmEncodeName(_ string: String) -> [UInt8] {
-    var out: [UInt8] = []
     let bytes = Array(string.utf8)
-    var v = UInt64(bytes.count)
-    repeat {
-        var byte = UInt8(v & 0x7F)
-        v >>= 7
-        if v != 0 { byte |= 0x80 }
-        out.append(byte)
-    } while v != 0
-    out.append(contentsOf: bytes)
-    return out
+    return wasmUnsignedLEB128(UInt64(bytes.count)) + bytes
 }
 
 final class WasmModule {
@@ -308,13 +295,7 @@ final class WasmModule {
         var out: [UInt8] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
 
         func writeULEB(_ value: UInt64, to sink: inout [UInt8]) {
-            var v = value
-            repeat {
-                var byte = UInt8(v & 0x7F)
-                v >>= 7
-                if v != 0 { byte |= 0x80 }
-                sink.append(byte)
-            } while v != 0
+            sink.append(contentsOf: wasmUnsignedLEB128(value))
         }
 
         func writeSection(_ id: UInt8, payload: [UInt8]) {
