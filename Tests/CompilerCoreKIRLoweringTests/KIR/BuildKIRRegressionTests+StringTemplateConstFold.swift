@@ -83,13 +83,9 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRUsesSignedIntTagForStringInterpolation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun render(value: Int): String = "v=$value"
         """)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-
-        try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
         let renderFunction = try #require(
             findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "render" }
