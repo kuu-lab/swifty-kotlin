@@ -1,7 +1,9 @@
 import Foundation
 
 public enum LeanGCRootClearancePlanner {
-    /// Plans clearance for zero-based expression bit indices.
+    /// Plans clearance for zero-based expression bit indices. Slot ordinals must
+    /// be unique: a shared slot cannot prove which expression keeps it live, so
+    /// the conservative result for that malformed allocation is an empty plan.
     public static func plan(
         candidates: [Int32],
         live: [Int32],
@@ -14,6 +16,10 @@ public enum LeanGCRootClearancePlanner {
               slots.allSatisfy({ $0.key >= 0 && $0.value >= 0 })
         else { return nil }
 
+        let ordinals = slots.values.sorted()
+        if Set(ordinals).count != ordinals.count {
+            return []
+        }
         let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1
         let valueCount = maxIndex + 1
         var liveWords = Array(repeating: UInt64(0), count: valueCount)
