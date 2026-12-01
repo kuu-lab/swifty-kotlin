@@ -79,7 +79,7 @@ enum LeanParser {
         UnsafePointer<UInt32>?, Int,
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
-    private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -110,7 +110,8 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
-        let controlFlowBlocks: ControlFlowBlocks
+        let controlFlowBlocks: WordPlan
+        let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
@@ -342,6 +343,7 @@ enum LeanParser {
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
+                  let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
@@ -389,7 +391,8 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
-                controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
+                controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
+                kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
@@ -592,6 +595,19 @@ enum LeanParser {
             }
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func kirReadPlan(_ input: [UInt64]) throws -> [UInt64] {
+        guard let bindings else { throw LeanKIRReadPlan.Failure.runtimeUnavailable }
+        guard !input.isEmpty, input.count <= Int.max / 2 else { throw LeanKIRReadPlan.Failure.invalidTable }
+        var output = Array(repeating: UInt64.max, count: input.count * 2)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.kirReadPlan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count > 0, count <= UInt64(output.count) else { throw LeanKIRReadPlan.Failure.invalidTable }
         return Array(output.prefix(Int(count)))
     }
 
