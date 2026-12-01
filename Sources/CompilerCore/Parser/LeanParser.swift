@@ -28,6 +28,7 @@ enum LeanParser {
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -88,6 +89,7 @@ enum LeanParser {
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
+        let virtualCallPlan: ComputeVirtualCallPlan
         let inlineBudget: InlineBudget
         let gcFrameExit: GCFrameExit
     }
@@ -298,6 +300,7 @@ enum LeanParser {
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
+                  let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
@@ -325,6 +328,7 @@ enum LeanParser {
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
+                virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
             )
@@ -529,6 +533,18 @@ enum LeanParser {
             frames.append((pc: Int(pc), delta: Int(delta)))
         }
         return frames
+    }
+
+    static func virtualCallPlan(_ input: [UInt64], argumentCount: Int) -> [UInt64]? {
+        guard let bindings, input.count == 5 else { return nil }
+        var output = Array(repeating: UInt64.max, count: argumentCount + 5)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.virtualCallPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {

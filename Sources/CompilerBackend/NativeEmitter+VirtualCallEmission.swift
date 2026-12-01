@@ -597,6 +597,22 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
+        let leanDispatch: LeanVirtualCallPlanner.Dispatch? = switch dispatch {
+        case let .vtable(slot):
+            .vtable(slot: slot)
+        case let .itable(interfaceSlot, methodSlot):
+            .itable(interfaceSlot: interfaceSlot, methodSlot: methodSlot)
+        case let .itableDynamic(interfaceTypeID, methodSlot):
+            .itableDynamic(interfaceType: interfaceTypeID, methodSlot: methodSlot)
+        }
+        let physicalPlan = leanDispatch.flatMap {
+            LeanVirtualCallPlanner.plan(
+                argumentCount: argumentValues.count,
+                dispatch: $0,
+                appendThrownChannel: shouldAppendThrownChannel
+            )
+        }
+
         let lookupFunction: NativeEmitter.LLVMFunction?
         var lookupArgs: [LLVMCAPIBindings.LLVMValueRef] = []
         // The receiver used for the lookup must have the same runtime
@@ -686,6 +702,10 @@ extension NativeEmitter.FunctionEmissionContext {
 
         switch dispatch {
         case let .vtable(slot):
+            let plannedVTableSlot: Int = {
+                if case .vtable(let value)? = physicalPlan?.dispatch { return value }
+                return slot
+            }()
             // Native dispatcher objects (tags and RuntimeDispatcher handles)
             // have no Kotlin vtable, so a virtual
             // `CoroutineDispatcher.isDispatchNeeded` call would trap in
@@ -717,29 +737,45 @@ extension NativeEmitter.FunctionEmissionContext {
                 )
                 lookupArgs = [
                     lookupReceiver,
-                    bindings.constInt(int64Type, value: UInt64(slot)) ?? bindings.constInt(int64Type, value: 0)!,
+                    bindings.constInt(int64Type, value: UInt64(plannedVTableSlot)) ?? bindings.constInt(int64Type, value: 0)!,
                     defaultPointer,
                 ]
             } else {
                 lookupFunction = declareExternalFunction(named: "kk_vtable_lookup", argumentCount: 2, appendThrownChannel: false)
                 lookupArgs = [
                     lookupReceiver,
-                    bindings.constInt(int64Type, value: UInt64(slot)) ?? bindings.constInt(int64Type, value: 0)!,
+                    bindings.constInt(int64Type, value: UInt64(plannedVTableSlot)) ?? bindings.constInt(int64Type, value: 0)!,
                 ]
             }
         case let .itable(interfaceSlot, methodSlot):
+            let plannedInterfaceSlot: Int = {
+                if case .itable(let value, _)? = physicalPlan?.dispatch { return value }
+                return interfaceSlot
+            }()
+            let plannedMethodSlot: Int = {
+                if case .itable(_, let value)? = physicalPlan?.dispatch { return value }
+                return methodSlot
+            }()
             lookupFunction = declareExternalFunction(named: "kk_itable_lookup", argumentCount: 3, appendThrownChannel: false)
             lookupArgs = [
                 lookupReceiver,
-                bindings.constInt(int64Type, value: UInt64(interfaceSlot)) ?? bindings.constInt(int64Type, value: 0)!,
-                bindings.constInt(int64Type, value: UInt64(methodSlot)) ?? bindings.constInt(int64Type, value: 0)!,
+                bindings.constInt(int64Type, value: UInt64(plannedInterfaceSlot)) ?? bindings.constInt(int64Type, value: 0)!,
+                bindings.constInt(int64Type, value: UInt64(plannedMethodSlot)) ?? bindings.constInt(int64Type, value: 0)!,
             ]
         case let .itableDynamic(interfaceTypeID, methodSlot):
+            let plannedInterfaceType: Int64 = {
+                if case .itableDynamic(let value, _)? = physicalPlan?.dispatch { return value }
+                return interfaceTypeID
+            }()
+            let plannedMethodSlot: Int = {
+                if case .itableDynamic(_, let value)? = physicalPlan?.dispatch { return value }
+                return methodSlot
+            }()
             lookupFunction = declareExternalFunction(named: "kk_itable_lookup_dynamic", argumentCount: 3, appendThrownChannel: false)
             lookupArgs = [
                 lookupReceiver,
-                bindings.constInt(int64Type, value: UInt64(bitPattern: interfaceTypeID)) ?? bindings.constInt(int64Type, value: 0)!,
-                bindings.constInt(int64Type, value: UInt64(methodSlot)) ?? bindings.constInt(int64Type, value: 0)!,
+                bindings.constInt(int64Type, value: UInt64(bitPattern: plannedInterfaceType)) ?? bindings.constInt(int64Type, value: 0)!,
+                bindings.constInt(int64Type, value: UInt64(plannedMethodSlot)) ?? bindings.constInt(int64Type, value: 0)!,
             ]
         }
 
@@ -903,9 +939,21 @@ extension NativeEmitter.FunctionEmissionContext {
             name: "lookup_fptr_\(instructionIndex)"
         )
 
-        var callArguments = virtualCallArguments
-        if shouldAppendThrownChannel {
-            callArguments.append(thrownSlotPointer ?? nullThrownPointer)
+        var callArguments: [LLVMCAPIBindings.LLVMValueRef] = []
+        if let physicalPlan,
+           physicalPlan.argumentPositions.count == virtualCallArguments.count,
+           physicalPlan.argumentPositions.allSatisfy({ virtualCallArguments.indices.contains($0) }),
+           physicalPlan.thrownChannelPosition == (shouldAppendThrownChannel ? virtualCallArguments.count : nil)
+        {
+            callArguments = physicalPlan.argumentPositions.map { virtualCallArguments[$0] }
+            if shouldAppendThrownChannel {
+                callArguments.append(thrownSlotPointer ?? nullThrownPointer)
+            }
+        } else {
+            callArguments = virtualCallArguments
+            if shouldAppendThrownChannel {
+                callArguments.append(thrownSlotPointer ?? nullThrownPointer)
+            }
         }
 
         let vCallValue = bindings.buildCall(
