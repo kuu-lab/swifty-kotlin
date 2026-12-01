@@ -1,0 +1,75 @@
+@testable import CompilerCore
+import Foundation
+import Testing
+
+@Suite
+struct LexerTriviaLeanParityTests {
+    @Test(arguments: [
+        "", " ", "\t ", "\r", "\n", "\r\n", "#", "#!", "/", "/=", "//", "/*", "/**/",
+        "#!/usr/bin/env kotlin\r\nval x = 1", "#!a\rb\nname", " #!late\n/name",
+        "// CR stays here\r\nnext", "// first\rstill a comment", "// /* still line trivia\nnext",
+        "\rfirst\nsecond\r\nthird\r\r\nfourth", "\t\t \t  name",
+        " /* outer /* inner */ tail *//**/next", "first \r\n/* outer /* inner */",
+        "\"${  /* block */ 1 // comment\r\n + 2 }\"", " \t // 日本語\r\nβ | /",
+        "first // trailing trivia", "first /*/", "first\u{0000}third",
+        String(repeating: " \t\r\n", count: 1_024) + "//" + String(repeating: "a", count: 16_384) + "\nlast",
+    ])
+    func matchesSwiftTriviaScanner(source: String) throws {
+        try requireLeanScanner()
+        expectParity(Data(source.utf8))
+    }
+
+    @Test
+    func preservesInvalidUTF8InTheSameRanges() throws {
+        try requireLeanScanner()
+        expectParity(Data([0x23, 0x21, 0xFF, 0x0A, 0x2F, 0x2F, 0x80, 0x0D, 0x0A, 0x2F, 0x2A, 0xFE]))
+    }
+
+    @Test
+    func handsOffNestedCommentAtTheOpeningDelimiter() throws {
+        let source = Data("/* outer /* inner */ tail */x".utf8)
+        let handoff = try #require(LeanParser.scanTrivia(source, at: 0))
+        #expect(handoff.kind == .blockComment)
+        #expect(handoff.end == 0)
+    }
+
+    @Test
+    func retainsCommentLineFeedsAndTheFirstToken() throws {
+        try requireLeanScanner()
+        let prefix = "#!script\r\n \t\t //日本語\r\n/* outer /* nested */ tail */\r"
+        let output = lex(Data((prefix + "name").utf8), useLean: true)
+        let token = try #require(output.tokens.first)
+        #expect(token.leadingTrivia == [
+            .shebang("#!script\r"), .newline, .spaces(1), .tabs(2), .spaces(1),
+            .lineComment("//日本語\r"), .newline, .blockComment("/* outer /* nested */ tail */"), .newline,
+        ])
+        #expect(token.range.start.offset == prefix.utf8.count)
+        #expect(token.range.end.offset == prefix.utf8.count + 4)
+        #expect(output.names == ["name"])
+        #expect(output.diagnostics.isEmpty)
+    }
+
+    private func requireLeanScanner() throws {
+        let space = try #require(LeanParser.scanTrivia(Data([0x20]), at: 0))
+        #expect(space.kind == .spaces)
+        #expect(space.end == 1)
+    }
+
+    private func expectParity(_ source: Data) {
+        let swift = lex(source, useLean: false)
+        let lean = lex(source, useLean: true)
+        #expect(lean.tokens == swift.tokens)
+        #expect(lean.names == swift.names)
+        #expect(lean.diagnostics == swift.diagnostics)
+    }
+
+    private func lex(_ source: Data, useLean: Bool) -> (tokens: [Token], names: [String], diagnostics: [Diagnostic]) {
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let tokens = KotlinLexer(
+            file: FileID(rawValue: 0), source: source, interner: interner, diagnostics: diagnostics,
+            useLeanTriviaScanner: useLean
+        ).lexAll()
+        return (tokens, interner.snapshotValues(), diagnostics.diagnostics)
+    }
+}
