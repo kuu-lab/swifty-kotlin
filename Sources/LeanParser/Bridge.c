@@ -150,6 +150,10 @@ extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t contex
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_NominalLayoutOrderFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_nominal_layout_compute(size_t context, size_t root_count,
+                                                      uint64_t max_depth, uint64_t max_types,
+                                                      lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
@@ -317,6 +321,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *override_default_provider_result = initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(override_default_provider_result);
     lean_dec_ref(override_default_provider_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *nominal_layout_result = initialize_ParserProofs_Runtime_NominalLayoutOrderFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(nominal_layout_result);
+    lean_dec_ref(nominal_layout_result);
     if (!ok) {
         return 0;
     }
@@ -1597,4 +1607,56 @@ uint64_t kswiftk_lean_parser_compose_mask_plan(const uint64_t *input, size_t inp
         return UINT64_MAX;
     }
     return encoded;
+}
+
+typedef struct {
+    const uint32_t *roots;
+    void *swift_context;
+    size_t (*load_parents)(void *context, uint32_t node);
+    uint32_t (*read_parent)(void *context, size_t index);
+    void (*emit)(void *context, uint8_t kind, uint32_t node);
+} nominal_layout_io;
+
+uint32_t kswiftk_lean_nominal_layout_read_root(size_t context, size_t index) {
+    nominal_layout_io *io = (nominal_layout_io *)context;
+    return io->roots[index];
+}
+
+lean_object *kswiftk_lean_nominal_layout_load_parents(size_t context, uint32_t node, lean_object *world) {
+    (void)world;
+    nominal_layout_io *io = (nominal_layout_io *)context;
+    return lean_io_result_mk_ok(lean_box_usize(io->load_parents(io->swift_context, node)));
+}
+
+lean_object *kswiftk_lean_nominal_layout_read_parent(size_t context, size_t index, lean_object *world) {
+    (void)world;
+    nominal_layout_io *io = (nominal_layout_io *)context;
+    return lean_io_result_mk_ok(lean_box_uint32(io->read_parent(io->swift_context, index)));
+}
+
+lean_object *kswiftk_lean_nominal_layout_emit(size_t context, uint8_t kind, uint32_t node, lean_object *world) {
+    (void)world;
+    nominal_layout_io *io = (nominal_layout_io *)context;
+    io->emit(io->swift_context, kind, node);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+int32_t kswiftk_lean_parser_nominal_layout_order(const uint32_t *roots, size_t root_count,
+                                               uint64_t max_depth, uint64_t max_types,
+                                               void *swift_context,
+                                               size_t (*load_parents)(void *, uint32_t),
+                                               uint32_t (*read_parent)(void *, size_t),
+                                               void (*emit)(void *, uint8_t, uint32_t)) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    nominal_layout_io io = {
+        .roots = roots, .swift_context = swift_context, .load_parents = load_parents,
+        .read_parent = read_parent, .emit = emit,
+    };
+    lean_object *result = kswiftk_lean_nominal_layout_compute((size_t)&io, root_count, max_depth, max_types,
+                                                            lean_io_mk_world());
+    bool ok = lean_io_result_is_ok(result);
+    lean_dec_ref(result);
+    return ok;
 }

@@ -36,6 +36,13 @@ enum LeanParser {
     private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias LoadNominalParents = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Int
+    private typealias ReadNominalParent = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    private typealias EmitNominalLayout = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
+    private typealias ComputeNominalLayoutOrder = @convention(c) (
+        UnsafePointer<UInt32>, Int, UInt64, UInt64, UnsafeMutableRawPointer,
+        LoadNominalParents, ReadNominalParent, EmitNominalLayout
+    ) -> Int32
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias Scan = @convention(c) (
@@ -117,6 +124,7 @@ enum LeanParser {
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
+        let nominalLayoutOrder: ComputeNominalLayoutOrder
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineBudget: InlineBudget
@@ -347,6 +355,7 @@ enum LeanParser {
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
+                  let nominalLayoutOrder = dlsym(handle, "kswiftk_lean_parser_nominal_layout_order"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
@@ -394,6 +403,7 @@ enum LeanParser {
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
+                nominalLayoutOrder: unsafeBitCast(nominalLayoutOrder, to: ComputeNominalLayoutOrder.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
@@ -739,6 +749,65 @@ enum LeanParser {
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+    enum NominalLayoutIssue: UInt8 {
+        case cycle = 1
+        case depth = 2
+        case count = 3
+    }
+
+    private final class NominalLayoutIO {
+        let parents: (SymbolID) -> [SymbolID]
+        let report: (NominalLayoutIssue, SymbolID) -> Void
+        var currentParents: [SymbolID] = []
+        var order: [SymbolID] = []
+
+        init(
+            parents: @escaping (SymbolID) -> [SymbolID],
+            report: @escaping (NominalLayoutIssue, SymbolID) -> Void
+        ) {
+            self.parents = parents
+            self.report = report
+        }
+    }
+
+    static func nominalLayoutOrder(
+        roots: [SymbolID], maxDepth: Int, maxTypes: Int,
+        parents: @escaping (SymbolID) -> [SymbolID],
+        report: @escaping (NominalLayoutIssue, SymbolID) -> Void
+    ) -> [SymbolID]? {
+        guard !roots.isEmpty else { return [] }
+        guard let bindings else { return nil }
+        let io = NominalLayoutIO(parents: parents, report: report)
+        let rootIDs = roots.map { UInt32(bitPattern: $0.rawValue) }
+        let success = withExtendedLifetime(io) {
+            rootIDs.withUnsafeBufferPointer { rootBuffer in
+                bindings.nominalLayoutOrder(
+                    rootBuffer.baseAddress!, rootBuffer.count, UInt64(clamping: maxDepth),
+                    UInt64(clamping: maxTypes), Unmanaged.passUnretained(io).toOpaque(),
+                    { context, node in
+                        let io = Unmanaged<NominalLayoutIO>.fromOpaque(context).takeUnretainedValue()
+                        io.currentParents = io.parents(SymbolID(rawValue: Int32(bitPattern: node)))
+                        return io.currentParents.count
+                    },
+                    { context, index in
+                        let io = Unmanaged<NominalLayoutIO>.fromOpaque(context).takeUnretainedValue()
+                        return UInt32(bitPattern: io.currentParents[index].rawValue)
+                    },
+                    { context, code, node in
+                        let io = Unmanaged<NominalLayoutIO>.fromOpaque(context).takeUnretainedValue()
+                        let symbol = SymbolID(rawValue: Int32(bitPattern: node))
+                        if let issue = NominalLayoutIssue(rawValue: code) {
+                            io.report(issue, symbol)
+                        } else {
+                            io.order.append(symbol)
+                        }
+                    }
+                )
+            }
+        }
+        return success == 1 ? io.order : nil
     }
 
     static func interfaceMethodSelection(_ input: [UInt64], keyCount: Int) -> [UInt64]? {
