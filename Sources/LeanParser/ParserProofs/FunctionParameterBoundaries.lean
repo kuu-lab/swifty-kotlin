@@ -200,4 +200,78 @@ theorem acceptedTrailingCommaAdvancesWithinRange (result : Boundary) (segmentSta
     result.hasComma = true ∧ segmentStart < result.separator + 1 ∧ result.separator + 1 ≤ segmentEnd := by
   exact ⟨comma, by omega, by omega⟩
 
+def scanDefaultValueSeparator (input : Input) (segmentEnd index : Nat)
+    (depth : BracketDepth) : Nat → Option Nat
+  | 0 => none
+  | work + 1 =>
+    if index < segmentEnd then
+      let token := input.get index
+      if depth.isAtTopLevel && token.kind == .assign then some index
+      else scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track token.kind) work
+    else none
+termination_by work => work
+
+def defaultValueSeparator (input : Input) (segmentStart segmentEnd : Nat) : Option Nat :=
+  if segmentStart ≤ segmentEnd then
+    scanDefaultValueSeparator input segmentEnd segmentStart {} (segmentEnd - segmentStart)
+  else none
+
+theorem scanDefaultValueSeparatorStopsAtTopLevelAssign
+    (beforeEnd : index < segmentEnd)
+    (topLevel : depth.isAtTopLevel = true)
+    (assign : (input.get index).kind = .assign) :
+    scanDefaultValueSeparator input segmentEnd index depth (work + 1) = some index := by
+  simp [scanDefaultValueSeparator, beforeEnd, topLevel, assign]
+
+theorem scanDefaultValueSeparatorResumesAfterNestedAssign
+    (beforeEnd : index < segmentEnd)
+    (nested : depth.isAtTopLevel = false)
+    (assign : (input.get index).kind = .assign) :
+    scanDefaultValueSeparator input segmentEnd index depth (work + 1) =
+      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track .assign) work := by
+  simp [scanDefaultValueSeparator, beforeEnd, nested, assign]
+
+theorem scanDefaultValueSeparatorResumesAfterOtherToken
+    (beforeEnd : index < segmentEnd)
+    (notSeparator : (depth.isAtTopLevel && (input.get index).kind == .assign) = false) :
+    scanDefaultValueSeparator input segmentEnd index depth (work + 1) =
+      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track (input.get index).kind) work := by
+  simp [scanDefaultValueSeparator, beforeEnd, notSeparator]
+
+theorem scanDefaultValueSeparatorStopsAtRangeEnd
+    (atEnd : index = segmentEnd) :
+    scanDefaultValueSeparator input segmentEnd index depth work = none := by
+  subst index
+  cases work <;> simp [scanDefaultValueSeparator]
+
+theorem scanDefaultValueSeparatorBounds (input : Input) (segmentEnd index : Nat)
+    (depth : BracketDepth) (work result : Nat)
+    (indexBeforeEnd : index ≤ segmentEnd)
+    (hit : scanDefaultValueSeparator input segmentEnd index depth work = some result) :
+    index ≤ result ∧ result < segmentEnd := by
+  induction work generalizing index depth result with
+  | zero => simp [scanDefaultValueSeparator] at hit
+  | succ work ih =>
+    by_cases beforeEnd : index < segmentEnd
+    · let token := input.get index
+      by_cases separator : depth.isAtTopLevel && token.kind == .assign
+      · simp [scanDefaultValueSeparator, beforeEnd, separator, token] at hit
+        cases hit
+        omega
+      · have restHit :
+          scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track token.kind) work = some result := by
+          simpa [scanDefaultValueSeparator, beforeEnd, separator, token] using hit
+        have restBounds := ih (index := index + 1) (depth := depth.track token.kind)
+          (result := result) (by omega) restHit
+        omega
+    · simp [scanDefaultValueSeparator, beforeEnd] at hit
+
+theorem defaultValueSeparatorHitInRange (ordered : segmentStart ≤ segmentEnd)
+    (hit : defaultValueSeparator input segmentStart segmentEnd = some result) :
+    segmentStart ≤ result ∧ result < segmentEnd := by
+  unfold defaultValueSeparator at hit
+  simp only [if_pos ordered] at hit
+  exact scanDefaultValueSeparatorBounds input segmentEnd segmentStart {} (segmentEnd - segmentStart)
+    result (by omega) hit
+
 end FunctionParameterBoundaries
