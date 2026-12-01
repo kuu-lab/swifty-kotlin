@@ -46,7 +46,8 @@ extension JVMBackendTests {
             """.write(to: aar.appendingPathComponent("AndroidManifest.xml"), atomically: true, encoding: .utf8)
             let repository = root.appendingPathComponent("repo/org/example/widget/1.0", isDirectory: true)
             try fileManager.createDirectory(at: repository, withIntermediateDirectories: true)
-            _ = try jvmTool("jar", ["cfM", repository.appendingPathComponent("widget-1.0.aar").path, "-C", aar.path, "."], root: root)
+            let publishedArchive = repository.appendingPathComponent("widget-1.0.aar")
+            _ = try jvmTool("jar", ["cfM", publishedArchive.path, "-C", aar.path, "."], root: root)
             try """
             <project><groupId>org.example</groupId><artifactId>widget</artifactId><version>1.0</version>
             <packaging>aar</packaging></project>
@@ -117,10 +118,12 @@ extension JVMBackendTests {
                 .write(to: bridge, atomically: true, encoding: .utf8)
             AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
+            let selectedDependency = "org.example:widget:1.0"
+            let cacheDirectory = root.appendingPathComponent("maven-cache").path
             var android = AndroidOptions(sdkPath: root.path, manifestPath: manifest.path, keystorePath: keystore.path)
-            android.dependencies = ["org.example:widget:1.0-rc01", "org.example:widget:1.0"]
+            android.dependencies = ["org.example:widget:1.0-rc01", selectedDependency]
             android.mavenRepositories = [root.appendingPathComponent("repo").absoluteString]
-            android.mavenCachePath = root.appendingPathComponent("maven-cache").path
+            android.mavenCachePath = cacheDirectory
             android.namespace = "app"
             android.applicationID = "app.debug"
             android.targetSdk = 34
@@ -157,7 +160,12 @@ extension JVMBackendTests {
             #expect(!names.contains("META-INF/MANIFEST.MF"))
             // Stored, so `android:extractNativeLibs="false"` can map it in place.
             #expect(apk.entries.first { $0.name == "lib/arm64-v8a/libwidget.so" }?.compressionMethod == 0)
-            #expect(fileManager.fileExists(atPath: root.appendingPathComponent("maven-cache/org/example/widget/1.0/widget-1.0.aar").path))
+            let cache = MavenRepositorySet(
+                repositories: android.mavenRepositories, cacheDirectory: cacheDirectory, offline: true
+            )
+            let selected = try #require(MavenCoordinate(parsing: selectedDependency))
+            let cachedArchive = try cache.require(selected, suffix: ".aar")
+            #expect(try Data(contentsOf: cachedArchive) == Data(contentsOf: publishedArchive))
         }
     }
 
