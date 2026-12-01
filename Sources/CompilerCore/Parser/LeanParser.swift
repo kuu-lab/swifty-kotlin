@@ -64,6 +64,7 @@ enum LeanParser {
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -86,6 +87,7 @@ enum LeanParser {
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let inlineBudget: InlineBudget
+        let propertyAccessorSlots: PropertyAccessorSlots
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -294,6 +296,7 @@ enum LeanParser {
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -318,7 +321,8 @@ enum LeanParser {
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
-                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
+                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self)
             )
         }
         return nil
@@ -502,6 +506,18 @@ enum LeanParser {
             frames.append((pc: Int(pc), delta: Int(delta)))
         }
         return frames
+    }
+
+    static func propertyAccessorSlotPlan(_ input: [UInt64], propertyCount: Int) -> [UInt64]? {
+        guard let bindings, propertyCount >= 0 else { return nil }
+        var output = Array(repeating: UInt64.max, count: 1 + propertyCount * 2)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.propertyAccessorSlots(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
