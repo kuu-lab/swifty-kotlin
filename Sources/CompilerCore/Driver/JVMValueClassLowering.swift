@@ -26,9 +26,15 @@ extension JVMProgramBuilder {
             guard let name = type.referenceName, let field = fields[name] else { return type }
             guard !visiting.contains(name) else { throw JVMFrontendError(message: "Recursive JVM value-class storage is not supported.") }
             let underlying = try erased(field.type, visiting: visiting.union([name]))
-            if !type.isNullable { return underlying }
-            if let reference = underlying.referenceName, !underlying.isNullable { return .reference(reference, nullable: true) }
-            return type
+            switch LeanValueClassCarrierPlanner.authoritativeChoice(
+                nullable: type.isNullable,
+                underlyingIsReference: underlying.referenceName != nil,
+                underlyingIsNullable: underlying.isNullable
+            ) {
+            case .eraseUnderlying: return underlying
+            case .nullableReferenceUnderlying: return .reference(underlying.referenceName!, nullable: true)
+            case .keepBoxed: return type
+            }
         }
         for plan in classes.values where plan.isValue {
             let source = fields[plan.name]!, underlying = try erased(source.type)
@@ -64,9 +70,15 @@ extension JVMProgramBuilder {
             guard let name = type.referenceName, let value = values[name] else {
                 return importedCarrier(type) ?? type
             }
-            if !type.isNullable { return value.underlying }
-            if let reference = value.underlying.referenceName, !value.underlying.isNullable { return .reference(reference, nullable: true) }
-            return type
+            switch LeanValueClassCarrierPlanner.authoritativeChoice(
+                nullable: type.isNullable,
+                underlyingIsReference: value.underlying.referenceName != nil,
+                underlyingIsNullable: value.underlying.isNullable
+            ) {
+            case .eraseUnderlying: return value.underlying
+            case .nullableReferenceUnderlying: return .reference(value.underlying.referenceName!, nullable: true)
+            case .keepBoxed: return type
+            }
         }
         func unsignedResult(_ type: JVMValueType) -> JVMSuspendValueResult? {
             guard case let .unsignedArray(_, nullable) = type else { return nil }
