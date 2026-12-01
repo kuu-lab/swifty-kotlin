@@ -251,6 +251,18 @@ enum LeanParser {
         return (tail.controlFlow ? controlFlowTokenCode(token.kind) : syntaxPolicyTokenCode(token.kind)).rawValue
     }
 
+    private static let readBareAccessorChild: ReadToken = { state, index in
+        let tail = state.assumingMemoryBound(to: SyntaxTail.self).pointee
+        guard tail.children.indices.contains(index) else { return TokenCode.eof.rawValue }
+        guard case let .token(id) = tail.children[index], let token = tail.arena.token(id) else {
+            return TokenCode.nonToken.rawValue
+        }
+        switch token.kind {
+        case .softKeyword(.get), .softKeyword(.set): return TokenCode.accessorKeyword.rawValue
+        default: return tokenCode(token.kind).rawValue
+        }
+    }
+
     private static let readFlatControlFlowTailToken: ReadToken = { state, offset in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
@@ -859,7 +871,7 @@ enum LeanParser {
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
-        case pendingInfixOperator
+        case pendingInfixOperator, barePropertyAccessor
     }
 
     struct PendingInfixScan: Equatable {
@@ -1120,15 +1132,15 @@ enum LeanParser {
     }
 
     static func consumedTokensEndWithWhenSubject(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
-        syntaxTailMatches(parser, children: children, operation: .whenSubjectTail)
+        !children.isEmpty && syntaxTailMatches(parser, children: children, operation: .whenSubjectTail)
     }
 
     static func consumedTokensEndWithContextClause(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
-        syntaxTailMatches(parser, children: children, operation: .contextClauseTail)
+        !children.isEmpty && syntaxTailMatches(parser, children: children, operation: .contextClauseTail)
     }
 
     static func endsWithControlFlowCondition(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
-        syntaxTailMatches(parser, children: children, operation: .controlFlowCondition)
+        !children.isEmpty && syntaxTailMatches(parser, children: children, operation: .controlFlowCondition)
     }
 
     static func endsWithControlFlowCondition<C: BidirectionalCollection>(
@@ -1153,9 +1165,9 @@ enum LeanParser {
     }
 
     private static func syntaxTailMatches(
-        _ parser: KotlinParser, children: [SyntaxChild], operation: LookaheadOperation
+        _ parser: KotlinParser, children: [SyntaxChild], operation: LookaheadOperation,
+        reader: ReadToken = readSyntaxTailToken
     ) -> Bool {
-        guard !children.isEmpty else { return false }
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
@@ -1164,7 +1176,7 @@ enum LeanParser {
         let tail = SyntaxTail(arena: parser.arena, children: children, controlFlow: controlFlow)
         let result = withUnsafePointer(to: tail) { state in
             bindings.lookahead(
-                UnsafeMutableRawPointer(mutating: state), readSyntaxTailToken,
+                UnsafeMutableRawPointer(mutating: state), reader,
                 children.count, 0, operation.rawValue, controlFlow ? 1 : 0
             )
         }
@@ -1550,6 +1562,10 @@ enum LeanParser {
         }
         if result == UInt.max { parser.reportUnavailableLeanParser() }
         return result == 2
+    }
+
+    static func isBarePropertyAccessor(_ parser: KotlinParser, children: [SyntaxChild]) -> Bool {
+        syntaxTailMatches(parser, children: children, operation: .barePropertyAccessor, reader: readBareAccessorChild)
     }
 
     enum AnnotationPrefixEnd: Equatable {

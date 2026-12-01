@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.BarePropertyAccessors
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
@@ -468,6 +469,7 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 36 =>
       let result := scanPendingInfixOperator input
       some (result.stop * 2 + if result.accepted then 1 else 0)
+    | 37 => some (if isBarePropertyAccessor input then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
