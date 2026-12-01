@@ -49,6 +49,8 @@ extension NativeEmitter {
         var stackTraceLastLine: Int?
         var gcRootSlotsByExpression: [Int32: LLVMCAPIBindings.LLVMValueRef] = [:]
         var gcRootSlotsByParameter: [Int: LLVMCAPIBindings.LLVMValueRef] = [:]
+        var gcRootFrameSlotOrdinalByExpression: [Int32: Int] = [:]
+        var gcRootFrameSlotCount = 0
 
         init(
             emitter: NativeEmitter,
