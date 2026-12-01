@@ -110,8 +110,11 @@ struct JVMKotlinValueConstructor {
 struct JVMKotlinMetadataPayload {
     var kind: Int32 = 1
     var version: [Int32] = []
-    var data1: [String] = []
+    var data1: [String] = [] {
+        didSet { decodedPayload = nil }
+    }
     var data2: [String] = []
+    private var decodedPayload: (limit: Int, bytes: [UInt8]?)?
 
     var isFileFacade: Bool? {
         switch kind {
@@ -1041,34 +1044,18 @@ struct JVMKotlinMetadataPayload {
         name.replacingOccurrences(of: "/", with: ".")
     }
 
+    mutating func cacheDecodedPayload(limit: Int) throws {
+        guard kind != 4, isFileFacade != nil, let major = version.first, (1...2).contains(major) else { return }
+        decodedPayload = (limit, try LeanParser.decodeKotlinMetadata(data1, limit: limit))
+    }
+
     private func decodedData(limit: Int) throws -> [UInt8] {
-        let marker = data1.first?.utf16.first
-        let rawBytes = marker == 0
-        let hasMarker = rawBytes || marker == 0xFFFF
-        var bytes: [UInt8] = []
-        var buffer: UInt16 = 0
-        var bits = 0
-        var unitCount = 0
-        for (index, chunk) in data1.enumerated() {
-            let units = chunk.utf16
-            for unit in units.dropFirst(index == 0 && hasMarker ? 1 : 0) {
-                guard unitCount < limit else { throw JVMClassReader.Invalid() }
-                unitCount += 1
-                if rawBytes {
-                    guard let byte = UInt8(exactly: unit) else { throw JVMClassReader.Invalid() }
-                    bytes.append(byte)
-                } else {
-                    guard unit <= 0x7F else { throw JVMClassReader.Invalid() }
-                    buffer |= ((unit + 0x7F) & 0x7F) << bits
-                    bits += 7
-                    if bits >= 8 {
-                        bytes.append(UInt8(truncatingIfNeeded: buffer))
-                        buffer >>= 8
-                        bits -= 8
-                    }
-                }
-            }
+        let bytes = if let decodedPayload, decodedPayload.limit == limit {
+            decodedPayload.bytes
+        } else {
+            try LeanParser.decodeKotlinMetadata(data1, limit: limit)
         }
+        guard let bytes else { throw JVMClassReader.Invalid() }
         return bytes
     }
 }
