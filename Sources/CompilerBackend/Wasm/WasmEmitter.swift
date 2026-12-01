@@ -21,6 +21,20 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
     }
 }
 
+enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
+    case placement(cursor: Int64, length: Int)
+    case heap(cursor: Int64)
+
+    var description: String {
+        switch self {
+        case let .placement(cursor, length):
+            "wasm emitter: cannot place \(length) bytes of static data at offset \(cursor)"
+        case let .heap(cursor):
+            "wasm emitter: cannot finalize the heap layout at static data offset \(cursor)"
+        }
+    }
+}
+
 public struct WasmEmissionResult: Sendable {
     public let bytes: [UInt8]
     public let stubbedCallees: [String]
@@ -54,7 +68,8 @@ final class WasmModuleContext {
     var fdWriteImport = -1
     var procExitImport = -1
 
-    var dataCursor: Int64 = WasmLayout.dataStart
+    private(set) var dataCursor: Int64 = WasmLayout.dataStart
+    private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
 
     var stubbedCallees: [String] = []
@@ -1138,10 +1153,15 @@ final class WasmModuleContext {
     }
 
     func dataOffset(for bytes: [UInt8]) -> Int64 {
-        let offset = dataCursor
-        dataCursor += Int64(bytes.count)
-        module.addDataSegment(offset: offset, bytes: bytes)
-        return offset
+        guard dataPlacementError == nil else { return dataCursor }
+        guard let placement = LeanWasmStaticDataLayout.place(cursor: dataCursor, length: bytes.count) else {
+            // Runtime helpers emit without throwing. Finalization reports the first placement failure.
+            dataPlacementError = .placement(cursor: dataCursor, length: bytes.count)
+            return dataCursor
+        }
+        dataCursor = placement.nextCursor
+        module.addDataSegment(offset: placement.offset, bytes: bytes)
+        return placement.offset
     }
 
     /// `(helper, arity)` backing a stdlib member whose body never
@@ -1450,9 +1470,15 @@ public struct WasmEmitter {
         // the heap base is fixed now that all bodies are emitted. `$__kk_alloc`
         // lazily seeds the bump pointer from this global on first use, which
         // also covers direct calls to exported functions that skip `_start`.
-        let dataEnd = align(ctx.dataCursor, to: 16)
-        ctx.module.setGlobalInitialValue(index: ctx.dataEndGlobal, value: dataEnd)
-        ctx.module.memoryMinPages = Int((dataEnd + 16 * 65_536) / 65_536)
+        guard ctx.dataPlacementError == nil,
+              let heap = LeanWasmStaticDataLayout.finish(cursor: ctx.dataCursor)
+        else {
+            let error = ctx.dataPlacementError ?? .heap(cursor: ctx.dataCursor)
+            diagnostics?.error("KSWIFTK-WASM-0003", "wasm emission failed: \(error)", range: nil)
+            throw error
+        }
+        ctx.module.setGlobalInitialValue(index: ctx.dataEndGlobal, value: heap.base)
+        ctx.module.memoryMinPages = heap.pages
         ctx.module.exportMemoryName = "memory"
 
         if !ctx.stubbedCallees.isEmpty {
@@ -1542,9 +1568,5 @@ public struct WasmEmitter {
             }
         }
         return out
-    }
-
-    private func align(_ value: Int64, to alignment: Int64) -> Int64 {
-        (value + alignment - 1) / alignment * alignment
     }
 }
