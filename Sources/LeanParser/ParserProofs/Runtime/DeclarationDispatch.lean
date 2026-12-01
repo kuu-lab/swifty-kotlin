@@ -1,5 +1,7 @@
 import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
+import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
 
@@ -441,6 +443,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 15 => some (recoverFromNestingLimit input (argument != 0) position)
     | 16 => some (qualifiedPathEnd input (argument &&& 1 != 0) (argument &&& 2 != 0) position)
     | 17 => some ((scanHeaderDeclaration input (argument != 0) position).encode position)
+    | 41 =>
+      let scanned := scanCallArgumentPrefix input position
+      some ((scanned.expressionStart - position) * 4 +
+        (if scanned.isSpread then 2 else 0) + (if scanned.label.isSome then 1 else 0))
     | 19 =>
       match topLevelStatementRecovery input argument.toNat position with
       | none => some 0
@@ -460,6 +466,8 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)
     | 30 => some (if scanWhenSubjectBackwards input position 0 input.count then 1 else 0)
+    | 48 =>
+      findEmptyLambdaParamTypeArrow input position {} false (input.count - position + 1)
     | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
     | 32 => some (if endsWithContextClause input position then 1 else 0)
     | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
