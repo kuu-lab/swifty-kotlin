@@ -5,7 +5,7 @@ import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeNetworkTests {
-    private final class HTTPTestServer {
+    final class HTTPTestServer {
         private static let serverStartupTimeout: TimeInterval = 5
         private static let serverShutdownTimeout: TimeInterval = 5
         private static let serverShutdownPollInterval: TimeInterval = 0.05
@@ -164,6 +164,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+        if self.path.startswith("/sized-"):
+            length = int(self.path.rsplit("-", 1)[1])
+            self.send_response(200)
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            chunk = b"A" * 8192
+            try:
+                while length:
+                    count = min(length, len(chunk))
+                    self.wfile.write(chunk[:count])
+                    length -= count
+            except (BrokenPipeError, ConnectionResetError):
+                pass
             return
         if self.path == "/huge-content-length":
             self.send_response(200)
