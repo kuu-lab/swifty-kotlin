@@ -16,10 +16,10 @@ def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
     values := readInput context (UInt64.ofNat index) :: values
   return values.reverse
 
-def inputAt (values : List UInt64) (index : Nat) : UInt64 :=
+def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
   values.getD index 0
 
-def boolAt (values : List UInt64) (index : Nat) : Bool :=
+def boolAt (values : Array UInt64) (index : Nat) : Bool :=
   inputAt values index != 0
 
 def decodeABI (word : UInt64) : ParserProofs.ExternalPhysicalSignature.ABIKind :=
@@ -43,7 +43,8 @@ def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
   return UInt64.ofNat values.length
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let values ← readValues context inputCount.toNat
+  let valueList ← readValues context inputCount.toNat
+  let values := valueList.toArray
   if inputCount.toNat < 8 then
     return (18446744073709551615 : UInt64)
   let parameterCount := (inputAt values 0).toNat
