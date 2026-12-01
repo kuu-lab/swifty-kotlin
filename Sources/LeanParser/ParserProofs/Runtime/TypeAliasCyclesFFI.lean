@@ -13,8 +13,9 @@ opaque readWord (context : USize) (index : UInt64) : UInt64
 opaque writeWord (context : USize) (index value : UInt64) : IO Unit
 
 private def decode (read : Nat → Nat) (inputCount : Nat) : Option Graph := do
+  if inputCount == 0 then return ← none
   let nodeCount := read 0
-  if inputCount == 0 || nodeCount >= inputCount then return ← none
+  if nodeCount >= inputCount then return ← none
   let mut cursor := 1
   let mut graph := #[]
   for _ in [:nodeCount] do

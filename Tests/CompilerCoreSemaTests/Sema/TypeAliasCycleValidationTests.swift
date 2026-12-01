@@ -77,4 +77,11 @@ struct TypeAliasCycleValidationTests {
         #expect(LeanParser.typeAliasCycles(in: [[1, 2], [3], [3], []]) == [])
         #expect(LeanParser.typeAliasCycles(in: [[1]]) == nil)
     }
+
+    @Test
+    func bridgeDiscardsALongAcyclicChain() {
+        let last = 8_191
+        let graph = (0 ..< last).map { [$0 + 1] } + [[]]
+        #expect(LeanParser.typeAliasCycles(in: graph) == [])
+    }
 }

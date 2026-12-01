@@ -14,7 +14,7 @@ extension DataFlowSemaPhase {
         guard graph.contains(where: { !$0.isEmpty }) else { return }
         guard let cyclic = LeanParser.typeAliasCycles(in: graph) else {
             diagnostics.error(
-                "KSWIFTK-SEMA-ALIAS-VALIDATION",
+                "KSWIFTK-SEMA-0498",
                 "Lean typealias cycle validation is unavailable.",
                 range: nil
             )
