@@ -144,6 +144,9 @@ extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_type_alias_cycles_compute(size_t context, uint64_t input_count,
+                                                          lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
@@ -302,6 +305,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *adapted_reference_routing_result = initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(adapted_reference_routing_result);
     lean_dec_ref(adapted_reference_routing_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *type_alias_cycles_result = initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(type_alias_cycles_result);
+    lean_dec_ref(type_alias_cycles_result);
     if (!ok) {
         return 0;
     }
@@ -1183,10 +1192,10 @@ typedef struct {
     size_t capacity;
     size_t written;
     int invalid;
-} override_default_provider_io;
+} lean_word_buffer;
 
-uint64_t kswiftk_lean_override_default_provider_read_input(size_t context, uint64_t index) {
-    override_default_provider_io *io = (override_default_provider_io *)context;
+uint64_t kswiftk_lean_word_buffer_read(size_t context, uint64_t index) {
+    lean_word_buffer *io = (lean_word_buffer *)context;
     if (index >= io->input_count) {
         io->invalid = 1;
         return 0;
@@ -1194,10 +1203,10 @@ uint64_t kswiftk_lean_override_default_provider_read_input(size_t context, uint6
     return io->input[index];
 }
 
-lean_object *kswiftk_lean_override_default_provider_write_output(size_t context, uint64_t index,
-                                                                 uint64_t value, lean_object *world) {
+lean_object *kswiftk_lean_word_buffer_write(size_t context, uint64_t index,
+                                           uint64_t value, lean_object *world) {
     (void)world;
-    override_default_provider_io *io = (override_default_provider_io *)context;
+    lean_word_buffer *io = (lean_word_buffer *)context;
     if (index >= io->capacity) {
         io->invalid = 1;
         return lean_io_result_mk_ok(lean_box(0));
@@ -1207,19 +1216,33 @@ lean_object *kswiftk_lean_override_default_provider_write_output(size_t context,
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, size_t input_count,
-                                                       uint64_t *output, size_t capacity) {
+typedef lean_object *(*lean_word_compute)(size_t, uint64_t, lean_object *);
+
+static uint64_t compute_with_word_buffer(lean_word_compute compute, const uint64_t *input,
+                                         size_t input_count, uint64_t *output, size_t capacity) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
-    override_default_provider_io io = {.input = input, .input_count = input_count, .output = output,
-                                       .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_override_default_provider_compute((size_t)&io, input_count, lean_io_mk_world());
+    lean_word_buffer io = {.input = input, .input_count = input_count, .output = output,
+                           .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = compute((size_t)&io, input_count, lean_io_mk_world());
     uint64_t encoded = unpack_scan_result(result);
     if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, size_t input_count,
+                                                       uint64_t *output, size_t capacity) {
+    return compute_with_word_buffer(kswiftk_lean_override_default_provider_compute,
+                                    input, input_count, output, capacity);
+}
+
+uint64_t kswiftk_lean_parser_type_alias_cycles(const uint64_t *input, size_t input_count,
+                                              uint64_t *output, size_t capacity) {
+    return compute_with_word_buffer(kswiftk_lean_type_alias_cycles_compute,
+                                    input, input_count, output, capacity);
 }
 
 typedef struct {

@@ -4,10 +4,10 @@ set_option warningAsError true
 
 namespace ParserProofs.Runtime.OverrideDefaultProviderFFI
 
-@[extern "kswiftk_lean_override_default_provider_read_input"]
+@[extern "kswiftk_lean_word_buffer_read"]
 opaque readInput (context : USize) (index : UInt64) : UInt64
 
-@[extern "kswiftk_lean_override_default_provider_write_output"]
+@[extern "kswiftk_lean_word_buffer_write"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
