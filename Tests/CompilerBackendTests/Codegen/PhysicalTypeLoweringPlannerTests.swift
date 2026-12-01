@@ -1,7 +1,23 @@
 @testable import CompilerBackend
 @testable import CompilerCore
 import Foundation
+import RuntimeABI
 import Testing
+
+private let runtimeLinkNamePrefix = String(RuntimeABISpec.compilerGeneratedLinkNamePrefix.dropLast("fn_".count))
+
+private func runtimeLinkName(_ operation: String) throws -> String {
+    let declarations = RuntimeABISpec.allFunctions.filter {
+        runtimeOperation(in: $0.name) == operation
+    }
+    try #require(declarations.count == 1, "Expected one canonical runtime ABI entry for \(operation)")
+    return try #require(declarations.first).name
+}
+
+private func runtimeOperation(in linkName: String) -> String {
+    let publicName = linkName.hasPrefix("__") ? String(linkName.dropFirst(2)) : linkName
+    return String(publicName.dropFirst(runtimeLinkNamePrefix.count))
+}
 
 @Suite
 struct PhysicalTypeLoweringPlannerTests {
@@ -62,6 +78,64 @@ struct PhysicalTypeLoweringPlannerTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
 
         #expect(ir.contains("{ ptr, i64, i64, i64 }") || ir.contains("{ i8*, i64, i64, i64 }"))
+    }
+
+    @Test
+    func bridgedStringConstructionUsesEachAggregateIndexOnceInIR() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let left = interner.intern("left")
+        let right = interner.intern("right")
+        let leftExpr = arena.appendExpr(.stringLiteral(left), type: types.stringType)
+        let rightExpr = arena.appendExpr(.stringLiteral(right), type: types.stringType)
+        let concatResult = arena.appendTemporary(type: types.stringType)
+        let main = KIRFunction(
+            symbol: SymbolID(rawValue: 7303),
+            name: interner.intern("main"),
+            params: [],
+            returnType: types.stringType,
+            body: [
+                .constValue(result: leftExpr, value: .stringLiteral(left)),
+                .constValue(result: rightExpr, value: .stringLiteral(right)),
+                .call(
+                    callee: interner.intern(try runtimeLinkName("string_concat_flat")),
+                    arguments: [leftExpr, rightExpr],
+                    result: concatResult,
+                    canThrow: false
+                ),
+                .returnValue(concatResult),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let declaration = arena.appendDecl(.function(main))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: .O0,
+            debugInfo: false, diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("physical-bridge-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        let ir = try String(contentsOfFile: irPath, encoding: .utf8)
+
+        let insertIndices: Set<Int> = Set(
+            ir.split(separator: "\n").compactMap { line -> Int? in
+                guard line.contains("insertvalue"),
+                      let trailing = line.split(separator: ",").last?
+                        .trimmingCharacters(in: .whitespaces).split(separator: " ").last,
+                      let index = Int(trailing)
+                else { return nil }
+                return index
+            }
+        )
+        for index in 0..<4 {
+            #expect(
+                insertIndices.contains(index),
+                "string aggregate construction should use each field index exactly once; missing \(index)"
+            )
+        }
     }
 
     @Test
