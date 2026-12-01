@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.FunctionTypeHeaders
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
@@ -491,6 +492,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let plan := planBraceBody input position (argument != 0)
       some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
     | 47 => some (topLevelSemicolonSpanEnd input position 0 (input.count - position))
+    | 48 => some (encodeFunctionTypePrefix input position)
+    | 49 => some (encodeFunctionTypeParenHeader input position)
+    | 50 => some (skipFunctionTypeNullableSuffix input position (input.count - position + 1))
+    | 51 => some (encodeReceiverFunctionTypeDelimiter input position)
     | _ => none
   match result with
   | some index => index.toUSize + 1

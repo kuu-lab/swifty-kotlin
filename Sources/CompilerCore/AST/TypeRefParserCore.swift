@@ -218,29 +218,30 @@ enum TypeRefParserCore {
             return functionType
         }
 
-        if tokens[start].kind == .symbol(.lParen),
-           let closeParen = findMatchingCloseParen(in: tokens, from: start, diagnostics: diagnostics),
-           let inner = parseTypeRefPrefix(
-               tokens,
-               from: start + 1,
-               interner: interner,
-               astArena: astArena,
-               options: options,
-               diagnostics: diagnostics,
-               recursionDepth: recursionDepth + 1
-           ),
-           inner.next == closeParen
-        {
+        if tokens[start].kind == .symbol(.lParen) {
+            guard let header = LeanParser.functionTypeParenHeader(
+                in: tokens,
+                from: start,
+                diagnostics: diagnostics
+            ), case let .grouped(closeParen) = header,
+                let inner = parseTypeRefPrefix(
+                    tokens,
+                    from: start + 1,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth + 1
+                ), inner.next == closeParen
+            else {
+                return nil
+            }
+
             var next = closeParen + 1
             var ref = inner.ref
             if next < tokens.count, tokens[next].kind == .symbol(.question) {
                 next += 1
                 ref = nullableVariant(of: ref, astArena: astArena)
-            }
-            if next < tokens.count, tokens[next].kind == .symbol(.arrow) {
-                // `(T) -> U` reaching here means the caller disallowed function
-                // types; returning just `T` would leave `-> U` dangling.
-                return nil
             }
             return (ref, next)
         }
@@ -431,39 +432,37 @@ enum TypeRefParserCore {
             return nil
         }
 
-        var next = start
-        var contextReceivers: [TypeRefID] = []
-        var isSuspend = false
-
-        if next < tokens.count, isSuspendModifierToken(tokens[next].kind) {
-            isSuspend = true
-            next += 1
+        guard let prefix = LeanParser.functionTypePrefix(in: tokens, from: start, diagnostics: diagnostics) else {
+            return nil
         }
 
-        if let parsedContext = parseContextFunctionTypeParams(
-            tokens,
-            from: next,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth
-        ) {
-            contextReceivers = parsedContext.refs
-            next = parsedContext.next
+        let contextReceivers: [TypeRefID]
+        if let parameterRange = prefix.contextParameterRange {
+            guard let parsed = parseContextFunctionTypeParams(
+                tokens,
+                parameterRange: parameterRange,
+                interner: interner,
+                astArena: astArena,
+                options: options,
+                diagnostics: diagnostics,
+                recursionDepth: recursionDepth
+            ) else {
+                return nil
+            }
+            contextReceivers = parsed
+        } else {
+            contextReceivers = []
         }
 
-        if !isSuspend, next < tokens.count, isSuspendModifierToken(tokens[next].kind) {
-            isSuspend = true
-            next += 1
-        }
-
-        // into the parsed type. Re-dispatch only when the result is a
-        // function type so `suspend @A Int` stays an error, as in kotlinc.
-        if isSuspend, next < tokens.count, tokens[next].kind == .symbol(.at) {
+        switch prefix.kind {
+        case .none:
+            return nil
+        case .annotation:
+            // Keep annotation arguments and their type parsing in Swift; Lean
+            // only decides that the suspend modifier reaches an annotation.
             guard let parsed = parseSingleTypeRefPrefix(
                 tokens,
-                from: next,
+                from: prefix.bodyStart,
                 interner: interner,
                 astArena: astArena,
                 options: options,
@@ -479,128 +478,120 @@ enum TypeRefParserCore {
                 return nil
             }
             return (wrapped, parsed.next)
-        }
-
-        if (isSuspend || !contextReceivers.isEmpty),
-           next < tokens.count,
-           tokens[next].kind != .symbol(.lParen)
-        {
+        case .receiver:
             guard let receiverParse = parseNamedTypeOnly(
-                tokens, from: next, interner: interner, astArena: astArena, options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-            ),
-                let receiverFunctionType = parseReceiverFunctionTypeRefSuffix(
-                    tokens,
-                    from: receiverParse.next,
-                    contextReceivers: contextReceivers,
-                    receiver: receiverParse.ref,
-                    isSuspend: isSuspend,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth
-                )
-            else {
-                return nil
-            }
-            return receiverFunctionType
-        }
-
-        guard next < tokens.count,
-              tokens[next].kind == .symbol(.lParen)
-        else {
-            return nil
-        }
-
-        guard let closeParen = findMatchingCloseParen(in: tokens, from: next, diagnostics: diagnostics) else {
-            return nil
-        }
-
-        guard closeParen + 1 < tokens.count,
-              tokens[closeParen + 1].kind == .symbol(.arrow)
-        else {
-            guard let inner = parseTypeRefPrefix(
                 tokens,
-                from: next + 1,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth + 1
-            ),
-                  inner.next == closeParen
-            else {
-                return nil
-            }
-            var end = closeParen + 1
-            var nullable = false
-            while end < tokens.count, tokens[end].kind == .symbol(.question) {
-                nullable = true
-                end += 1
-            }
-            let receiver = nullable ? nullableVariant(of: inner.ref, astArena: astArena) : inner.ref
-            if let receiverFnType = parseReceiverFunctionTypeRefSuffix(
-                tokens,
-                from: end,
-                contextReceivers: contextReceivers,
-                receiver: receiver,
-                isSuspend: isSuspend,
+                from: prefix.bodyStart,
                 interner: interner,
                 astArena: astArena,
                 options: options,
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth
-            ) {
-                return receiverFnType
-            }
-            guard let grouped = wrapTypeRefInGroup(
-                inner.ref,
-                astArena: astArena,
+            ), let receiverFunctionType = parseReceiverFunctionTypeRefSuffix(
+                tokens,
+                from: receiverParse.next,
                 contextReceivers: contextReceivers,
-                isSuspend: isSuspend,
-                nullable: nullable
-            )
-            else {
+                receiver: receiverParse.ref,
+                isSuspend: prefix.isSuspend,
+                interner: interner,
+                astArena: astArena,
+                options: options,
+                diagnostics: diagnostics,
+                recursionDepth: recursionDepth
+            ) else {
                 return nil
             }
-            return (grouped, end)
+            return receiverFunctionType
+        case .parenthesized:
+            guard let header = LeanParser.functionTypeParenHeader(
+                in: tokens,
+                from: prefix.bodyStart,
+                diagnostics: diagnostics
+            ) else {
+                return nil
+            }
+
+            switch header {
+            case let .function(closeParen):
+                guard let params = parseFunctionParamRefs(
+                    in: tokens,
+                    range: (prefix.bodyStart + 1) ..< closeParen,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth
+                ), let returnRef = parseTypeRefPrefix(
+                    tokens,
+                    from: closeParen + 2,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth + 1
+                ) else {
+                    return nil
+                }
+
+                let ref = astArena.appendTypeRef(.functionType(
+                    contextReceivers: contextReceivers,
+                    receiver: nil,
+                    params: params,
+                    returnType: returnRef.ref,
+                    isSuspend: prefix.isSuspend,
+                    nullable: false
+                ))
+                return (ref, returnRef.next)
+
+            case let .grouped(closeParen):
+                guard let inner = parseTypeRefPrefix(
+                    tokens,
+                    from: prefix.bodyStart + 1,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth + 1
+                ), inner.next == closeParen,
+                    let end = LeanParser.functionTypeNullableSuffixEnd(
+                        in: tokens,
+                        from: closeParen + 1,
+                        diagnostics: diagnostics
+                    )
+                else {
+                    return nil
+                }
+                let nullable = end > closeParen + 1
+                let receiver = nullable ? nullableVariant(of: inner.ref, astArena: astArena) : inner.ref
+                if let receiverFnType = parseReceiverFunctionTypeRefSuffix(
+                    tokens,
+                    from: end,
+                    contextReceivers: contextReceivers,
+                    receiver: receiver,
+                    isSuspend: prefix.isSuspend,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth
+                ) {
+                    return receiverFnType
+                }
+                guard let grouped = wrapTypeRefInGroup(
+                    inner.ref,
+                    astArena: astArena,
+                    contextReceivers: contextReceivers,
+                    isSuspend: prefix.isSuspend,
+                    nullable: nullable
+                ) else {
+                    return nil
+                }
+                return (grouped, end)
+
+            case .notOpen, .unterminated:
+                return nil
+            }
         }
-
-        guard let params = parseFunctionParamRefs(
-            in: tokens,
-            range: (next + 1) ..< closeParen,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth
-        ) else {
-            return nil
-        }
-
-        let returnStart = closeParen + 2
-        guard let returnRef = parseTypeRefPrefix(
-            tokens,
-            from: returnStart,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth + 1
-        ) else {
-            return nil
-        }
-
-        let ref = astArena.appendTypeRef(.functionType(
-            contextReceivers: contextReceivers,
-            receiver: nil,
-            params: params,
-            returnType: returnRef.ref,
-            isSuspend: isSuspend,
-            nullable: false
-        ))
-
-        return (ref, returnRef.next)
     }
 
     private static func wrapTypeRefInGroup(
@@ -661,29 +652,23 @@ enum TypeRefParserCore {
         return false
     }
 
-    private static func isSuspendModifierToken(_ kind: TokenKind) -> Bool {
-        if case .keyword(.suspend) = kind {
-            return true
-        }
-        if case let .softKeyword(keyword) = kind {
-            return keyword.rawValue == "suspend"
-        }
-        return false
-    }
-
     private static func parseContextFunctionTypeParams(
         _ tokens: [Token],
-        from start: Int,
+        parameterRange: Range<Int>,
         interner: StringInterner,
         astArena: ASTArena,
         options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
-    ) -> (refs: [TypeRefID], next: Int)? {
-        guard start < tokens.count,
-              case .softKeyword(.context) = tokens[start].kind,
-              start + 1 < tokens.count,
-              tokens[start + 1].kind == .symbol(.lParen)
+    ) -> [TypeRefID]? {
+        let closeParen = parameterRange.upperBound
+        let contextStart = parameterRange.lowerBound - 2
+        guard parameterRange.lowerBound >= 2,
+              contextStart + 1 < tokens.count,
+              tokens.indices.contains(closeParen),
+              case .softKeyword(.context) = tokens[contextStart].kind,
+              tokens[contextStart + 1].kind == .symbol(.lParen),
+              tokens[closeParen].kind == .symbol(.rParen)
         else {
             return nil
         }
@@ -691,64 +676,33 @@ enum TypeRefParserCore {
         guard recursionDepth <= maxRecursionDepth else {
             reportTypeRecursionDepthExceeded(
                 diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
+                range: tokens.indices.contains(contextStart) ? tokens[contextStart].range : nil
             )
             return nil
         }
 
-        var next = start + 2
-        var depth = 1
-        var currentStart = next
+        var next = parameterRange.lowerBound
         var refs: [TypeRefID] = []
-        var bracketDepth = BuildASTPhase.BracketDepth()
-
-        while next < tokens.count {
-            let token = tokens[next]
-            if token.kind == .symbol(.lParen) {
-                depth += 1
-            } else if token.kind == .symbol(.rParen) {
-                depth -= 1
-                if depth == 0 {
-                    guard currentStart < next,
-                          let parsed = parseTypeRefPrefix(
-                              tokens,
-                              from: currentStart,
-                              interner: interner,
-                              astArena: astArena,
-                              options: options,
-                              diagnostics: diagnostics,
-                              recursionDepth: recursionDepth + 1
-                          ),
-                          parsed.next == next
-                    else {
-                        return nil
-                    }
-                    refs.append(parsed.ref)
-                    return refs.isEmpty ? nil : (refs, next + 1)
-                }
-            } else if token.kind == .symbol(.comma), depth == 1, bracketDepth.isAtTopLevel {
-                guard currentStart < next,
-                      let parsed = parseTypeRefPrefix(
-                          tokens,
-                          from: currentStart,
-                          interner: interner,
-                          astArena: astArena,
-                          options: options,
-                          diagnostics: diagnostics,
-                          recursionDepth: recursionDepth + 1
-                      ),
-                      parsed.next == next
-                else {
-                    return nil
-                }
-                refs.append(parsed.ref)
-                currentStart = next + 1
+        while next < closeParen {
+            guard let parsed = parseTypeRefPrefix(
+                tokens,
+                from: next,
+                interner: interner,
+                astArena: astArena,
+                options: options,
+                diagnostics: diagnostics,
+                recursionDepth: recursionDepth + 1
+            ), parsed.next > next, parsed.next <= closeParen else {
+                return nil
             }
-
-            if depth == 1 {
-                bracketDepth.track(token.kind)
+            refs.append(parsed.ref)
+            if parsed.next == closeParen {
+                return refs
             }
-            next += 1
+            guard tokens.indices.contains(parsed.next), tokens[parsed.next].kind == .symbol(.comma) else {
+                return nil
+            }
+            next = parsed.next + 1
         }
 
         return nil
@@ -824,21 +778,6 @@ enum TypeRefParserCore {
         case .intersection, .none:
             return ref
         }
-    }
-
-    private static func findMatchingCloseParen(
-        in tokens: [Token], from openIndex: Int, diagnostics: DiagnosticEngine?
-    ) -> Int? {
-        guard let result = LeanParser.scanBalancedDelimiter(
-            in: tokens,
-            from: openIndex,
-            open: .symbol(.lParen),
-            close: .symbol(.rParen),
-            diagnostics: diagnostics
-        ), case let .matched(closeIndex) = result else {
-            return nil
-        }
-        return closeIndex
     }
 
     private static func identifier(
@@ -959,43 +898,24 @@ enum TypeRefParserCore {
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
-        var delimiter = receiverEnd
-        var receiverNullable = false
-        if delimiter < tokens.count, tokens[delimiter].kind == .symbol(.question) {
-            receiverNullable = true
-            delimiter += 1
-        }
-        guard delimiter < tokens.count else { return nil }
-        switch tokens[delimiter].kind {
-        case .symbol(.questionDot):
-            receiverNullable = true
-        case .symbol(.dot):
-            break
-        default:
+        guard let delimiter = LeanParser.receiverFunctionTypeDelimiter(
+            in: tokens,
+            from: receiverEnd,
+            diagnostics: diagnostics
+        ), let header = LeanParser.functionTypeParenHeader(
+            in: tokens,
+            from: delimiter.parenStart,
+            diagnostics: diagnostics
+        ), case let .function(closeParen) = header else {
             return nil
         }
-        let parenStart = delimiter + 1
-        guard parenStart < tokens.count,
-              tokens[parenStart].kind == .symbol(.lParen)
-        else {
-            return nil
-        }
+        let parenStart = delimiter.parenStart
 
         guard recursionDepth <= maxRecursionDepth else {
             reportTypeRecursionDepthExceeded(
                 diagnostics: diagnostics,
                 range: parenStart < tokens.count ? tokens[parenStart].range : nil
             )
-            return nil
-        }
-
-        guard let closeParen = findMatchingCloseParen(in: tokens, from: parenStart, diagnostics: diagnostics) else {
-            return nil
-        }
-
-        guard closeParen + 1 < tokens.count,
-              tokens[closeParen + 1].kind == .symbol(.arrow)
-        else {
             return nil
         }
 
@@ -1026,7 +946,7 @@ enum TypeRefParserCore {
 
         let ref = astArena.appendTypeRef(.functionType(
             contextReceivers: contextReceivers,
-            receiver: receiverNullable ? nullableVariant(of: receiver, astArena: astArena) : receiver,
+            receiver: delimiter.nullable ? nullableVariant(of: receiver, astArena: astArena) : receiver,
             params: params,
             returnType: returnRef.ref,
             isSuspend: isSuspend,
