@@ -346,6 +346,36 @@ struct GCShadowFrameCodegenTests {
         #expect(!ir.contains("call i64 @kk_gc_shadow_set("))
         #expect(ir.components(separatedBy: "call i64 @kk_gc_push_root_frame(").count - 1 == 2)
         #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_leave(").count - 1 == 2)
+        func indexOfLine(_ lines: [Substring], containing token: String, from start: Int) -> Int? {
+            guard start < lines.count else { return nil }
+            for index in start ..< lines.count where lines[index].contains(token) {
+                return index
+            }
+            return nil
+        }
+        let exitSections = ir.components(separatedBy: "\ndefine ").dropFirst().filter {
+            $0.contains("call i64 @kk_gc_frame_leave(")
+        }
+        #expect(exitSections.count == 2)
+        for section in exitSections {
+            let lines = section.split(separator: "\n")
+            guard let frameLeave = indexOfLine(lines, containing: "call i64 @kk_gc_frame_leave(", from: 0),
+                  let shadowPop = indexOfLine(lines, containing: "call i64 @kk_gc_shadow_pop(", from: frameLeave + 1)
+            else {
+                Issue.record("GC frame leave is not followed by shadow pop")
+                continue
+            }
+            if optimization == 0 {
+                guard let stackTraceExit = indexOfLine(lines, containing: "call i64 @kk_runtime_stack_trace_exit(", from: shadowPop + 1)
+                else {
+                    Issue.record("GC frame exit events are out of order")
+                    continue
+                }
+                #expect(lines[(stackTraceExit + 1) ..< lines.count].contains {
+                    $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ")
+                })
+            }
+        }
         #expect(!ir.contains("call i64 @kk_gc_root_store("))
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_enter()").count - 1 == 2)
         #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_leave()").count - 1 == 2)
@@ -396,4 +426,36 @@ struct GCShadowFrameCodegenTests {
         // transient return handoffs still use kk_gc_shadow_set.
         #expect(!ir.contains("call i64 @kk_gc_shadow_set(i64 0, i64 0)"))
     }
+    @Test
+    func rootlessReturnKeepsShadowAndStackExitOrder() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 91), name: interner.intern("gcRootless"),
+            params: [], returnType: types.unitType,
+            body: [.returnUnit],
+            isSuspend: false, isInline: false
+        )
+        let declaration = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: .O0, debugInfo: false,
+            diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gc-rootless-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        let lines = try String(contentsOfFile: irPath, encoding: .utf8).split(separator: "\n")
+        #expect(!lines.contains { $0.contains("call i64 @kk_gc_frame_leave(") })
+        guard let shadowPop = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_shadow_pop(") }),
+              let stackTraceExit = lines[shadowPop...].firstIndex(where: { $0.contains("call i64 @kk_runtime_stack_trace_exit(") }),
+              lines[stackTraceExit...].contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ") })
+        else {
+            Issue.record("rootless GC frame exit events are out of order")
+            return
+        }
+    }
+
 }
