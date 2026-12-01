@@ -19,6 +19,14 @@ def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
 def inputAt (values : List UInt64) (index : Nat) : UInt64 :=
   values.getD index 0
 
+def buildRows (keyCount width : Nat) (cells : List UInt64) : List (List UInt64) :=
+  match keyCount with
+  | 0 => []
+  | remaining + 1 =>
+    match cells with
+    | [] => []
+    | _ => cells.take width :: buildRows remaining width (cells.drop width)
+
 def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
   for pair in values.zipIdx do
     writeOutput context (UInt64.ofNat pair.2) pair.1
@@ -32,9 +40,9 @@ def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let ownerCount := (inputAt values 1).toNat
   if inputCount.toNat != 2 + keyCount * ownerCount then
     return (18446744073709551615 : UInt64)
-  let matrix := (List.range keyCount).map fun key =>
-    (List.range ownerCount).map fun owner =>
-      inputAt values (2 + key * ownerCount + owner) != 0
+  let cells := values.drop 2
+  let rows := buildRows keyCount ownerCount cells
+  let matrix := rows.map fun row => row.map fun cell => cell != 0
   let selection := ParserProofs.selectOwners matrix
   let encoded := selection.map fun owner =>
     match owner with
