@@ -134,6 +134,9 @@ extern lean_object *kswiftk_lean_suspend_argument_reshape_compute(size_t context
 extern lean_object *initialize_ParserProofs_Runtime_VerificationTypeTagFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_verification_type_tag_compute(size_t context, uint64_t input_count,
                                                                lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_JVMNumericConversionFFI(uint8_t builtin, lean_object *world);
+extern uint32_t kswiftk_lean_jvm_numeric_conversion(uint8_t source, uint8_t target);
+extern uint8_t kswiftk_lean_jvm_narrowing_opcode(uint8_t kind);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassCarrierFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_value_class_carrier_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
@@ -289,6 +292,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *numeric_conversion_result = initialize_ParserProofs_Runtime_JVMNumericConversionFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(numeric_conversion_result);
+    lean_dec_ref(numeric_conversion_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *value_class_carrier_result = initialize_ParserProofs_Runtime_ValueClassCarrierFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(value_class_carrier_result);
     lean_dec_ref(value_class_carrier_result);
@@ -378,6 +387,14 @@ int kswiftk_lean_parser_init(void) {
     lean_dec_ref(valueclass_read_result);
     lean_io_mark_end_initialization();
     return ok;
+}
+
+uint32_t kswiftk_lean_parser_jvm_numeric_conversion(uint8_t source, uint8_t target) {
+    return prepare_thread() ? kswiftk_lean_jvm_numeric_conversion(source, target) : UINT32_MAX;
+}
+
+uint8_t kswiftk_lean_parser_jvm_narrowing_opcode(uint8_t kind) {
+    return prepare_thread() ? kswiftk_lean_jvm_narrowing_opcode(kind) : UINT8_MAX;
 }
 
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
