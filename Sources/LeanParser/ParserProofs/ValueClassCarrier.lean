@@ -23,7 +23,7 @@ theorem nullable_choice_is_reference_backed (underlyingIsNullable : Bool) :
 
 theorem boxed_means_no_safe_carrier (nullable underlyingIsReference underlyingIsNullable : Bool) :
     carrierStep nullable underlyingIsReference underlyingIsNullable = .keepBoxed →
-    nullable = true ∨ underlyingIsReference = false ∨ underlyingIsNullable = true := by
+    underlyingIsReference = false ∨ underlyingIsNullable = true := by
   revert nullable underlyingIsReference underlyingIsNullable
   decide
 
