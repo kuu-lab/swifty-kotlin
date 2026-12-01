@@ -70,6 +70,8 @@ enum LeanParser {
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
+    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
@@ -99,6 +101,8 @@ enum LeanParser {
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let externalPhysicalSignature: ExternalPhysicalSignature
+        let physicalRepr: PhysicalRepr
+        let physicalFieldIndex: PhysicalFieldIndex
         let gcFrameExit: GCFrameExit
     }
 
@@ -314,6 +318,8 @@ enum LeanParser {
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
+                  let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
+                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -346,6 +352,8 @@ enum LeanParser {
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
+                physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
+                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
             )
         }
@@ -603,6 +611,16 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+
+    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalRepr(isStringStruct ? 1 : 0)
+    }
+
+    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalFieldIndex(field)
+    }
 
     static func externalPhysicalSignaturePlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings, outputCapacity >= 0 else { return nil }
