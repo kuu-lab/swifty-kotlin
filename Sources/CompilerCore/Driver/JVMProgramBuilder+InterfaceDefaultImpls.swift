@@ -34,13 +34,34 @@ extension JVMProgramBuilder {
     func effectiveInterfaceMethods(_ plan: JVMClassPlan, visited: Set<SymbolID> = []) -> [String: JVMForeignMethod] {
         guard plan.isInterface, !visited.contains(plan.symbol) else { return [:] }
         let visited = visited.union([plan.symbol])
-        var methods: [String: JVMForeignMethod] = [:]
+        var ownMethods: [String: JVMForeignMethod] = [:]
         for method in declaredInterfaceMethods(plan) {
-            methods[jvmMemberKey(method)] = method
+            ownMethods[jvmMemberKey(method)] = method
         }
-        for parent in sourceInterfaceParents(of: plan.symbol) {
-            for (key, method) in effectiveInterfaceMethods(parent, visited: visited).sorted(by: { $0.key < $1.key }) where methods[key] == nil {
-                methods[key] = method
+        let parentMaps = sourceInterfaceParents(of: plan.symbol).map { parent in
+            effectiveInterfaceMethods(parent, visited: visited)
+        }
+        var keys: [String] = []
+        var seen: Set<String> = []
+        for key in ownMethods.keys.sorted() + parentMaps.flatMap { $0.keys.sorted() } {
+            if seen.insert(key).inserted {
+                keys.append(key)
+            }
+        }
+        let ownerCount = 1 + parentMaps.count
+        let rows: [[Bool]] = keys.map { key in
+            [ownMethods[key] != nil] + parentMaps.map { $0[key] != nil }
+        }
+        let selection = LeanInterfaceMethodSelectionPlanner.authoritativeSelection(
+            presenceMatrix: rows, ownerCount: ownerCount
+        )
+        var methods: [String: JVMForeignMethod] = [:]
+        for (index, key) in keys.enumerated() {
+            guard index < selection.count, let owner = selection[index] else { continue }
+            if owner == 0 {
+                methods[key] = ownMethods[key]
+            } else if owner >= 1, owner <= parentMaps.count {
+                methods[key] = parentMaps[owner - 1][key]
             }
         }
         return methods
