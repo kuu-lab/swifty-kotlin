@@ -16,12 +16,10 @@ extension BuildASTPhase {
             )
         }
         var startIndex = 0
-        var leadingModifiers: [(name: String, range: SourceRange)] = []
         while startIndex < statementTokens.count,
               case let .keyword(kw) = statementTokens[startIndex].kind,
               Self.isLocalStatementModifierKeyword(kw)
         {
-            leadingModifiers.append((kw.rawValue, statementTokens[startIndex].range))
             startIndex += 1
         }
         guard startIndex < statementTokens.count else {
@@ -37,7 +35,11 @@ extension BuildASTPhase {
         default:
             return nil
         }
-        validateLocalVariableModifiers(leadingModifiers, isMutable: isMutable)
+        Self.diagnoseModifiers(
+            statementTokens[..<startIndex].compactMap { ModifierOccurrence($0) },
+            at: isMutable ? .localVar : .localVal,
+            diagnostics: diagnostics
+        )
 
         if let destructuringResult = Self.parseDestructuringDeclarationExpr(
             from: statementTokens,
@@ -108,12 +110,10 @@ extension BuildASTPhase {
         suppressesLocalModifierDiagnostics: Bool = false
     ) -> ExprID? {
         var startIndex = 0
-        var leadingModifiers: [(name: String, range: SourceRange)] = []
         while startIndex < statementTokens.count,
               case let .keyword(keyword) = statementTokens[startIndex].kind,
               Self.isLocalStatementModifierKeyword(keyword)
         {
-            leadingModifiers.append((keyword.rawValue, statementTokens[startIndex].range))
             startIndex += 1
         }
         guard startIndex < statementTokens.count else {
@@ -135,7 +135,11 @@ extension BuildASTPhase {
             return nil
         }
         if !suppressesLocalModifierDiagnostics {
-            diagnoseLocalVariableModifiers(leadingModifiers, isMutable: isMutable, diagnostics: diagnostics)
+            diagnoseModifiers(
+                statementTokens[..<startIndex].compactMap { ModifierOccurrence($0) },
+                at: isMutable ? .localVar : .localVal,
+                diagnostics: diagnostics
+            )
         }
         return parseDestructuringDeclarationExpr(
             from: statementTokens,
@@ -347,45 +351,5 @@ extension BuildASTPhase {
         }
         guard !names.isEmpty else { return nil }
         return (names, properties, mutableFlags)
-    }
-
-    private func validateLocalVariableModifiers(
-        _ modifiers: [(name: String, range: SourceRange)],
-        isMutable: Bool
-    ) {
-        Self.diagnoseLocalVariableModifiers(modifiers, isMutable: isMutable, diagnostics: diagnostics)
-    }
-
-    static func diagnoseLocalVariableModifiers(
-        _ modifiers: [(name: String, range: SourceRange)],
-        isMutable: Bool,
-        diagnostics: DiagnosticEngine?
-    ) {
-        var seen: Set<String> = []
-        for modifier in modifiers {
-            if !seen.insert(modifier.name).inserted {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0448",
-                    "repeated '\(modifier.name)'.",
-                    range: modifier.range
-                )
-                continue
-            }
-            if modifier.name == "lateinit" {
-                if !isMutable {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0418",
-                        "'lateinit' modifier is allowed only on mutable properties.",
-                        range: modifier.range
-                    )
-                }
-                continue
-            }
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0400",
-                "modifier '\(modifier.name)' is not applicable to 'local variable'.",
-                range: modifier.range
-            )
-        }
     }
 }

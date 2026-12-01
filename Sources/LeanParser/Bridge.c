@@ -52,6 +52,8 @@ extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ASTModifiersFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_ast_modifiers_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_PropertyAccessorSlotsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_propaccessor_slots_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(uint8_t builtin, lean_object *world);
@@ -320,6 +322,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *signature_class_refs_result = initialize_ParserProofs_Runtime_SignatureClassRefsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(signature_class_refs_result);
     lean_dec_ref(signature_class_refs_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *ast_modifiers_result = initialize_ParserProofs_Runtime_ASTModifiersFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(ast_modifiers_result);
+    lean_dec_ref(ast_modifiers_result);
     if (!ok) {
         return 0;
     }
@@ -867,6 +875,47 @@ uint64_t kswiftk_lean_parser_propaccessor_slots(const uint64_t *input, size_t in
     return encoded;
 }
 
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} ast_modifiers_io;
+
+uint64_t kswiftk_lean_ast_modifiers_read(size_t context, uint64_t index) {
+    ast_modifiers_io *io = (ast_modifiers_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return UINT64_MAX;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_ast_modifiers_write(size_t context, uint64_t value, lean_object *world) {
+    (void)world;
+    ast_modifiers_io *io = (ast_modifiers_io *)context;
+    if (io->written >= io->capacity) {
+        io->invalid = 1;
+    } else {
+        io->output[io->written++] = value;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_ast_modifiers(const uint64_t *input, size_t input_count,
+                                         uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    ast_modifiers_io io = {.input = input, .input_count = input_count, .output = output,
+                           .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_ast_modifiers_compute((size_t)&io, input_count, lean_io_mk_world());
+    uint64_t count = unpack_scan_result(result);
+    return io.invalid || io.written != count ? UINT64_MAX : count;
+}
 
 typedef struct {
     const uint64_t *input;
