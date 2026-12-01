@@ -27,6 +27,7 @@ enum LeanParser {
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias RoundTripJVMMethodInput = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -108,6 +109,7 @@ enum LeanParser {
         let controlFlowBlocks: ControlFlowBlocks
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
+        let roundTripJVMMethodInput: RoundTripJVMMethodInput
         let computeStackMapFrames: ComputeStackMapFrames
         let virtualCallPlan: ComputeVirtualCallPlan
         let suspendArgumentReshape: ComputeSuspendArgumentReshape
@@ -338,6 +340,7 @@ enum LeanParser {
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
+                  let roundTripJVMMethodInput = dlsym(handle, "kswiftk_lean_parser_jvm_method_input"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let suspendArgumentReshape = dlsym(handle, "kswiftk_lean_parser_suspend_argument_reshape"),
@@ -385,6 +388,7 @@ enum LeanParser {
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
+                roundTripJVMMethodInput: unsafeBitCast(roundTripJVMMethodInput, to: RoundTripJVMMethodInput.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 suspendArgumentReshape: unsafeBitCast(suspendArgumentReshape, to: ComputeSuspendArgumentReshape.self),
@@ -604,6 +608,17 @@ enum LeanParser {
             plan.append(Int(rawEntry))
         }
         return plan
+    }
+
+    static func roundTripJVMMethodInput(_ input: [UInt64], outputCount: Int) -> [UInt64]? {
+        guard let bindings, !input.isEmpty, outputCount > 0 else { return nil }
+        var output = Array(repeating: UInt64.max, count: outputCount)
+        let count = input.withUnsafeBufferPointer { words in
+            output.withUnsafeMutableBufferPointer { result in
+                bindings.roundTripJVMMethodInput(words.baseAddress!, words.count, result.baseAddress!, result.count)
+            }
+        }
+        return count == outputCount ? output : nil
     }
 
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {

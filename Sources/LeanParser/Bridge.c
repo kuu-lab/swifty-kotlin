@@ -67,6 +67,8 @@ extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t i
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_JVMMethodInputFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_jvm_method_input_round_trip(lean_object *input);
 extern lean_object *initialize_ParserProofs_Runtime_StackMapFramesFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
@@ -218,6 +220,12 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(blocknorm_result);
     lean_dec_ref(blocknorm_result);
 
+    if (!ok) {
+        return 0;
+    }
+    lean_object *method_input_result = initialize_ParserProofs_Runtime_JVMMethodInputFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(method_input_result);
+    lean_dec_ref(method_input_result);
     if (!ok) {
         return 0;
     }
@@ -559,6 +567,32 @@ uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
         return UINT64_MAX;
     }
     return encoded;
+}
+
+size_t kswiftk_lean_parser_jvm_method_input(const uint64_t *input, size_t count,
+                                             uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    lean_object *words = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));
+    for (size_t index = 0; index < count; index++) {
+        words = lean_array_push(words, lean_uint64_to_nat(input[index]));
+    }
+    lean_object *result = kswiftk_lean_jvm_method_input_round_trip(words);
+    if (lean_is_scalar(result)) {
+        return 0;
+    }
+    lean_object *encoded = lean_ctor_get(result, 0);
+    size_t written = lean_array_size(encoded);
+    if (written > capacity) {
+        lean_dec_ref(result);
+        return 0;
+    }
+    for (size_t index = 0; index < written; index++) {
+        output[index] = lean_uint64_of_nat(lean_array_get_core(encoded, index));
+    }
+    lean_dec_ref(result);
+    return written;
 }
 
 uint64_t kswiftk_lean_stackmap_read_pc(size_t context, uint64_t index) {
