@@ -86,10 +86,22 @@ extension CoroutineLoweringPass {
         lowered.instructions.reserveCapacity(originalBody.count * 6 + 24)
 
         func slotForSpillExpr(_ exprID: KIRExprID) -> Int64? {
-            if let overridden = spillSlotByExpr[exprID] {
-                return overridden
+            let slotDecision = LeanCoroutineResumePlanner.authoritativeDecision(.init(
+                isFirstBlock: false,
+                hasTransition: false,
+                hasThrownResultSlot: false,
+                isMutexAcquisition: false,
+                hasOverrideSlot: spillSlotByExpr[exprID] != nil,
+                hasPlanSlot: spillPlan.slotByExpr[exprID] != nil
+            ))
+            switch slotDecision.slotSource {
+            case .override:
+                return spillSlotByExpr[exprID]
+            case .plan:
+                return spillPlan.slotByExpr[exprID]
+            case .none:
+                return nil
             }
-            return spillPlan.slotByExpr[exprID]
         }
 
         let continuationExpr = module.arena.appendTemporary(type: continuationType
@@ -109,9 +121,16 @@ extension CoroutineLoweringPass {
         // Only the entry block and actual suspension continuations can be
         // entered from the dispatcher. Ordinary CFG blocks depend on values
         // defined by their predecessors and have no spill reload prologue.
-        for block in stateBlocks where block.resumeLabel == stateBlocks.first?.resumeLabel
-            || transitionsByResumeLabel[block.resumeLabel] != nil
-        {
+        for block in stateBlocks {
+            let dispatchDecision = LeanCoroutineResumePlanner.authoritativeDecision(.init(
+                isFirstBlock: block.resumeLabel == stateBlocks.first?.resumeLabel,
+                hasTransition: transitionsByResumeLabel[block.resumeLabel] != nil,
+                hasThrownResultSlot: false,
+                isMutexAcquisition: false,
+                hasOverrideSlot: false,
+                hasPlanSlot: false
+            ))
+            guard dispatchDecision.needsDispatcherEntry else { continue }
             let expectedResumeExpr = module.arena.appendTemporary(type: intType
             )
             lowered.append(.constValue(result: expectedResumeExpr, value: .intLiteral(block.resumeLabel)))
@@ -178,7 +197,15 @@ extension CoroutineLoweringPass {
                 let isMutexAcquisition = transition.suspendingInstructionCallInfo.map {
                     mutexLockCallees.contains($0.callee)
                 } ?? false
-                if !isMutexAcquisition {
+                let resumeDecision = LeanCoroutineResumePlanner.authoritativeDecision(.init(
+                    isFirstBlock: false,
+                    hasTransition: true,
+                    hasThrownResultSlot: transition.suspendingInstructionCallInfo?.thrownResult != nil,
+                    isMutexAcquisition: isMutexAcquisition,
+                    hasOverrideSlot: false,
+                    hasPlanSlot: false
+                ))
+                if !resumeDecision.skipCancellationCheck {
                     let cancelCheckResult = module.arena.appendTemporary(type: intType)
                     lowered.append(
                         .call(
@@ -192,7 +219,8 @@ extension CoroutineLoweringPass {
                 }
                 lowered.append(.jump(continueLabel))
                 lowered.append(.label(throwLabel))
-                if let thrownResultSlot = transition.suspendingInstructionCallInfo?.thrownResult {
+                if resumeDecision.exceptionRoute == .copyIntoThrownSlot,
+                   let thrownResultSlot = transition.suspendingInstructionCallInfo?.thrownResult {
                     // STDLIB-CORO-BUG-03: this suspend call sits inside a
                     // try/catch (or similar) region, which tracks in-flight
                     // exceptions via a value in thrownResultSlot rather than a
