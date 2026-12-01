@@ -57,8 +57,8 @@ enum CLIParser {
                              generated via keytool when missing)
       --android-key-alias <name>
                              Key alias (default: androiddebugkey)
-      --android-store-pass <pass>  Keystore password (default: android)
-      --android-key-pass <pass>    Key password (default: store password)
+      --android-store-pass env:<name>  Keystore password environment variable (default: android)
+      --android-key-pass env:<name>    Key password environment variable (default: store password)
       --android-dependency <group:artifact:version>
                              Maven dependency packaged with its runtime closure (dex/apk,
                              repeatable). Resolved from Google Maven and Maven Central
@@ -128,7 +128,10 @@ enum CLIParser {
       --batch <manifest>     Compile many cases in one process (see BatchMode.swift)
     """
 
-    static func parse(args: [String]) throws -> CompilerOptions {
+    static func parse(
+        args: [String],
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> CompilerOptions {
         var inputPaths: [String] = []
         var outputPath = "./a.out"
         var explicitOutputPath = false
@@ -203,8 +206,10 @@ enum CLIParser {
                 case "--android-assets": android.assetPath = value
                 case "--android-keystore": android.keystorePath = value
                 case "--android-key-alias": android.keyAlias = value
-                case "--android-store-pass": android.storePassword = value
-                case "--android-key-pass": android.keyPassword = value
+                case "--android-store-pass":
+                    android.storePassword = try signingPassword(value, option: arg, environment: environment)
+                case "--android-key-pass":
+                    android.keyPassword = try signingPassword(value, option: arg, environment: environment)
                 default: break
                 }
                 explicitAndroidOptions.insert(arg)
@@ -261,9 +266,17 @@ enum CLIParser {
             case _ where arg.hasPrefix("--android-key-alias="):
                 android.keyAlias = String(arg.dropFirst("--android-key-alias=".count)); explicitAndroidOptions.insert("--android-key-alias")
             case _ where arg.hasPrefix("--android-store-pass="):
-                android.storePassword = String(arg.dropFirst("--android-store-pass=".count)); explicitAndroidOptions.insert("--android-store-pass")
+                let option = "--android-store-pass"
+                android.storePassword = try signingPassword(
+                    String(arg.dropFirst(option.count + 1)), option: option, environment: environment
+                )
+                explicitAndroidOptions.insert(option)
             case _ where arg.hasPrefix("--android-key-pass="):
-                android.keyPassword = String(arg.dropFirst("--android-key-pass=".count)); explicitAndroidOptions.insert("--android-key-pass")
+                let option = "--android-key-pass"
+                android.keyPassword = try signingPassword(
+                    String(arg.dropFirst(option.count + 1)), option: option, environment: environment
+                )
+                explicitAndroidOptions.insert(option)
             case "-jvm-target":
                 let value = try requireValue(option: arg, args: args, index: &index)
                 guard !value.hasPrefix("-") else { throw CLIParseError.missingValue(arg) }
@@ -546,6 +559,20 @@ enum CLIParser {
             stdlibProfile: stdlibProfile,
             android: android
         )
+    }
+
+    static func requestsAndroidSigningPassword(_ args: [String]) -> Bool {
+        let options = ["--android-store-pass", "--android-key-pass"]
+        return args.contains { argument in options.contains { argument == $0 || argument.hasPrefix($0 + "=") } }
+    }
+
+    private static func signingPassword(_ reference: String, option: String, environment: [String: String]) throws -> String {
+        guard reference.hasPrefix("env:"), reference.count > 4,
+              let password = environment[String(reference.dropFirst(4))]
+        else {
+            throw CLIParseError.missingValue("\(option) requires env:<name> for a set environment variable")
+        }
+        return password
     }
 
     private static func requireValue(option: String, args: [String], index: inout Int) throws -> String {

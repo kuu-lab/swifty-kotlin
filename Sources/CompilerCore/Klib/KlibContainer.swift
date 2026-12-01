@@ -31,7 +31,7 @@ package struct KlibContainer {
             component = try Self.pickComponent(
                 names: archive.entries.map(\.name),
                 hasManifest: { name in
-                    archive.entries.contains { $0.name == "\(name)/manifest" && !$0.isDirectory }
+                    archive.entry(named: "\(name)/manifest") != nil
                 }
             )
             storage = .archive(archive)
@@ -97,14 +97,16 @@ package struct KlibContainer {
         names: [String],
         hasManifest: (String) -> Bool
     ) throws -> String {
-        var components = Set<String>()
+        var seen = Set<String>()
+        var firstComponent: String?
         for name in names {
             guard let slash = name.firstIndex(of: "/") else { continue }
             let top = String(name[..<slash])
-            if hasManifest(top) { components.insert(top) }
+            guard seen.insert(top).inserted, hasManifest(top) else { continue }
+            if top == "default" { return top }
+            firstComponent = min(firstComponent ?? top, top)
         }
-        if components.contains("default") { return "default" }
-        if let first = components.sorted().first { return first }
+        if let firstComponent { return firstComponent }
         throw KlibFormatError.invalidKlibLayout("no component with a manifest entry")
     }
 

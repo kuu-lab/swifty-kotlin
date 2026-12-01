@@ -90,8 +90,8 @@ bash "$app/build.sh" --offline  # 2 回目以降はキャッシュだけで解�
 | `--android-assets <dir>` | `aapt2 link -A` で同梱する assets |
 | `--android-keystore <path>` | 署名 keystore（既定: debug.keystore） |
 | `--android-key-alias <name>` | 鍵エイリアス（既定: `androiddebugkey`） |
-| `--android-store-pass <pass>` | keystore パスワード（既定: `android`） |
-| `--android-key-pass <pass>` | 鍵パスワード（既定: store パスワード） |
+| `--android-store-pass env:<名前>` | keystore パスワードを読み取る環境変数（既定: `android`） |
+| `--android-key-pass env:<名前>` | 鍵パスワードを読み取る環境変数（既定: store パスワード） |
 | `--android-dependency <g:a:v>` | Maven 依存（推移的に解決、複数指定可） |
 | `--android-library <path>` | ローカルの `.aar` / `.jar`（複数指定可） |
 | `--maven-repository <url>` | 依存の解決先（既定: Google Maven、Maven Central。複数指定可） |

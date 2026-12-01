@@ -6,6 +6,7 @@ package enum AndroidBuildTool {
         executable: String,
         arguments: [String],
         currentDirectoryPath: String? = nil,
+        signingEnvironment: [String: String] = [:],
         phaseTimer: PhaseTimer?,
         subPhaseName: String
     ) throws {
@@ -13,13 +14,24 @@ package enum AndroidBuildTool {
             _ = try CommandRunner.run(
                 executable: executable, arguments: arguments,
                 currentDirectoryPath: currentDirectoryPath,
+                environmentOverrides: signingEnvironment,
                 phaseTimer: phaseTimer, subPhaseName: subPhaseName,
                 timeout: 600
             )
         } catch let error as CommandRunnerError {
-            throw AndroidPackagingError.commandFailed(tool: tool, detail: describe(error))
+            let detail = signingEnvironment.isEmpty ? describe(error) : describeSigningFailure(error)
+            throw AndroidPackagingError.commandFailed(tool: tool, detail: detail)
         } catch {
-            throw AndroidPackagingError.commandFailed(tool: tool, detail: String(describing: error))
+            let detail = signingEnvironment.isEmpty ? String(describing: error) : "signing command failed"
+            throw AndroidPackagingError.commandFailed(tool: tool, detail: detail)
+        }
+    }
+
+    private static func describeSigningFailure(_ error: CommandRunnerError) -> String {
+        switch error {
+        case .launchFailed: "failed to launch"
+        case .timedOut: "timed out"
+        case let .nonZeroExit(result): "exit \(result.exitCode)"
         }
     }
 
