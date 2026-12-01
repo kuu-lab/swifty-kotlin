@@ -93,6 +93,14 @@ enum LeanParser {
     private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
 
+    private typealias WasmBranchDepth = @convention(c) (
+        UnsafePointer<Int32>?, Int, UInt32, UnsafeMutablePointer<UInt64>?
+    ) -> Int32
+
+    private enum WasmBranchDepthFailure: Error {
+        case runtimeUnavailable
+    }
+
     private struct Bindings: Sendable {
         let parseFile: ParseFile
         let canStart: CanStart
@@ -106,6 +114,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
@@ -339,6 +348,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
@@ -389,6 +399,7 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
@@ -491,6 +502,25 @@ enum LeanParser {
             }
         }
         return (decode(liveInWords), decode(liveOutWords))
+    }
+
+    static func wasmBranchDepth(for label: Int32, in activeStack: [Int32]) throws -> Int? {
+        guard let bindings else { throw WasmBranchDepthFailure.runtimeUnavailable }
+        var encoded: UInt64 = 0
+        let status = activeStack.withUnsafeBufferPointer {
+            bindings.wasmBranchDepth($0.baseAddress, $0.count, UInt32(bitPattern: label), &encoded)
+        }
+        switch status {
+        case 0:
+            return nil
+        case 1:
+            guard encoded > 0, let depth = Int(exactly: encoded - 1) else {
+                throw WasmBranchDepthFailure.runtimeUnavailable
+            }
+            return depth
+        default:
+            throw WasmBranchDepthFailure.runtimeUnavailable
+        }
     }
 
     static func recognizeSymbol(

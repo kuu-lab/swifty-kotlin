@@ -47,7 +47,9 @@ typedef struct {
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
+extern lean_object *initialize_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_wasm_branch_depth(size_t context, size_t count, uint32_t target);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
@@ -210,6 +212,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(symbol_recognition_result);
     lean_dec_ref(symbol_recognition_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *wasm_branch_depth_result = initialize_ParserProofs_Runtime_WasmBranchDepth(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(wasm_branch_depth_result);
+    lean_dec_ref(wasm_branch_depth_result);
     if (!ok) {
         return 0;
     }
@@ -394,6 +402,24 @@ int kswiftk_lean_parser_init(void) {
     lean_dec_ref(valueclass_read_result);
     lean_io_mark_end_initialization();
     return ok;
+}
+
+uint32_t kswiftk_lean_read_wasm_branch_label(size_t context, size_t index) {
+    const int32_t *labels = (const int32_t *)context;
+    return (uint32_t)labels[index];
+}
+
+int32_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t count, uint32_t target,
+                                             uint64_t *encoded_depth) {
+    if (!prepare_thread() || encoded_depth == NULL) {
+        return -1;
+    }
+    uint64_t result = kswiftk_lean_wasm_branch_depth((size_t)labels, count, target);
+    if (result == 0) {
+        return 0;
+    }
+    *encoded_depth = result;
+    return 1;
 }
 
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
