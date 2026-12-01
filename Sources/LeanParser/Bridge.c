@@ -51,6 +51,7 @@ extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
@@ -187,6 +188,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *inline_budget_result = initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(inline_budget_result);
     lean_dec_ref(inline_budget_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *callee_names_result = initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(callee_names_result);
+    lean_dec_ref(callee_names_result);
     lean_io_mark_end_initialization();
     return ok;
 }

@@ -64,6 +64,8 @@ enum LeanParser {
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
+    private typealias CalleePrimitiveAlias = @convention(c) (UInt64, UInt64) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -86,6 +88,8 @@ enum LeanParser {
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let inlineBudget: InlineBudget
+        let calleeEntryKey: CalleeEntryKey
+        let calleePrimitiveAlias: CalleePrimitiveAlias
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -294,6 +298,8 @@ enum LeanParser {
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
+                  let calleePrimitiveAlias = dlsym(handle, "kswiftk_lean_parser_callee_primitive_alias"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -318,11 +324,29 @@ enum LeanParser {
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
-                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self)
+                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
+                calleePrimitiveAlias: unsafeBitCast(calleePrimitiveAlias, to: CalleePrimitiveAlias.self)
             )
         }
         return nil
     }()
+
+
+    static func externalCalleeEntryKey(
+        rawKey: UInt64,
+        canonicalStringLengthKey: UInt64,
+        kind: UInt64,
+        argumentCount: Int
+    ) -> UInt64? {
+        guard let bindings, let argumentCount = UInt64(exactly: argumentCount) else { return nil }
+        return bindings.calleeEntryKey(rawKey, canonicalStringLengthKey, kind, argumentCount)
+    }
+
+    static func externalCalleePrimitiveAlias(kind: UInt64, hasValidResolvedSymbol: Bool) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.calleePrimitiveAlias(kind, hasValidResolvedSymbol ? 1 : 0)
+    }
 
     static func computeCoroutineLiveness(
         successors: [[UInt]],

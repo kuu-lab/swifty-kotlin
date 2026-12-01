@@ -8,11 +8,8 @@ extension NativeEmitter.FunctionEmissionContext {
         argumentCount: Int,
         appendThrownChannel: Bool
     ) -> NativeEmitter.LLVMFunction? {
-        let effectiveName: String = if NativeEmitter.isStringLengthAggregateAccessorName(calleeName),
-                                       argumentCount == 1,
-                                       !appendThrownChannel
-        {
-            "__kk_string_struct_get_length"
+        let effectiveName: String = if !appendThrownChannel {
+            NativeEmitter.effectiveExternalCalleeNameForArity(calleeName, argumentCount: argumentCount)
         } else {
             calleeName
         }
