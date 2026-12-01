@@ -519,32 +519,26 @@ extension KotlinParser {
         // `init` in `A, B; init { ... }` was parsed as a third enum entry.
         var entryListEnded = false
         var closed = false
-        while !stream.atEOF() {
-            let token = stream.peek()
-            if case .symbol(.rBrace) = token.kind {
+        bodyLoop: while true {
+            let decision = LeanParser.enumBodyDispatch(self, entryListEnded: entryListEnded)
+            entryListEnded = decision.entryListEnded
+
+            switch decision.action {
+            case .close:
                 _ = consumeToken(into: &children, range: &range)
                 closed = true
-                break
-            }
-
-            if LeanParser.enumBodyStartsDeclaration(self) {
+                break bodyLoop
+            case .eof:
+                break bodyLoop
+            case .declaration:
                 children.append(.node(parseDeclaration()))
-                continue
-            }
-            if !entryListEnded,
-               isIdentifierLike(token.kind) || LeanParser.enumEntryStartsAfterLeadingAnnotations(self)
-            {
+            case .enumEntry:
                 children.append(.node(parseEnumEntryDeclaration()))
-                continue
-            }
-            if token.kind == .symbol(.comma) || token.kind == .symbol(.semicolon) {
-                if token.kind == .symbol(.semicolon) {
-                    entryListEnded = true
-                }
+            case .separator:
                 _ = consumeToken(into: &children, range: &range)
-                continue
+            case .statement:
+                children.append(.node(parseStatement(inBlock: true)))
             }
-            children.append(.node(parseStatement(inBlock: true)))
         }
 
         if !closed {
