@@ -1,0 +1,117 @@
+namespace ParserProofs.MethodDescriptor
+
+private def identStart (b : UInt8) : Bool :=
+  (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || b == 95
+
+private def identPart (b : UInt8) : Bool := identStart b || (48 ≤ b && b ≤ 57)
+
+/-- The class reader accepts ASCII identifiers separated by '/' or '$'. -/
+private def referenceEnd (bytes : ByteArray) (start : Nat) : Option Nat := Id.run do
+  let mut atStart := true
+  for i in [start:bytes.size] do
+    let b := bytes[i]!
+    if b == 59 then return if atStart then none else some (i + 1)
+    if b == 47 || b == 36 then
+      if atStart then return none
+      atStart := true
+    else
+      if !(if atStart then identStart b else identPart b) then return none
+      atStart := false
+  return none
+
+structure Field where
+  dimensions : Nat
+  /-- Byte width of the component (one for scalars, including both delimiters for references). -/
+  componentWidth : Nat
+
+def Field.next (f : Field) (start : Nat) : Nat := start + f.dimensions + f.componentWidth
+
+theorem array_width (f : Field) (start : Nat) :
+    f.next start - start = f.dimensions + f.componentWidth := by
+  unfold Field.next
+  omega
+
+def scalarAllowed (b : UInt8) (dimensions : Nat) (allowVoid : Bool) : Bool :=
+  [66, 83, 67, 73, 74, 70, 68, 90].contains b ||
+    (allowVoid && dimensions == 0 && b == 86)
+
+theorem void_only_as_result (dimensions : Nat) (allowVoid : Bool) :
+    scalarAllowed 86 dimensions allowVoid = true ↔ allowVoid = true ∧ dimensions = 0 := by
+  simp [scalarAllowed]
+
+/-- A reference at the end of the array prefixes includes its terminating semicolon. -/
+def referenceField (start marker semi : Nat) : Field := ⟨marker - start, semi + 1 - marker⟩
+
+theorem reference_consumes_terminator {start marker semi : Nat}
+    (h₁ : start ≤ marker) (h₂ : marker ≤ semi) :
+    (referenceField start marker semi).next start = semi + 1 := by
+  simp [referenceField, Field.next]
+  omega
+
+private def field (bytes : ByteArray) (start : Nat) (allowVoid : Bool) : Option Field := Id.run do
+  let mut dimensions := 0
+  for i in [start:bytes.size] do
+    let b := bytes[i]!
+    if b == 91 then
+      dimensions := dimensions + 1
+      if dimensions > 255 then return none
+    else if b == 76 then
+      let some stop := referenceEnd bytes (i + 1) | return none
+      return some (referenceField start i (stop - 1))
+    else
+      if scalarAllowed b dimensions allowVoid then
+        return some ⟨dimensions, 1⟩
+      return none
+  return none
+
+/-- Each accepted boundary advances into the input and stays within its extent. -/
+private def boundary (bytes : ByteArray) (start : Nat) (allowVoid : Bool) : Option Nat := do
+  let f ← field bytes start allowVoid
+  let stop := f.next start
+  if start < stop ∧ stop ≤ bytes.size then some stop else none
+
+theorem boundary_in_input {bytes : ByteArray} {start stop : Nat} {allowVoid : Bool}
+    (h : boundary bytes start allowVoid = some stop) : start < stop ∧ stop ≤ bytes.size := by
+  unfold boundary at h
+  cases e : field bytes start allowVoid with
+  | none => simp [e] at h
+  | some f =>
+    simp [e] at h
+    exact h.2 ▸ h.1
+
+private def resultEnd (bytes : ByteArray) (start : Nat) : Option Nat := do
+  let stop ← boundary bytes start true
+  if stop == bytes.size then some stop else none
+
+theorem return_consumes_remainder {bytes : ByteArray} {start stop : Nat}
+    (h : resultEnd bytes start = some stop) : stop = bytes.size := by
+  unfold resultEnd at h
+  cases e : boundary bytes start true with
+  | none => simp [e] at h
+  | some n =>
+    simp [e] at h
+    exact h.2.symm.trans h.1
+
+/-- Exclusive ends of parameters followed by the result. Empty signals invalid input. -/
+@[export kswiftk_lean_method_descriptor_ends]
+def ends (bytes : ByteArray) : Array Nat := Id.run do
+  if bytes[0]? != some 40 then return #[]
+  let mut pos := 1
+  let mut result := #[]
+  for _ in [0:bytes.size] do
+    if bytes[pos]? == some 41 then
+      let some stop := resultEnd bytes (pos + 1) | return #[]
+      return result.push stop
+    let some stop := boundary bytes pos false | return #[]
+    result := result.push stop
+    pos := stop
+  return #[]
+
+example : ends "(I[[Lpkg/C$Inner;)V".toUTF8 = #[2, 17, 19] := by native_decide
+example : ends "()V".toUTF8 = #[3] := by native_decide
+example : ends "(Lpkg/C)V".toUTF8 = #[] := by native_decide
+example : ends "()[V".toUTF8 = #[] := by native_decide
+example : ends "(V)I".toUTF8 = #[] := by native_decide
+example : ends "()VI".toUTF8 = #[] := by native_decide
+
+end ParserProofs.MethodDescriptor
