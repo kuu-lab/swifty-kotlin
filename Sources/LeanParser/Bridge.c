@@ -55,13 +55,14 @@ extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t coun
 extern lean_object *initialize_ParserProofs_Runtime_PropertyAccessorSlotsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_propaccessor_slots_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(uint8_t builtin, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_PhysicalTypeLoweringFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_externsig_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
@@ -119,6 +120,7 @@ extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64_t input_count,
                                                           lean_object *world);
@@ -213,6 +215,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *resume_plan_result = initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(resume_plan_result);
+    lean_dec_ref(resume_plan_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *gcroot_clearance_result = initialize_ParserProofs_Runtime_GCRootClearanceFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(gcroot_clearance_result);
     lean_dec_ref(gcroot_clearance_result);
@@ -237,15 +245,21 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *resume_plan_result = initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(resume_plan_result);
-    lean_dec_ref(resume_plan_result);
+    lean_object *physical_lowering_result = initialize_ParserProofs_Runtime_PhysicalTypeLoweringFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(physical_lowering_result);
+    lean_dec_ref(physical_lowering_result);
     if (!ok) {
         return 0;
     }
     lean_object *gcframe_exit_result = initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(gcframe_exit_result);
     lean_dec_ref(gcframe_exit_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *valueclass_read_result = initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(valueclass_read_result);
+    lean_dec_ref(valueclass_read_result);
     lean_io_mark_end_initialization();
     return ok;
 }
