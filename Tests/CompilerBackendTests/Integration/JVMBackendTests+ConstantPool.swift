@@ -40,9 +40,11 @@ extension JVMBackendTests {
         }
         try #require(indices == (seeded ? [1, 3, 7, 3, 1, 7, 5, 11, 13] : [1, 3, 4, 3, 1, 4, 6, 7, 9]))
 
-        let utf8Index = try #require(reference.intern(utf8, wide: false))
+        let referenceUTF8 = reference.intern(utf8, wide: false)
+        let utf8Index = try #require(referenceUTF8)
+        let referenceString = reference.intern(Data([8, 0, UInt8(utf8Index)]), wide: false)
         let stringIndex = try pool.constant(.string("x"))
-        #expect(stringIndex == reference.intern(Data([8, 0, UInt8(utf8Index)]), wide: false))
+        #expect(stringIndex == referenceString)
         let parsed = try checkPoolBytes(pool, against: reference)
         #expect(parsed.string(Int(stringIndex)) == "x")
         #expect(parsed.integer(Int(indices[3])) == 1)
