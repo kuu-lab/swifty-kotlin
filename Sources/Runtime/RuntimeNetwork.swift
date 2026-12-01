@@ -4,7 +4,7 @@ import RuntimeABI
 import FoundationNetworking
 #endif
 
-private let defaultMaxResponseBodyBytes: Int = {
+let defaultMaxResponseBodyBytes: Int = {
     if let env = ProcessInfo.processInfo.environment["KSWIFTK_HTTP_MAX_RESPONSE_BODY_BYTES"],
        let limit = Int(env), limit >= 0 {
         return limit
@@ -215,7 +215,7 @@ private func runtimeOriginKey(_ url: URL?) -> String? {
     return "\(scheme)://\(host):\(port)"
 }
 
-private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Headers re-applied on an untrusted cross-origin redirect. They carry
     /// request semantics (representation metadata, content negotiation,
     /// caching, ranges) but no credentials or origin-identifying data, so
@@ -237,6 +237,7 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
     private let followRedirects: Bool
     private let trustedRedirectOrigins: Set<String>
     private let maxResponseBodyBytes: Int
+    private let captureBytes: Bool
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
 
@@ -246,15 +247,18 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
     private var response: HTTPURLResponse?
     private var error: Error?
     private var responseBody: String = ""
+    private var responseBytes = Data()
 
     init(
         followRedirects: Bool,
         trustedRedirectOrigins: Set<String>,
-        maxResponseBodyBytes: Int
+        maxResponseBodyBytes: Int,
+        captureBytes: Bool = false
     ) {
         self.followRedirects = followRedirects
         self.trustedRedirectOrigins = trustedRedirectOrigins
         self.maxResponseBodyBytes = maxResponseBodyBytes
+        self.captureBytes = captureBytes
     }
 
     func waitForResult() -> (response: HTTPURLResponse?, body: String, error: Error?) {
@@ -264,6 +268,15 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
         lock.lock()
         defer { lock.unlock() }
         return (response, responseBody, error)
+    }
+
+    func waitForBytes(until deadline: DispatchTime) -> (response: HTTPURLResponse?, body: Data, error: Error?)? {
+        let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
+        defer { if gcBlocking { runtimeGCSafepoints.endBlocking() } }
+        guard semaphore.wait(timeout: deadline) == .success else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return (response, responseBytes, error)
     }
 
     func urlSession(
@@ -281,6 +294,7 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
         lock.lock()
         receivedByteCount = 0
         decoder = StreamingUTF8Decoder()
+        responseBytes = Data()
         sizeExceeded = false
         self.response = nil
         lock.unlock()
@@ -326,7 +340,8 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
             }
         }
 
-        if declaredLength > 0 && declaredLength > Int64(maxResponseBodyBytes) {
+        if dataTask.currentRequest?.httpMethod != "HEAD", httpResponse.statusCode != 304,
+           declaredLength > Int64(maxResponseBodyBytes) {
             sizeExceeded = true
             self.error = NSError(
                 domain: "RuntimeNetwork",
@@ -351,8 +366,7 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
         defer { lock.unlock() }
         if sizeExceeded { return }
 
-        let newTotal = receivedByteCount + data.count
-        if newTotal > maxResponseBodyBytes {
+        if data.count > maxResponseBodyBytes - receivedByteCount {
             sizeExceeded = true
             self.error = NSError(
                 domain: "RuntimeNetwork",
@@ -363,8 +377,12 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
             return
         }
 
-        receivedByteCount = newTotal
-        decoder.append(data)
+        receivedByteCount += data.count
+        if captureBytes {
+            responseBytes.append(data)
+        } else {
+            decoder.append(data)
+        }
     }
 
     func urlSession(
@@ -381,7 +399,7 @@ private final class RuntimeHTTPSessionDelegate: NSObject, URLSessionDataDelegate
         if sizeExceeded {
         } else if let error = error {
             self.error = error
-        } else {
+        } else if !captureBytes {
             decoder.finish()
             self.responseBody = decoder.string
         }

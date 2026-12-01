@@ -41,6 +41,7 @@ public extension RuntimeABISpec {
         abi.nt("__kk_net_url_connection_set_method", "boxRaw methodRaw", ret: .void),
         abi.nt("__kk_net_url_connection_set_do_output", "boxRaw value", ret: .void),
         abi.th("__kk_net_url_connection_connect", "boxRaw headersRaw connectTimeoutMs readTimeoutMs outThrown", ret: .void),
+        abi.th("__kk_net_url_connection_connect_with_headers", "boxRaw headersRaw followRedirects connectTimeoutMs readTimeoutMs outThrown", ret: .void),
         abi.th("__kk_net_url_connection_input_stream", "boxRaw outThrown"),
         abi.th("__kk_net_url_connection_output_stream", "boxRaw outThrown"),
         abi.nt("__kk_net_url_connection_body_text", "boxRaw"),

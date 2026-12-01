@@ -81,6 +81,9 @@ enum CLIApplication {
     }
 
     static func runCompilation(args: [String], socketPath: String? = nil) -> Int32 {
+        if CLIParser.requestsAndroidSigningPassword(args) {
+            return CLICompilerService.shared.run(args: args)
+        }
         let response: CompileDaemonResponse?
         if let socketPath {
             response = CompileDaemonClient.request(arguments: args, socketPath: socketPath)

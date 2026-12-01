@@ -118,7 +118,7 @@ struct ZipArchiveTests {
 
     /// Assembles a minimal zip archive (local headers + data + central
     /// directory + EOCD) entirely in memory.
-    private struct ZipBuilder {
+    struct ZipBuilder {
         struct File {
             var name: String
             var method: UInt16
