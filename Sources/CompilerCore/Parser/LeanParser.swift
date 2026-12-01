@@ -67,13 +67,14 @@ enum LeanParser {
     ) -> UInt64
     private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
-    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
+    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
+    private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
+    private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -99,13 +100,14 @@ enum LeanParser {
         let computeStackMapFrames: ComputeStackMapFrames
         let virtualCallPlan: ComputeVirtualCallPlan
         let inlineBudget: InlineBudget
+        let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let externalPhysicalSignature: ExternalPhysicalSignature
-        let gcFrameExit: GCFrameExit
-        let valueClassReadPlan: ValueClassReadPlan
-        let physicalFieldIndex: PhysicalFieldIndex
         let physicalRepr: PhysicalRepr
+        let physicalFieldIndex: PhysicalFieldIndex
+        let gcFrameExit: GCFrameExit
         let closureCaptureDecision: ClosureCaptureDecision
+        let coroutineResumeDecision: CoroutineResumeDecision
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -317,13 +319,14 @@ enum LeanParser {
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
-                  let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
-                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
-                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
+                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
+                  let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
+                  let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -352,13 +355,14 @@ enum LeanParser {
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
-                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
-                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
-                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
                 physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
-                closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self)
+                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
+                coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
             )
         }
         return nil
@@ -616,6 +620,16 @@ enum LeanParser {
     }
 
 
+    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalRepr(isStringStruct ? 1 : 0)
+    }
+
+    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalFieldIndex(field)
+    }
+
     static func externalPhysicalSignaturePlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings, outputCapacity >= 0 else { return nil }
         var output = Array(repeating: UInt64.max, count: outputCapacity)
@@ -628,21 +642,15 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
-    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
+    static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
-        return bindings.physicalRepr(isStringStruct ? 1 : 0)
+        return bindings.coroutineResumeDecision(flags)
     }
 
 
-    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
+    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
-        return bindings.physicalFieldIndex(field)
-    }
-
-
-    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.valueClassReadPlan(flags)
+        return bindings.closureCaptureDecision(flags)
     }
 
 
@@ -659,10 +667,12 @@ enum LeanParser {
     }
 
 
-    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
+    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
-        return bindings.closureCaptureDecision(flags)
+        return bindings.valueClassReadPlan(flags)
     }
+
+
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
         case primaryConstructorHeader, propertyTailAccessor, explicitBackingField

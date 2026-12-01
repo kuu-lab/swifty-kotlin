@@ -6,7 +6,7 @@ namespace ParserProofs.Runtime.ClosureCapturePlanFFI
 
 @[export kswiftk_lean_parser_closure_capture_decision]
 def decisionFromFlags (flags : UInt64) : UInt64 :=
-  encodeDecision {
+  encodeCaptureDecision {
     captureCount := (flags % 65536).toNat
     captureIndex := ((flags / 65536) % 65536).toNat
   }
