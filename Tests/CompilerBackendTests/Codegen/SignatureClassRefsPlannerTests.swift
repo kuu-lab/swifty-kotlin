@@ -27,6 +27,8 @@ struct SignatureClassRefsPlannerTests {
             "Lcom/example/Outer$Inner;",
             "Ljava/lang/String;Ljava/lang/Integer;",
             "Ljava/util/List<Ljava/util/List<Ljava/lang/String;>;>;",
+            "Lcom/foo/Outer<Ljava/lang/String;>.Thing<Lcom/foo/Container.Nested;>;",
+            "Lcom/foo/Outer<TT;>.Inner;",
         ]
         var checked = 0
         for input in inputs {
@@ -35,7 +37,7 @@ struct SignatureClassRefsPlannerTests {
             if let lean, lean == legacy {
                 checked += 1
             } else {
-                Issue.record("mismatch at \\(input): lean=\\(String(describing: lean)) legacy=\\(legacy)")
+                Issue.record("mismatch at \(input): lean=\(String(describing: lean)) legacy=\(legacy)")
             }
         }
         #expect(checked == inputs.count)
