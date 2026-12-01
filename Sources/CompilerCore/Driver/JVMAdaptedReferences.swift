@@ -46,18 +46,34 @@ extension JVMFunctionBuilder {
         var values = try zip(prefix, allTypes).map { try helper.convert($0.0, to: $0.1) }
         var masks = Array(repeating: UInt32(0), count: (parameterTypes.count + 31) / 32)
         var hasVarargConversion = false
+        let inputCount = arguments.count
+        let targetOfInput: [Int?] = (0 ..< inputCount).map { inputIndex in
+            let mapped = binding.parameterMapping[inputIndex] ?? inputIndex
+            return mapped < parameterTypes.count ? mapped : nil
+        }
+        let defaultFlags: [Bool] = parameterTypes.indices.map { index in
+            declarations?.indices.contains(index) == true && declarations![index].hasDefaultValue
+        }
+        let varargFlags: [Bool] = parameterTypes.indices.map { index in
+            signature.valueParameterIsVararg.indices.contains(index) && signature.valueParameterIsVararg[index]
+        }
+        let routing = LeanAdaptedReferenceRoutingPlanner.authoritativeRoutes(
+            inputCount: inputCount, paramCount: parameterTypes.count,
+            targetOf: targetOfInput, hasDefault: defaultFlags, isVararg: varargFlags
+        )
         for (index, type) in parameterTypes.enumerated() {
             let provided = supplied[index] ?? []
-            if provided.isEmpty, declarations?.indices.contains(index) == true, declarations![index].hasDefaultValue {
+            switch routing[index] {
+            case .missingDefault:
                 masks[index / 32] |= UInt32(1) << UInt32(index % 32); values.append(try helper.zero(type))
-            } else if signature.valueParameterIsVararg.indices.contains(index), signature.valueParameterIsVararg[index] {
+            case .varargSingle, .varargSpread:
                 // Generic varargs need the specialized component class, even
                 // though the target method accepts an erased Object array.
                 let physicalElement = try helper.arrayComponent(type)
                 let logicalElement = try program.type(signature.parameterTypes[index])
                 let element = physicalElement.referenceName != nil ? JVMClasspathIndex.boxed(logicalElement) : physicalElement
                 let arrayType = JVMValueType.reference("[" + element.descriptor, nullable: false)
-                if provided.count == 1, provided[0].type.descriptor == arrayType.descriptor {
+                if routing[index] == .varargSingle, provided[0].type.descriptor == arrayType.descriptor {
                     values.append(try helper.convert(provided[0], to: type))
                 } else {
                     hasVarargConversion = true
@@ -69,8 +85,11 @@ extension JVMFunctionBuilder {
                     }
                     values.append(try helper.convert(array, to: type))
                 }
-            } else if provided.count == 1 { values.append(try helper.convert(provided[0], to: type)) }
-            else { throw fail("Invalid JVM adapted reference argument mapping.", id) }
+            case .direct:
+                values.append(try helper.convert(provided[0], to: type))
+            case .unfilled:
+                throw fail("Invalid JVM adapted reference argument mapping.", id)
+            }
         }
         let physicalResult = ref?.result ?? method!.result
         let returned = constructor ? try helper.value(method!.result) : (physicalResult == .unit ? nil : try helper.value(physicalResult))
