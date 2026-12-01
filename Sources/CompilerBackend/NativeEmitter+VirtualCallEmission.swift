@@ -303,10 +303,11 @@ extension NativeEmitter.FunctionEmissionContext {
         let sourceExternalCallSignature = !isInternalCall
             ? sourceExternalSignature(
                 for: effectiveABISymbol,
-                argumentCount: argumentValues.count
+                argumentCount: argumentValues.count,
+                appendThrownChannel: true
             )
             : nil
-        let virtualSourceCallSignature: (parameters: [TypeID], returnType: TypeID)? = {
+        let virtualSourceCallSignature: SourceExternalSignature? = {
             guard !isInternalCall,
                   let effectiveABISymbol,
                   let symbols,
@@ -361,7 +362,12 @@ extension NativeEmitter.FunctionEmissionContext {
             guard parameters.count == argumentValues.count else {
                 return nil
             }
-            return (parameters: parameters, returnType: signature.returnType)
+            return SourceExternalSignature(
+                parameters: parameters,
+                returnType: signature.returnType,
+                physicalParameterKinds: nil,
+                physicalReturnKind: nil
+            )
         }()
         let shouldAppendThrownChannel = usesThrownChannel
             || isThrowableMessageVirtualGetter
@@ -373,10 +379,10 @@ extension NativeEmitter.FunctionEmissionContext {
             virtualSourceCallSignature ?? sourceExternalCallSignature
         {
             {
-                var parameterTypes = loweredLLVMTypes(for: sourceCallSignature.parameters)
-                if shouldAppendThrownChannel {
-                    parameterTypes.append(outThrownPointerType)
-                }
+                let parameterTypes = externalParameterTypes(
+                    for: sourceCallSignature,
+                    appendThrownChannel: shouldAppendThrownChannel
+                )
                 let hasExternalLink = effectiveABISymbol.flatMap { symbols?.externalLinkName(for: $0) }?.isEmpty == false
                 let stubDeclName: String
                 if hasExternalLink {
@@ -391,11 +397,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 return declareExternalFunction(
                     named: stubDeclName,
                     parameterTypes: parameterTypes,
-                    returnType: loweredLLVMType(
-                        for: sourceCallSignature.returnType,
-                        lowering: typeLowering,
-                        defaultType: int64Type
-                    )
+                    returnType: externalReturnType(for: sourceCallSignature)
                 )
             }()
         } else {

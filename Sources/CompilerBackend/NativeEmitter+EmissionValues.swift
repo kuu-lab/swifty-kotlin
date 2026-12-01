@@ -146,18 +146,13 @@ extension NativeEmitter.FunctionEmissionContext {
                         + signature.parameterTypes.count
                     if let sourceSignature = sourceExternalSignature(
                         for: symbol,
-                        argumentCount: parameterCount
+                        argumentCount: parameterCount,
+                        appendThrownChannel: true
                     ) {
-                        var parameterTypes = loweredLLVMTypes(for: sourceSignature.parameters)
-                        parameterTypes.append(outThrownPointerType)
                         return declareExternalFunction(
                             named: name,
-                            parameterTypes: parameterTypes,
-                            returnType: loweredLLVMType(
-                                for: sourceSignature.returnType,
-                                lowering: typeLowering,
-                                defaultType: int64Type
-                            )
+                            parameterTypes: externalParameterTypes(for: sourceSignature, appendThrownChannel: true),
+                            returnType: externalReturnType(for: sourceSignature)
                         )
                     }
                 }
@@ -188,20 +183,16 @@ extension NativeEmitter.FunctionEmissionContext {
                     + signature.parameterTypes.count
                 let appendThrown = runtimeSpec?.isThrowing ?? true
                 if runtimeSpec == nil,
-                   let sourceSignature = sourceExternalSignature(for: symbol, argumentCount: argumentCount)
+                   let sourceSignature = sourceExternalSignature(
+                       for: symbol,
+                       argumentCount: argumentCount,
+                       appendThrownChannel: appendThrown
+                   )
                 {
-                    var parameterTypes = loweredLLVMTypes(for: sourceSignature.parameters)
-                    if appendThrown {
-                        parameterTypes.append(outThrownPointerType)
-                    }
                     return declareExternalFunction(
                         named: linkName,
-                        parameterTypes: parameterTypes,
-                        returnType: loweredLLVMType(
-                            for: sourceSignature.returnType,
-                            lowering: typeLowering,
-                            defaultType: int64Type
-                        )
+                        parameterTypes: externalParameterTypes(for: sourceSignature, appendThrownChannel: appendThrown),
+                        returnType: externalReturnType(for: sourceSignature)
                     )
                 }
                 return declareExternalFunction(
