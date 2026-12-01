@@ -141,6 +141,7 @@ enum LeanParser {
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
 
     private typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
 
@@ -201,6 +202,7 @@ enum LeanParser {
         let propertyAccessorSlots: PropertyAccessorSlots
 
         let gcFrameExit: GCFrameExit
+        let valueClassReadPlan: ValueClassReadPlan
 
         let calleeEntryKey: CalleeEntryKey
 
@@ -633,6 +635,7 @@ enum LeanParser {
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
 
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
+                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
 
                   let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
 
@@ -699,6 +702,7 @@ enum LeanParser {
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
 
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
 
                 calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
 
@@ -1276,6 +1280,16 @@ enum LeanParser {
 
 
 
+
+
+
+
+
+
+    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.valueClassReadPlan(flags)
+    }
 
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
