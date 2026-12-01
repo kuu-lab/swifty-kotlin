@@ -86,6 +86,7 @@ enum LeanParser {
     private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
     private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
+    private typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -130,6 +131,7 @@ enum LeanParser {
         let closureCaptureDecision: ClosureCaptureDecision
         let coroutineResumeDecision: CoroutineResumeDecision
         let nullAssertDecision: NullAssertDecision
+        let projectionCompositionTable: ProjectionCompositionTable
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -360,6 +362,7 @@ enum LeanParser {
                   let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
                   let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
+                  let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -406,7 +409,8 @@ enum LeanParser {
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
                 coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
-                nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self)
+                nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self),
+                projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self)
             )
         }
         return nil
@@ -817,6 +821,10 @@ enum LeanParser {
     static func nullAssertDecision(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.nullAssertDecision(flags)
+    }
+
+    static func projectionCompositionTable() -> UInt64? {
+        bindings?.projectionCompositionTable(0)
     }
 
     static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
