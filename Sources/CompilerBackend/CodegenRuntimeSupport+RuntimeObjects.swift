@@ -8,52 +8,6 @@ import Foundation
 
 import CompilerCore
 
-private final class RuntimeObjectCache: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var cachedPathsByKey: [String: [String]] = [:]
-    private var loadingKeys: Set<String> = []
-
-    func getOrLoad(cacheKey: String, loader: () throws -> [String]) throws -> [String] {
-        condition.lock()
-        while true {
-            if let cachedPaths = cachedPathsIfValid(for: cacheKey) {
-                condition.unlock()
-                return cachedPaths
-            }
-            if !loadingKeys.contains(cacheKey) {
-                loadingKeys.insert(cacheKey)
-                condition.unlock()
-
-                do {
-                    let loadedPaths = try loader()
-                    condition.lock()
-                    cachedPathsByKey[cacheKey] = loadedPaths
-                    loadingKeys.remove(cacheKey)
-                    condition.broadcast()
-                    condition.unlock()
-                    return loadedPaths
-                } catch {
-                    condition.lock()
-                    loadingKeys.remove(cacheKey)
-                    condition.broadcast()
-                    condition.unlock()
-                    throw error
-                }
-            }
-            condition.wait()
-        }
-    }
-
-    private func cachedPathsIfValid(for cacheKey: String) -> [String]? {
-        guard let cachedPaths = cachedPathsByKey[cacheKey],
-              cachedPaths.allSatisfy({ FileManager.default.fileExists(atPath: $0) })
-        else {
-            return nil
-        }
-        return cachedPaths
-    }
-}
-
 private final class RuntimeBuildCacheKeyMemo: @unchecked Sendable {
     private let lock = NSLock()
     private var keys: [String: String] = [:]
@@ -99,8 +53,6 @@ enum RuntimeBuildConfiguration: String {
 }
 
 extension CodegenRuntimeSupport {
-    private static let runtimeObjectCache = RuntimeObjectCache()
-
     static func runtimeObjectPaths(
         target: TargetTriple,
         configuration: RuntimeBuildConfiguration = .release
@@ -113,41 +65,56 @@ extension CodegenRuntimeSupport {
         configuration: RuntimeBuildConfiguration = .release
     ) throws -> (objects: [String], linkerCacheDirectory: URL, fingerprint: String) {
         let packageRoot = try runtimePackageRootURL()
+        let scratchRoot = try prepareTrustedRuntimeDirectory(runtimeSharedScratchRoot())
         let cacheKey = try runtimeBuildCacheKey(target: target, configuration: configuration, packageRoot: packageRoot)
-        let scratchRoot = runtimeSharedScratchRoot()
         let buildRoot = scratchRoot.appendingPathComponent(cacheKey, isDirectory: true)
         let buildDirectory = buildRoot
             .appendingPathComponent(runtimeBuildCacheDirectoryComponent(target: target), isDirectory: true)
             .appendingPathComponent(configuration.rawValue, isDirectory: true)
             .appendingPathComponent("Runtime.build", isDirectory: true)
-        let objects = try runtimeObjectCache.getOrLoad(cacheKey: cacheKey) {
-            try withRuntimeBuildLock(cacheKey: cacheKey, scratchRoot: scratchRoot) {
-                // Only a manifest written after a completed, locked build proves
-                // that the scratch directory contains the full runtime object set.
-                let manifestURL = buildRoot.appendingPathComponent("objects-\(configuration.rawValue).manifest")
+        let objects = try withRuntimeBuildLock(cacheKey: cacheKey, scratchRoot: scratchRoot) {
+            let manifestURL = buildRoot.appendingPathComponent("objects-\(configuration.rawValue).manifest")
+            if FileManager.default.fileExists(atPath: buildRoot.path) {
+                guard try prepareTrustedRuntimeDirectory(buildRoot).path == buildRoot.path else {
+                    throw CodegenRuntimeSupportError.runtimeBuildFailed("unexpected Runtime cache directory")
+                }
                 let discovered = manifestValidatedRuntimeObjectPaths(manifestURL: manifestURL)
                 if !discovered.isEmpty { return discovered }
-
-                try buildRuntimeObjects(
-                    packageRoot: packageRoot,
-                    arguments: swiftBuildArguments(target: target, configuration: configuration, scratchDirectory: buildRoot)
-                )
-                let built = discoverRuntimeObjectPaths(
-                    inScratchBuildDirectory: buildDirectory, scratchRootDirectory: buildRoot
-                )
-                if !built.isEmpty {
-                    try writeRuntimeObjectsManifest(built, to: manifestURL)
-                    return built
-                }
-
-                let fallback = discoverPackageBuildRuntimeObjectPaths(
-                    target: target, configuration: configuration, packageRoot: packageRoot
-                )
-                guard !fallback.isEmpty else {
-                    throw CodegenRuntimeSupportError.runtimeObjectsUnavailable(buildDirectory.path)
-                }
-                return fallback
+                try FileManager.default.removeItem(at: buildRoot)
             }
+            _ = try prepareTrustedRuntimeDirectory(buildRoot)
+
+            try buildRuntimeObjects(
+                packageRoot: packageRoot,
+                arguments: swiftBuildArguments(target: target, configuration: configuration, scratchDirectory: buildRoot)
+            )
+            let built = discoverRuntimeObjectPaths(
+                inScratchBuildDirectory: buildDirectory, scratchRootDirectory: buildRoot
+            )
+            if !built.isEmpty {
+                return try writeRuntimeObjectsManifest(built, to: manifestURL)
+            }
+
+            let fallback = discoverPackageBuildRuntimeObjectPaths(
+                target: target, configuration: configuration, packageRoot: packageRoot
+            )
+            let packageBuildRoot = packageRoot.appendingPathComponent(".build", isDirectory: true)
+            guard canonicalRuntimeURL(packageBuildRoot)?.path == packageBuildRoot.path else {
+                throw CodegenRuntimeSupportError.runtimeObjectsUnavailable(buildDirectory.path)
+            }
+            let verifiedFallback = fallback.compactMap { trustedRuntimeObject(at: $0, within: packageBuildRoot) }
+            guard !fallback.isEmpty, verifiedFallback.count == fallback.count else {
+                throw CodegenRuntimeSupportError.runtimeObjectsUnavailable(buildDirectory.path)
+            }
+            let fallbackRoot = buildRoot.appendingPathComponent("fallback", isDirectory: true)
+            let copied = try verifiedFallback.enumerated().map { index, path in
+                let directory = fallbackRoot.appendingPathComponent(String(index), isDirectory: true)
+                _ = try prepareTrustedRuntimeDirectory(directory)
+                let object = directory.appendingPathComponent(URL(fileURLWithPath: path).lastPathComponent)
+                try FileManager.default.copyItem(atPath: path, toPath: object.path)
+                return object.path
+            }
+            return try writeRuntimeObjectsManifest(copied, to: manifestURL)
         }
         return (objects, runtimeLinkerCacheDirectory(packageRoot: packageRoot), cacheKey)
     }
@@ -168,6 +135,12 @@ extension CodegenRuntimeSupport {
     }
 
     private static func buildRuntimeObjects(packageRoot: URL, arguments: [String]) throws {
+        guard let packageRoot = canonicalRuntimeURL(packageRoot) else {
+            throw CodegenRuntimeSupportError.untrustedRuntimePackageRoot("package directory could not be resolved")
+        }
+        if let rejection = runtimePackageRootRejection(packageRoot) {
+            throw CodegenRuntimeSupportError.untrustedRuntimePackageRoot(rejection)
+        }
         let swiftPath = CommandRunner.resolveExecutable("swift", fallback: "/usr/bin/swift")
         do {
             _ = try CommandRunner.run(
@@ -217,28 +190,65 @@ extension CodegenRuntimeSupport {
         }
     }
 
-    static func writeRuntimeObjectsManifest(_ paths: [String], to manifestURL: URL) throws {
-        try FileManager.default.createDirectory(
-            at: manifestURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try (paths.joined(separator: "\n") + "\n")
-            .write(to: manifestURL, atomically: true, encoding: .utf8)
+    private struct RuntimeObjectManifestEntry: Codable {
+        let path: String
+        let sha256: String
+    }
+
+    @discardableResult
+    static func writeRuntimeObjectsManifest(_ paths: [String], to manifestURL: URL) throws -> [String] {
+        let root = try prepareTrustedRuntimeDirectory(manifestURL.deletingLastPathComponent())
+        let prefix = root.path + "/"
+        let entries = try paths.map { path in
+            guard let checked = trustedRuntimeObject(at: path, within: root),
+                  let fingerprint = FileFingerprint.compute(for: checked)
+            else {
+                throw CodegenRuntimeSupportError.runtimeBuildFailed("untrusted Runtime object: \(path)")
+            }
+            return RuntimeObjectManifestEntry(path: String(checked.dropFirst(prefix.count)), sha256: fingerprint.contentHash)
+        }
+        let destination = root.appendingPathComponent(manifestURL.lastPathComponent)
+        try JSONEncoder().encode(entries).write(to: destination, options: .atomic)
+        return entries.map { prefix + $0.path }
     }
 
     static func manifestValidatedRuntimeObjectPaths(manifestURL: URL) -> [String] {
-        guard let contents = try? String(contentsOf: manifestURL, encoding: .utf8) else {
-            return []
-        }
-        let paths = contents
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .map(String.init)
-        guard !paths.isEmpty,
-              paths.allSatisfy({ FileManager.default.fileExists(atPath: $0) })
+        guard let root = canonicalRuntimeURL(manifestURL.deletingLastPathComponent()) else { return [] }
+        let manifest = root.appendingPathComponent(manifestURL.lastPathComponent)
+        guard runtimeDirectoryChainIsTrusted(root),
+              untrustedPathRejection(manifest.path, fileManager: .default) == nil,
+              (try? manifest.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let data = try? Data(contentsOf: manifest),
+              let entries = try? JSONDecoder().decode([RuntimeObjectManifestEntry].self, from: data)
         else {
             return []
         }
+        var paths: [String] = []
+        var seen = Set<String>()
+        for entry in entries {
+            guard entry.path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({
+                !$0.isEmpty && $0 != "." && $0 != ".."
+            }), !entry.path.utf8.contains(0),
+                  let path = trustedRuntimeObject(at: root.path + "/" + entry.path, within: root),
+                  seen.insert(path).inserted,
+                  FileFingerprint.compute(for: path)?.contentHash == entry.sha256
+            else { return [] }
+            paths.append(path)
+        }
         return paths
+    }
+
+    private static func trustedRuntimeObject(at path: String, within directory: URL) -> String? {
+        guard path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+        let source = URL(fileURLWithPath: path)
+        guard let root = canonicalRuntimeURL(directory), let resolved = canonicalRuntimeURL(source),
+              resolved.path.hasPrefix(root.path + "/"), resolved.pathExtension == "o",
+              untrustedPathRejection(source.path, fileManager: .default) == nil,
+              untrustedPathRejection(resolved.path, fileManager: .default) == nil,
+              (try? resolved.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              runtimeDirectoryChainIsTrusted(resolved.deletingLastPathComponent())
+        else { return nil }
+        return resolved.path
     }
 
     static func discoverRuntimeObjectPaths(
@@ -476,16 +486,24 @@ extension CodegenRuntimeSupport {
 
     private static func withRuntimeBuildLock<T>(cacheKey: String, scratchRoot: URL, body: () throws -> T) throws -> T {
         let lockDirectory = scratchRoot.appendingPathComponent("locks", isDirectory: true)
-        try FileManager.default.createDirectory(at: lockDirectory, withIntermediateDirectories: true)
+        guard try prepareTrustedRuntimeDirectory(lockDirectory).path == lockDirectory.path else {
+            throw CodegenRuntimeSupportError.runtimeBuildFailed("unexpected Runtime cache lock directory")
+        }
 
         let lockURL = lockDirectory.appendingPathComponent("\(cacheKey).lock")
         let descriptor = lockURL.path.withCString { path in
-            open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+            open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
         }
         guard descriptor >= 0 else {
             throw CodegenRuntimeSupportError.runtimeBuildFailed(systemErrorDescription("open"))
         }
         defer { close(descriptor) }
+        var lockInfo = stat()
+        guard fstat(descriptor, &lockInfo) == 0, lockInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              lockInfo.st_uid == getuid(), lockInfo.st_mode & 0o022 == 0
+        else {
+            throw CodegenRuntimeSupportError.runtimeBuildFailed("untrusted Runtime cache lock")
+        }
 
         guard flock(descriptor, LOCK_EX) == 0 else {
             throw CodegenRuntimeSupportError.runtimeBuildFailed(systemErrorDescription("flock"))
@@ -493,6 +511,54 @@ extension CodegenRuntimeSupport {
         defer { _ = flock(descriptor, LOCK_UN) }
 
         return try body()
+    }
+
+    private static func prepareTrustedRuntimeDirectory(_ directory: URL) throws -> URL {
+        let fileManager = FileManager.default
+        var existing = directory.standardizedFileURL
+        var missing: [String] = []
+        while !fileManager.fileExists(atPath: existing.path) {
+            let parent = existing.deletingLastPathComponent()
+            guard parent.path != existing.path else {
+                throw CodegenRuntimeSupportError.runtimeBuildFailed("directory could not be resolved: \(directory.path)")
+            }
+            missing.append(existing.lastPathComponent)
+            existing = parent
+        }
+        guard let ancestor = canonicalRuntimeURL(existing),
+              runtimeDirectoryChainIsTrusted(ancestor, allowStickyLeaf: !missing.isEmpty)
+        else {
+            throw CodegenRuntimeSupportError.runtimeBuildFailed("untrusted directory: \(existing.path)")
+        }
+        let root = missing.reversed().reduce(ancestor) { $0.appendingPathComponent($1, isDirectory: true) }
+        if !missing.isEmpty {
+            try fileManager.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        guard runtimeDirectoryChainIsTrusted(root) else {
+            throw CodegenRuntimeSupportError.runtimeBuildFailed("untrusted directory: \(root.path)")
+        }
+        return root
+    }
+
+    private static func canonicalRuntimeURL(_ url: URL) -> URL? {
+        guard let path = url.path.withCString({ realpath($0, nil) }) else { return nil }
+        defer { free(path) }
+        return URL(fileURLWithPath: String(cString: path), isDirectory: url.hasDirectoryPath)
+    }
+
+    private static func runtimeDirectoryChainIsTrusted(_ directory: URL, allowStickyLeaf: Bool = false) -> Bool {
+        let fileManager = FileManager.default
+        var current = directory
+        var allowSticky = allowStickyLeaf
+        while true {
+            guard let attributes = try? fileManager.attributesOfItem(atPath: current.path),
+                  attributes[.type] as? FileAttributeType == .typeDirectory,
+                  untrustedPathRejection(current.path, fileManager: fileManager, allowRootStickyDirectory: allowSticky) == nil
+            else { return false }
+            if current.path == "/" { return true }
+            current.deleteLastPathComponent()
+            allowSticky = true
+        }
     }
 
     // Runtime objects are only ever built from a compiler-owned, verified
@@ -592,31 +658,29 @@ extension CodegenRuntimeSupport {
 #endif
     }
 
-    // A package root may drive `swift build` only when it is verifiably the
-    // KSwiftK package and nothing in the manifest or the Runtime source tree
-    // can be tampered with by an unrelated local user: every checked path
-    // must be owned by the current user or root and must not be writable by
-    // others. Group-write stays allowed — shared checkouts are a normal dev
-    // layout and ownership still bounds who can modify the tree. Exposed for
-    // testing.
     static func runtimePackageRootRejection(_ root: URL) -> String? {
         let fileManager = FileManager.default
-        if let reason = untrustedPathRejection(root.path, fileManager: fileManager) {
-            return reason
+        guard let root = canonicalRuntimeURL(root), runtimeDirectoryChainIsTrusted(root) else {
+            return "untrusted package directory '\(root.path)'"
         }
 
-        let manifestURL = root.appendingPathComponent("Package.swift")
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: manifestURL.path, isDirectory: &isDirectory),
-              !isDirectory.boolValue else {
-            return "no Package.swift manifest"
+        guard let rootEntries = try? fileManager.contentsOfDirectory(atPath: root.path) else {
+            return "cannot enumerate package directory"
         }
-        if let reason = untrustedPathRejection(manifestURL.path, fileManager: fileManager) {
+        let alternateManifests = rootEntries.filter { $0.hasPrefix("Package@swift-") && $0.hasSuffix(".swift") }
+        for name in ["Package.swift"] + alternateManifests {
+            let manifestURL = root.appendingPathComponent(name)
+            if let reason = untrustedPathRejection(manifestURL.path, fileManager: fileManager) { return reason }
+            guard (try? manifestURL.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  let manifest = try? String(contentsOf: manifestURL, encoding: .utf8),
+                  manifest.range(of: #"name:\s*"KSwiftK""#, options: .regularExpression) != nil
+            else {
+                return "\(name) is not a KSwiftK package manifest"
+            }
+        }
+        let sources = root.appendingPathComponent("Sources", isDirectory: true)
+        if let reason = untrustedPathRejection(sources.path, fileManager: fileManager) {
             return reason
-        }
-        guard let manifest = try? String(contentsOf: manifestURL, encoding: .utf8),
-              manifest.range(of: #"name:\s*"KSwiftK""#, options: .regularExpression) != nil else {
-            return "Package.swift is not the KSwiftK package manifest"
         }
 
         for component in ["Sources/Runtime", "Sources/RuntimeABI", "Sources/RuntimeCAtomics", "Sources/CSQLite"] {
@@ -632,7 +696,7 @@ extension CodegenRuntimeSupport {
             guard let enumerator = fileManager.enumerator(
                 at: directoryURL,
                 includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
+                options: []
             ) else {
                 return "cannot enumerate '\(component)'"
             }
@@ -645,17 +709,24 @@ extension CodegenRuntimeSupport {
         return nil
     }
 
-    private static func untrustedPathRejection(_ path: String, fileManager: FileManager) -> String? {
-        let resolvedPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        guard let attributes = try? fileManager.attributesOfItem(atPath: resolvedPath) else {
+    private static func untrustedPathRejection(
+        _ path: String, fileManager: FileManager, allowRootStickyDirectory: Bool = false
+    ) -> String? {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType != .typeSymbolicLink
+        else {
             return "'\(path)': attributes could not be read"
         }
         guard let owner = (attributes[.ownerAccountID] as? NSNumber)?.uint32Value,
               owner == 0 || owner == getuid() else {
             return "'\(path)': not owned by the current user or root"
         }
-        guard let permissions = (attributes[.posixPermissions] as? NSNumber)?.uint16Value,
-              permissions & 0o002 == 0 else {
+        guard let permissions = (attributes[.posixPermissions] as? NSNumber)?.uint16Value else {
+            return "'\(path)': permissions could not be read"
+        }
+        let rootStickyDirectory = allowRootStickyDirectory && owner == 0 && permissions & 0o1000 != 0
+            && attributes[.type] as? FileAttributeType == .typeDirectory
+        guard permissions & 0o022 == 0 || rootStickyDirectory else {
             return "'\(path)': writable by other users"
         }
         return nil
@@ -666,7 +737,7 @@ extension CodegenRuntimeSupport {
         let fileManager = FileManager.default
         while true {
             if fileManager.fileExists(atPath: current.appendingPathComponent("Package.swift").path) {
-                return current
+                return canonicalRuntimeURL(current)
             }
             let parent = current.deletingLastPathComponent()
             if parent.path == current.path {
@@ -700,7 +771,11 @@ extension CodegenRuntimeSupport {
         if let memoized = runtimeBuildCacheKeyMemo.value(for: memoKey) {
             return memoized
         }
-        let key = "runtime-nocov-v4-\(configuration.rawValue)-\(targetTripleString(target))-\(try runtimeSourceFingerprint(packageRoot: packageRoot))"
+        let triple = targetTripleString(target)
+        guard !triple.contains("/"), !triple.utf8.contains(0), triple != ".", triple != ".." else {
+            throw CodegenRuntimeSupportError.runtimeBuildFailed("invalid Runtime build target")
+        }
+        let key = "runtime-nocov-v5-\(configuration.rawValue)-\(triple)-\(try runtimeSourceFingerprint(packageRoot: packageRoot))"
         runtimeBuildCacheKeyMemo.store(key, for: memoKey)
         return key
     }
@@ -803,13 +878,19 @@ extension CodegenRuntimeSupport {
     private static let maxPersistedRuntimeFingerprints = 16
 
     private static func persistedRuntimeFingerprints(scratchRoot: URL) -> [String: String] {
-        let url = scratchRoot.appendingPathComponent(persistedRuntimeFingerprintName)
-        guard let data = try? Data(contentsOf: url),
+        guard let root = canonicalRuntimeURL(scratchRoot) else { return [:] }
+        let url = root.appendingPathComponent(persistedRuntimeFingerprintName)
+        guard runtimeDirectoryChainIsTrusted(root),
+              untrustedPathRejection(url.path, fileManager: .default) == nil,
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let data = try? Data(contentsOf: url),
               let entries = try? JSONDecoder().decode([String: String].self, from: data)
         else {
             return [:]
         }
-        return entries
+        return entries.filter { _, value in
+            (1...16).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
     }
 
     private static func persistRuntimeFingerprint(
@@ -822,10 +903,11 @@ extension CodegenRuntimeSupport {
         if entries.count > maxPersistedRuntimeFingerprints {
             entries = [signature: fingerprint]
         }
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? FileManager.default.createDirectory(at: scratchRoot, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(entries),
+              let root = try? prepareTrustedRuntimeDirectory(scratchRoot)
+        else { return }
         try? data.write(
-            to: scratchRoot.appendingPathComponent(persistedRuntimeFingerprintName),
+            to: root.appendingPathComponent(persistedRuntimeFingerprintName),
             options: .atomic
         )
     }
