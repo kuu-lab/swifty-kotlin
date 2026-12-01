@@ -11,12 +11,7 @@ final class WasmFunctionEmission {
     var scratchLocal = 0
     var nextLocal = 0
 
-    struct LabelInterval {
-        let label: Int32
-        let open: Int
-        let close: Int
-        let isLoop: Bool
-    }
+    typealias LabelInterval = LeanWasmControlFlowPlanner.Interval
 
     var intervals: [LabelInterval] = []
     var activeStack: [Int32] = []
@@ -28,9 +23,14 @@ final class WasmFunctionEmission {
 
     private var arena: KIRArena { ctx.kir.arena }
 
-    func emitBody() throws -> [UInt8] {
+    func emitBody(
+        using planIntervals: ([KIRInstruction]) throws -> [LabelInterval]? = LeanWasmControlFlowPlanner.plan
+    ) throws -> [UInt8] {
         do {
-            try computeIntervals()
+            guard let planned = try planIntervals(function.body) else {
+                throw WasmEmitterError.nonLaminarControlFlow(ctx.interner.resolve(function.name))
+            }
+            intervals = planned
             assignLocals()
             try emitStructuredBody()
         } catch let error as WasmEmitterError {
@@ -433,78 +433,6 @@ final class WasmFunctionEmission {
 
         scratchLocal = nextLocal
         nextLocal += 8
-    }
-
-    private func computeIntervals() throws {
-        var labelPositions: [Int32: Int] = [:]
-        var branches: [(pos: Int, target: Int32)] = []
-        for (index, instruction) in function.body.enumerated() {
-            switch instruction {
-            case let .label(label):
-                if labelPositions[label] == nil { labelPositions[label] = index }
-            case let .jump(target):
-                branches.append((index, target))
-            case let .jumpIfEqual(_, _, target):
-                branches.append((index, target))
-            case let .jumpIfNotNull(_, target):
-                branches.append((index, target))
-            default:
-                break
-            }
-        }
-        for (label, position) in labelPositions {
-            let targets = branches.filter { $0.target == label }
-            guard !targets.isEmpty else { continue }
-            let backward = targets.filter { $0.pos > position }
-            let forward = targets.filter { $0.pos < position }
-            if !backward.isEmpty, !forward.isEmpty {
-                throw WasmEmitterError.nonLaminarControlFlow(
-                    ctx.interner.resolve(function.name)
-                )
-            }
-            if !backward.isEmpty {
-                let close = backward.map(\.pos).max()! + 1
-                intervals.append(LabelInterval(label: label, open: position, close: close, isLoop: true))
-            } else {
-                let open = forward.map(\.pos).min()!
-                intervals.append(LabelInterval(label: label, open: open, close: position, isLoop: false))
-            }
-        }
-        var changed = true
-        while changed {
-            changed = false
-            for i in 0..<intervals.count {
-                for j in 0..<intervals.count where i != j {
-                    let a = intervals[i]
-                    let b = intervals[j]
-                    // Never move a loop's open: its header is the continue
-                    // target. A forward block may still swallow a whole loop
-                    // (a `br` to it from inside is then a break).
-                    guard !b.isLoop else { continue }
-                    if a.open < b.open, b.open < a.close, a.close < b.close {
-                        intervals[j] = LabelInterval(
-                            label: b.label, open: a.open, close: b.close, isLoop: false
-                        )
-                        changed = true
-                    }
-                }
-            }
-        }
-        let sorted = intervals.sorted {
-            $0.open == $1.open ? $0.close > $1.close : $0.open < $1.open
-        }
-        var stack: [LabelInterval] = []
-        for interval in sorted {
-            while let top = stack.last, top.close <= interval.open {
-                stack.removeLast()
-            }
-            if let top = stack.last, interval.close > top.close {
-                throw WasmEmitterError.nonLaminarControlFlow(
-                    ctx.interner.resolve(function.name)
-                )
-            }
-            stack.append(interval)
-        }
     }
 
     private func branchDepth(to label: Int32) throws -> Int {

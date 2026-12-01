@@ -153,6 +153,9 @@ extern lean_object *kswiftk_lean_override_default_provider_compute(size_t contex
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_wasm_control_flow_intervals_compute(size_t context, uint64_t input_count,
+                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
@@ -323,6 +326,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *interface_method_selection_result = initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(interface_method_selection_result);
     lean_dec_ref(interface_method_selection_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *wasm_intervals_result = initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(wasm_intervals_result);
+    lean_dec_ref(wasm_intervals_result);
     if (!ok) {
         return 0;
     }
@@ -722,19 +731,30 @@ lean_object *kswiftk_lean_control_flow_write_output(size_t context, uint64_t ind
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
-                                                 uint64_t *output, size_t capacity) {
+static uint64_t run_control_flow_plan(const uint64_t *input, size_t input_count,
+                                      uint64_t *output, size_t capacity,
+                                      lean_object *(*compute)(size_t, uint64_t, lean_object *)) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
     control_flow_io io = {.input = input, .input_count = input_count, .output = output,
                           .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_control_flow_blocks_compute((size_t)&io, input_count, lean_io_mk_world());
+    lean_object *result = compute((size_t)&io, input_count, lean_io_mk_world());
     uint64_t encoded = unpack_scan_result(result);
     if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
+                                                 uint64_t *output, size_t capacity) {
+    return run_control_flow_plan(input, input_count, output, capacity, kswiftk_lean_control_flow_blocks_compute);
+}
+
+uint64_t kswiftk_lean_parser_wasm_control_flow_intervals(const uint64_t *input, size_t input_count,
+                                                       uint64_t *output, size_t capacity) {
+    return run_control_flow_plan(input, input_count, output, capacity, kswiftk_lean_wasm_control_flow_intervals_compute);
 }
 
 typedef struct {
