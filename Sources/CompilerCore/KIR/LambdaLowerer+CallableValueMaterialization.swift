@@ -243,8 +243,12 @@ extension LambdaLowerer {
         )
         driver.ctx.appendGeneratedCallableDecl(adapterDecl)
 
-        let slotCountExpr = arena.appendExpr(.intLiteral(Int64(2 + captureArguments.count)), type: sema.types.intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(Int64(2 + captureArguments.count))))
+        let closureSlotCount = LeanClosureCapturePlanner.authoritativeDecision(
+            captureCount: captureArguments.count,
+            captureIndex: 0
+        ).slotCount
+        let slotCountExpr = arena.appendExpr(.intLiteral(closureSlotCount), type: sema.types.intType)
+        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(closureSlotCount)))
         let classIDExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
         instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
         let closureObj = arena.appendTemporary(type: sema.types.intType)
@@ -255,8 +259,12 @@ extension LambdaLowerer {
             canThrow: false
         ))
         for (captureIndex, captureExpr) in captureArguments.enumerated() {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(captureIndex + 2)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(captureIndex + 2))))
+            let captureOffset = LeanClosureCapturePlanner.authoritativeDecision(
+                captureCount: captureArguments.count,
+                captureIndex: captureIndex
+            ).fieldOffset
+            let offsetExpr = arena.appendExpr(.intLiteral(captureOffset), type: sema.types.intType)
+            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(captureOffset)))
             let setResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
