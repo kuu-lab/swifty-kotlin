@@ -225,8 +225,9 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func sourceExternalSignature(
         for symbol: SymbolID?,
-        argumentCount: Int
-    ) -> (parameters: [TypeID], returnType: TypeID)? {
+        argumentCount: Int,
+        appendThrownChannel: Bool
+    ) -> SourceExternalSignature? {
         guard let symbol,
               let symbols,
               let typeSystem,
@@ -253,8 +254,22 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
+        func abiKind(_ type: RuntimeABICType?) -> LeanExternalPhysicalSignaturePlanner.ABIKind {
+            guard let type else { return .other }
+            switch type {
+            case .intptr:
+                return .intptr
+            case .opaquePointer, .nullableOpaquePointer:
+                return .handle
+            default:
+                return .other
+            }
+        }
+
         let resolvedParameters: [TypeID]
         let resolvedReturnType: TypeID
+        let physicalParameterKinds: [LeanExternalPhysicalSignaturePlanner.PhysicalKind]?
+        let physicalReturnKind: LeanExternalPhysicalSignaturePlanner.PhysicalKind?
         func isVarargParameter(_ parameterIndex: Int) -> Bool {
             let valueParameterIndex = parameterIndex - receivers.count - signature.contextParameterTypes.count
             return signature.valueParameterIsVararg.indices.contains(valueParameterIndex)
@@ -263,22 +278,60 @@ extension NativeEmitter.FunctionEmissionContext {
         let isRawNumericComparisonHelper = [
             "kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double",
         ].contains(externalLinkName)
-        if let spec = NativeEmitter.runtimeABIFunctionByName[externalLinkName] {
-            let abiValueParameters = spec.parameters.filter { parameter in
-                !(parameter.name == "outThrown" && parameter.type == .nullableIntptrPointer)
+        let spec = NativeEmitter.runtimeABIFunctionByName[externalLinkName]
+        let abiValueParameters = spec?.parameters.filter { parameter in
+            !(parameter.name == "outThrown" && parameter.type == .nullableIntptrPointer)
+        } ?? []
+        let abiParameterCountMatches = spec != nil && abiValueParameters.count == parameters.count
+        let fallbackReturnType = symbols.functionABIReturnType(for: symbol) ?? signature.returnType
+        let leanInput = LeanExternalPhysicalSignaturePlanner.Input(
+            parameters: parameters.enumerated().map { index, parameter in
+                LeanExternalPhysicalSignaturePlanner.ParameterInput(
+                    logicalStringAggregate: stringAggregateBridge.isStringAggregateType(parameter),
+                    isVararg: isVarargParameter(index),
+                    abiKind: abiParameterCountMatches ? abiKind(abiValueParameters[index].type) : .other
+                )
+            },
+            hasRuntimeSpec: spec != nil,
+            abiParameterCountMatches: abiParameterCountMatches,
+            isRawNumericComparisonHelper: isRawNumericComparisonHelper,
+            appendThrownChannel: appendThrownChannel,
+            returnConversionLogicalStringAggregate: stringAggregateBridge.isStringAggregateType(signature.returnType),
+            returnFallbackLogicalStringAggregate: stringAggregateBridge.isStringAggregateType(fallbackReturnType),
+            returnABIKind: abiKind(spec?.returnType)
+        )
+        if let plan = LeanExternalPhysicalSignaturePlanner.plan(leanInput),
+           plan.parameterResolutions.count == parameters.count,
+           plan.physicalParameterKinds.count == parameters.count + (appendThrownChannel ? 1 : 0)
+        {
+            resolvedParameters = zip(parameters, plan.parameterResolutions).map { parameter, resolution in
+                switch resolution {
+                case .original:
+                    return parameter
+                case .any:
+                    return typeSystem.anyType
+                case .int:
+                    return typeSystem.intType
+                }
             }
-            if abiValueParameters.count == parameters.count {
+            switch plan.returnResolution {
+            case .original:
+                resolvedReturnType = fallbackReturnType
+            case .any:
+                resolvedReturnType = typeSystem.anyType
+            case .int:
+                resolvedReturnType = typeSystem.intType
+            }
+            physicalParameterKinds = plan.physicalParameterKinds
+            physicalReturnKind = plan.physicalReturnKind
+        } else if let spec {
+            if abiParameterCountMatches {
                 resolvedParameters = zip(parameters, abiValueParameters).enumerated().map { index, pair in
                     let (kotlinType, abiParam) = pair
                     if isVarargParameter(index) {
-                        // A vararg parameter is passed as one erased array/list
-                        // handle at the compiler ABI boundary, even though the
-                        // metadata type records its element type.
                         return typeSystem.anyType
                     }
                     if isRawNumericComparisonHelper, abiParam.type == .intptr {
-                        // These helpers consume IEEE bit patterns even though their
-                        // bundled Kotlin declarations are Float/Double-typed.
                         return typeSystem.intType
                     }
                     if stringAggregateBridge.isStringAggregateType(kotlinType), isHandleLike(abiParam.type) {
@@ -296,15 +349,69 @@ extension NativeEmitter.FunctionEmissionContext {
             } else if stringAggregateBridge.isStringAggregateType(signature.returnType), isHandleLike(spec.returnType) {
                 resolvedReturnType = typeSystem.intType
             } else {
-                resolvedReturnType = symbols.functionABIReturnType(for: symbol) ?? signature.returnType
+                resolvedReturnType = fallbackReturnType
             }
+            physicalParameterKinds = nil
+            physicalReturnKind = nil
         } else {
             resolvedParameters = parameters.enumerated().map { index, parameter in
                 isVarargParameter(index) ? typeSystem.anyType : parameter
             }
-            resolvedReturnType = symbols.functionABIReturnType(for: symbol) ?? signature.returnType
+            resolvedReturnType = fallbackReturnType
+            physicalParameterKinds = nil
+            physicalReturnKind = nil
         }
-        return (resolvedParameters, resolvedReturnType)
+        return SourceExternalSignature(
+            parameters: resolvedParameters,
+            returnType: resolvedReturnType,
+            physicalParameterKinds: physicalParameterKinds,
+            physicalReturnKind: physicalReturnKind
+        )
+    }
+
+    func physicalLLVMType(
+        for kind: LeanExternalPhysicalSignaturePlanner.PhysicalKind
+    ) -> LLVMCAPIBindings.LLVMTypeRef? {
+        switch kind {
+        case .word:
+            return int64Type
+        case .stringAggregate:
+            return typeLowering?.stringStructType ?? int64Type
+        case .outPointer:
+            return outThrownPointerType
+        }
+    }
+
+    func externalParameterTypes(
+        for signature: SourceExternalSignature,
+        appendThrownChannel: Bool
+    ) -> [LLVMCAPIBindings.LLVMTypeRef?] {
+        let expectedCount = signature.parameters.count + (appendThrownChannel ? 1 : 0)
+        if let physicalKinds = signature.physicalParameterKinds,
+           physicalKinds.count == expectedCount
+        {
+            return physicalKinds.map { physicalLLVMType(for: $0) }
+        }
+        var parameterTypes = loweredLLVMTypes(for: signature.parameters)
+        if appendThrownChannel {
+            parameterTypes.append(outThrownPointerType)
+        }
+        return parameterTypes
+    }
+
+    func externalReturnType(
+        for signature: SourceExternalSignature
+    ) -> LLVMCAPIBindings.LLVMTypeRef {
+        if let physicalKind = signature.physicalReturnKind,
+           let type = physicalLLVMType(for: physicalKind)
+        {
+            return type
+        }
+        return loweredLLVMType(
+            for: signature.returnType,
+            lowering: typeLowering,
+            defaultType: int64Type
+        )
     }
 
 }

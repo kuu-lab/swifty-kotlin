@@ -60,10 +60,7 @@ extension NativeEmitter.FunctionEmissionContext {
             _ = bindings.buildBr(builder, destination: continueBlock)
         } else {
             storeOutThrownIfNonNull(exceptionHandle, suffix: "len_npe_\(instructionIndex)")
-            emitGCFrameLeave(returning: exceptionHandle)
-            emitGCShadowPop(thrown: exceptionHandle)
-            emitRuntimeStackTraceExit()
-            _ = bindings.buildRet(builder, value: zeroReturnValue)
+            emitGCFrameExit(handoff: exceptionHandle, thrown: exceptionHandle, returnValue: zeroReturnValue)
         }
 
         currentBlock = okBlock
@@ -617,10 +614,15 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
             }
         }
+        let externalRuntimeSpec = NativeEmitter.runtimeABIFunctionByName[effectiveExternalName]
+        let sourceExternalAppendThrownChannel = externalRuntimeSpec?.parameters.contains {
+            $0.name == "outThrown" && $0.type == .nullableIntptrPointer
+        } ?? true
         let sourceExternalCallSignature = !isInternalCall
             ? sourceExternalSignature(
                 for: effectiveSymbol,
-                argumentCount: argumentValues.count
+                argumentCount: argumentValues.count,
+                appendThrownChannel: sourceExternalAppendThrownChannel
             )
             : nil
         let shouldAppendThrownChannel = isInternalCall
@@ -644,18 +646,13 @@ extension NativeEmitter.FunctionEmissionContext {
                 appendThrownChannel: false
             )
         } else if let sourceExternalCallSignature {
-            var parameterTypes = loweredLLVMTypes(for: sourceExternalCallSignature.parameters)
-            if shouldAppendThrownChannel {
-                parameterTypes.append(outThrownPointerType)
-            }
             calleeFunction = declareExternalFunction(
                 named: effectiveExternalName,
-                parameterTypes: parameterTypes,
-                returnType: loweredLLVMType(
-                    for: sourceExternalCallSignature.returnType,
-                    lowering: typeLowering,
-                    defaultType: int64Type
-                )
+                parameterTypes: externalParameterTypes(
+                    for: sourceExternalCallSignature,
+                    appendThrownChannel: shouldAppendThrownChannel
+                ),
+                returnType: externalReturnType(for: sourceExternalCallSignature)
             )
         } else {
             // Honor the callee symbol's recorded external link name
@@ -677,7 +674,13 @@ extension NativeEmitter.FunctionEmissionContext {
 
         var callArguments = argumentValues
         let internalSignature = internalSignature(for: effectiveSymbol)
-        let typedSignature = isInternalCall ? internalSignature : sourceExternalCallSignature
+        let typedSignature: (parameters: [TypeID], returnType: TypeID)? = if isInternalCall {
+            internalSignature
+        } else if let sourceExternalCallSignature {
+            (parameters: sourceExternalCallSignature.parameters, returnType: sourceExternalCallSignature.returnType)
+        } else {
+            nil
+        }
         let callVarargFlags: [Bool] = effectiveSymbol.flatMap {
             symbols?.functionSignature(for: $0)?.valueParameterIsVararg
         } ?? []

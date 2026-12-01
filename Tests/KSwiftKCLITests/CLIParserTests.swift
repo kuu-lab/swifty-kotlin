@@ -114,9 +114,9 @@ struct CLIParserTests {
             "--android-assets", "app/src/main/assets",
             "--android-keystore", "release.jks",
             "--android-key-alias", "release",
-            "--android-store-pass", "store-secret",
-            "--android-key-pass", "key-secret",
-        ])
+            "--android-store-pass", "env:TEST_STORE_PASSWORD",
+            "--android-key-pass=env:TEST_KEY_PASSWORD",
+        ], environment: ["TEST_STORE_PASSWORD": "store-value", "TEST_KEY_PASSWORD": "key-value"])
         #expect(options.android.sdkPath == "/opt/android-sdk")
         #expect(options.android.buildToolsVersion == "36.0.0")
         #expect(options.android.compileSdk == "36")
@@ -126,8 +126,8 @@ struct CLIParserTests {
         #expect(options.android.assetPath == "app/src/main/assets")
         #expect(options.android.keystorePath == "release.jks")
         #expect(options.android.keyAlias == "release")
-        #expect(options.android.storePassword == "store-secret")
-        #expect(options.android.keyPassword == "key-secret")
+        #expect(options.android.storePassword == "store-value")
+        #expect(options.android.keyPassword == "key-value")
         #expect(throws: CLIParseError.missingValue("--android-min-api requires a positive API level")) {
             try CLIParser.parse(args: ["--emit", "dex", "--android-min-api", "abc", "hello.kt"])
         }

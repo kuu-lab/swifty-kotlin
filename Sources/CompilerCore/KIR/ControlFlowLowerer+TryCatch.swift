@@ -426,43 +426,7 @@ extension ControlFlowLowerer {
             switch instruction {
             case let .nullAssert(operand, result):
                 let resultType = arena.exprType(result)
-                if let operandType = arena.exprType(operand),
-                   nullAssertProbeCannotBeNull(
-                       sema.types.kind(of: operandType),
-                       types: sema.types,
-                       symbols: sema.symbols
-                   )
-                {
-                    // The operand's non-null unboxed representation cannot
-                    // encode a null value: the sentinel bit pattern is a
-                    // legitimate payload there (`Long.MIN_VALUE`/`-0.0`, or
-                    // `V(null)` for a nullable-underlying value class), never
-                    // a null reference — probing it throws on valid values,
-                    // so the assertion reduces to a copy (KUU-3899).
-                    instructions.append(.copy(from: operand, to: result))
-                    continue
-                }
-                let notNullResult = arena.appendTemporary(type: arena.exprType(result))
-                if let message = arena.platformNullAssertMessages[result] {
-                    let messageExpr = arena.appendExpr(.stringLiteral(message), type: sema.types.intType)
-                    instructions.append(.constValue(result: messageExpr, value: .stringLiteral(message)))
-                    instructions.append(.call(
-                        callee: interner.intern("kk_op_notnull_msg"),
-                        arguments: [operand, messageExpr],
-                        result: notNullResult,
-                        canThrow: true,
-                        thrownResult: exceptionSlot
-                    ))
-                } else {
-                    instructions.append(.call(
-                        callee: interner.intern("kk_op_notnull"),
-                        arguments: [operand],
-                        result: notNullResult,
-                        canThrow: true,
-                        thrownResult: exceptionSlot
-                    ))
-                }
-                let unboxCallee: InternedString? = if let resultType,
+                let primitiveUnboxCallee: InternedString? = if let resultType,
                                                        case .primitive(_, .nonNull) = sema.types.kind(of: resultType)
                 {
                     BoxingCalleeTable(interner: interner).unboxCallee(
@@ -473,9 +437,8 @@ extension ControlFlowLowerer {
                 } else {
                     nil
                 }
-                if let unboxCallee {
-                    instructions.append(.call(callee: unboxCallee, arguments: [notNullResult], result: result, canThrow: false))
-                } else if let resultType,
+                let valueClassUnboxTarget: SymbolID? = {
+                    guard let resultType,
                           let operandType = arena.exprType(operand),
                           let valueClass = nullableUnderlyingValueClassSymbol(
                               of: sema.types.kind(of: resultType), types: sema.types, symbols: sema.symbols
@@ -485,6 +448,62 @@ extension ControlFlowLowerer {
                           valueClassUnboxSourceIsBoxed(
                               sema.types.kind(of: operandType), targetClassSymbol: valueClass
                           )
+                    else { return nil }
+                    return valueClass
+                }()
+                let nullAssertDecision = LeanNullAssertPlanner.authoritativeDecision(
+                    LeanNullAssertPlanner.Input(
+                        probeCannotBeNull: arena.exprType(operand).map {
+                            nullAssertProbeCannotBeNull(
+                                sema.types.kind(of: $0),
+                                types: sema.types,
+                                symbols: sema.symbols
+                            )
+                        } ?? false,
+                        hasMessage: arena.platformNullAssertMessages[result] != nil,
+                        hasPrimitiveUnbox: primitiveUnboxCallee != nil,
+                        hasValueClassUnbox: valueClassUnboxTarget != nil
+                    )
+                )
+                if nullAssertDecision.probeRoute == .skipProbe {
+                    // The operand's non-null unboxed representation cannot
+                    // encode a null value: the sentinel bit pattern is a
+                    // legitimate payload there (`Long.MIN_VALUE`/`-0.0`, or
+                    // `V(null)` for a nullable-underlying value class), never
+                    // a null reference — probing it throws on valid values,
+                    // so the assertion reduces to a copy (KUU-3899).
+                    instructions.append(.copy(from: operand, to: result))
+                    continue
+                }
+                let notNullResult = arena.appendTemporary(type: arena.exprType(result))
+                switch nullAssertDecision.probeRoute {
+                case .skipProbe:
+                    break
+                case .notnullMsg:
+                    if let message = arena.platformNullAssertMessages[result] {
+                        let messageExpr = arena.appendExpr(.stringLiteral(message), type: sema.types.intType)
+                        instructions.append(.constValue(result: messageExpr, value: .stringLiteral(message)))
+                        instructions.append(.call(
+                            callee: interner.intern("kk_op_notnull_msg"),
+                            arguments: [operand, messageExpr],
+                            result: notNullResult,
+                            canThrow: true,
+                            thrownResult: exceptionSlot
+                        ))
+                    }
+                case .notnull:
+                    instructions.append(.call(
+                        callee: interner.intern("kk_op_notnull"),
+                        arguments: [operand],
+                        result: notNullResult,
+                        canThrow: true,
+                        thrownResult: exceptionSlot
+                    ))
+                }
+                if nullAssertDecision.resultRoute == .primitiveUnbox, let primitiveUnboxCallee {
+                    instructions.append(.call(callee: primitiveUnboxCallee, arguments: [notNullResult], result: result, canThrow: false))
+                } else if nullAssertDecision.resultRoute == .valueClassUnbox,
+                          let valueClass = valueClassUnboxTarget
                 {
                     emitValueClassUnboxCall(
                         value: notNullResult, classSymbol: valueClass, result: result,

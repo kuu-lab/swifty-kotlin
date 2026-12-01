@@ -57,7 +57,9 @@ bash "$app/build.sh" --offline  # 2 回目以降はキャッシュだけで解�
 - **リポジトリ**: 既定は Google Maven → Maven Central。`--maven-repository <url>`
   で置き換えられる（`file://` 可）。ダウンロードは `.sha1` で検証し、
   `~/.kswiftk/maven`（`--maven-cache` / `KSWIFTK_MAVEN_CACHE`）にキャッシュする。
-  `--offline` はキャッシュだけで解決する。
+  キャッシュはリポジトリの一覧と検索順ごとに分かれる。`--offline` は同じ設定で
+  取得済みのキャッシュを使う。更新後の初回はオンラインで依存を取得し、
+  取得元ごとのキャッシュを作成する必要がある。
 - **Kotlin 標準ライブラリ**: `org.jetbrains.kotlin:kotlin-stdlib*` と `kotlin-reflect`
   は解決から除外し、`-include-runtime`（または `--stdlib-only` で作った jar を
   `--classpath` に渡す）でこのリポジトリの標準ライブラリを同梱する。
@@ -90,8 +92,8 @@ bash "$app/build.sh" --offline  # 2 回目以降はキャッシュだけで解�
 | `--android-assets <dir>` | `aapt2 link -A` で同梱する assets |
 | `--android-keystore <path>` | 署名 keystore（既定: debug.keystore） |
 | `--android-key-alias <name>` | 鍵エイリアス（既定: `androiddebugkey`） |
-| `--android-store-pass <pass>` | keystore パスワード（既定: `android`） |
-| `--android-key-pass <pass>` | 鍵パスワード（既定: store パスワード） |
+| `--android-store-pass env:<名前>` | keystore パスワードを読み取る環境変数（既定: `android`） |
+| `--android-key-pass env:<名前>` | 鍵パスワードを読み取る環境変数（既定: store パスワード） |
 | `--android-dependency <g:a:v>` | Maven 依存（推移的に解決、複数指定可） |
 | `--android-library <path>` | ローカルの `.aar` / `.jar`（複数指定可） |
 | `--maven-repository <url>` | 依存の解決先（既定: Google Maven、Maven Central。複数指定可） |

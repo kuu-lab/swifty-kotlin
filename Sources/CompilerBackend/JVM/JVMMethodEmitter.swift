@@ -499,34 +499,56 @@ final class JVMMethodEmitter {
         assembler.mark(yes); assembler.code.u1(0x04); store(result); assembler.mark(end)
     }
     func stackMaps(codeSize: Int) throws -> Data? {
-        let offsets = assembler.frames.sorted()
-        guard !offsets.isEmpty else { return nil }
-        var bytes = JVMBytes(); bytes.u2(UInt16(offsets.count))
-        var previous = -1
-        for offset in offsets {
-            guard offset < codeSize else { throw JVMEmissionError.limit("JVM stack-map frame is outside method code.") }
-            bytes.u1(255); bytes.u2(UInt16(offset - previous - 1))
+        guard !assembler.frames.isEmpty else { return nil }
+        let pcs = assembler.frames.map(UInt64.init)
+        let frames: [(pc: Int, delta: Int)]
+        if let leanFrames = LeanStackMapFramePlanner.frames(pcs) {
+            frames = leanFrames
+        } else {
+            let offsets = assembler.frames.sorted()
+            var previous = -1
+            frames = offsets.map { offset in
+                let delta = offset - previous - 1
+                previous = offset
+                return (pc: offset, delta: delta)
+            }
+        }
+        guard frames.count <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame count exceeds classfile capacity.") }
+        var bytes = JVMBytes(); bytes.u2(UInt16(frames.count))
+        for (offset, delta) in frames {
+            guard offset >= 0, offset < codeSize else { throw JVMEmissionError.limit("JVM stack-map frame is outside method code.") }
+            guard delta >= 0, delta <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame delta exceeds classfile capacity.") }
+            bytes.u1(255); bytes.u2(UInt16(delta))
             bytes.u2(UInt16(function.locals.count))
             let allocationSlots = Set(function.instructions.compactMap { instruction -> Int? in if case let .allocate(_, object) = instruction { return object.slot }; return nil })
             for value in function.locals {
-                if handlerOffsets.contains(offset), allocationSlots.contains(value.slot), !(preservedHandlerSlots[offset]?.contains(value.slot) ?? false) { bytes.u1(0); continue }
-                if let allocation = frameUninitialized[offset]?[value.slot] {
-                    if allocation == -1 { bytes.u1(6) }
-                    else { bytes.u1(8); bytes.u2(UInt16(allocation)) }
-                    continue
-                }
+                if case .unit = value.type.stackType { throw JVMEmissionError.limit("Unit has no JVM local slot.") }
+                let isHandlerSlot = handlerOffsets.contains(offset) && allocationSlots.contains(value.slot)
+                    && !(preservedHandlerSlots[offset]?.contains(value.slot) ?? false)
+                let uninitialized = frameUninitialized[offset]?[value.slot]
+                let stackKind: Int
                 switch value.type.stackType {
-                case .int, .boolean, .byte, .short, .char, .uint, .ulong, .ubyte, .ushort: bytes.u1(1)
-                case .float: bytes.u1(2)
-                case .double: bytes.u1(3)
-                case .long: bytes.u1(4)
-                case .string, .reference, .unsignedArray: bytes.u1(7); bytes.u2(try pool.classInfo(value.type.referenceName!))
-                case .unit: throw JVMEmissionError.limit("Unit has no JVM local slot.")
+                case .int, .boolean, .byte, .short, .char, .uint, .ulong, .ubyte, .ushort: stackKind = 0
+                case .float: stackKind = 1
+                case .double: stackKind = 2
+                case .long: stackKind = 3
+                case .string, .reference, .unsignedArray: stackKind = 4
+                case .unit: fatalError("unreachable")
+                }
+                switch LeanVerificationTypePlanner.authoritativeTag(
+                    isHandlerSlot: isHandlerSlot, uninitialized: uninitialized,
+                    isThis: uninitialized == -1, stackKind: stackKind
+                ) {
+                case .top: bytes.u1(0)
+                case .uninitializedThis: bytes.u1(6)
+                case let .uninitializedAt(allocation): bytes.u1(8); bytes.u2(UInt16(allocation))
+                case let .typed(tag):
+                    bytes.u1(UInt8(tag))
+                    if tag == 7 { bytes.u2(try pool.classInfo(value.type.referenceName!)) }
                 }
             }
             if let exception = handlerStacks[offset] { bytes.u2(1); bytes.u1(7); bytes.u2(try pool.classInfo(exception)) }
             else { bytes.u2(0) }
-            previous = offset
         }
         return bytes.data
     }

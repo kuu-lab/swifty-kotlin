@@ -64,16 +64,40 @@ final class OperatorLoweringPass: LoweringPass {
         symbols: SymbolTable?,
         newBody: inout KIRLoweringEmitContext
     ) {
+        let resultTypeForPlanning = types.flatMap { _ in arena.exprType(result) }
+        let primitiveUnboxCallee: InternedString? = {
+            guard let types, let resultType = resultTypeForPlanning else { return nil }
+            return unboxCallee(for: types.kind(of: resultType), interner: interner)
+        }()
+        let valueClassUnboxTarget: SymbolID? = {
+            guard let types, let symbols, let resultType = resultTypeForPlanning else { return nil }
+            let resultKind = types.kind(of: resultType)
+            guard let valueClass = nullableUnderlyingValueClassSymbol(of: resultKind, types: types, symbols: symbols)
+                ?? referenceBackedValueClassSymbol(of: resultKind, types: types, symbols: symbols),
+                let operandType = arena.exprType(operand),
+                valueClassUnboxSourceIsBoxed(types.kind(of: operandType), targetClassSymbol: valueClass)
+            else { return nil }
+            return valueClass
+        }()
+        let nullAssertDecision = LeanNullAssertPlanner.authoritativeDecision(
+            LeanNullAssertPlanner.Input(
+                probeCannotBeNull: operandNullAssertProbeCannotBeNull(operand, arena: arena, types: types, symbols: symbols),
+                hasMessage: arena.platformNullAssertMessages[result] != nil,
+                hasPrimitiveUnbox: primitiveUnboxCallee != nil,
+                hasValueClassUnbox: valueClassUnboxTarget != nil
+            )
+        )
         let notNullResult = arena.appendTemporary(type: arena.exprType(result))
         let checkedOperand: KIRExprID
-        if operandNullAssertProbeCannotBeNull(operand, arena: arena, types: types, symbols: symbols) {
+        switch nullAssertDecision.probeRoute {
+        case .skipProbe:
             // The operand's non-null unboxed representation cannot encode a
             // null value: the sentinel bit pattern is a legitimate payload
             // there (`Long.MIN_VALUE`/`-0.0` for raw primitives, `V(null)` or
             // a colliding payload for an unboxed value class), never a null
             // reference — the probe can only fire spuriously (KUU-3899).
             checkedOperand = operand
-        } else {
+        case .notnullMsg:
             checkedOperand = notNullResult
             if let message = arena.platformNullAssertMessages[result] {
                 let messageExpr = arena.appendExpr(.stringLiteral(message), type: types?.intType)
@@ -81,22 +105,17 @@ final class OperatorLoweringPass: LoweringPass {
                 newBody.append(
                     .call(callee: interner.intern("kk_op_notnull_msg"), arguments: [operand, messageExpr], result: notNullResult, canThrow: true)
                 )
-            } else {
-                newBody.append(
-                    .call(callee: interner.intern("kk_op_notnull"), arguments: [operand], result: notNullResult, canThrow: true)
-                )
             }
-        }
-
-        guard let types, let resultType = arena.exprType(result) else {
-            newBody.append(.copy(from: checkedOperand, to: result))
-            return
-        }
-
-        let resultKind = types.kind(of: resultType)
-        if let unboxCallee = unboxCallee(for: resultKind, interner: interner) {
+        case .notnull:
+            checkedOperand = notNullResult
             newBody.append(
-                .call(callee: unboxCallee, arguments: [checkedOperand], result: result, canThrow: false)
+                .call(callee: interner.intern("kk_op_notnull"), arguments: [operand], result: notNullResult, canThrow: true)
+            )
+        }
+
+        if case .primitiveUnbox = nullAssertDecision.resultRoute, let primitiveUnboxCallee {
+            newBody.append(
+                .call(callee: primitiveUnboxCallee, arguments: [checkedOperand], result: result, canThrow: false)
             )
             return
         }
@@ -108,11 +127,9 @@ final class OperatorLoweringPass: LoweringPass {
         // on a declared `V` keeps its payload verbatim instead: that payload
         // may itself legitimately be a nominal box of the same class
         // (`VC(VC(5))`), which an unconditional unbox would strip.
-        if let symbols,
-           let valueClass = nullableUnderlyingValueClassSymbol(of: resultKind, types: types, symbols: symbols)
-               ?? referenceBackedValueClassSymbol(of: resultKind, types: types, symbols: symbols),
-           let operandType = arena.exprType(operand),
-           valueClassUnboxSourceIsBoxed(types.kind(of: operandType), targetClassSymbol: valueClass)
+        if case .valueClassUnbox = nullAssertDecision.resultRoute,
+           let types, let symbols,
+           let valueClass = valueClassUnboxTarget
         {
             emitValueClassUnboxCall(
                 value: checkedOperand, classSymbol: valueClass, result: result,
