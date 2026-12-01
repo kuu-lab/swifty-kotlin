@@ -206,6 +206,12 @@ enum LeanParser {
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
     }
 
+    private static let readEmptyLambdaParamTypeToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        return tokenCode(tokens[index].kind).rawValue
+    }
+
     private static let readFunctionParameterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -978,7 +984,8 @@ enum LeanParser {
 
 
     private enum LookaheadOperation: UInt8 {
-        case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
+        case emptyLambdaParamTypeArrow = 48
+        case angles = 0, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
         case primaryConstructorHeader, propertyTailAccessor, explicitBackingField
         case objectExpression, ambiguousDeclarationPrefix
         case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
@@ -1072,6 +1079,33 @@ enum LeanParser {
             }
         }
         return tokens.withContiguousStorageIfAvailable(scan) ?? Array(tokens).withUnsafeBufferPointer(scan)
+    }
+
+    static func emptyLambdaParamTypeArrowIndex(
+        in tokens: [Token], diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.lookahead(
+                    UnsafeMutableRawPointer(mutating: state), readEmptyLambdaParamTypeToken,
+                    buffer.count, 0, LookaheadOperation.emptyLambdaParamTypeArrow.rawValue, 0
+                )
+            }
+        }
+        guard result != UInt.max else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        guard result > 0 else { return nil }
+        guard let index = Int(exactly: result - 1), tokens.indices.contains(index) else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        return index
     }
 
     static func pendingInfixScan(_ parser: KotlinParser, children: [SyntaxChild]) -> PendingInfixScan? {
