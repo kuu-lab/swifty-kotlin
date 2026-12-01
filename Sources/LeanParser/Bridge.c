@@ -54,7 +54,15 @@ extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uin
 extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
 
+extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
+
 static uint64_t unpack_scan_result(lean_object *result);
+extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
+
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_StackMapFramesFFI(uint8_t builtin, lean_object *world);
@@ -166,6 +174,13 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *blocknorm_result = initialize_ParserProofs_Runtime_BlockNormalizationFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(blocknorm_result);
+    lean_dec_ref(blocknorm_result);
+
+    if (!ok) {
+        return 0;
+    }
     lean_object *stackmap_result = initialize_ParserProofs_Runtime_StackMapFramesFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(stackmap_result);
     lean_dec_ref(stackmap_result);
@@ -194,6 +209,13 @@ int kswiftk_lean_parser_init(void) {
     lean_object *callee_names_result = initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(callee_names_result);
     lean_dec_ref(callee_names_result);
+
+    if (!ok) {
+        return 0;
+    }
+    lean_object *gcframe_exit_result = initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(gcframe_exit_result);
+    lean_dec_ref(gcframe_exit_result);
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -344,6 +366,50 @@ uint64_t kswiftk_lean_gc_root_frame_plan(
     };
     return unpack_gc_root_plan_result(kswiftk_lean_gc_root_frame_plan_compute(
         (size_t)&callbacks, parameter_count, expression_count, lean_io_mk_world()));
+}
+
+
+typedef struct {
+    const uint8_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} blocknorm_io;
+
+uint8_t kswiftk_lean_blocknorm_read_kind(size_t context, uint64_t index) {
+    blocknorm_io *io = (blocknorm_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return 255;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_blocknorm_write_entry(size_t context, uint64_t entry, lean_object *world) {
+    (void)world;
+    blocknorm_io *io = (blocknorm_io *)context;
+    if (io->written < io->capacity) {
+        io->output[io->written] = entry;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
+                                       uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    blocknorm_io io = {.input = kinds, .input_count = count, .output = output,
+                       .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_blocknorm_compute((size_t)&io, count, lean_io_mk_world());
+    uint64_t encoded = unpack_scan_result(result);
+    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
+        return UINT64_MAX;
+    }
+    return encoded;
 }
 
 uint64_t kswiftk_lean_stackmap_read_pc(size_t context, uint64_t index) {
@@ -691,4 +757,50 @@ uint64_t kswiftk_lean_parser_property_accessor(void *state, read_token_fn read_t
     };
     return unpack_scan_result(kswiftk_lean_property_accessor((size_t)&callbacks, count, start,
                                                             allows_bodyless, work_limit, lean_io_mk_world()));
+}
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} gcframe_exit_io;
+
+uint64_t kswiftk_lean_gcframe_exit_read_input(size_t context, uint64_t index) {
+    gcframe_exit_io *io = (gcframe_exit_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return UINT64_MAX;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_gcframe_exit_write_output(size_t context, uint64_t index, uint64_t value,
+                                                    lean_object *world) {
+    (void)world;
+    gcframe_exit_io *io = (gcframe_exit_io *)context;
+    if (index >= io->capacity) {
+        io->invalid = 1;
+    } else {
+        io->output[index] = value;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_gcframe_exit(const uint64_t *input, size_t input_count,
+                                          uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    gcframe_exit_io io = {.input = input, .input_count = input_count, .output = output,
+                          .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_gcframe_exit_compute((size_t)&io, input_count, lean_io_mk_world());
+    uint64_t encoded = unpack_scan_result(result);
+    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
+        return UINT64_MAX;
+    }
+    return encoded;
 }

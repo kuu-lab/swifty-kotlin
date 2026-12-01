@@ -699,10 +699,7 @@ extension NativeEmitter.FunctionEmissionContext {
                             )
                             bindings.positionBuilder(builder, at: thrownBlock)
                             storeOutThrownIfNonNull(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
-                            emitGCFrameLeave(returning: thrownValue)
-                            emitGCShadowPop(thrown: thrownValue)
-                            emitRuntimeStackTraceExit()
-                            _ = bindings.buildRet(builder, value: zeroReturnValue)
+                            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
                             currentBlock = continueBlock
                             bindings.positionBuilder(builder, at: continueBlock)
                         }
@@ -917,10 +914,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 let resolved = resolveValue(value)
                 storeOutThrownIfNonNull(resolved, suffix: "rethrow_\(instructionIndex)")
-                emitGCFrameLeave(returning: resolved)
-                emitGCShadowPop(thrown: resolved)
-                emitRuntimeStackTraceExit()
-                _ = bindings.buildRet(builder, value: zeroReturnValue)
+                emitGCFrameExit(handoff: resolved, thrown: resolved, returnValue: zeroReturnValue)
 
             case let .returnIfEqual(lhs, rhs):
                 guard !bindings.hasTerminator(currentBlock),
@@ -943,10 +937,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildCondBr(builder, condition: condition, thenBlock: trueBlock, elseBlock: falseBlock)
 
                 bindings.positionBuilder(builder, at: trueBlock)
-                emitGCFrameLeave(returning: lhsValue)
-                emitGCShadowPop(result: lhsValue)
-                emitRuntimeStackTraceExit()
-                _ = bindings.buildRet(builder, value: lhsValue)
+                emitGCFrameExit(handoff: lhsValue, result: lhsValue, returnValue: lhsValue)
 
                 currentBlock = falseBlock
                 bindings.positionBuilder(builder, at: falseBlock)
@@ -958,10 +949,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 guard !bindings.hasTerminator(currentBlock) else {
                     continue
                 }
-                emitGCFrameLeave(returning: nil)
-                emitGCShadowPop()
-                emitRuntimeStackTraceExit()
-                _ = bindings.buildRet(builder, value: zeroReturnValue)
+                emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
 
             case let .returnValue(value):
                 guard !bindings.hasTerminator(currentBlock) else {
@@ -981,10 +969,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         suffix: "return_\(instructionIndex)"
                     )
                 }
-                emitGCFrameLeave(returning: returnValue)
-                emitGCShadowPop(result: returnValue)
-                emitRuntimeStackTraceExit()
-                _ = bindings.buildRet(builder, value: returnValue)
+                emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
                 assertionFailure("resumeNonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
@@ -1010,15 +995,9 @@ extension NativeEmitter.FunctionEmissionContext {
                             suffix: "nonlocal_return_\(instructionIndex)"
                         )
                     }
-                    emitGCFrameLeave(returning: returnValue)
-                    emitGCShadowPop(result: returnValue)
-                    emitRuntimeStackTraceExit()
-                    _ = bindings.buildRet(builder, value: returnValue)
+                    emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
                 } else {
-                    emitGCFrameLeave(returning: nil)
-                    emitGCShadowPop()
-                    emitRuntimeStackTraceExit()
-                    _ = bindings.buildRet(builder, value: zeroReturnValue)
+                    emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
                 }
             }
             if instructionIndex < liveness.deadAfterInstruction.count {
@@ -1027,10 +1006,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         if !bindings.hasTerminator(currentBlock) {
-            emitGCFrameLeave(returning: nil)
-            emitGCShadowPop()
-            emitRuntimeStackTraceExit()
-            _ = bindings.buildRet(builder, value: zeroReturnValue)
+            emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
         }
     }
 
