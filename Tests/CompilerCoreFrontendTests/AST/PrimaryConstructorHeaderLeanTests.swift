@@ -32,13 +32,13 @@ struct PrimaryConstructorHeaderLeanTests {
     }
 
     @Test(arguments: [
-        "@ClassMarker class C<T : Map<String, (Int) -> Any>> @pkg.Ctor(\"x\" + \"y\") private constructor(val x: T)",
-        "class C : Base() { private constructor(x: Int) : this() }",
-        "class C(val x: Int)",
-        "class C private constructor(\n    value: Int\nclass Next {}",
-        "class C @field: , private constructor()\nclass Next {}",
-    ])
-    func astAndDiagnosticsMatchPreviousSwift(source: String) throws {
+        ("@ClassMarker class C<T : Map<String, (Int) -> Any>> @pkg.Ctor(\"x\" + \"y\") private constructor(val x: T)", nil),
+        ("class C : Base() { private constructor(x: Int) : this() }", nil),
+        ("class C(val x: Int)", nil),
+        ("class C private constructor(\n    value: Int\nclass Next {}", "KSWIFTK-PARSE-0004"),
+        ("class C @field: , private constructor()\nclass Next {}", nil),
+    ] as [(String, String?)])
+    func astAndDiagnosticsMatchPreviousSwift(source: String, expectedDiagnostic: String?) throws {
         let parsed = parse(source)
         let node = try #require(parsed.arena.children(of: parsed.root).compactMap { child -> NodeID? in
             guard case let .node(id) = child, parsed.arena.node(id).kind == .classDecl else { return nil }
@@ -60,9 +60,7 @@ struct PrimaryConstructorHeaderLeanTests {
         #expect(decl.primaryConstructorAnnotations == legacy.annotations.map(\.parsed.annotation))
         #expect(decl.primaryConstructorAnnotations.map(\.constructionTokens) == legacy.annotations.map(\.parsed.annotation.constructionTokens))
         #expect(parsed.diagnostics.diagnostics == parserDiagnostics)
-        if source.contains("class Next") {
-            #expect(!parserDiagnostics.isEmpty)
-        }
+        #expect(parserDiagnostics.map(\.code) == (expectedDiagnostic.map { [$0] } ?? []))
     }
 
     private struct LegacyScan {
