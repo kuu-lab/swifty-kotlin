@@ -141,6 +141,8 @@ enum LeanParser {
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
+    private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
 
     private typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
@@ -202,6 +204,8 @@ enum LeanParser {
         let propertyAccessorSlots: PropertyAccessorSlots
 
         let gcFrameExit: GCFrameExit
+        let physicalFieldIndex: PhysicalFieldIndex
+        let physicalRepr: PhysicalRepr
         let valueClassReadPlan: ValueClassReadPlan
 
         let calleeEntryKey: CalleeEntryKey
@@ -635,6 +639,8 @@ enum LeanParser {
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
 
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
+                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
+                  let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
 
                   let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
@@ -702,6 +708,8 @@ enum LeanParser {
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
 
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
+                physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
 
                 calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
@@ -1289,6 +1297,18 @@ enum LeanParser {
     static func valueClassReadPlan(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.valueClassReadPlan(flags)
+    }
+
+
+    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalRepr(isStringStruct ? 1 : 0)
+    }
+
+
+    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalFieldIndex(field)
     }
 
 
