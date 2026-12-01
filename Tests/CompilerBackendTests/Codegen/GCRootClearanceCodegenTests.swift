@@ -1,0 +1,105 @@
+@testable import CompilerBackend
+@testable import CompilerCore
+import Foundation
+import Testing
+
+@Suite
+struct GCRootClearanceCodegenTests {
+    private func emitIR(function: KIRFunction, arena: KIRArena, types: TypeSystem, interner: StringInterner) throws -> String {
+        let declaration = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: .O0,
+            debugInfo: false, diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gc-root-clearance-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        return try String(contentsOfFile: irPath, encoding: .utf8)
+    }
+
+    private func storeCount(toRoot expression: KIRExprID, in ir: String) -> Int {
+        ir.split(separator: "\n").count { line in
+            line.contains("store") && line.contains("gc_expr_root_\(expression.rawValue)")
+        }
+    }
+
+    @Test
+    func rootIsClearedAfterLastUseInStraightLineIR() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let parameter = SymbolID(rawValue: 7100)
+        let source = arena.appendTemporary(type: types.anyType)
+        let copy = arena.appendTemporary(type: types.anyType)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7101), name: interner.intern("clearAfterLastUse"),
+            params: [KIRParameter(symbol: parameter, type: types.anyType)],
+            returnType: types.anyType,
+            body: [
+                .constValue(result: source, value: .symbolRef(parameter)),
+                .copy(from: source, to: copy),
+                .returnValue(copy),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+
+        #expect(storeCount(toRoot: source, in: ir) == 3)
+        #expect(storeCount(toRoot: copy, in: ir) == 2)
+    }
+
+    @Test
+    func loopKeepsRepeatedlyUsedRootLiveWhileClearingUnusedCopy() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let parameter = SymbolID(rawValue: 7110)
+        let source = arena.appendTemporary(type: types.anyType)
+        let copy = arena.appendTemporary(type: types.anyType)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7111), name: interner.intern("loopRootLiveness"),
+            params: [KIRParameter(symbol: parameter, type: types.anyType)],
+            returnType: types.unitType,
+            body: [
+                .constValue(result: source, value: .symbolRef(parameter)),
+                .label(20),
+                .copy(from: source, to: copy),
+                .jump(20),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+
+        #expect(storeCount(toRoot: source, in: ir) == 2)
+        #expect(storeCount(toRoot: copy, in: ir) == 3)
+    }
+
+    @Test
+    func branchMergeKeepsRootLiveWhenAnyPathUsesIt() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let parameter = SymbolID(rawValue: 7120)
+        let zero = arena.appendTemporary(type: types.intType)
+        let source = arena.appendTemporary(type: types.anyType)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7121), name: interner.intern("branchMergeRootLiveness"),
+            params: [KIRParameter(symbol: parameter, type: types.anyType)],
+            returnType: types.anyType,
+            body: [
+                .constValue(result: zero, value: .intLiteral(0)),
+                .constValue(result: source, value: .symbolRef(parameter)),
+                .jumpIfEqual(lhs: zero, rhs: zero, target: 30),
+                .nop,
+                .label(30),
+                .returnValue(source),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+
+        #expect(storeCount(toRoot: source, in: ir) == 2)
+    }
+}
