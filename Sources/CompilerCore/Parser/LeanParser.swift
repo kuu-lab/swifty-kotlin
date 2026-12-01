@@ -42,6 +42,7 @@ enum LeanParser {
     ) -> Int32
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
@@ -125,6 +126,7 @@ enum LeanParser {
         let propagateConstraintBounds: PropagateConstraintBounds
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
+        let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
@@ -357,6 +359,7 @@ enum LeanParser {
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
+                  let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
@@ -406,6 +409,7 @@ enum LeanParser {
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
+                methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
@@ -805,6 +809,18 @@ enum LeanParser {
         }
         guard count == 1 else { return nil }
         return Int(output[0])
+    }
+
+    /// nil means the bridge is unavailable. An empty plan is a rejected descriptor.
+    static func methodDescriptorEnds(_ bytes: UnsafeBufferPointer<UInt8>) -> [Int]? {
+        guard let bindings else { return nil }
+        var ends = [Int](repeating: 0, count: bytes.count)
+        let count = ends.withUnsafeMutableBufferPointer { buffer in
+            bindings.methodDescriptor(bytes.baseAddress, bytes.count, buffer.baseAddress)
+        }
+        guard (0...bytes.count).contains(count) else { return nil }
+        ends.removeLast(ends.count - count)
+        return ends
     }
 
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
