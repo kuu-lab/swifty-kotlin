@@ -272,16 +272,15 @@ enum TypeRefParserCore {
         var next = start + 1
 
         if next < tokens.count,
-           tokens[next].kind == .symbol(.lessThan),
-                   let parsedArgs = parseTypeArgRefsPrefix(
-                       tokens,
-                       from: next,
-                       interner: interner,
-                       astArena: astArena,
-                       options: options,
-                       diagnostics: diagnostics,
-                       recursionDepth: recursionDepth
-                   )
+           let parsedArgs = parseTypeArgRefsPrefix(
+               tokens,
+               from: next,
+               interner: interner,
+               astArena: astArena,
+               options: options,
+               diagnostics: diagnostics,
+               recursionDepth: recursionDepth
+           )
         {
             segments[0] = NamedTypeSegment(name: firstName, args: parsedArgs.args)
             next = parsedArgs.next
@@ -296,7 +295,6 @@ enum TypeRefParserCore {
                 next += 2
 
                 if next < tokens.count,
-                   tokens[next].kind == .symbol(.lessThan),
                    let parsedArgs = parseTypeArgRefsPrefix(
                        tokens,
                        from: next,
@@ -352,10 +350,11 @@ enum TypeRefParserCore {
         recursionDepth: Int
     ) -> (args: [TypeArgRef], next: Int)? {
         guard start < tokens.count,
-              tokens[start].kind == .symbol(.lessThan)
-        else {
-            return nil
-        }
+              let opening = typeRefArgumentAction(
+                  in: tokens, at: start, phase: .opening, diagnostics: diagnostics
+              ),
+              opening == .opened
+        else { return nil }
 
         guard recursionDepth <= maxRecursionDepth else {
             reportTypeRecursionDepthExceeded(
@@ -367,66 +366,82 @@ enum TypeRefParserCore {
 
         var args: [TypeArgRef] = []
         var next = start + 1
+        var phase = LeanParser.TypeRefArgumentPhase.firstArgument
 
         while true {
-            guard next < tokens.count else {
-                return nil
-            }
-
-            if tokens[next].kind == .symbol(.greaterThan) {
-                return args.isEmpty ? nil : (args, next + 1)
-            }
-
-            if !args.isEmpty {
-                guard tokens[next].kind == .symbol(.comma) else {
-                    return nil
-                }
-                next += 1
-                guard next < tokens.count else {
-                    return nil
-                }
-                if tokens[next].kind == .symbol(.greaterThan) {
-                    return (args, next + 1)
-                }
-            }
-
-            if tokens[next].kind == .symbol(.star) {
-                args.append(.star)
-                next += 1
-                continue
-            }
-
-            var variance: TypeVariance = .invariant
-            if case .softKeyword(.out) = tokens[next].kind {
-                variance = .out
-                next += 1
-            } else if case .keyword(.in) = tokens[next].kind {
-                variance = .in
-                next += 1
-            }
-
-            guard let inner = parseTypeRefPrefix(
-                tokens,
-                from: next,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth + 1
+            guard let action = typeRefArgumentAction(
+                in: tokens, at: next, phase: phase, diagnostics: diagnostics
             ) else {
                 return nil
             }
-            next = inner.next
 
-            switch variance {
-            case .invariant:
-                args.append(.invariant(inner.ref))
-            case .out:
-                args.append(.out(inner.ref))
-            case .in:
-                args.append(.in(inner.ref))
+            switch action {
+            case .reject, .opened:
+                return nil
+            case .close:
+                return (args, next + 1)
+            case .comma:
+                next += 1
+                phase = .afterComma
+            case .star:
+                args.append(.star)
+                next += 1
+                phase = .afterArgument
+            case .invariant, .inProjection, .outProjection:
+                let variance: TypeVariance
+                let typeStart: Int
+                switch action {
+                case .invariant:
+                    variance = .invariant
+                    typeStart = next
+                case .inProjection:
+                    variance = .in
+                    typeStart = next + 1
+                case .outProjection:
+                    variance = .out
+                    typeStart = next + 1
+                default:
+                    return nil
+                }
+
+                guard let inner = parseTypeRefPrefix(
+                    tokens,
+                    from: typeStart,
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: diagnostics,
+                    recursionDepth: recursionDepth + 1
+                ), inner.next > typeStart, inner.next <= tokens.count else {
+                    return nil
+                }
+                switch variance {
+                case .invariant:
+                    args.append(.invariant(inner.ref))
+                case .out:
+                    args.append(.out(inner.ref))
+                case .in:
+                    args.append(.in(inner.ref))
+                }
+                next = inner.next
+                phase = .afterArgument
             }
         }
+    }
+
+    private static func typeRefArgumentAction(
+        in tokens: [Token],
+        at index: Int,
+        phase: LeanParser.TypeRefArgumentPhase,
+        diagnostics: DiagnosticEngine?
+    ) -> LeanParser.TypeRefArgumentAction? {
+        let token = tokens.indices.contains(index) ? tokens[index] : nil
+        return LeanParser.typeRefArgumentAction(
+            for: token?.kind ?? .eof,
+            phase: phase,
+            diagnostics: diagnostics,
+            range: token?.rangeIfAvailable
+        )
     }
 
     private static func parseFunctionTypeRefPrefix(
@@ -1132,7 +1147,6 @@ enum TypeRefParserCore {
         var next = start + 1
 
         if next < tokens.count,
-           tokens[next].kind == .symbol(.lessThan),
            let parsedArgs = parseTypeArgRefsPrefix(
                tokens, from: next, interner: interner, astArena: astArena, options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
            )
@@ -1150,7 +1164,6 @@ enum TypeRefParserCore {
                 next += 2
 
                 if next < tokens.count,
-                   tokens[next].kind == .symbol(.lessThan),
                    let parsedArgs = parseTypeArgRefsPrefix(
                        tokens, from: next, interner: interner, astArena: astArena, options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
                    )
