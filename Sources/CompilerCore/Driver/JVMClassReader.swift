@@ -265,7 +265,10 @@ struct JVMClassReader {
                 let visible = attributeName == "RuntimeVisibleAnnotations"
                 if hasKotlinMetadata, kotlinMetadata == nil {
                     var annotationReader = JVMClassReader(bytes: Array(bytes[offset..<end]), strings: strings, constants: constants)
-                    kotlinMetadata = try? annotationReader.readKotlinMetadata()
+                    if var metadata = try? annotationReader.readKotlinMetadata() {
+                        try metadata.cacheDecodedPayload(limit: bytes.count)
+                        kotlinMetadata = metadata
+                    }
                 }
                 if parseAnnotations || hasKotlinMetadata {
                     var annotationReader = JVMClassReader(bytes: Array(bytes[offset..<end]), strings: strings, constants: constants)

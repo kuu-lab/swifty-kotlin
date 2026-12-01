@@ -765,8 +765,9 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
-    static func decodeKotlinMetadata(_ chunks: [String], limit: Int) -> [UInt8]? {
-        guard let bindings else { return nil }
+    static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
+        let unavailable = JVMFrontendError(message: "Unable to run the bundled Lean Kotlin metadata decoder.")
+        guard let bindings else { throw unavailable }
         let budget = max(limit, 0)
         var units: [UInt16] = []
         for chunk in chunks {
@@ -780,12 +781,15 @@ enum LeanParser {
         var output = Array(repeating: UInt8(0), count: min(units.count, budget))
         let count = units.withUnsafeBufferPointer { input in
             output.withUnsafeMutableBufferPointer { bytes in
-                bindings.decodeKotlinMetadata(input.baseAddress, input.count, firstChunkNonempty, budget,
-                                              bytes.baseAddress, bytes.count)
+                bindings.decodeKotlinMetadata(
+                    input.baseAddress, input.count, firstChunkNonempty, budget, bytes.baseAddress, bytes.count
+                )
             }
         }
-        guard count <= UInt(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        if count == UInt.max { return nil }
+        guard count <= UInt(output.count) else { throw unavailable }
+        output.removeLast(output.count - Int(count))
+        return output
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {

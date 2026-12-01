@@ -1470,7 +1470,7 @@ size_t kswiftk_lean_parser_kotlin_metadata(const uint16_t *input, size_t count,
                                          uint8_t first_chunk_nonempty, size_t limit,
                                          uint8_t *output, size_t capacity) {
     if (!prepare_thread()) {
-        return SIZE_MAX;
+        return SIZE_MAX - 1;
     }
     lean_object *result = kswiftk_lean_kotlin_metadata_compute((size_t)input, count, first_chunk_nonempty, limit);
     if (lean_is_scalar(result)) {
@@ -1480,7 +1480,7 @@ size_t kswiftk_lean_parser_kotlin_metadata(const uint16_t *input, size_t count,
     size_t size = lean_sarray_size(bytes);
     if (size > capacity) {
         lean_dec_ref(result);
-        return SIZE_MAX;
+        return SIZE_MAX - 1;
     }
     if (size != 0) {
         memcpy(output, lean_sarray_cptr(bytes), size);

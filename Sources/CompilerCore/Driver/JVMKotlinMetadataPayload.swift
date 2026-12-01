@@ -110,8 +110,11 @@ struct JVMKotlinValueConstructor {
 struct JVMKotlinMetadataPayload {
     var kind: Int32 = 1
     var version: [Int32] = []
-    var data1: [String] = []
+    var data1: [String] = [] {
+        didSet { decodedPayload = nil }
+    }
     var data2: [String] = []
+    private var decodedPayload: (limit: Int, bytes: [UInt8]?)?
 
     var isFileFacade: Bool? {
         switch kind {
@@ -1041,8 +1044,18 @@ struct JVMKotlinMetadataPayload {
         name.replacingOccurrences(of: "/", with: ".")
     }
 
+    mutating func cacheDecodedPayload(limit: Int) throws {
+        guard kind != 4, isFileFacade != nil, let major = version.first, (1...2).contains(major) else { return }
+        decodedPayload = (limit, try LeanParser.decodeKotlinMetadata(data1, limit: limit))
+    }
+
     private func decodedData(limit: Int) throws -> [UInt8] {
-        guard let bytes = LeanParser.decodeKotlinMetadata(data1, limit: limit) else { throw JVMClassReader.Invalid() }
+        let bytes = if let decodedPayload, decodedPayload.limit == limit {
+            decodedPayload.bytes
+        } else {
+            try LeanParser.decodeKotlinMetadata(data1, limit: limit)
+        }
+        guard let bytes else { throw JVMClassReader.Invalid() }
         return bytes
     }
 }

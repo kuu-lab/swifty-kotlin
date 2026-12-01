@@ -5,7 +5,7 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func kotlinMetadataDecodingMatchesSwift() {
+    func kotlinMetadataDecodingMatchesSwift() throws {
         func strings(_ chunks: [[UInt16]]) -> [String] {
             chunks.map { String(decoding: $0, as: UTF16.self) }
         }
@@ -18,7 +18,7 @@ extension JVMBackendTests {
         for input in inputs {
             let chunks = strings(input)
             for limit in -1...6 {
-                #expect(LeanParser.decodeKotlinMetadata(chunks, limit: limit) == swiftMetadataBytes(chunks, limit: limit),
+                #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: limit) == swiftMetadataBytes(chunks, limit: limit),
                         "Chunks \(input), limit \(limit)")
             }
         }
@@ -35,9 +35,9 @@ extension JVMBackendTests {
                 for boundary in 0...length {
                     if marker.isEmpty && boundary == 0 { continue }
                     let split = strings([marker + units.prefix(boundary), [], Array(units.dropFirst(boundary))])
-                    #expect(LeanParser.decodeKotlinMetadata(split, limit: length) == expected,
+                    #expect(try LeanParser.decodeKotlinMetadata(split, limit: length) == expected,
                             "Length \(length), marker \(marker), split at \(boundary)")
-                    #expect(LeanParser.decodeKotlinMetadata(split, limit: length - 1)
+                    #expect(try LeanParser.decodeKotlinMetadata(split, limit: length - 1)
                         == swiftMetadataBytes(split, limit: length - 1))
                 }
             }
@@ -46,7 +46,7 @@ extension JVMBackendTests {
         let fullChunk = String(repeating: "\u{007F}", count: 65_535)
         let legacy = ["\u{FFFF}", fullChunk, fullChunk]
         let limit = 2 * fullChunk.utf16.count
-        #expect(LeanParser.decodeKotlinMetadata(legacy, limit: limit) == swiftMetadataBytes(legacy, limit: limit))
+        #expect(try LeanParser.decodeKotlinMetadata(legacy, limit: limit) == swiftMetadataBytes(legacy, limit: limit))
     }
 
     @Test
@@ -80,14 +80,22 @@ extension JVMBackendTests {
                 let chunks = strings("d1")
                 let marker = try #require(chunks.first?.utf16.first)
                 #expect((marker != 0) == legacy)
-                let payload = JVMKotlinMetadataPayload(version: [2], data1: chunks, data2: strings("d2"))
+                var payload = JVMKotlinMetadataPayload()
+                payload.version = [2]
+                payload.data1 = chunks
+                payload.data2 = strings("d2")
                 let size = chunks.reduce(0) { $0 + $1.utf16.count } - (marker == 0 || marker == 0xFFFF ? 1 : 0)
                 try #require(size > 0)
-                #expect(LeanParser.decodeKotlinMetadata(chunks, limit: size) == swiftMetadataBytes(chunks, limit: size))
+                #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size) == swiftMetadataBytes(chunks, limit: size))
+                try payload.cacheDecodedPayload(limit: size)
                 let types = try payload.readOnlyCollectionSupertypes(byteLimit: size)
                 #expect(info.kotlinReadOnlyCollectionSupertypes == types)
                 #expect(types["java/util/List"] == "kotlin.collections.List<kotlin.String?>")
                 #expect(swiftMetadataBytes(chunks, limit: size - 1) == nil)
+                #expect(throws: JVMClassReader.Invalid.self) {
+                    try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
+                }
+                try payload.cacheDecodedPayload(limit: size - 1)
                 #expect(throws: JVMClassReader.Invalid.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
                 }
