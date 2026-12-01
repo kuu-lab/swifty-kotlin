@@ -12,11 +12,18 @@ extension NativeEmitter {
         int64Type: LLVMCAPIBindings.LLVMTypeRef
     ) -> LLVMTypeLowering? {
         guard let int8Type = bindings.int8Type(context: context),
-              let dataPointerType = bindings.pointerType(int8Type, addressSpace: 0),
-              let stringStructType = bindings.structType(
-                  context: context,
-                  elements: [dataPointerType, int64Type, int64Type, int64Type]
-              )
+              let dataPointerType = bindings.pointerType(int8Type, addressSpace: 0)
+        else {
+            return nil
+        }
+        var aggregateElements = [LLVMCAPIBindings.LLVMTypeRef](
+            repeating: int64Type, count: 4
+        )
+        aggregateElements[LeanPhysicalTypeLowering.authoritativeFieldIndex(.data)] = dataPointerType
+        guard let stringStructType = bindings.structType(
+            context: context,
+            elements: aggregateElements
+        )
         else {
             return nil
         }
@@ -38,11 +45,16 @@ extension NativeEmitter {
         else {
             return defaultType
         }
-        switch typeSystem.kind(of: type) {
-        case .stringStruct:
-            return lowering.stringStructType
-        default:
-            return lowering.int64Type
+        let isStringStruct = if case .stringStruct = typeSystem.kind(of: type) {
+            true
+        } else {
+            false
+        }
+        return switch LeanPhysicalTypeLowering.authoritativeRepr(isStringStruct: isStringStruct) {
+        case .stringStructAggregate:
+            lowering.stringStructType
+        case .int64Scalar:
+            lowering.int64Type
         }
     }
 
@@ -54,9 +66,16 @@ extension NativeEmitter {
     ) -> LLVMCAPIBindings.LLVMValueRef? {
         guard let type,
               let lowering,
-              let typeSystem,
-              case .stringStruct = typeSystem.kind(of: type)
+              let typeSystem
         else {
+            return bindings.constInt(int64Type, value: 0)
+        }
+        let isStringStruct = if case .stringStruct = typeSystem.kind(of: type) {
+            true
+        } else {
+            false
+        }
+        if LeanPhysicalTypeLowering.usesIntegerZero(isStringStruct: isStringStruct) {
             return bindings.constInt(int64Type, value: 0)
         }
         return constNullStringAggregate(context: context, lowering: lowering)
@@ -86,10 +105,10 @@ extension NativeEmitter {
         guard var aggregate = bindings.getUndef(type: lowering.stringStructType) else {
             return nil
         }
-        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: data, index: 0, name: "\(name)_data") ?? aggregate
-        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: length, index: 1, name: "\(name)_length") ?? aggregate
-        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: byteCount, index: 2, name: "\(name)_byte_count") ?? aggregate
-        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: hash, index: 3, name: "\(name)_hash") ?? aggregate
+        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: data, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.data)), name: "\(name)_data") ?? aggregate
+        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: length, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.length)), name: "\(name)_length") ?? aggregate
+        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: byteCount, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.byteCount)), name: "\(name)_byte_count") ?? aggregate
+        aggregate = bindings.buildInsertValue(builder, aggregate: aggregate, element: hash, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.hash)), name: "\(name)_hash") ?? aggregate
         return aggregate
     }
 
