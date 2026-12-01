@@ -147,6 +147,7 @@ extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
@@ -311,6 +312,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *adapted_reference_routing_result = initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(adapted_reference_routing_result);
     lean_dec_ref(adapted_reference_routing_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *annotation_use_site_result = initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(annotation_use_site_result);
+    lean_dec_ref(annotation_use_site_result);
     if (!ok) {
         return 0;
     }

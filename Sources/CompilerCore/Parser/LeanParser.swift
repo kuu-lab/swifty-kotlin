@@ -35,6 +35,7 @@ enum LeanParser {
     private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias RouteAnnotationUseSite = @convention(c) (UInt8, UInt8) -> UInt8
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -116,6 +117,7 @@ enum LeanParser {
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
+        let explicitAnnotationUsageSite: RouteAnnotationUseSite
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
@@ -346,6 +348,7 @@ enum LeanParser {
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
+                  let explicitAnnotationUsageSite = dlsym(handle, "kswiftk_lean_parser_explicit_annotation_usage_site"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
@@ -393,6 +396,7 @@ enum LeanParser {
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
+                explicitAnnotationUsageSite: unsafeBitCast(explicitAnnotationUsageSite, to: RouteAnnotationUseSite.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
@@ -675,6 +679,43 @@ enum LeanParser {
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count))).map(Int.init)
+    }
+
+    // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
+    enum AnnotationDeclCategory: UInt8 {
+        case classLike = 0, function = 1, property = 2, typeAlias = 3, enumEntry = 4
+    }
+
+    enum ExplicitAnnotationUsageSite: UInt8 {
+        case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
+    }
+
+    static func explicitAnnotationUsageSite(
+        _ target: String,
+        on category: AnnotationDeclCategory,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?
+    ) -> ExplicitAnnotationUsageSite? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        let targetCode: UInt8 = switch target.lowercased() {
+        case "property": 1
+        case "field": 2
+        case "delegate": 3
+        case "get": 4
+        case "set": 5
+        case "receiver": 6
+        default: 0
+        }
+        let siteCode = bindings.explicitAnnotationUsageSite(category.rawValue, targetCode)
+        if siteCode == 0 { return nil }
+        guard let site = ExplicitAnnotationUsageSite(rawValue: siteCode) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return site
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
