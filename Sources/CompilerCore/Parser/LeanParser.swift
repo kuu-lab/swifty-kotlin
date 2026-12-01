@@ -35,6 +35,11 @@ enum LeanParser {
     private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
+    typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
+    private typealias PropagateConstraintBounds = @convention(c) (
+        UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
+    ) -> Int32
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -116,6 +121,7 @@ enum LeanParser {
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
+        let propagateConstraintBounds: PropagateConstraintBounds
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
@@ -346,6 +352,7 @@ enum LeanParser {
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
+                  let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
@@ -393,6 +400,7 @@ enum LeanParser {
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
+                propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
@@ -727,6 +735,23 @@ enum LeanParser {
         if count == 0 { return .some(nil) }
         guard count == 2 else { return nil }
         return .some((changes: Int(output[0]), defaults: Int(output[1])))
+    }
+
+    static func propagateConstraintBounds(
+        _ records: [UInt64],
+        rowCount: Int,
+        variableCount: Int,
+        context: UnsafeMutableRawPointer,
+        isSubtype: ConstraintBoundSubtype,
+        emit: ConstraintBoundOutput
+    ) -> Bool {
+        guard let bindings else { return false }
+        return records.withUnsafeBufferPointer { buffer in
+            guard let words = buffer.baseAddress else { return false }
+            return bindings.propagateConstraintBounds(
+                words, buffer.count / 4, rowCount, variableCount, context, isSubtype, emit
+            ) == 1
+        }
     }
 
     static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {

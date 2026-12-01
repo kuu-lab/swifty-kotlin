@@ -6,6 +6,8 @@ typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
+typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
+typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -147,6 +149,9 @@ extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
+                                                           size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
@@ -311,6 +316,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *adapted_reference_routing_result = initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(adapted_reference_routing_result);
     lean_dec_ref(adapted_reference_routing_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *constraint_bounds_result = initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(constraint_bounds_result);
+    lean_dec_ref(constraint_bounds_result);
     if (!ok) {
         return 0;
     }
@@ -1183,6 +1194,48 @@ uint64_t kswiftk_lean_parser_adapted_reference_routing(const uint64_t *input, si
         return UINT64_MAX;
     }
     return encoded;
+}
+
+typedef struct {
+    const uint64_t *records;
+    void *state;
+    constraint_bound_subtype_fn is_subtype;
+    constraint_bound_output_fn emit;
+} constraint_bound_callbacks;
+
+uint64_t kswiftk_lean_constraint_bounds_read(size_t context, size_t index) {
+    const constraint_bound_callbacks *callbacks = (const constraint_bound_callbacks *)context;
+    return callbacks->records[index];
+}
+
+uint8_t kswiftk_lean_constraint_bounds_is_subtype(size_t context, uint32_t left, uint32_t right) {
+    const constraint_bound_callbacks *callbacks = (const constraint_bound_callbacks *)context;
+    return callbacks->is_subtype(callbacks->state, left, right);
+}
+
+lean_object *kswiftk_lean_constraint_bounds_emit(size_t context, uint8_t field, size_t row,
+                                                 uint32_t type, uint64_t origin, lean_object *world) {
+    (void)world;
+    const constraint_bound_callbacks *callbacks = (const constraint_bound_callbacks *)context;
+    callbacks->emit(callbacks->state, field, row, type, origin);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+int32_t kswiftk_lean_parser_propagate_constraint_bounds(
+    const uint64_t *records, size_t record_count, size_t row_count, size_t variable_count,
+    void *state, constraint_bound_subtype_fn is_subtype, constraint_bound_output_fn emit
+) {
+    if (!prepare_thread() || record_count > SIZE_MAX / 4) {
+        return 0;
+    }
+    constraint_bound_callbacks callbacks = {
+        .records = records, .state = state, .is_subtype = is_subtype, .emit = emit,
+    };
+    lean_object *result = kswiftk_lean_constraint_bounds_compute(
+        (size_t)&callbacks, record_count, row_count, variable_count, lean_io_mk_world());
+    bool ok = lean_io_result_is_ok(result) && lean_unbox(lean_io_result_get_value(result));
+    lean_dec_ref(result);
+    return ok ? 1 : 0;
 }
 
 typedef struct {
