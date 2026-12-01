@@ -65,6 +65,7 @@ enum LeanParser {
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private struct Bindings: Sendable {
@@ -89,6 +90,7 @@ enum LeanParser {
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let inlineBudget: InlineBudget
+        let valueClassReadPlan: ValueClassReadPlan
         let gcFrameExit: GCFrameExit
     }
 
@@ -299,6 +301,7 @@ enum LeanParser {
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -326,6 +329,7 @@ enum LeanParser {
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
             )
         }
@@ -553,6 +557,12 @@ enum LeanParser {
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+
+    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.valueClassReadPlan(flags)
     }
 
     private enum LookaheadOperation: UInt8 {

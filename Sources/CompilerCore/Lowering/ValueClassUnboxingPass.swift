@@ -638,24 +638,60 @@ final class ValueClassUnboxingPass: LoweringPass {
                 }
                 if callee == kk_array_get_inbounds,
                    let callResult,
-                   arguments.count == 2,
-                   !isExecutingCtorThisExpr(
-                       arguments[0], arena: arena, symbols: executingCtorThisSymbols
-                   ),
-                   isValueClassExpr(
-                       arguments[0], arena: arena, types: types, symbols: symbols,
-                       valueClassSymbols: valueClassSymbols,
-                       allowTypeParameterUpperBound: true
-                   ),
-                   !isNullableUnderlyingValueClassReceiver(
-                       arguments[0], arena: arena, types: types, symbols: symbols
-                   )
+                   arguments.count == 2
                 {
-                    if let receiverType = arena.exprType(arguments[0]),
-                       nullableUnderlyingValueClassSymbol(
-                           of: types.kind(of: receiverType), types: types, symbols: symbols
-                       ) != nil
+                    let receiver = arguments[0]
+                    let payloadUnbox = valueClassPayloadUnboxCallee(
+                        for: receiver, arena: arena, types: types, symbols: symbols,
+                        valueClassSymbols: valueClassSymbols,
+                        boxingCalleeTable: boxingCalleeTable
+                    )
+                    let receiverType = arena.exprType(receiver)
+                    let nullableUnderlyingRepresentation = receiverType
+                        .map { nullableUnderlyingValueClassSymbol(
+                            of: types.kind(of: $0), types: types, symbols: symbols
+                        ) != nil } ?? false
+                    let referenceClassSymbol: SymbolID? = if let receiverType,
+                        case let .classType(classType) = types.kind(of: receiverType),
+                        classType.nullability != .nonNull
                     {
+                        referenceBackedValueClassSymbol(
+                            of: types.kind(of: types.makeNonNullable(receiverType)),
+                            types: types, symbols: symbols
+                        )
+                    } else {
+                        nil
+                    }
+                    let nonNullValueClassReceiver = if let receiverType,
+                        case let .classType(classType) = types.kind(of: receiverType),
+                        classType.nullability == .nonNull
+                    {
+                        valueClassSymbols.contains(classType.classSymbol)
+                    } else {
+                        false
+                    }
+                    let readPlan = LeanValueClassReadPlanner.authoritativePlan(.init(
+                        executingConstructorThis: isExecutingCtorThisExpr(
+                            receiver, arena: arena, symbols: executingCtorThisSymbols
+                        ),
+                        valueClassReceiver: isValueClassExpr(
+                            receiver, arena: arena, types: types, symbols: symbols,
+                            valueClassSymbols: valueClassSymbols,
+                            allowTypeParameterUpperBound: true
+                        ),
+                        nullableUnderlyingReceiver: isNullableUnderlyingValueClassReceiver(
+                            receiver, arena: arena, types: types, symbols: symbols
+                        ),
+                        nullableUnderlyingRepresentation: nullableUnderlyingRepresentation,
+                        primitivePayloadUnbox: payloadUnbox != nil,
+                        nullableReferenceBackedReceiver: referenceClassSymbol != nil,
+                        nonNullValueClassReceiver: nonNullValueClassReceiver,
+                        receiverAlreadyRawPayload: module.isRawValueClassPayload(receiver)
+                    ))
+                    switch readPlan.action {
+                    case .keepRuntimeRead:
+                        break
+                    case .copyNullableUnderlyingRawPayload:
                         // A non-null nullable-underlying value class already
                         // carries its payload directly — and that payload may
                         // legitimately be a nominal box of the same class
@@ -665,64 +701,67 @@ final class ValueClassUnboxingPass: LoweringPass {
                         // as the raw payload so ABI lowering keeps the copy
                         // verbatim instead of re-boxing the V -> Any edge.
                         module.markRawValueClassPayload(callResult)
-                        result.append(.copy(from: arguments[0], to: callResult))
-                    } else if let (unboxCallee, payloadClassSymbol) = valueClassPayloadUnboxCallee(
-                        for: arguments[0], arena: arena, types: types, symbols: symbols,
-                        valueClassSymbols: valueClassSymbols,
-                        boxingCalleeTable: boxingCalleeTable
-                    ) {
-                        // A `V`-typed slot can still carry the nominal
-                        // `kk_value_class_box` or a tagged primitive box after
-                        // crossing erased boundaries (`as`, generic interface
-                        // returns, `?.` non-null branches). Normalize through
-                        // `kk_value_class_unbox` before the payload extraction —
-                        // both entry points are idempotent across raw payloads
-                        // and either box form (KUU-3771).
-                        let classID = module.isRawValueClassPayload(arguments[0])
-                            ? 0
-                            : RuntimeTypeCheckToken.stableNominalTypeID(
-                                symbol: payloadClassSymbol, symbols: symbols, interner: interner
+                        result.append(.copy(from: receiver, to: callResult))
+                        resultLocations.append(location)
+                        continue
+                    case .normalizePrimitivePayload:
+                        if let (unboxCallee, payloadClassSymbol) = payloadUnbox {
+                            // A `V`-typed slot can still carry the nominal
+                            // `kk_value_class_box` or a tagged primitive box after
+                            // crossing erased boundaries (`as`, generic interface
+                            // returns, `?.` non-null branches). Normalize through
+                            // `kk_value_class_unbox` before the payload extraction —
+                            // both entry points are idempotent across raw payloads
+                            // and either box form (KUU-3771).
+                            let classID = readPlan.usesZeroClassID
+                                ? 0
+                                : RuntimeTypeCheckToken.stableNominalTypeID(
+                                    symbol: payloadClassSymbol, symbols: symbols, interner: interner
+                                )
+                            let classIDExpr = arena.appendExpr(
+                                .intLiteral(classID), type: types.intType
                             )
-                        let classIDExpr = arena.appendExpr(
-                            .intLiteral(classID), type: types.intType
-                        )
-                        result.append(.constValue(
-                            result: classIDExpr, value: .intLiteral(classID)
-                        ))
+                            result.append(.constValue(
+                                result: classIDExpr, value: .intLiteral(classID)
+                            ))
+                            resultLocations.append(location)
+                            let normalized = arena.appendTemporary(type: types.nullableAnyType)
+                            result.append(.call(
+                                callee: interner.intern("kk_value_class_unbox"),
+                                arguments: [receiver, classIDExpr],
+                                result: normalized,
+                                canThrow: false
+                            ))
+                            resultLocations.append(location)
+                            result.append(.call(
+                                symbol: nil, callee: unboxCallee, arguments: [normalized],
+                                result: callResult, canThrow: false, thrownResult: nil
+                            ))
+                        } else {
+                            result.append(.copy(from: receiver, to: callResult))
+                        }
                         resultLocations.append(location)
-                        let normalized = arena.appendTemporary(type: types.nullableAnyType)
-                        result.append(.call(
-                            callee: interner.intern("kk_value_class_unbox"),
-                            arguments: [arguments[0], classIDExpr],
-                            result: normalized,
-                            canThrow: false
-                        ))
+                        continue
+                    case .unboxNullableReferenceBox:
+                        if let classSymbol = referenceClassSymbol {
+                            let classID = RuntimeTypeCheckToken.stableNominalTypeID(
+                                symbol: classSymbol, symbols: symbols, interner: interner
+                            )
+                            let classIDExpr = arena.appendExpr(.intLiteral(classID), type: types.intType)
+                            result.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+                            resultLocations.append(location)
+                            result.append(.call(
+                                callee: interner.intern("kk_value_class_unbox"),
+                                arguments: [receiver, classIDExpr],
+                                result: callResult,
+                                canThrow: false
+                            ))
+                        } else {
+                            result.append(.copy(from: receiver, to: callResult))
+                        }
                         resultLocations.append(location)
-                        result.append(.call(
-                            symbol: nil, callee: unboxCallee, arguments: [normalized],
-                            result: callResult, canThrow: false, thrownResult: nil
-                        ))
-                    } else if let receiverType = arena.exprType(arguments[0]),
-                              case let .classType(classType) = types.kind(of: receiverType),
-                              classType.nullability != .nonNull,
-                              let classSymbol = referenceBackedValueClassSymbol(
-                                  of: types.kind(of: types.makeNonNullable(receiverType)),
-                                  types: types, symbols: symbols
-                              )
-                    {
-                        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-                            symbol: classSymbol, symbols: symbols, interner: interner
-                        )
-                        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: types.intType)
-                        result.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
-                        resultLocations.append(location)
-                        result.append(.call(
-                            callee: interner.intern("kk_value_class_unbox"),
-                            arguments: [arguments[0], classIDExpr],
-                            result: callResult,
-                            canThrow: false
-                        ))
-                    } else {
+                        continue
+                    case .copyPayload:
                         // A non-null value-class receiver already holds the unboxed
                         // payload, so this read is a representation-only copy. Mark
                         // the result as the raw payload regardless of its declared
@@ -733,17 +772,13 @@ final class ValueClassUnboxingPass: LoweringPass {
                         // `v.i` where `i: T` (KUU-3771). This subsumes the
                         // nullable-underlying and reference-backed special cases:
                         // both only fire for non-null class-typed receivers.
-                        if let receiverType = arena.exprType(arguments[0]),
-                           case let .classType(classType) = types.kind(of: receiverType),
-                           classType.nullability == .nonNull,
-                           valueClassSymbols.contains(classType.classSymbol)
-                        {
+                        if readPlan.marksRawPayload {
                             module.markRawValueClassPayload(callResult)
                         }
-                        result.append(.copy(from: arguments[0], to: callResult))
+                        result.append(.copy(from: receiver, to: callResult))
+                        resultLocations.append(location)
+                        continue
                     }
-                    resultLocations.append(location)
-                    continue
                 }
                 if let objectArg = arguments.first,
                    allocExprs.contains(objectArg),
