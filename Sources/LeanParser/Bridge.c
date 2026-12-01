@@ -120,6 +120,9 @@ extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
+                                                       lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
@@ -241,6 +244,12 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(control_flow_result);
     lean_dec_ref(control_flow_result);
 
+    if (!ok) {
+        return 0;
+    }
+    lean_object *kir_read_result = initialize_ParserProofs_Runtime_KIRReadInputFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(kir_read_result);
+    lean_dec_ref(kir_read_result);
     if (!ok) {
         return 0;
     }
@@ -689,10 +698,10 @@ typedef struct {
     size_t capacity;
     size_t written;
     int invalid;
-} control_flow_io;
+} word_plan_io;
 
-uint64_t kswiftk_lean_control_flow_read_input(size_t context, uint64_t index) {
-    control_flow_io *io = (control_flow_io *)context;
+uint64_t kswiftk_lean_word_plan_read_input(size_t context, uint64_t index) {
+    word_plan_io *io = (word_plan_io *)context;
     if (index >= io->input_count) {
         io->invalid = 1;
         return UINT64_MAX;
@@ -700,10 +709,10 @@ uint64_t kswiftk_lean_control_flow_read_input(size_t context, uint64_t index) {
     return io->input[index];
 }
 
-lean_object *kswiftk_lean_control_flow_write_output(size_t context, uint64_t index, uint64_t value,
+lean_object *kswiftk_lean_word_plan_write_output(size_t context, uint64_t index, uint64_t value,
                                                     lean_object *world) {
     (void)world;
-    control_flow_io *io = (control_flow_io *)context;
+    word_plan_io *io = (word_plan_io *)context;
     if (index >= io->capacity) {
         io->invalid = 1;
     } else {
@@ -713,19 +722,29 @@ lean_object *kswiftk_lean_control_flow_write_output(size_t context, uint64_t ind
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
-                                                 uint64_t *output, size_t capacity) {
+static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
+                              size_t capacity, lean_object *(*compute)(size_t, uint64_t, lean_object *)) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
-    control_flow_io io = {.input = input, .input_count = input_count, .output = output,
+    word_plan_io io = {.input = input, .input_count = input_count, .output = output,
                           .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_control_flow_blocks_compute((size_t)&io, input_count, lean_io_mk_world());
+    lean_object *result = compute((size_t)&io, input_count, lean_io_mk_world());
     uint64_t encoded = unpack_scan_result(result);
     if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
+                                                 uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_control_flow_blocks_compute);
+}
+
+uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_count,
+                                          uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_read_plan_compute);
 }
 
 typedef struct {
