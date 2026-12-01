@@ -8,6 +8,7 @@ public open class URLConnection {
     public val url: URL
     internal var handle: Long
     private var connected = false
+    internal var followRedirectsOnConnect = true
     private val requestProps = LinkedHashMap<String, String>()
     public var connectTimeout: Int = 0
     public var readTimeout: Int = 0
@@ -42,17 +43,25 @@ public open class URLConnection {
 
     public open fun connect() {
         if (connected) return
-        if (doOutput) netUrlConnectionSetDoOutput(handle, 1)
+        netUrlConnectionSetDoOutput(handle, if (doOutput) 1 else 0)
+        netUrlConnectionConnect(
+            handle, requestHeaderEntries(), if (followRedirectsOnConnect) 1 else 0, connectTimeout, readTimeout
+        )
         connected = true
-        netUrlConnectionConnect(handle, serializedRequestProperties(), connectTimeout, readTimeout)
     }
 
     private fun ensureConnected() {
         if (!connected) connect()
     }
 
-    private fun serializedRequestProperties(): String =
-        requestProps.entries.joinToString("\u0002") { "${it.key}\u0001${it.value}" }
+    private fun requestHeaderEntries(): Array<String> {
+        val entries = ArrayList<String>()
+        for (entry in requestProps.entries) {
+            entries.add(entry.key)
+            entries.add(entry.value)
+        }
+        return entries.toTypedArray()
+    }
 
     public open fun getInputStream(): InputStream {
         ensureConnected()
@@ -172,7 +181,9 @@ public open class HttpURLConnection : URLConnection {
     private var chunkLength = -1
     private var fixedContentLength = -1L
 
-    public constructor(url: URL) : super(url, "GET")
+    public constructor(url: URL) : super(url, "GET") {
+        followRedirectsOnConnect = getFollowRedirects()
+    }
 
     public var requestMethod: String
         get() = method
@@ -284,8 +295,10 @@ private external fun netUrlConnectionSetMethod(handle: Long, method: String)
 @KsSymbolName("__kk_net_url_connection_set_do_output")
 private external fun netUrlConnectionSetDoOutput(handle: Long, value: Int)
 
-@KsSymbolName("__kk_net_url_connection_connect")
-private external fun netUrlConnectionConnect(handle: Long, serializedHeaders: String, connectTimeoutMs: Int, readTimeoutMs: Int)
+@KsSymbolName("__kk_net_url_connection_connect_with_headers")
+private external fun netUrlConnectionConnect(
+    handle: Long, headers: Array<String>, followRedirects: Int, connectTimeoutMs: Int, readTimeoutMs: Int
+)
 
 @KsSymbolName("__kk_net_url_connection_input_stream")
 private external fun netUrlConnectionInputStream(handle: Long): InputStream
