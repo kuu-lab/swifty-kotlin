@@ -41,12 +41,17 @@ struct ConstructorDelegationLeanParityTests {
             package delegationparity
 
             open class Parent(val n: Int)
-            interface Marker
+            annotation class Marker(val n: Int)
             class Cycle {
                 constructor(n: Int) : this(n.toString())
                 constructor(s: String) : this(s.length)
             }
-            class Mixed : Parent, Marker {
+            class Mixed : Parent {
+                constructor(n: Int) : super(n)
+                constructor(s: String) : this(s.length)
+                constructor(b: Boolean) : super(if (b) 1 else 0)
+            }
+            class InvalidSuper : Marker {
                 constructor(n: Int) : super(n)
                 constructor(s: String) : this(s.length)
                 constructor(b: Boolean) : super(if (b) 1 else 0)
@@ -58,7 +63,11 @@ struct ConstructorDelegationLeanParityTests {
                 constructor(n: Int)
                 constructor(s: String) : this(s.length)
             }
-            """, expecting: [.error("KSWIFTK-SEMA-0412", count: 2)])
+            """, expecting: [
+                .error("KSWIFTK-SEMA-0412", count: 2),
+                .error("KSWIFTK-SEMA-0021", count: 2),
+                .error("KSWIFTK-SEMA-FINAL", containing: "Marker"),
+            ], includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let classes: [ClassDecl] = ast.sortedFiles.flatMap(\.topLevelDecls).compactMap {
@@ -67,10 +76,10 @@ struct ConstructorDelegationLeanParityTests {
         }
         let cycle = try #require(classes.first { $0.name == ctx.interner.intern("Cycle") })
         let mixed = try #require(classes.first { $0.name == ctx.interner.intern("Mixed") })
+        let invalidSuper = try #require(classes.first { $0.name == ctx.interner.intern("InvalidSuper") })
         let packageName = ctx.interner.intern("delegationparity")
         let mixedSymbol = try #require(sema.symbols.lookup(fqName: [packageName, mixed.name]))
         let parentSymbol = try #require(sema.symbols.lookup(fqName: [packageName, ctx.interner.intern("Parent")]))
-        let markerSymbol = try #require(sema.symbols.lookup(fqName: [packageName, ctx.interner.intern("Marker")]))
 
         let constructors = mixed.secondaryConstructors
         let parameterTypes = [sema.types.intType, sema.types.stringType, sema.types.booleanType]
@@ -89,16 +98,16 @@ struct ConstructorDelegationLeanParityTests {
         }
 
         let cycleRanges = cycle.secondaryConstructors.map { $0.delegationCall?.range }
-        #expect(ctx.errorDiagnostics.map(\.primaryRange) == cycleRanges)
-
-        sema.symbols.setDirectSupertypes([markerSymbol], for: mixedSymbol)
-        let diagnostics = DiagnosticEngine()
-        DataFlowSemaPhase().validateConstructorDelegation(ast: ast, symbols: sema.symbols, diagnostics: diagnostics)
-        #expect(diagnostics.diagnostics.map(\.code) == [
+        let superclassRanges = invalidSuper.secondaryConstructors.compactMap { constructor -> SourceRange? in
+            guard constructor.delegationCall?.kind == .super_ else { return nil }
+            return constructor.delegationCall?.range
+        }
+        let delegationDiagnostics = ctx.errorDiagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0412" || $0.code == "KSWIFTK-SEMA-0021"
+        }
+        #expect(delegationDiagnostics.map(\.code) == [
             "KSWIFTK-SEMA-0412", "KSWIFTK-SEMA-0412", "KSWIFTK-SEMA-0021", "KSWIFTK-SEMA-0021",
         ])
-        #expect(diagnostics.diagnostics.map(\.primaryRange) == cycleRanges + [
-            constructors[0].delegationCall?.range, constructors[2].delegationCall?.range,
-        ])
+        #expect(delegationDiagnostics.map(\.primaryRange) == cycleRanges + superclassRanges.map(Optional.some))
     }
 }
