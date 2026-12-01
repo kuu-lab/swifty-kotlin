@@ -17,11 +17,15 @@ extension JVMForeignMethod {
         guard parameters.indices.contains(firstHidden), parameters[firstHidden].referenceName == JVMCompose.composer
         else { return nil }
         let masks = parameters.dropFirst(firstHidden + 1)
-        let defaults = function.parameters.contains(where: \.hasDefaultValue)
-            ? (function.parameters.count + 30) / 31 : 0
-        guard defaults == 0 || function.contextParameters.isEmpty,
-              masks.count > defaults, masks.allSatisfy({ $0 == .int }) else { return nil }
-        return (changes: masks.count - defaults, defaults: defaults)
+        guard masks.allSatisfy({ $0 == .int }),
+              let plan = LeanComposeMaskPlanner.authoritativePlan(
+                  paramCount: function.parameters.count,
+                  hasDefault: function.parameters.contains(where: \.hasDefaultValue),
+                  maskCount: masks.count
+              ),
+              plan.defaults == 0 || function.contextParameters.isEmpty
+        else { return nil }
+        return (changes: plan.changes, defaults: plan.defaults)
     }
 
     var kotlinComposeABI: (changes: Int, defaults: Int)? {
