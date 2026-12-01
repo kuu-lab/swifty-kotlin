@@ -238,25 +238,31 @@ public enum TypeKind: Hashable, Codable {
 }
 
 extension TypeKind {
-    func mapTypes(_ transform: (TypeID) -> TypeID) -> TypeKind {
+    func mapTypes(
+        symbols: (SymbolID) -> SymbolID = { $0 },
+        captures: (Int) -> Int = { $0 },
+        _ transform: (TypeID) -> TypeID
+    ) -> TypeKind {
         switch self {
         case .error, .unit, .nullableUnit, .platformUnit, .nothing, .any, .stringStruct, .primitive:
             return self
         case let .typeParam(type):
-            guard let capture = type.capture else { return self }
+            guard let capture = type.capture else {
+                return .typeParam(TypeParamType(symbol: symbols(type.symbol), nullability: type.nullability))
+            }
             let origin = capture.origin.map {
                 CapturedTypeOrigin(
                     receiverType: transform($0.receiverType),
-                    receiverDeclaration: $0.receiverDeclaration,
-                    parameter: $0.parameter,
+                    receiverDeclaration: $0.receiverDeclaration.map(symbols),
+                    parameter: symbols($0.parameter),
                     argumentIndex: $0.argumentIndex
                 )
             }
             return .typeParam(TypeParamType(
-                symbol: type.symbol,
+                symbol: symbols(type.symbol),
                 nullability: type.nullability,
                 capture: CapturedTypeBounds(
-                    identity: capture.identity,
+                    identity: captures(capture.identity),
                     lower: transform(capture.lower),
                     upper: transform(capture.upper),
                     writeForbidden: capture.writeForbidden,
@@ -265,7 +271,7 @@ extension TypeKind {
             ))
         case let .classType(type):
             return .classType(ClassType(
-                classSymbol: type.classSymbol,
+                classSymbol: symbols(type.classSymbol),
                 args: type.args.map { $0.mapTypes(transform) },
                 enclosingTypeArgs: type.enclosingTypeArgs.map { $0.mapTypes(transform) },
                 nullability: type.nullability
