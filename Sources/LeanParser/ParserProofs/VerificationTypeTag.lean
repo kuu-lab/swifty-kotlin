@@ -32,8 +32,9 @@ def verificationTag (isHandlerSlot : Bool) (uninitialized : Option Nat) (isThis 
       | .referenceLike => .objectTag
 
 theorem uninitialized_never_typed (isHandlerSlot : Bool) (offset : Nat) (isThis : Bool) (kind : StackTypeKind) :
-    verificationTag isHandlerSlot (some offset) isThis kind ≠ .intTag
-    ∧ verificationTag isHandlerSlot (some offset) isThis kind ≠ .objectTag := by
+    verificationTag isHandlerSlot (some offset) isThis kind = .top
+    ∨ verificationTag isHandlerSlot (some offset) isThis kind = .uninitializedThis
+    ∨ ∃ off, verificationTag isHandlerSlot (some offset) isThis kind = .uninitializedAt off := by
   unfold verificationTag
   cases isHandlerSlot <;> cases isThis <;> simp
 
