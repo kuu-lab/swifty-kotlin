@@ -120,6 +120,7 @@ extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64_t input_count,
                                                           lean_object *world);
@@ -211,6 +212,12 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(control_flow_result);
     lean_dec_ref(control_flow_result);
 
+    if (!ok) {
+        return 0;
+    }
+    lean_object *nullassert_result = initialize_ParserProofs_Runtime_NullAssertPlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(nullassert_result);
+    lean_dec_ref(nullassert_result);
     if (!ok) {
         return 0;
     }
