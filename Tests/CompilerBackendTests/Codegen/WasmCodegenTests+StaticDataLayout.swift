@@ -45,7 +45,7 @@ extension WasmCodegenTests {
 
         let bytes = try emit(module, entry: mainSymbol)
         let expected: [UInt8] = [
-            6,
+            7,
             0, 0x41, 0x80, 0x08, 0x0B, 1, 0x41, // "A" at 1024
             0, 0x41, 0x20, 0x0B, 1, 0x0A, // Fixed stdout newline
             0, 0x41, 0x81, 0x08, 0x0B, 6, // Multibyte literal at 1025
@@ -53,6 +53,7 @@ extension WasmCodegenTests {
             0, 0x41, 0x87, 0x08, 0x0B, 0, // Empty literal at 1031
             0, 0x41, 0x87, 0x08, 0x0B, 27, // WASI exception prefix at 1031
         ] + Array("Uncaught Kotlin exception: ".utf8) + [
+            0, 0x41, 0xA2, 0x08, 0x0B, 2, 0x3A, 0x20, // Throwable separator at 1058
             0, 0x41, 0x20, 0x0B, 1, 0x0A, // Fixed stderr newline
         ]
         let dataSection = try wasmSection(11, in: bytes)
