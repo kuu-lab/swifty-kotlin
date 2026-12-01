@@ -81,7 +81,7 @@ extension KIRVerifierTests {
                 while (n < 0) return 1
                 return if (n == 0) 2 else 3
             }
-            """)
+            """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let function = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
             guard case let .function(function) = declaration, ctx.interner.resolve(function.name) == "choose" else {
