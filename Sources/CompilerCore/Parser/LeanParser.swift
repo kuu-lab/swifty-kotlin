@@ -640,24 +640,24 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
-    static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {
-        guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(rootCount, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.overrideDefaultProvider(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
-    }
-
     static func interfaceMethodSelection(_ input: [UInt64], keyCount: Int) -> [UInt64]? {
         guard let bindings else { return nil }
         var output = Array(repeating: UInt64.max, count: max(keyCount, 1))
         let count = input.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in
                 bindings.interfaceMethodSelection(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(rootCount, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.overrideDefaultProvider(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
