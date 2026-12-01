@@ -17,7 +17,7 @@ extension JVMProgramBuilder {
         let ref = references[symbol]
         let valueParameterCount = sourceParameters[symbol]?.count ?? sema.symbols.functionSignature(for: symbol)?.parameterTypes.count
         guard let valueParameterCount, ref != nil || method != nil else { throw JVMFrontendError(message: "Missing JVM default declaration.") }
-        let masks = (valueParameterCount + 31) / 32
+        let masks = LeanDefaultMaskLayoutPlanner.wordCount(paramCount: valueParameterCount)
         let dispatch = method.flatMap { $0.isStatic ? nil : JVMValueType.reference($0.owner, nullable: false) }
         let parameters = [dispatch].compactMap { $0 } + (ref?.parameters ?? method!.parameters) + Array(repeating: JVMValueType.int, count: masks) + [.reference("java/lang/Object", nullable: true)]
         guard parameters.reduce(0, { $0 + $1.width }) + ((ref?.isSuspend ?? method?.isSuspend ?? false) ? 1 : 0) <= 255 else { throw JVMFrontendError(message: "JVM default method parameter slot limit exceeded.") }
@@ -27,10 +27,12 @@ extension JVMProgramBuilder {
     }
 
     func applyDefaults(_ b: JVMFunctionBuilder, parameters: [ValueParamDecl], inputs: [JVMValue], masks: [JVMValue], inline: Bool = false) throws {
+        let maskLayout = LeanDefaultMaskLayoutPlanner.authoritativeLayout(paramCount: parameters.count, indices: parameters.count)
         for (i, parameter) in parameters.enumerated() {
             if let expression = parameter.defaultValue {
                 let skip = b.label()
-                b.instructions.append(.defaultArgument(masks[i / 32], Int32(bitPattern: UInt32(1) << UInt32(i % 32)), skip))
+                let position = maskLayout.positions[i]
+                b.instructions.append(.defaultArgument(masks[position.word], Int32(bitPattern: UInt32(1) << UInt32(position.bit)), skip))
                 let composableParam = b.functionSymbol.flatMap { sema.symbols.functionSignature(for: $0) }
                     .map { $0.valueParameterSymbols.indices.contains(i)
                         && sema.composableFunctionParameters.contains($0.valueParameterSymbols[i]) } ?? false
@@ -100,7 +102,7 @@ extension JVMProgramBuilder {
 
     func defaultConstructorMethods(_ plan: JVMClassPlan, symbol: SymbolID, declaration: ConstructorDecl, original: JVMFunction, primary: Bool) throws -> [JVMFunction] {
         let marker: JVMValueType = .reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
-        let masks = (declaration.valueParams.count + 31) / 32
+        let masks = LeanDefaultMaskLayoutPlanner.wordCount(paramCount: declaration.valueParams.count)
         let params = original.reference.parameters + Array(repeating: JVMValueType.int, count: masks) + [marker]
         guard params.reduce(1, { $0 + $1.width }) <= 255 else { throw JVMFrontendError(message: "JVM default constructor parameter slot limit exceeded.") }
         let b = try nominalBuilder(plan, name: "<init>", parameters: params)
