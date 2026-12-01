@@ -68,6 +68,9 @@ extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t i
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_StackMapFramesFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_JVMBranchPatchFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_jvm_branch_patch_compute(uint64_t code_size, uint64_t opcode_pc,
+                                                     uint64_t target_pc, uint8_t wide);
 
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
@@ -356,8 +359,22 @@ int kswiftk_lean_parser_init(void) {
     lean_object *valueclass_read_result = initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(valueclass_read_result);
     lean_dec_ref(valueclass_read_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *branch_patch_result = initialize_ParserProofs_Runtime_JVMBranchPatchFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(branch_patch_result);
+    lean_dec_ref(branch_patch_result);
     lean_io_mark_end_initialization();
     return ok;
+}
+
+uint64_t kswiftk_lean_parser_jvm_branch_patch(uint64_t code_size, uint64_t opcode_pc,
+                                            uint64_t target_pc, uint8_t wide) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_jvm_branch_patch_compute(code_size, opcode_pc, target_pc, wide);
 }
 
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {

@@ -28,6 +28,7 @@ enum LeanParser {
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    private typealias ComputeJVMBranchPatch = @convention(c) (UInt64, UInt64, UInt64, UInt8) -> UInt64
     private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -108,6 +109,7 @@ enum LeanParser {
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
+        let computeJVMBranchPatch: ComputeJVMBranchPatch
         let virtualCallPlan: ComputeVirtualCallPlan
         let verificationTypeTag: ComputeVerificationTypeTag
         let valueClassCarrier: ComputeValueClassCarrier
@@ -337,6 +339,7 @@ enum LeanParser {
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
+                  let computeJVMBranchPatch = dlsym(handle, "kswiftk_lean_parser_jvm_branch_patch"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
                   let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
@@ -383,6 +386,7 @@ enum LeanParser {
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
+                computeJVMBranchPatch: unsafeBitCast(computeJVMBranchPatch, to: ComputeJVMBranchPatch.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
                 valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
@@ -600,6 +604,10 @@ enum LeanParser {
             plan.append(Int(rawEntry))
         }
         return plan
+    }
+
+    static func jvmBranchPatch(codeSize: UInt64, opcodePC: UInt64, targetPC: UInt64, wide: Bool) -> UInt64? {
+        bindings?.computeJVMBranchPatch(codeSize, opcodePC, targetPC, wide ? 1 : 0)
     }
 
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
