@@ -89,10 +89,6 @@ enum LeanParser {
     private typealias WhenCoverage = @convention(c) (
         UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int, UInt8
     ) -> Int32
-    private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
-    private typealias Scan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
-    ) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
