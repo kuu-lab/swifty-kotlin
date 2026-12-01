@@ -115,6 +115,7 @@ enum LeanParser {
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
+        let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineBudget: InlineBudget
@@ -390,6 +391,9 @@ enum LeanParser {
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
+                overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
+                    unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
+                },
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
@@ -712,12 +716,26 @@ enum LeanParser {
         return .some((changes: Int(output[0]), defaults: Int(output[1])))
     }
 
+    static func overrideDefaultProviderBatch(
+        _ input: [UInt64], outputCapacity: Int, version: UInt32 = LeanBatchCall.abiVersion
+    ) -> Result<[UInt64], LeanBatchCall.Failure> {
+        LeanBatchCall.invoke(bindings?.overrideDefaultProviderBatch, input: input, outputCapacity: outputCapacity, version: version)
+    }
+
     static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {
+        switch overrideDefaultProviderBatch(input, outputCapacity: rootCount) {
+        case let .success(output): return output
+        case .failure(.missingEntryPoint): break
+        case .failure: return nil
+        }
         guard let bindings else { return nil }
         var output = Array(repeating: UInt64.max, count: max(rootCount, 1))
         let count = input.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.overrideDefaultProvider(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+                guard let source = inputBuffer.baseAddress, let destination = outputBuffer.baseAddress else {
+                    return UInt64.max
+                }
+                return bindings.overrideDefaultProvider(source, inputBuffer.count, destination, outputBuffer.count)
             }
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }

@@ -145,7 +145,7 @@ extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(u
 extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
+extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
@@ -180,6 +180,78 @@ static bool prepare_thread(void) {
     }
     lean_finalize_thread();
     return false;
+}
+
+typedef enum {
+    LEAN_BATCH_OK = 0,
+    LEAN_BATCH_UNSUPPORTED_VERSION = 1,
+    LEAN_BATCH_INVALID_BUFFER = 2,
+    LEAN_BATCH_INPUT_OUT_OF_BOUNDS = 3,
+    LEAN_BATCH_OUTPUT_TOO_SMALL = 4,
+    LEAN_BATCH_LEAN_FAILURE = 5,
+    LEAN_BATCH_RUNTIME_UNAVAILABLE = 6,
+} lean_batch_status;
+
+enum { LEAN_BATCH_VERSION = 1 };
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t output_capacity;
+    size_t written;
+    lean_batch_status status;
+} lean_batch_io;
+
+typedef lean_object *(*lean_batch_compute)(size_t, size_t, lean_object *);
+
+static lean_object *batch_error(lean_batch_io *io, lean_batch_status status, const char *message) {
+    if (io->status == LEAN_BATCH_OK) {
+        io->status = status;
+    }
+    return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(message)));
+}
+
+lean_object *kswiftk_lean_batch_read(size_t context, size_t index, lean_object *world) {
+    (void)world;
+    lean_batch_io *io = (lean_batch_io *)context;
+    if (index >= io->input_count) {
+        return batch_error(io, LEAN_BATCH_INPUT_OUT_OF_BOUNDS, "Lean batch input index out of bounds");
+    }
+    return lean_io_result_mk_ok(lean_box_uint64(io->input[index]));
+}
+
+lean_object *kswiftk_lean_batch_append(size_t context, uint64_t value, lean_object *world) {
+    (void)world;
+    lean_batch_io *io = (lean_batch_io *)context;
+    if (io->written >= io->output_capacity) {
+        return batch_error(io, LEAN_BATCH_OUTPUT_TOO_SMALL, "Lean batch output buffer too small");
+    }
+    io->output[io->written++] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static int32_t run_lean_batch(uint32_t version, const uint64_t *input, size_t input_count,
+                              uint64_t *output, size_t output_capacity, size_t *written_count,
+                              lean_batch_compute compute) {
+    if (written_count == NULL) return LEAN_BATCH_INVALID_BUFFER;
+    *written_count = 0;
+    if (version != LEAN_BATCH_VERSION) return LEAN_BATCH_UNSUPPORTED_VERSION;
+    if ((input == NULL && input_count != 0) || (output == NULL && output_capacity != 0) ||
+        input_count > SIZE_MAX / sizeof(*input) || output_capacity > SIZE_MAX / sizeof(*output)) {
+        return LEAN_BATCH_INVALID_BUFFER;
+    }
+    if (!prepare_thread()) return LEAN_BATCH_RUNTIME_UNAVAILABLE;
+
+    lean_batch_io io = {.input = input, .input_count = input_count, .output = output,
+                        .output_capacity = output_capacity, .written = 0, .status = LEAN_BATCH_OK};
+    lean_object *result = compute((size_t)&io, input_count, lean_io_mk_world());
+    bool success = lean_io_result_is_ok(result);
+    lean_dec_ref(result);
+    if (io.status != LEAN_BATCH_OK) return io.status;
+    if (!success) return LEAN_BATCH_LEAN_FAILURE;
+    *written_count = io.written;
+    return LEAN_BATCH_OK;
 }
 
 int kswiftk_lean_parser_init(void) {
@@ -1176,50 +1248,18 @@ uint64_t kswiftk_lean_parser_adapted_reference_routing(const uint64_t *input, si
     return encoded;
 }
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} override_default_provider_io;
-
-uint64_t kswiftk_lean_override_default_provider_read_input(size_t context, uint64_t index) {
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return 0;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_override_default_provider_write_output(size_t context, uint64_t index,
-                                                                 uint64_t value, lean_object *world) {
-    (void)world;
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-        return lean_io_result_mk_ok(lean_box(0));
-    }
-    io->output[index] = value;
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
+int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,
+                                                     uint64_t *output, size_t capacity, size_t *written_count) {
+    return run_lean_batch(version, input, input_count, output, capacity, written_count,
+                          kswiftk_lean_override_default_provider_compute);
 }
 
 uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, size_t input_count,
                                                        uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    override_default_provider_io io = {.input = input, .input_count = input_count, .output = output,
-                                       .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_override_default_provider_compute((size_t)&io, input_count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
-        return UINT64_MAX;
-    }
-    return encoded;
+    size_t written_count;
+    int32_t status = kswiftk_lean_batch_override_default_provider(
+        LEAN_BATCH_VERSION, input, input_count, output, capacity, &written_count);
+    return status == LEAN_BATCH_OK ? written_count : UINT64_MAX;
 }
 
 typedef struct {
