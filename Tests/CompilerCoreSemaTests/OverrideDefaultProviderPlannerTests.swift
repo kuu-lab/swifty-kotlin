@@ -72,6 +72,16 @@ struct OverrideDefaultProviderPlannerTests {
         #expect(LeanOverrideDefaultProviderPlanner.authoritativeResolve(graph: graph, roots: [0]) == [nil])
     }
 
+    @Test("multiple roots map back to their own providers")
+    func multipleRootsIndependentProviders() {
+        let graph = LeanOverrideDefaultProviderPlanner.Graph(
+            hasDefault: [false, false, true, false, true],
+            isOverride: [true, true, false, true, false],
+            candidates: [[1], [2], [], [4], []]
+        )
+        #expect(LeanOverrideDefaultProviderPlanner.authoritativeResolve(graph: graph, roots: [0, 3, 1]) == [2, 4, 2])
+    }
+
     @Test("root with its own default never resolves")
     func ownDefaultSkipsResolution() {
         let graph = LeanOverrideDefaultProviderPlanner.Graph(

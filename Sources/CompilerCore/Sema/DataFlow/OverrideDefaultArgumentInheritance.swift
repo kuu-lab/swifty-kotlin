@@ -78,20 +78,21 @@ extension DataFlowSemaPhase {
         }
 
         var queue = roots
+        var enqueued: Set<SymbolID> = Set(roots)
+        var computed: Set<SymbolID> = []
         var cursor = 0
         while cursor < queue.count {
             let id = queue[cursor]
             cursor += 1
+            guard computed.insert(id).inserted else { continue }
             let index = intern(id)
-            guard candidateIndices[index].isEmpty else { continue }
             nodeHasDefault[index] = hasOwnDefault(id)
             nodeIsOverride[index] = symbols.symbol(id)?.flags.contains(.overrideMember) ?? false
             let candidates = matchingOverrideCandidates(of: id)
             var indices: [Int] = []
             for candidate in candidates {
-                let candidateIndex = intern(candidate)
-                indices.append(candidateIndex)
-                if candidateIndices[candidateIndex].isEmpty, !queue.contains(candidate) {
+                indices.append(intern(candidate))
+                if enqueued.insert(candidate).inserted {
                     queue.append(candidate)
                 }
             }

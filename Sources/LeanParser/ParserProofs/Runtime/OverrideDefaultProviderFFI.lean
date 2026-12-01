@@ -26,9 +26,9 @@ structure NodeData where
   isOverride : Bool
   candidates : List Nat
 
-def decodeNodes (remaining : Nat) (cells : List UInt64) : Option (List NodeData) :=
+def decodeNodesInto (remaining : Nat) (cells : List UInt64) (acc : List NodeData) : Option (List NodeData) :=
   match remaining with
-  | 0 => some []
+  | 0 => some acc.reverse
   | steps + 1 =>
     match cells with
     | flags :: countCell :: rest =>
@@ -37,14 +37,16 @@ def decodeNodes (remaining : Nat) (cells : List UInt64) : Option (List NodeData)
         none
       else
         let candidates := (rest.take candidateCount).map UInt64.toNat
-        match decodeNodes steps (rest.drop candidateCount) with
-        | some nodes => some (({
+        decodeNodesInto steps (rest.drop candidateCount) (({
           hasDefault := flags &&& 1 != 0
           isOverride := flags &&& 2 != 0
           candidates := candidates
-        } : NodeData) :: nodes)
-        | none => none
+        } : NodeData) :: acc)
     | _ => none
+termination_by remaining
+
+def decodeNodes (nodeCount : Nat) (cells : List UInt64) : Option (List NodeData) :=
+  decodeNodesInto nodeCount cells []
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let values ← readValues context inputCount.toNat
