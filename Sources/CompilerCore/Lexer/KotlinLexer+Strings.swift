@@ -99,11 +99,14 @@ extension KotlinLexer {
 
         var segmentStart = offset
         while offset + 2 < byteCount() {
-            if starts(with: "\"\"\"", at: offset) {
-                advanceToRawStringClosingDelimiter()
-                break
+            let ch = byte(at: offset)
+            if ch == 0x22 {
+                if scanRawStringQuoteRun(segmentStart: segmentStart, quoteKind: .rawStringQuote, tokens: &tokens) {
+                    return tokens
+                }
+                continue
             }
-            if byte(at: offset) == 0x24, offset + 1 < byteCount(), byte(at: offset + 1) == 0x7B {
+            if ch == 0x24, byte(at: offset + 1) == 0x7B {
                 appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
                 let templateStart = offset
                 offset += 2
@@ -114,8 +117,7 @@ extension KotlinLexer {
                 segmentStart = offset
                 continue
             }
-            if byte(at: offset) == 0x24,
-               offset + 1 < byteCount(),
+            if ch == 0x24,
                byte(at: offset + 1) == 0x60
                    || templateIdentifierScalarByteLength(at: offset + 1, isStart: true) != nil
             {
@@ -142,25 +144,12 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if offset + 2 >= byteCount() {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated raw string literal.",
-                range: makeRange(start: start, end: byteCount())
-            )
-            appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-            return tokens
-        }
-
-        appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-        tokens.append(
-            Token(
-                kind: .rawStringQuote,
-                range: makeRange(start: offset, end: offset + 3),
-                leadingTrivia: []
-            )
+        diagnostics.error(
+            "KSWIFTK-LEX-0002",
+            "Unterminated raw string literal.",
+            range: makeRange(start: start, end: byteCount())
         )
-        offset += 3
+        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
         return tokens
     }
 
@@ -503,11 +492,12 @@ extension KotlinLexer {
 
     func scanMultiDollarRawString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int) -> [Token] {
         let quoteStart = offset
+        let quoteKind = TokenKind.multiDollarRawStringQuote(dollarCount: dollarCount)
         offset += dollarCount + 3
         var tokens: [Token] = []
         tokens.append(
             Token(
-                kind: .multiDollarRawStringQuote(dollarCount: dollarCount),
+                kind: quoteKind,
                 range: makeRange(start: quoteStart, end: quoteStart + dollarCount + 3),
                 leadingTrivia: leadingTrivia
             )
@@ -515,12 +505,15 @@ extension KotlinLexer {
 
         var segmentStart = offset
         while offset + 2 < byteCount() {
-            if starts(with: "\"\"\"", at: offset) {
-                advanceToRawStringClosingDelimiter()
-                break
+            let ch = byte(at: offset)
+            if ch == 0x22 {
+                if scanRawStringQuoteRun(segmentStart: segmentStart, quoteKind: quoteKind, tokens: &tokens) {
+                    return tokens
+                }
+                continue
             }
 
-            if byte(at: offset) == 0x24 {
+            if ch == 0x24 {
                 scanDollarInterpolation(dollarCount: dollarCount, segmentStart: &segmentStart, tokens: &tokens)
                 continue
             }
@@ -528,34 +521,37 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if offset + 2 >= byteCount() {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated raw string literal.",
-                range: makeRange(start: start, end: byteCount())
-            )
-            appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-            return tokens
-        }
-
-        appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-        tokens.append(
-            Token(
-                kind: .multiDollarRawStringQuote(dollarCount: dollarCount),
-                range: makeRange(start: offset, end: offset + 3),
-                leadingTrivia: []
-            )
+        diagnostics.error(
+            "KSWIFTK-LEX-0002",
+            "Unterminated raw string literal.",
+            range: makeRange(start: start, end: byteCount())
         )
-        offset += 3
+        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
         return tokens
     }
 
-    private func advanceToRawStringClosingDelimiter() {
-        var runEnd = offset + 3
-        while runEnd < byteCount(), byte(at: runEnd) == 0x22 {
-            runEnd += 1
+    private func scanRawStringQuoteRun(segmentStart: Int, quoteKind: TokenKind, tokens: inout [Token]) -> Bool {
+        let runStart = offset
+        let runEnd = bytes.withUnsafeBytes { buffer in
+            var end = runStart + 1
+            while end < buffer.count, buffer[end] == 0x22 {
+                end += 1
+            }
+            return end
         }
-        offset = runEnd - 3
+        let length = runEnd - runStart
+        let bodyLength = rawStringQuoteBodyLength(length) ?? (length < 3 ? length : length - 3)
+        guard bodyLength < length else {
+            // Preserve the raw-string scan limit used by EOF recovery.
+            offset = min(runEnd, byteCount() - 2)
+            return false
+        }
+
+        let delimiterStart = runStart + bodyLength
+        appendSegment(to: &tokens, from: segmentStart, to: delimiterStart, leadingTrivia: [])
+        tokens.append(Token(kind: quoteKind, range: makeRange(start: delimiterStart, end: runEnd), leadingTrivia: []))
+        offset = runEnd
+        return true
     }
 
     func appendSegment(to tokens: inout [Token], from: Int, to: Int, leadingTrivia: [TriviaPiece]) {

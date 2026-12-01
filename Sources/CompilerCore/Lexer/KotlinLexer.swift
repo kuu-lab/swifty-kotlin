@@ -8,6 +8,7 @@ final class KotlinLexer {
     let interner: StringInterner
     let diagnostics: DiagnosticEngine
     let symbolRecognizer: SymbolRecognizer
+    let rawStringQuoteBodyLength: (Int) -> Int?
 
     var offset: Int = 0
     var templateExpressionNestingDepth: Int = 0
@@ -15,13 +16,15 @@ final class KotlinLexer {
 
     init(
         file: FileID, source: Data, interner: StringInterner, diagnostics: DiagnosticEngine,
-        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol
+        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
+        rawStringQuoteBodyLength: @escaping (Int) -> Int? = LeanParser.rawStringQuoteBodyLength
     ) {
         self.file = file
         bytes = source
         self.interner = interner
         self.diagnostics = diagnostics
         self.symbolRecognizer = symbolRecognizer
+        self.rawStringQuoteBodyLength = rawStringQuoteBodyLength
     }
 
     func lexAll() -> [Token] {
