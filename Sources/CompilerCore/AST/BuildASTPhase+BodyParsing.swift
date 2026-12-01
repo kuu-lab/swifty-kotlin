@@ -751,24 +751,18 @@ extension BuildASTPhase {
         open: TokenKind,
         close: TokenKind
     ) -> Int {
-        guard startIndex < tokens.count, tokens[startIndex].kind == open else {
+        switch LeanParser.scanBalancedDelimiter(
+            in: tokens, from: startIndex, open: open, close: close, diagnostics: diagnostics
+        ) {
+        case let .matched(closeIndex)?:
+            return closeIndex + 1
+        case let .exhausted(endIndex)?:
+            return endIndex
+        case .missingOpen?:
+            return startIndex
+        case nil:
             return startIndex
         }
-        var depth = 0
-        var index = startIndex
-        while index < tokens.count {
-            let kind = tokens[index].kind
-            if kind == open {
-                depth += 1
-            } else if kind == close {
-                depth -= 1
-                if depth == 0 {
-                    return index + 1
-                }
-            }
-            index += 1
-        }
-        return index
     }
 
     func resolveToken(_ tokenID: TokenID, in arena: SyntaxArena) -> Token? {

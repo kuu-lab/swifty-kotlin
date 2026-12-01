@@ -100,6 +100,8 @@ extern lean_object *kswiftk_lean_annotation_prefix(size_t context, size_t count,
 extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, size_t start,
                                                uint8_t opening, uint8_t closing, uint8_t options,
                                                uint32_t work_limit, lean_object *world);
+extern lean_object *kswiftk_lean_balanced_delimiter(size_t context, size_t count, size_t start,
+                                                   uint8_t opening, uint8_t closing, lean_object *world);
 extern lean_object *kswiftk_lean_scan_bracket_literal(size_t context, size_t count, size_t start,
                                                       lean_object *world);
 extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
@@ -992,6 +994,17 @@ uint64_t kswiftk_lean_parser_scan_group(void *state, read_token_fn read_token,
     };
     return unpack_scan_result(kswiftk_lean_balanced_group((size_t)&callbacks, count, start,
                                                          opening, closing, options, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_scan_balanced_delimiter(void *state, read_token_fn read_token,
+                                                    size_t count, size_t start,
+                                                    uint8_t opening, uint8_t closing) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token};
+    return unpack_scan_result(kswiftk_lean_balanced_delimiter((size_t)&callbacks, count, start,
+                                                             opening, closing, lean_io_mk_world()));
 }
 
 uint64_t kswiftk_lean_parser_scan_bracket_literal(void *state, read_token_fn read_token,

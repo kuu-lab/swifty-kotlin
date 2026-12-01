@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.BracketLiterals
+import ParserProofs.Runtime.BalancedDelimiters
 import ParserProofs.Runtime.DelegateBraces
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.WhereClauseScans
@@ -221,6 +222,16 @@ def parseBracketElementAt (context : USize) (input : Input) (index : Nat) : IO B
   if index ≤ endIndex && endIndex ≤ input.count then
     return ⟨raw &&& 1 != 0, endIndex⟩
   return ⟨false, index⟩
+
+@[export kswiftk_lean_balanced_delimiter]
+def scanBalancedDelimiterFrom (context count start : USize) (opening closing : UInt8) : IO UInt64 := do
+  let input := callbackInput context count
+  let result := scanBalancedDelimiter input start.toNat (decodeKind opening) (decodeKind closing)
+  let encoded := match result with
+    | .missingOpen _ => 0
+    | .matched index => index * 4 + 1
+    | .exhausted index => index * 4 + 2
+  return encoded.toUInt64
 
 @[export kswiftk_lean_scan_bracket_literal]
 def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do

@@ -85,7 +85,9 @@ enum LeanParser {
     private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
     private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
-
+    private typealias ScanBalancedDelimiter = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt8
+    ) -> UInt64
     private typealias ParseBracketElement = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
     private typealias ScanBracketLiteral = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, ParseBracketElement, Int, Int
@@ -116,6 +118,7 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let scanBalancedDelimiter: ScanBalancedDelimiter
         let scanBracketLiteral: ScanBracketLiteral
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
@@ -301,6 +304,12 @@ enum LeanParser {
         return delegateTokenCode(tokens[index].kind).rawValue
     }
 
+    private static let readBalancedDelimiterToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        return tokenCode(tokens[index].kind).rawValue
+    }
+
     private static let readFlatPendingInfixToken: ReadToken = { state, offset in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(offset) else { return TokenCode.eof.rawValue }
@@ -374,6 +383,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let scanBalancedDelimiter = dlsym(handle, "kswiftk_lean_parser_scan_balanced_delimiter"),
                   let scanBracketLiteral = dlsym(handle, "kswiftk_lean_parser_scan_bracket_literal"),
                   let stepDelegateBraces = dlsym(handle, "kswiftk_lean_parser_step_delegate_braces"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
@@ -423,6 +433,7 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                scanBalancedDelimiter: unsafeBitCast(scanBalancedDelimiter, to: ScanBalancedDelimiter.self),
                 scanBracketLiteral: unsafeBitCast(scanBracketLiteral, to: ScanBracketLiteral.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
@@ -1443,6 +1454,49 @@ enum LeanParser {
             )
         }
         return decodeScan(result, parser: parser)
+    }
+
+    enum BalancedDelimiterScan: Equatable {
+        case missingOpen
+        case matched(closeIndex: Int)
+        case exhausted(endIndex: Int)
+    }
+
+    static func scanBalancedDelimiter(
+        in tokens: [Token], from startIndex: Int, open: TokenKind, close: TokenKind,
+        diagnostics: DiagnosticEngine?
+    ) -> BalancedDelimiterScan? {
+        guard startIndex >= 0, startIndex <= tokens.endIndex else { return .missingOpen }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.indices.contains(startIndex) ? tokens[startIndex].range : nil)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.scanBalancedDelimiter(
+                    UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
+                    buffer.count, startIndex,
+                    UInt8(tokenCode(open).rawValue), UInt8(tokenCode(close).rawValue)
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let endIndex = Int(exactly: result >> 2)
+        else {
+            reportUnavailable(diagnostics, at: tokens.indices.contains(startIndex) ? tokens[startIndex].range : nil)
+            return nil
+        }
+        switch result & 3 {
+        case 0 where result == 0:
+            return .missingOpen
+        case 1 where tokens.indices.contains(endIndex) && tokens[endIndex].kind == close:
+            return .matched(closeIndex: endIndex)
+        case 2 where endIndex == tokens.endIndex:
+            return .exhausted(endIndex: endIndex)
+        default:
+            reportUnavailable(diagnostics, at: tokens.indices.contains(startIndex) ? tokens[startIndex].range : nil)
+            return nil
+        }
     }
 
     static func scanBracketLiteral(
