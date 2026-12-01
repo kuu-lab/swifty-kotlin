@@ -64,7 +64,8 @@ private func javaNetFilePath(from spec: String) -> String? {
 
 private func javaNetPerformConnect(
     _ box: RuntimeURLConnectionBox,
-    serializedHeaders: String,
+    headers: [(String, String)],
+    followRedirects: Bool,
     connectTimeoutMs: Int,
     readTimeoutMs: Int,
     outThrown: UnsafeMutablePointer<Int>?
@@ -102,36 +103,31 @@ private func javaNetPerformConnect(
 
     var request = URLRequest(url: url, timeoutInterval: timeoutSeconds)
     request.httpMethod = box.method
-    if !serializedHeaders.isEmpty {
-        for pair in serializedHeaders.components(separatedBy: "\u{2}") {
-            guard let sep = pair.firstIndex(of: "\u{1}") else { continue }
-            let name = String(pair[pair.startIndex ..< sep])
-            let value = String(pair[pair.index(after: sep)...])
-            request.setValue(value, forHTTPHeaderField: name)
-        }
+    for (name, value) in headers {
+        request.setValue(value, forHTTPHeaderField: name)
     }
     if box.doOutput && !box.bodyBuffer.isEmpty {
         request.httpBody = box.bodyBuffer
     }
 
-    let semaphore = DispatchSemaphore(value: 0)
-    final class ResultBox: @unchecked Sendable { var data = Data(); var response: HTTPURLResponse?; var error: Error? }
-    let resultBox = ResultBox()
-    let task = URLSession.shared.dataTask(with: request) { data, response, error in
-        if let data { resultBox.data = data }
-        resultBox.response = response as? HTTPURLResponse
-        resultBox.error = error
-        semaphore.signal()
-    }
+    let delegate = RuntimeHTTPSessionDelegate(
+        followRedirects: followRedirects, trustedRedirectOrigins: [],
+        maxResponseBodyBytes: defaultMaxResponseBodyBytes, captureBytes: true
+    )
+    let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    let task = session.dataTask(with: request)
     task.resume()
-    _ = semaphore.wait(timeout: .now() + timeoutSeconds + 5)
+    guard let response = delegate.waitForBytes(until: .now() + timeoutSeconds + 5) else {
+        task.cancel()
+        outThrown?.pointee = javaNetSocketTimeout()
+        return false
+    }
 
-    if let error = resultBox.error {
+    if let error = response.error {
         let nsError = error as NSError
         if nsError.code == NSURLErrorTimedOut {
-            outThrown?.pointee = runtimeAllocateJavaNetExceptionShared(
-            "java.net.SocketTimeoutException", "SocketTimeoutException",
-            ["java.io.InterruptedIOException", "java.io.IOException"], "connect timed out")
+            outThrown?.pointee = javaNetSocketTimeout()
         } else if nsError.code == NSURLErrorCannotFindHost || nsError.code == NSURLErrorDNSLookupFailed {
             outThrown?.pointee = runtimeAllocateJavaNetExceptionShared(
             "java.net.UnknownHostException", "UnknownHostException",
@@ -143,26 +139,51 @@ private func javaNetPerformConnect(
         }
         return false
     }
-    guard let httpResponse = resultBox.response else {
+    guard let httpResponse = response.response else {
         outThrown?.pointee = runtimeAllocateIOException(message: "No HTTP response")
         return false
     }
     box.responseCode = httpResponse.statusCode
     box.responseMessage = HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
-    var headers: [(String, [String])] = []
+    var responseHeaders: [(String, [String])] = []
     for (key, value) in httpResponse.allHeaderFields {
         guard let name = key as? String else { continue }
         if let values = value as? [String] {
-            headers.append((name, values))
+            responseHeaders.append((name, values))
         } else {
-            headers.append((name, ["\(value)"]))
+            responseHeaders.append((name, ["\(value)"]))
         }
     }
-    headers.sort { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
-    box.headerFields = headers
-    box.bodyData = resultBox.data
+    responseHeaders.sort { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+    box.headerFields = responseHeaders
+    box.bodyData = response.body
     box.connected = true
     return true
+}
+
+private func javaNetSocketTimeout() -> Int {
+    runtimeAllocateJavaNetExceptionShared(
+        "java.net.SocketTimeoutException", "SocketTimeoutException",
+        ["java.io.InterruptedIOException", "java.io.IOException"], "connect timed out"
+    )
+}
+
+func javaNetRequestHeaders(_ elements: [Int]) -> [(String, String)]? {
+    guard elements.count.isMultiple(of: 2) else { return nil }
+    let namePunctuation = Set("!#$%&'*+-.^_`|~".utf8)
+    var headers: [(String, String)] = []
+    for index in stride(from: 0, to: elements.count, by: 2) {
+        guard let name = javaNetURLString(elements[index]), !name.isEmpty,
+              name.utf8.allSatisfy({
+                  (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                      || namePunctuation.contains($0)
+              }),
+              let value = javaNetURLString(elements[index + 1]),
+              value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) })
+        else { return nil }
+        headers.append((name, value))
+    }
+    return headers
 }
 
 @_cdecl("__kk_net_url_open_stream")
@@ -170,7 +191,10 @@ public func __kk_net_url_open_stream(_ specRaw: Int, _ outThrown: UnsafeMutableP
     return runtimeThrowingBridge(outThrown) {
         let spec = javaNetURLString(specRaw) ?? ""
         let box = RuntimeURLConnectionBox(spec: spec)
-        guard javaNetPerformConnect(box, serializedHeaders: "", connectTimeoutMs: 0, readTimeoutMs: 0, outThrown: outThrown) else {
+        guard javaNetPerformConnect(
+            box, headers: [], followRedirects: true,
+            connectTimeoutMs: 0, readTimeoutMs: 0, outThrown: outThrown
+        ) else {
             return 0
         }
         return runtimeRegisterIoStream(
@@ -204,13 +228,30 @@ public func __kk_net_url_connection_connect(
 ) {
     runtimeThrowingBridge(outThrown) {
         guard let box = javaNetURLConnection(boxRaw) else { return }
-        _ = javaNetPerformConnect(
-            box,
-            serializedHeaders: javaNetURLString(headersRaw) ?? "",
-            connectTimeoutMs: connectTimeoutMs,
-            readTimeoutMs: readTimeoutMs,
-            outThrown: outThrown
-        )
+        guard javaNetURLString(headersRaw) == "" else {
+            outThrown?.pointee = runtimeAllocateIOException(message: "URLConnection headers require a current runtime binding")
+            return
+        }
+        _ = javaNetPerformConnect(box, headers: [], followRedirects: true,
+                                  connectTimeoutMs: connectTimeoutMs, readTimeoutMs: readTimeoutMs, outThrown: outThrown)
+    }
+}
+
+@_cdecl("__kk_net_url_connection_connect_with_headers")
+public func __kk_net_url_connection_connect_with_headers(
+    _ boxRaw: Int, _ headersRaw: Int, _ followRedirects: Int, _ connectTimeoutMs: Int, _ readTimeoutMs: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) {
+    runtimeThrowingBridge(outThrown) {
+        guard let box = javaNetURLConnection(boxRaw) else { return }
+        guard let elements = runtimeArrayBox(from: headersRaw)?.elements,
+              let headers = javaNetRequestHeaders(elements)
+        else {
+            outThrown?.pointee = runtimeAllocateIOException(message: "Invalid HTTP request header")
+            return
+        }
+        _ = javaNetPerformConnect(box, headers: headers, followRedirects: followRedirects != 0,
+                                  connectTimeoutMs: connectTimeoutMs, readTimeoutMs: readTimeoutMs, outThrown: outThrown)
     }
 }
 

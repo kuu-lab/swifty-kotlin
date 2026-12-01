@@ -358,13 +358,14 @@ struct JVMClassReader {
         }
     }
 
-    private mutating func readAnnotation() throws -> JVMAnnotation {
+    private mutating func readAnnotation(depth: Int = 0) throws -> JVMAnnotation {
+        guard depth < 64 else { throw Invalid() }
         let descriptor = try text(Int(try u2()))
         let pairCount = Int(try u2())
         var values: [(String, JVMAnnotationValue)] = []
         for _ in 0..<pairCount {
             let name = try text(Int(try u2()))
-            values.append((name, try readAnnotationValue(tag: u1())))
+            values.append((name, try readAnnotationValue(tag: u1(), depth: depth)))
         }
         return JVMAnnotation(descriptor: descriptor, values: values)
     }
@@ -398,7 +399,7 @@ struct JVMClassReader {
         case 99: // class
             return .classType(try text(Int(try u2())))
         case 64: // annotation
-            return .annotation(try readAnnotation())
+            return .annotation(try readAnnotation(depth: depth + 1))
         case 91: // array
             let count = Int(try u2())
             return .array(try (0..<count).map { _ in try readAnnotationValue(tag: u1(), depth: depth + 1) })
@@ -419,19 +420,19 @@ struct JVMClassReader {
         }
     }
 
-    private static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
+    static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
         guard let signature else { return ([], [:], [:]) }
         let scalars = Array(signature)
         var index = scalars.first == "<" ? 1 : 0
         var names: [String] = []
         var bounds: [String: [String]] = [:]
 
-        func parseReferenceType() throws {
-            guard index < scalars.count else { throw Invalid() }
+        func parseReferenceType(depth: Int = 0) throws {
+            guard depth < 64, index < scalars.count else { throw Invalid() }
             switch scalars[index] {
             case "[":
                 index += 1
-                try parseType()
+                try parseType(depth: depth + 1)
             case "T":
                 index += 1
                 while index < scalars.count, scalars[index] != ";" { index += 1 }
@@ -447,7 +448,7 @@ struct JVMClassReader {
                         while index < scalars.count, scalars[index] != ">" {
                             if scalars[index] == "*" { index += 1; continue }
                             if scalars[index] == "+" || scalars[index] == "-" { index += 1 }
-                            try parseReferenceType()
+                            try parseReferenceType(depth: depth + 1)
                         }
                         guard index < scalars.count else { throw Invalid() }
                         index += 1
@@ -458,10 +459,10 @@ struct JVMClassReader {
             default: throw Invalid()
             }
         }
-        func parseType() throws {
-            guard index < scalars.count else { throw Invalid() }
+        func parseType(depth: Int) throws {
+            guard depth < 64, index < scalars.count else { throw Invalid() }
             if "BCDFIJSZ".contains(scalars[index]) { index += 1; return }
-            try parseReferenceType()
+            try parseReferenceType(depth: depth)
         }
 
         func parseBound(for name: String) throws {
