@@ -83,6 +83,7 @@ extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
 extern uint8_t kswiftk_lean_parser_should_split_on_newline(uint8_t kind);
 extern uint8_t kswiftk_lean_parser_should_stop_statement(uint8_t kind, uint8_t in_block, uint8_t newline);
+extern uint8_t kswiftk_lean_dispatch_control_flow_body(uint8_t kind);
 extern lean_object *kswiftk_lean_type_arguments(size_t context, size_t count, size_t start,
                                                uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_genuine_declaration(size_t context, size_t count, size_t start,
@@ -1048,6 +1049,13 @@ int32_t kswiftk_lean_parser_classify_statement_stop(uint8_t kind, uint8_t in_blo
         return -1;
     }
     return kswiftk_lean_parser_should_stop_statement(kind, in_block, newline);
+}
+
+int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
+    if (!prepare_thread()) {
+        return -1;
+    }
+    return kswiftk_lean_dispatch_control_flow_body(kind);
 }
 
 uint64_t kswiftk_lean_parser_scan(void *state, read_token_fn read_token,
