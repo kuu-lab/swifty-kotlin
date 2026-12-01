@@ -124,6 +124,7 @@ extern lean_object *initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(uint8_t
 extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64_t input_count,
                                                           lean_object *world);
@@ -220,6 +221,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *resume_plan_result = initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(resume_plan_result);
     lean_dec_ref(resume_plan_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *closure_capture_result = initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(closure_capture_result);
+    lean_dec_ref(closure_capture_result);
     if (!ok) {
         return 0;
     }
