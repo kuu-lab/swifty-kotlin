@@ -12,11 +12,18 @@ extension NativeEmitter {
         int64Type: LLVMCAPIBindings.LLVMTypeRef
     ) -> LLVMTypeLowering? {
         guard let int8Type = bindings.int8Type(context: context),
-              let dataPointerType = bindings.pointerType(int8Type, addressSpace: 0),
-              let stringStructType = bindings.structType(
-                  context: context,
-                  elements: [dataPointerType, int64Type, int64Type, int64Type]
-              )
+              let dataPointerType = bindings.pointerType(int8Type, addressSpace: 0)
+        else {
+            return nil
+        }
+        var aggregateElements = [LLVMCAPIBindings.LLVMTypeRef](
+            repeating: int64Type, count: 4
+        )
+        aggregateElements[LeanPhysicalTypeLowering.authoritativeFieldIndex(.data)] = dataPointerType
+        guard let stringStructType = bindings.structType(
+            context: context,
+            elements: aggregateElements
+        )
         else {
             return nil
         }
