@@ -106,6 +106,8 @@ package final class AndroidXMLElement {
     /// DOCTYPE, and the predefined and numeric entities: what POMs and
     /// Android manifests contain.
     private struct Reader {
+        static let maximumNestingDepth = 64
+
         let scalars: [Unicode.Scalar]
         var index = 0
 
@@ -119,13 +121,14 @@ package final class AndroidXMLElement {
                 guard index < scalars.count else { break }
                 if try skipMarkup() { continue }
                 guard root == nil, peek("<") else { throw fail("unexpected content outside the root element") }
-                root = try parseElement()
+                root = try parseElement(depth: 1)
             }
             guard let root else { throw fail("no root element") }
             return root
         }
 
-        private mutating func parseElement() throws -> AndroidXMLElement {
+        private mutating func parseElement(depth: Int) throws -> AndroidXMLElement {
+            guard depth <= Self.maximumNestingDepth else { throw fail("element nesting limit exceeded") }
             try expect("<")
             let element = AndroidXMLElement(name: try name(), attributes: [])
             var attributes: [(String, String)] = []
@@ -133,7 +136,7 @@ package final class AndroidXMLElement {
                 skipWhitespace()
                 if consume("/>") { break }
                 if consume(">") {
-                    try content(of: element)
+                    try content(of: element, depth: depth)
                     break
                 }
                 let key = try name()
@@ -157,7 +160,7 @@ package final class AndroidXMLElement {
             return element
         }
 
-        private mutating func content(of element: AndroidXMLElement) throws {
+        private mutating func content(of element: AndroidXMLElement, depth: Int) throws {
             while index < scalars.count {
                 if consume("</") {
                     let closing = try name()
@@ -172,7 +175,7 @@ package final class AndroidXMLElement {
                 } else if try skipMarkup() {
                     continue
                 } else if peek("<") {
-                    element.children.append(try parseElement())
+                    element.children.append(try parseElement(depth: depth + 1))
                 } else if scalars[index] == "&" {
                     element.text += try entity()
                 } else {
