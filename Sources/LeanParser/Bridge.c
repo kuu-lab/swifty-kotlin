@@ -132,6 +132,9 @@ extern lean_object *kswiftk_lean_suspend_argument_reshape_compute(size_t context
 extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64_t input_count,
                                                           lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
+                                                                    lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -257,6 +260,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *gcroot_clearance_result = initialize_ParserProofs_Runtime_GCRootClearanceFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(gcroot_clearance_result);
     lean_dec_ref(gcroot_clearance_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *interface_method_selection_result = initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(interface_method_selection_result);
+    lean_dec_ref(interface_method_selection_result);
     if (!ok) {
         return 0;
     }
@@ -1060,6 +1069,52 @@ uint64_t kswiftk_lean_parser_gcframe_exit(const uint64_t *input, size_t input_co
     gcframe_exit_io io = {.input = input, .input_count = input_count, .output = output,
                           .capacity = capacity, .written = 0, .invalid = 0};
     lean_object *result = kswiftk_lean_gcframe_exit_compute((size_t)&io, input_count, lean_io_mk_world());
+    uint64_t encoded = unpack_scan_result(result);
+    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
+        return UINT64_MAX;
+    }
+    return encoded;
+}
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    size_t written;
+    int invalid;
+} interface_method_selection_io;
+
+uint64_t kswiftk_lean_interface_method_selection_read_input(size_t context, uint64_t index) {
+    interface_method_selection_io *io = (interface_method_selection_io *)context;
+    if (index >= io->input_count) {
+        io->invalid = 1;
+        return 0;
+    }
+    return io->input[index];
+}
+
+lean_object *kswiftk_lean_interface_method_selection_write_output(size_t context, uint64_t index,
+                                                                  uint64_t value, lean_object *world) {
+    (void)world;
+    interface_method_selection_io *io = (interface_method_selection_io *)context;
+    if (index >= io->capacity) {
+        io->invalid = 1;
+        return lean_io_result_mk_ok(lean_box(0));
+    }
+    io->output[index] = value;
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_interface_method_selection(const uint64_t *input, size_t input_count,
+                                                        uint64_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    interface_method_selection_io io = {.input = input, .input_count = input_count, .output = output,
+                                        .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_interface_method_selection_compute((size_t)&io, input_count, lean_io_mk_world());
     uint64_t encoded = unpack_scan_result(result);
     if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
         return UINT64_MAX;
