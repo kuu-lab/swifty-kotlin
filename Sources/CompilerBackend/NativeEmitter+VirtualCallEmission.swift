@@ -1165,10 +1165,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         storeOutThrownIfNonNull(thrownValue, suffix: suffix)
-        emitGCFrameLeave(returning: thrownValue)
-        emitGCShadowPop(thrown: thrownValue)
-        emitRuntimeStackTraceExit()
-        _ = bindings.buildRet(builder, value: zeroReturnValue)
+        emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
     }
 
     private func sourceDefaultImplementationFunction(
