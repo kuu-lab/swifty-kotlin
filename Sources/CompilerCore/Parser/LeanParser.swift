@@ -81,6 +81,7 @@ enum LeanParser {
     ) -> UInt64
     private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias IntegerNarrowingPlan = @convention(c) (UInt8, UInt8) -> UInt16
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -126,6 +127,7 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineBudget: InlineBudget
+        let integerNarrowingPlan: IntegerNarrowingPlan
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
@@ -357,6 +359,7 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
@@ -405,6 +408,7 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
@@ -868,6 +872,10 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+
+    static var integerNarrowingPlan: IntegerNarrowingPlan? {
+        bindings?.integerNarrowingPlan
+    }
 
     static func valueClassReadPlan(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
