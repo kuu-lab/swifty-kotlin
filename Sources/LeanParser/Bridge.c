@@ -6,6 +6,8 @@ typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
+typedef void (*emit_primary_constructor_header_item_fn)(void *, uint8_t, size_t, size_t, size_t,
+                                                        size_t, size_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -16,6 +18,7 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
+    emit_primary_constructor_header_item_fn emit_primary_constructor_header_item;
 } parser_callbacks;
 
 typedef struct {
@@ -45,6 +48,9 @@ extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_PrimaryConstructorHeaderFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_primary_constructor_header(size_t context, size_t count, size_t start,
+                                                           lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
@@ -193,6 +199,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(type_arguments_result);
     lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *constructor_header_result = initialize_ParserProofs_Runtime_PrimaryConstructorHeaderFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(constructor_header_result);
+    lean_dec_ref(constructor_header_result);
     if (!ok) {
         return 0;
     }
@@ -998,6 +1010,29 @@ int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_can_start_type_arguments((size_t)&callbacks, count, start, has_anchor);
+}
+
+lean_object *kswiftk_lean_emit_primary_constructor_header_item(
+    size_t context, uint8_t is_annotation, size_t start, size_t name_start, size_t name_end,
+    size_t arguments_start, size_t end, lean_object *world) {
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    callbacks->emit_primary_constructor_header_item(callbacks->state, is_annotation, start, name_start,
+                                                    name_end, arguments_start, end);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_primary_constructor_header(
+    void *state, read_token_fn read_token, emit_primary_constructor_header_item_fn emit_item,
+    size_t count, size_t start) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token,
+                                  .emit_primary_constructor_header_item = emit_item};
+    lean_object *result = kswiftk_lean_primary_constructor_header((size_t)&callbacks, count, start, lean_io_mk_world());
+    uint64_t stop = lean_io_result_is_ok(result) ? lean_unbox_usize(lean_io_result_get_value(result)) : UINT64_MAX;
+    lean_dec_ref(result);
+    return stop;
 }
 
 uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token_fn read_token,

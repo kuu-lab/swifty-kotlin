@@ -20,6 +20,12 @@ enum LeanParser {
     private typealias FunctionParameterBoundary = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
+    private typealias EmitPrimaryConstructorHeaderItem = @convention(c) (
+        UnsafeMutableRawPointer, UInt8, Int, Int, Int, Int, Int
+    ) -> Void
+    private typealias ScanPrimaryConstructorHeader = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, EmitPrimaryConstructorHeaderItem, Int, Int
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
@@ -91,6 +97,7 @@ enum LeanParser {
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
+        let scanPrimaryConstructorHeader: ScanPrimaryConstructorHeader
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -135,6 +142,81 @@ enum LeanParser {
     private static let readToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         return LeanParser.encodeToken(parser, index: index)
+    }
+
+    struct PrimaryConstructorHeaderScan: Equatable {
+        struct AnnotationRange: Equatable {
+            let start: Int
+            let name: Range<Int>
+            let argumentsStart: Int
+            let end: Int
+        }
+
+        let stopIndex: Int
+        let modifierIndices: [Int]
+        let annotations: [AnnotationRange]
+    }
+
+    private struct PrimaryConstructorHeaderInput {
+        let tokens: [Token]
+        let interner: StringInterner
+        var modifierIndices: [Int] = []
+        var annotations: [PrimaryConstructorHeaderScan.AnnotationRange] = []
+    }
+
+    private static let readPrimaryConstructorHeaderToken: ReadToken = { state, index in
+        let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self).pointee
+        guard input.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let token = input.tokens[index]
+        let code: TokenCode = switch token.kind {
+        case .keyword(.constructor), .softKeyword(.constructor): .constructorKeyword
+        case let .keyword(keyword): BuildASTPhase.modifier(for: keyword) == nil ? .other : .modifier
+        // A token in the buffer must not act as the end-of-buffer sentinel.
+        case .eof: .other
+        default: tokenCode(token.kind)
+        }
+        var result = code.rawValue
+        if let text = AnnotationParsingSupport.tokenText(token, interner: input.interner) {
+            result |= 512
+            if SoftKeyword.useSiteTargetNames.contains(text) { result |= 1024 }
+        }
+        return result
+    }
+
+    private static let emitPrimaryConstructorHeaderItem: EmitPrimaryConstructorHeaderItem = {
+        state, isAnnotation, start, nameStart, nameEnd, argumentsStart, end in
+        let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self)
+        if isAnnotation == 0 {
+            input.pointee.modifierIndices.append(start)
+        } else {
+            input.pointee.annotations.append(.init(
+                start: start, name: nameStart ..< nameEnd, argumentsStart: argumentsStart, end: end
+            ))
+        }
+    }
+
+    static func scanPrimaryConstructorHeader(
+        _ tokens: [Token], afterClassAt classIndex: Int, interner: StringInterner, diagnostics: DiagnosticEngine?
+    ) -> PrimaryConstructorHeaderScan? {
+        let range = tokens[classIndex].rangeIfAvailable
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        var input = PrimaryConstructorHeaderInput(tokens: tokens, interner: interner)
+        let result = withUnsafeMutablePointer(to: &input) { state in
+            bindings.scanPrimaryConstructorHeader(
+                UnsafeMutableRawPointer(state), readPrimaryConstructorHeaderToken, emitPrimaryConstructorHeaderItem,
+                tokens.count, classIndex + 1
+            )
+        }
+        guard let stop = Int(exactly: result), (classIndex + 1 ... tokens.count).contains(stop) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return PrimaryConstructorHeaderScan(
+            stopIndex: stop, modifierIndices: input.modifierIndices, annotations: input.annotations
+        )
     }
 
     private static let readTokenKind: ReadToken = { state, index in
@@ -321,6 +403,7 @@ enum LeanParser {
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
+                  let scanPrimaryConstructorHeader = dlsym(handle, "kswiftk_lean_parser_primary_constructor_header"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -368,6 +451,7 @@ enum LeanParser {
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
+                scanPrimaryConstructorHeader: unsafeBitCast(scanPrimaryConstructorHeader, to: ScanPrimaryConstructorHeader.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
