@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct InferenceTypeInputTests {
-    private func analyze(prefix: String = "") throws -> CompilationContext {
+    private func analyze(prefix: String = "", suffix: String = "") throws -> CompilationContext {
         let path = "/virtual/inference-input/input.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         let source = """
@@ -13,6 +13,7 @@ struct InferenceTypeInputTests {
         interface Node<T : Node<T>>
         class Leaf : Node<Leaf>
         fun <T : Node<T>> echo(x: T): T = x
+        \(suffix)
         """
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
@@ -98,6 +99,23 @@ struct InferenceTypeInputTests {
         let shifted = try extract(analyze(prefix: "class Padding<P>(val p: P)"))
         #expect(original.0 != shifted.0)
         #expect(original.1 == shifted.1)
+    }
+
+    @Test
+    func reorderingAnOverloadWithTheSameBinderNamePreservesTheInput() throws {
+        let unrelated = "fun <T> echo(x: T, y: T): T = x"
+        func capture(_ ctx: CompilationContext) throws -> InferenceTypeInput {
+            let sema = try #require(ctx.sema)
+            let overloads = sema.symbols.lookupAll(fqName: [ctx.interner.intern("echo")])
+            let signatures = overloads.compactMap { sema.symbols.functionSignature(for: $0) }
+            let function = try #require(signatures.first { $0.parameterTypes.count == 1 })
+            return try InferenceTypeInput.extract(
+                roots: [function.returnType], types: sema.types, symbols: sema.symbols, interner: ctx.interner
+            ).input
+        }
+        let before = try capture(analyze(prefix: unrelated))
+        let after = try capture(analyze(suffix: unrelated))
+        #expect(before == after)
     }
 
     @Test

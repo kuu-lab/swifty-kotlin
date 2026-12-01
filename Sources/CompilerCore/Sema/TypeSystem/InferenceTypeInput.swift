@@ -5,7 +5,8 @@ struct InferenceTypeInput: Codable, Equatable {
     }
 
     struct Symbol: Codable, Equatable {
-        let key: String
+        let qualifiedName: [String]
+        let function: FunctionType?
         let kind: SymbolKind
         let owner: SymbolID?
         let parameters: [SymbolID]
@@ -26,7 +27,6 @@ struct InferenceTypeInput: Codable, Equatable {
     static func extract(
         roots: [TypeID], types: TypeSystem, symbols: SymbolTable, interner: StringInterner
     ) throws -> (input: Self, sourceTypes: [TypeID], sourceSymbols: [SymbolID]) {
-        let canonicalizer = KIRCanonicalizer(arena: KIRArena(), interner: interner, symbols: symbols, types: types)
         var sourceTypes: [TypeID] = []
         var sourceSymbols: [SymbolID] = []
         var typeIndices: [TypeID: TypeID] = [:]
@@ -67,6 +67,10 @@ struct InferenceTypeInput: Codable, Equatable {
             return id
         }
 
+        func qualifiedName(_ declaration: SemanticSymbol) -> [String] {
+            declaration.fqName.map { KIRCanonicalizer.normalizedComponent(interner.resolve($0)) }
+        }
+
         let localRoots = roots.map(typeIndex)
         var kinds: [TypeKind] = []
         var declarations: [Symbol] = []
@@ -82,17 +86,24 @@ struct InferenceTypeInput: Codable, Equatable {
                 let id = sourceSymbols[declarations.count]
                 guard let declaration = symbols.symbol(id) else { throw ExtractionError.unknownSymbol(id) }
                 let parent = owner(of: declaration)
-                let direct = types.directNominalSupertypes(for: id).sorted {
-                    canonicalizer.symbolKey($0) < canonicalizer.symbolKey($1)
-                }
+                let direct = try types.directNominalSupertypes(for: id).map { parent in
+                    guard let symbol = symbols.symbol(parent) else { throw ExtractionError.unknownSymbol(parent) }
+                    return (parent, qualifiedName(symbol))
+                }.sorted { $0.1.lexicographicallyPrecedes($1.1) }
+                let signature = symbols.functionSignatureIfKnown(for: id)
                 declarations.append(Symbol(
-                    key: canonicalizer.symbolKey(id),
+                    qualifiedName: qualifiedName(declaration),
+                    function: signature.map {
+                        FunctionType(contextReceivers: $0.contextReceiverTypes.map(typeIndex),
+                                     receiver: $0.receiverType.map(typeIndex), params: $0.parameterTypes.map(typeIndex),
+                                     returnType: typeIndex($0.returnType), isSuspend: $0.isSuspend)
+                    },
                     kind: declaration.kind,
                     owner: parent.map(symbolIndex),
-                    parameters: types.nominalTypeParameterSymbols(for: id).map(symbolIndex),
+                    parameters: (signature?.typeParameterSymbols ?? types.nominalTypeParameterSymbols(for: id)).map(symbolIndex),
                     variances: types.nominalTypeParameterVariances(for: id),
                     bounds: types.declaredUpperBounds(for: id).map(typeIndex),
-                    supertypes: direct.map { supertype in
+                    supertypes: direct.map { supertype, _ in
                         Supertype(
                             symbol: symbolIndex(supertype),
                             arguments: types.nominalSupertypeTypeArgs(for: id, supertype: supertype).map {
