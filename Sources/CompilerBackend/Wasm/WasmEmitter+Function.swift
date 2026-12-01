@@ -46,6 +46,8 @@ final class WasmFunctionEmission {
                 let programCounterLocal = nextLocal
                 nextLocal += 1
                 try emitDispatcherBody(programCounterLocal: programCounterLocal)
+            case .leanBranchDepthUnavailable:
+                throw error
             }
         } catch {
             throw error
@@ -508,12 +510,20 @@ final class WasmFunctionEmission {
     }
 
     private func branchDepth(to label: Int32) throws -> Int {
-        guard let position = activeStack.lastIndex(of: label) else {
+        let depth: Int?
+        do {
+            depth = try LeanWasmBranchDepth.depth(for: label, in: activeStack)
+        } catch {
+            throw WasmEmitterError.leanBranchDepthUnavailable(
+                ctx.interner.resolve(function.name)
+            )
+        }
+        guard let depth else {
             throw WasmEmitterError.nonLaminarControlFlow(
                 ctx.interner.resolve(function.name)
             )
         }
-        return activeStack.count - 1 - position
+        return depth
     }
 
     func resolveValue(_ id: KIRExprID) {

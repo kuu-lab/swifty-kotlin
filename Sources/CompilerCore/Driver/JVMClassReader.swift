@@ -265,7 +265,10 @@ struct JVMClassReader {
                 let visible = attributeName == "RuntimeVisibleAnnotations"
                 if hasKotlinMetadata, kotlinMetadata == nil {
                     var annotationReader = JVMClassReader(bytes: Array(bytes[offset..<end]), strings: strings, constants: constants)
-                    kotlinMetadata = try? annotationReader.readKotlinMetadata()
+                    if var metadata = try? annotationReader.readKotlinMetadata() {
+                        try metadata.cacheDecodedPayload(limit: bytes.count)
+                        kotlinMetadata = metadata
+                    }
                 }
                 if parseAnnotations || hasKotlinMetadata {
                     var annotationReader = JVMClassReader(bytes: Array(bytes[offset..<end]), strings: strings, constants: constants)
@@ -1079,10 +1082,41 @@ final class JVMDescriptorCache {
 enum JVMDescriptor {
     static func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
         var descriptor = descriptor
-        return try descriptor.withUTF8 { try parse($0) }
+        return try descriptor.withUTF8 { bytes in
+            guard let ends = LeanParser.methodDescriptorEnds(bytes) else { return try fallbackParse(bytes) }
+            guard let resultEnd = ends.last, resultEnd == bytes.count else { throw JVMClassReader.Invalid() }
+            var start = 1
+            var parameters: [JVMValueType] = []
+            for end in ends.dropLast() {
+                guard start < end, end < resultEnd else { throw JVMClassReader.Invalid() }
+                parameters.append(try valueType(bytes[start..<end]))
+                start = end
+            }
+            // Parameter ends exclude the closing parenthesis.
+            let resultStart = start + 1
+            guard resultStart < resultEnd else { throw JVMClassReader.Invalid() }
+            return (parameters, try valueType(bytes[resultStart..<resultEnd]))
+        }
     }
 
-    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>) throws -> ([JVMValueType], JVMValueType) {
+    private static func valueType(_ slice: Slice<UnsafeBufferPointer<UInt8>>) throws -> JVMValueType {
+        switch slice.first {
+        case 66: return .byte
+        case 83: return .short
+        case 67: return .char
+        case 73: return .int
+        case 74: return .long
+        case 70: return .float
+        case 68: return .double
+        case 90: return .boolean
+        case 86: return .unit
+        case 91: return .reference(String(decoding: slice, as: UTF8.self), nullable: true)
+        case 76: return .reference(String(decoding: slice.dropFirst().dropLast(), as: UTF8.self), nullable: true)
+        default: throw JVMClassReader.Invalid()
+        }
+    }
+
+    static func fallbackParse(_ bytes: UnsafeBufferPointer<UInt8>) throws -> ([JVMValueType], JVMValueType) {
         var i = 0
         var arrayDepth = 0
         func type() throws -> JVMValueType {
