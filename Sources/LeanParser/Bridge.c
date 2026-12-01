@@ -2,6 +2,7 @@
 #include <pthread.h>
 
 typedef uint32_t (*read_token_fn)(void *, size_t);
+typedef uint64_t (*read_string_token_fn)(void *, size_t);
 typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
@@ -17,6 +18,11 @@ typedef struct {
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
 } parser_callbacks;
+
+typedef struct {
+    void *state;
+    read_string_token_fn read_token;
+} string_literal_scan_callbacks;
 
 typedef struct {
     const size_t *successor_offsets;
@@ -45,6 +51,7 @@ extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
@@ -76,6 +83,8 @@ extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t coun
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
                                                         size_t start, size_t end_index);
+extern uint64_t kswiftk_lean_string_literal_scan(size_t context, size_t count, size_t start,
+                                                uint64_t delimiter);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
                                           uint8_t operation, size_t argument);
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
@@ -190,6 +199,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(type_arguments_result);
     lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *string_literal_scan_result = initialize_ParserProofs_Runtime_StringLiteralScanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(string_literal_scan_result);
+    lean_dec_ref(string_literal_scan_result);
     if (!ok) {
         return 0;
     }
@@ -998,6 +1013,20 @@ uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_function_parameter_boundary((size_t)&callbacks, count, start, end_index);
+}
+
+uint64_t kswiftk_lean_string_literal_read_token(size_t context, size_t index) {
+    string_literal_scan_callbacks *callbacks = (string_literal_scan_callbacks *)context;
+    return callbacks->read_token(callbacks->state, index);
+}
+
+uint64_t kswiftk_lean_parser_scan_string_literal(void *state, read_string_token_fn read_token,
+                                                 size_t count, size_t start, uint64_t delimiter) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    string_literal_scan_callbacks callbacks = {.state = state, .read_token = read_token};
+    return kswiftk_lean_string_literal_scan((size_t)&callbacks, count, start, delimiter);
 }
 
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,
