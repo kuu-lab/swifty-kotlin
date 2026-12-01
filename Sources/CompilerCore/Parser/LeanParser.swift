@@ -70,6 +70,7 @@ enum LeanParser {
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
     private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
@@ -105,6 +106,7 @@ enum LeanParser {
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
+        let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
         let physicalRepr: PhysicalRepr
         let physicalFieldIndex: PhysicalFieldIndex
@@ -326,6 +328,7 @@ enum LeanParser {
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
+                  let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
                   let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
@@ -364,6 +367,7 @@ enum LeanParser {
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
+                finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
                 physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
@@ -600,6 +604,19 @@ enum LeanParser {
             }
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+
+    static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(input.count, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
 
