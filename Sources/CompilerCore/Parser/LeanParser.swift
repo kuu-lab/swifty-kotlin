@@ -25,6 +25,12 @@ enum LeanParser {
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    private typealias EncodeModifiedUTF8 = @convention(c) (
+        UnsafePointer<UInt16>?, Int, UnsafeMutablePointer<UInt8>?, Int
+    ) -> UInt64
+    private typealias DecodeModifiedUTF8 = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
+    ) -> UInt64
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
@@ -105,6 +111,8 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
+        let encodeModifiedUTF8: EncodeModifiedUTF8
+        let decodeModifiedUTF8: DecodeModifiedUTF8
         let controlFlowBlocks: ControlFlowBlocks
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
@@ -335,6 +343,8 @@ enum LeanParser {
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
+                  let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
@@ -382,6 +392,8 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
+                decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
@@ -569,6 +581,37 @@ enum LeanParser {
 
     static func signedLEB128(_ value: Int64) -> [UInt8]? {
         encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
+    }
+
+    // The FFI returns output counts in the u2 range and rejection details above it.
+    private static let modifiedUTF8Rejected = UInt64(UInt16.max) + 1
+
+    static func encodeModifiedUTF8(_ units: [UInt16]) throws -> [UInt8] {
+        guard let bindings else { throw JVMModifiedUTF8.Failure.bridgeUnavailable }
+        let limit = Int(UInt16.max)
+        let capacity = units.count <= limit ? min(units.count * 3, limit) : 0
+        return try Array(unsafeUninitializedCapacity: capacity) { output, initializedCount in
+            let count = units.withUnsafeBufferPointer { input in
+                bindings.encodeModifiedUTF8(input.baseAddress, input.count, output.baseAddress, output.count)
+            }
+            if count == modifiedUTF8Rejected { throw JVMModifiedUTF8.Failure.lengthLimit }
+            guard count <= UInt64(output.count) else { throw JVMModifiedUTF8.Failure.bridgeUnavailable }
+            initializedCount = Int(count)
+        }
+    }
+
+    static func decodeModifiedUTF8(_ bytes: UnsafeBufferPointer<UInt8>) throws -> [UInt16] {
+        guard let bindings else { throw JVMModifiedUTF8.Failure.bridgeUnavailable }
+        return try Array(unsafeUninitializedCapacity: bytes.count) { output, initializedCount in
+            let count = bindings.decodeModifiedUTF8(bytes.baseAddress, bytes.count, output.baseAddress, output.count)
+            if count > modifiedUTF8Rejected, count - modifiedUTF8Rejected <= UInt64(bytes.count) {
+                throw JVMModifiedUTF8.Failure.malformed(consumed: Int(count - modifiedUTF8Rejected))
+            }
+            guard count < modifiedUTF8Rejected, count <= UInt64(output.count) else {
+                throw JVMModifiedUTF8.Failure.bridgeUnavailable
+            }
+            initializedCount = Int(count)
+        }
     }
 
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
