@@ -75,10 +75,10 @@ extension NativeEmitter {
             } else {
                 return nil
             }
-            guard let data = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: 0, name: "str_data_\(suffix)"),
-                  let length = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: 1, name: "str_length_\(suffix)"),
-                  let byteCount = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: 2, name: "str_bytes_\(suffix)"),
-                  let hash = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: 3, name: "str_hash_\(suffix)")
+            guard let data = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.data)), name: "str_data_\(suffix)"),
+                  let length = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.length)), name: "str_length_\(suffix)"),
+                  let byteCount = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.byteCount)), name: "str_bytes_\(suffix)"),
+                  let hash = emitter.bindings.buildExtractValue(state.builder, aggregate: aggregate, index: UInt32(LeanPhysicalTypeLowering.authoritativeFieldIndex(.hash)), name: "str_hash_\(suffix)")
             else {
                 return nil
             }
