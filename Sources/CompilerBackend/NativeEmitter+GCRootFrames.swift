@@ -41,6 +41,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         gcRootFrameActive = true
+        gcRootFrameSlotCount = rootCount
         gcFrameLeaveFunction = leaveFunction
 
         for (ordinal, parameterIndex) in parameterIndices.enumerated() {
@@ -68,6 +69,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC expression root")
             }
             gcRootSlotsByExpression[expressionID.rawValue] = slot
+            gcRootFrameSlotOrdinalByExpression[expressionID.rawValue] = rootPlan.expressionSlots[ordinal]
         }
 
         for slot in Array(gcRootSlotsByParameter.values) + Array(gcRootSlotsByExpression.values) {
@@ -182,6 +184,60 @@ extension NativeEmitter.FunctionEmissionContext {
             arguments: [rawValue, hasRootFrame],
             name: nameCounter.nextName("gc_leave_frame_")
         )
+    }
+
+    private func isValidGCFrameExitEventOrder(
+        _ events: [LeanGCFrameExitPlanner.Event],
+        rootFrameInstalled: Bool
+    ) -> Bool {
+        let expectedFrameLeaveCount = rootFrameInstalled ? 1 : 0
+        guard events.count == expectedFrameLeaveCount + 3,
+              events.filter({ $0 == .frameLeave }).count == expectedFrameLeaveCount,
+              events.filter({ $0 == .shadowPop }).count == 1,
+              events.filter({ $0 == .stackTraceExit }).count == 1,
+              events.filter({ $0 == .returnValue }).count == 1,
+              let shadowPop = events.firstIndex(of: .shadowPop),
+              let stackTraceExit = events.firstIndex(of: .stackTraceExit),
+              let returnValue = events.firstIndex(of: .returnValue)
+        else { return false }
+        return events.indices.allSatisfy { index in
+            events[index] != .frameLeave || index < shadowPop
+        } && shadowPop < stackTraceExit && stackTraceExit < returnValue
+    }
+
+    func emitGCFrameExit(
+        handoff: LLVMCAPIBindings.LLVMValueRef?,
+        result: LLVMCAPIBindings.LLVMValueRef? = nil,
+        thrown: LLVMCAPIBindings.LLVMValueRef? = nil,
+        returnValue: LLVMCAPIBindings.LLVMValueRef
+    ) {
+        let fallbackEvents: [LeanGCFrameExitPlanner.Event] = gcRootFrameActive
+            ? [.frameLeave, .shadowPop, .stackTraceExit, .returnValue]
+            : [.shadowPop, .stackTraceExit, .returnValue]
+        let expectedRootFrameExitCount = gcRootFrameActive ? 1 : 0
+        let hasHandoff = handoff.map { !bindings.isAggregateStructValue($0) } ?? false
+        var events = fallbackEvents
+        if let plan = LeanGCFrameExitPlanner.plan(
+            rootFrameInstalled: gcRootFrameActive,
+            handoffReturn: hasHandoff,
+            exceptional: thrown != nil
+        ), plan.rootFrameExitCount == expectedRootFrameExitCount,
+           plan.handoffPendingRoot == hasHandoff,
+           isValidGCFrameExitEventOrder(plan.events, rootFrameInstalled: gcRootFrameActive) {
+            events = plan.events
+        }
+        for event in events {
+            switch event {
+            case .frameLeave:
+                emitGCFrameLeave(returning: handoff)
+            case .shadowPop:
+                emitGCShadowPop(result: result, thrown: thrown)
+            case .stackTraceExit:
+                emitRuntimeStackTraceExit()
+            case .returnValue:
+                _ = bindings.buildRet(builder, value: returnValue)
+            }
+        }
     }
 
     private func isGCRootReferenceType(_ type: TypeID?) -> Bool {
