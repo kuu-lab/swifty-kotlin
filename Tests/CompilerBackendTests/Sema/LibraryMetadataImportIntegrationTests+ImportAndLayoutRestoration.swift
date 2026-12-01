@@ -209,6 +209,79 @@ extension LibraryMetadataImportIntegrationTests {
     }
 
     @Test
+    func testImportedPropertyAccessorSlotsDriveDerivedLayout() throws {
+        let records = [
+            MetadataRecord(
+                kind: .class,
+                mangledName: "_",
+                fqName: "ext.Base",
+                declaredVtableSize: 2,
+                vtableSlots: "v2:pget:ext.Base.value@0|pset:ext.Base.value@1",
+                isOpenClass: true,
+                modality: .open
+            ),
+            MetadataRecord(
+                kind: .constructor,
+                mangledName: "_ctor",
+                fqName: "ext.Base.<init>",
+                typeSignature: "F0<Lext.Base;>"
+            ),
+            MetadataRecord(
+                kind: .property,
+                mangledName: "_",
+                fqName: "ext.Base.value",
+                typeSignature: "I",
+                modality: .open,
+                isMutable: true
+            ),
+        ]
+        let source = """
+        package consumer
+        import ext.Base
+        open class Derived : Base() {
+            override var value: Int
+                get() = 1
+                set(newValue) {}
+            open val extra: Int
+                get() = 2
+        }
+        fun main() = 0
+        """
+        try withKklibFixture(moduleName: "ExtAccessorLayout", records: records) { libDirPath in
+            try withTemporaryFile(contents: source) { path in
+                let ctx = CompilerTestSupport.makeCompilationContext(
+                    inputs: [path],
+                    moduleName: "AccessorLayoutConsumer",
+                    emit: .kirDump,
+                    searchPaths: [libDirPath],
+                    includeStdlib: false,
+                    allowDefaultStdlibLibrary: false
+                )
+                try CompilerTestSupport.runToKIR(ctx)
+
+                #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+                let sema = try #require(ctx.sema)
+                let consumer = ctx.interner.intern("consumer")
+                let derived = ctx.interner.intern("Derived")
+                let value = ctx.interner.intern("value")
+                let extra = ctx.interner.intern("extra")
+                let derivedSymbol = try #require(
+                    sema.symbols.lookupAll(fqName: [consumer, derived]).first
+                )
+                let members = sema.symbols.children(of: derivedSymbol).compactMap { sema.symbols.symbol($0) }
+                let valueSymbol = try #require(members.first { $0.kind == .property && $0.name == value }?.id)
+                let extraSymbol = try #require(members.first { $0.kind == .property && $0.name == extra }?.id)
+                let layout = try #require(sema.symbols.nominalLayout(for: derivedSymbol))
+
+                #expect(layout.vtableSlots[SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: valueSymbol)] == 0)
+                #expect(layout.vtableSlots[SyntheticSymbolScheme.propertySetterAccessorSymbol(for: valueSymbol)] == 1)
+                #expect(layout.vtableSlots[SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: extraSymbol)] == 2)
+                #expect(layout.vtableSize >= 3)
+            }
+        }
+    }
+
+    @Test
     func testLibraryImportReportsMetadataInconsistencyDiagnostics() throws {
         let metadata = """
         symbols=2
