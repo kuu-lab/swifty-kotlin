@@ -4,8 +4,30 @@
 import Testing
 
 extension OverloadResolverTests {
+    @Test func testNaturalMatchKeepsSelectedSymbolAndInferredType() throws {
+        let ctx = try semaContext(
+            from: """
+            fun <T> identity(value: T): T = value
+            fun show(value: Long): Long = value
+            fun show(value: Int): Int = value
+            fun show(value: Any?): Any? = value
+            fun use() = show(identity(5))
+            """,
+            includeStdlib: false
+        )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let show = try #require(nameRefCallExprID(named: "show", in: ast, interner: ctx.interner))
+        let identity = try #require(nameRefCallExprID(named: "identity", in: ast, interner: ctx.interner))
+        let selected = try #require(sema.bindings.callBinding(for: show)?.chosenCallee)
+        #expect(sema.symbols.functionSignature(for: selected)?.parameterTypes == [sema.types.intType])
+        #expect(sema.bindings.exprType(for: show) == sema.types.intType)
+        #expect(sema.bindings.callBinding(for: identity)?.substitutedTypeArguments == [sema.types.intType])
+    }
+
     @Test func testEquivalentMembersPreferRealDeclarationAndPreserveImportedAmbiguity() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
+        types.symbolTable = symbols
         let name = interner.intern("choose")
         let callRange = makeRange(start: 100, end: 109)
         let syntheticRange = makeRange(start: 10, end: 15)
