@@ -20,6 +20,9 @@ enum LeanParser {
     private typealias FunctionParameterBoundary = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
+    private typealias DefaultValueSeparatorScan = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
@@ -107,6 +110,7 @@ enum LeanParser {
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
+        let defaultValueSeparator: DefaultValueSeparatorScan
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -356,6 +360,7 @@ enum LeanParser {
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
+                  let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -409,6 +414,7 @@ enum LeanParser {
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
+                defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -1682,6 +1688,26 @@ enum LeanParser {
             return nil
         }
         return (separator, typeStart, separator < end)
+    }
+
+    static func firstDefaultValueSeparator(in tokens: [Token]) -> Int? {
+        guard let bindings, tokens.count < Int(UInt32.max) else {
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.defaultValueSeparator(
+                    UnsafeMutableRawPointer(mutating: state), readFunctionParameterToken, buffer.count
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let separator = Int(exactly: result),
+              tokens.indices.contains(separator)
+        else {
+            return nil
+        }
+        return separator
     }
 
     private enum DeclarationScanMode: UInt8 {

@@ -83,6 +83,7 @@ extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t coun
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
                                                         size_t start, size_t end_index);
+extern uint64_t kswiftk_lean_default_value_separator(size_t context, size_t count);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
                                           uint8_t operation, size_t argument);
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
@@ -1088,6 +1089,15 @@ uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_function_parameter_boundary((size_t)&callbacks, count, start, end_index);
+}
+
+uint64_t kswiftk_lean_parser_default_value_separator(void *state, read_token_fn read_token,
+                                                    size_t count) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token};
+    return kswiftk_lean_default_value_separator((size_t)&callbacks, count);
 }
 
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,
