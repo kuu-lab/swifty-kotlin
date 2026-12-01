@@ -125,9 +125,11 @@ struct InlineLabelAllocatorTests {
         // Two expansions built from the same callee body, plus the exit label
         // a non-local return needs between them.
         let calleeBody: [KIRInstruction] = [.jump(9000), .label(9000)]
-        let first = try #require(allocator.relocate(calleeBody))
+        let firstRelocation = allocator.relocate(calleeBody)
+        let first = try #require(firstRelocation)
         let exitLabel = allocator.allocateCallerLabel()
-        let second = try #require(allocator.relocate(calleeBody))
+        let secondRelocation = allocator.relocate(calleeBody)
+        let second = try #require(secondRelocation)
 
         let all = labelIDs(of: callerBody) + labelIDs(of: first) + [exitLabel] + labelIDs(of: second)
         let defined = (callerBody + first + second).compactMap { instruction -> Int32? in
