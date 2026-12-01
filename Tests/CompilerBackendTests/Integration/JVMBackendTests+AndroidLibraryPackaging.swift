@@ -118,7 +118,7 @@ extension JVMBackendTests {
             AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
             var android = AndroidOptions(sdkPath: root.path, manifestPath: manifest.path, keystorePath: keystore.path)
-            android.dependencies = ["org.example:widget:1.0"]
+            android.dependencies = ["org.example:widget:1.0-rc01", "org.example:widget:1.0"]
             android.mavenRepositories = [root.appendingPathComponent("repo").absoluteString]
             android.mavenCachePath = root.appendingPathComponent("maven-cache").path
             android.namespace = "app"

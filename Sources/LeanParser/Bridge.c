@@ -161,6 +161,9 @@ extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t conte
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_MavenVersionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_maven_version_compute(
+    size_t left, size_t left_size, size_t right, size_t right_size, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -340,6 +343,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *signature_class_refs_result = initialize_ParserProofs_Runtime_SignatureClassRefsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(signature_class_refs_result);
     lean_dec_ref(signature_class_refs_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *maven_version_result = initialize_ParserProofs_Runtime_MavenVersionFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(maven_version_result);
+    lean_dec_ref(maven_version_result);
     if (!ok) {
         return 0;
     }
@@ -960,6 +969,20 @@ static uint64_t unpack_scan_result(lean_object *result) {
         : UINT64_MAX;
     lean_dec_ref(result);
     return packed;
+}
+
+uint64_t kswiftk_lean_maven_version_read_word(size_t buffer, size_t index) {
+    return ((const uint64_t *)buffer)[index];
+}
+
+uint64_t kswiftk_lean_parser_compare_maven_versions(
+    const uint64_t *left, size_t left_size, const uint64_t *right, size_t right_size
+) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return unpack_scan_result(kswiftk_lean_maven_version_compute(
+        (size_t)left, left_size, (size_t)right, right_size, lean_io_mk_world()));
 }
 
 lean_object *kswiftk_lean_parse_file_item(size_t context, uint8_t dispatch, lean_object *world) {
