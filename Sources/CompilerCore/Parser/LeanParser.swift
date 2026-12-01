@@ -70,6 +70,7 @@ enum LeanParser {
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -98,6 +99,7 @@ enum LeanParser {
         let propertyAccessorSlots: PropertyAccessorSlots
         let externalPhysicalSignature: ExternalPhysicalSignature
         let gcFrameExit: GCFrameExit
+        let closureCaptureDecision: ClosureCaptureDecision
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -312,6 +314,7 @@ enum LeanParser {
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
+                  let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -342,7 +345,8 @@ enum LeanParser {
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
-                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self)
             )
         }
         return nil
@@ -622,6 +626,12 @@ enum LeanParser {
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+
+    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.closureCaptureDecision(flags)
     }
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry

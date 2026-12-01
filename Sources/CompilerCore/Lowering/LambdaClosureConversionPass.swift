@@ -291,7 +291,10 @@ final class LambdaClosureConversionPass: LoweringPass {
 
         var loadedCaptureExprs: [KIRExprID] = []
         for captureIndex in 0 ..< lambdaInfo.captureParamCount {
-            let fieldOffset = Int64(captureIndex + 2)
+            let fieldOffset = LeanClosureCapturePlanner.authoritativeDecision(
+                captureCount: lambdaInfo.captureParamCount,
+                captureIndex: captureIndex
+            ).fieldOffset
             let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: intType)
             invokeBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
 
@@ -402,7 +405,10 @@ final class LambdaClosureConversionPass: LoweringPass {
                     let captureArgs = Array(arguments.prefix(captureInfo.captureParamCount))
                     let valueArgs = Array(arguments.suffix(captureInfo.valueParamCount))
 
-                    let slotCount = Int64(2 + captureInfo.captureParamCount)
+                    let slotCount = LeanClosureCapturePlanner.authoritativeDecision(
+                        captureCount: captureInfo.captureParamCount,
+                        captureIndex: 0
+                    ).slotCount
                     let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
                     loweredBody.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
 
@@ -414,7 +420,10 @@ final class LambdaClosureConversionPass: LoweringPass {
                     loweredBody.append(.call(callee: kk_object_new, arguments: [slotCountExpr, classIDExpr], result: closureObjExpr, canThrow: false))
 
                     for (captureIndex, captureArg) in captureArgs.enumerated() {
-                        let fieldOffset = Int64(captureIndex + 2)
+                        let fieldOffset = LeanClosureCapturePlanner.authoritativeDecision(
+                            captureCount: captureInfo.captureParamCount,
+                            captureIndex: captureIndex
+                        ).fieldOffset
                         let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: intType)
                         loweredBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
 
