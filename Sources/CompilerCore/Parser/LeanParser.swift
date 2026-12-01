@@ -67,6 +67,7 @@ enum LeanParser {
     ) -> UInt64
     private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -95,6 +96,7 @@ enum LeanParser {
         let computeStackMapFrames: ComputeStackMapFrames
         let virtualCallPlan: ComputeVirtualCallPlan
         let inlineBudget: InlineBudget
+        let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let externalPhysicalSignature: ExternalPhysicalSignature
         let gcFrameExit: GCFrameExit
@@ -309,6 +311,7 @@ enum LeanParser {
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
@@ -340,6 +343,7 @@ enum LeanParser {
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
@@ -623,6 +627,14 @@ enum LeanParser {
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
+
+
+    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.valueClassReadPlan(flags)
+    }
+
+
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
         case primaryConstructorHeader, propertyTailAccessor, explicitBackingField
