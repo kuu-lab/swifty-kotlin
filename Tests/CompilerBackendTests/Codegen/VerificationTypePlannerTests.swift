@@ -10,21 +10,21 @@ struct VerificationTypePlannerTests {
         for isHandlerSlot in [false, true] {
             for uninitialized in [nil, -1, 0, 42] {
                 for stackKind in 0 ... 4 {
-                        let isThis = uninitialized == -1
-                        let lean = LeanVerificationTypePlanner.tag(
-                            isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, kindIsReference: false, stackKind: stackKind
-                        )
-                        let legacy = LeanVerificationTypePlanner.fallbackTag(
-                            isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, stackKind: stackKind
-                        )
-                        if let lean, "\(lean)" == "\(legacy)" {
-                            checked += 1
-                        } else {
-                            Issue.record("mismatch at handler=\(isHandlerSlot) uninit=\(String(describing: uninitialized)) this=\(isThis) kind=\(stackKind)")
-                        }
+                    let isThis = uninitialized == -1
+                    let lean = LeanVerificationTypePlanner.tag(
+                        isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, kindIsReference: false, stackKind: stackKind
+                    )
+                    let legacy = LeanVerificationTypePlanner.fallbackTag(
+                        isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, stackKind: stackKind
+                    )
+                    if let lean, "\(lean)" == "\(legacy)" {
+                        checked += 1
+                    } else {
+                        Issue.record("mismatch at handler=\(isHandlerSlot) uninit=\(String(describing: uninitialized)) this=\(isThis) kind=\(stackKind)")
                     }
                 }
             }
+        }
         #expect(checked == 40)
     }
 
