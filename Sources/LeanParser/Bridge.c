@@ -53,6 +53,7 @@ extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t b
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_PhysicalTypeLoweringFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_externsig_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
@@ -225,6 +226,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *externsig_result = initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(externsig_result);
     lean_dec_ref(externsig_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *physical_lowering_result = initialize_ParserProofs_Runtime_PhysicalTypeLoweringFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(physical_lowering_result);
+    lean_dec_ref(physical_lowering_result);
     if (!ok) {
         return 0;
     }
