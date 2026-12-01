@@ -8,7 +8,8 @@ public enum LeanSignatureClassRefsPlanner {
             input.append(UInt64(byte))
         }
         guard bytes.count <= 2048 else { return nil }
-        let capacity = bytes.count * bytes.count / 2 + bytes.count + 4
+        let angleCount = bytes.filter { $0 == UInt8(ascii: "<") }.count
+        let capacity = (angleCount + 1) * bytes.count + bytes.count + 4
         guard let output = LeanParser.signatureClassRefs(input, outputCapacity: capacity),
               !output.isEmpty
         else { return nil }
