@@ -26,6 +26,9 @@ enum LeanParser {
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeConstructorDelegation = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
+    ) -> Int32
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -106,6 +109,7 @@ enum LeanParser {
         let encodeSignedLEB128: EncodeLEB128
         let controlFlowBlocks: ControlFlowBlocks
         let computeBlockNormalization: ComputeBlockNormalization
+        let computeConstructorDelegation: ComputeConstructorDelegation
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let virtualCallPlan: ComputeVirtualCallPlan
@@ -335,6 +339,7 @@ enum LeanParser {
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
+                  let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
@@ -381,6 +386,7 @@ enum LeanParser {
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
+                computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
@@ -600,6 +606,39 @@ enum LeanParser {
             plan.append(Int(rawEntry))
         }
         return plan
+    }
+
+    enum ConstructorDelegationDiagnostic: UInt8 {
+        case none = 0
+        case missingSuperclass = 1
+        case delegationCycle = 2
+    }
+
+    static func constructorDelegationDiagnostics(
+        hasPrimarySyntax: Bool,
+        hasSuperclass: Bool,
+        kinds: [ConstructorDelegationKind?]
+    ) -> [ConstructorDelegationDiagnostic]? {
+        guard let bindings else { return nil }
+        let input: [UInt8] = kinds.map {
+            switch $0 {
+            case nil: 0
+            case .this: 1
+            case .super_: 2
+            }
+        }
+        var output = Array(repeating: UInt8.max, count: input.count)
+        let success = input.withUnsafeBufferPointer { kinds in
+            output.withUnsafeMutableBufferPointer { diagnostics in
+                bindings.computeConstructorDelegation(
+                    kinds.baseAddress, kinds.count, hasPrimarySyntax ? 1 : 0, hasSuperclass ? 1 : 0,
+                    diagnostics.baseAddress
+                )
+            }
+        }
+        guard success == 1 else { return nil }
+        let plan = output.compactMap(ConstructorDelegationDiagnostic.init(rawValue:))
+        return plan.count == output.count ? plan : nil
     }
 
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
