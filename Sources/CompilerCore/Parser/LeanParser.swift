@@ -126,6 +126,7 @@ enum LeanParser {
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
+        let klibIrIndex: WordPlan
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
@@ -358,6 +359,7 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
+                  let klibIrIndex = dlsym(handle, "kswiftk_lean_parser_klib_ir_index"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
@@ -407,6 +409,7 @@ enum LeanParser {
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
+                klibIrIndex: unsafeBitCast(klibIrIndex, to: WordPlan.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
@@ -576,6 +579,33 @@ enum LeanParser {
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
         encodeLEB128(value, encoder: \.encodeUnsignedLEB128)
+    }
+
+    enum KlibIrIndexResult {
+        case offsets([Int])
+        case invalidSize(Int)
+        case incompleteSizeHeader
+        case truncatedPayload
+    }
+
+    static func klibIrIndexOffsets(sizes: [Int], chunkSize: Int, headerSize: Int?) -> KlibIrIndexResult? {
+        guard let bindings else { return nil }
+        var input = [UInt64(chunkSize), headerSize.map(UInt64.init) ?? .max]
+        input.reserveCapacity(sizes.count + 2)
+        for size in sizes { input.append(UInt64(bitPattern: Int64(size))) }
+        var output = [UInt64](repeating: 0, count: input.count)
+        let count = input.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { output in
+                bindings.klibIrIndex(input.baseAddress!, input.count, output.baseAddress!, output.count)
+            }
+        }
+        switch (output[0], count) {
+        case (0, UInt64(output.count)): return .offsets(output.dropFirst().map(Int.init))
+        case (1, 2): return .invalidSize(Int(Int64(bitPattern: output[1])))
+        case (2, 1): return .incompleteSizeHeader
+        case (3, 1): return .truncatedPayload
+        default: return nil
+        }
     }
 
     static func signedLEB128(_ value: Int64) -> [UInt8]? {

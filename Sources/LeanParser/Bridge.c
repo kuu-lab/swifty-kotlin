@@ -164,6 +164,8 @@ extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t conte
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_KlibIrIndexFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_klib_ir_index_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -349,6 +351,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *signature_class_refs_result = initialize_ParserProofs_Runtime_SignatureClassRefsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(signature_class_refs_result);
     lean_dec_ref(signature_class_refs_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *klib_ir_index_result = initialize_ParserProofs_Runtime_KlibIrIndexFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(klib_ir_index_result);
+    lean_dec_ref(klib_ir_index_result);
     if (!ok) {
         return 0;
     }
@@ -765,6 +773,11 @@ uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t i
 uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_count,
                                           uint64_t *output, size_t capacity) {
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_read_plan_compute);
+}
+
+uint64_t kswiftk_lean_parser_klib_ir_index(const uint64_t *input, size_t input_count,
+                                          uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_klib_ir_index_compute);
 }
 
 typedef struct {
