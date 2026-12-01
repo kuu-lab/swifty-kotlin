@@ -37,6 +37,7 @@ enum LeanParser {
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -117,6 +118,7 @@ enum LeanParser {
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
+        let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
@@ -346,6 +348,7 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
+                  let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
@@ -392,6 +395,7 @@ enum LeanParser {
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
+                decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
@@ -758,6 +762,29 @@ enum LeanParser {
             }
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func decodeKotlinMetadata(_ chunks: [String], limit: Int) -> [UInt8]? {
+        guard let bindings else { return nil }
+        let budget = max(limit, 0)
+        var units: [UInt16] = []
+        for chunk in chunks {
+            for unit in chunk.utf16 {
+                // The first code unit can be a marker outside the payload budget.
+                guard units.count <= budget else { return nil }
+                units.append(unit)
+            }
+        }
+        let firstChunkNonempty: UInt8 = chunks.first?.isEmpty == false ? 1 : 0
+        var output = Array(repeating: UInt8(0), count: min(units.count, budget))
+        let count = units.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { bytes in
+                bindings.decodeKotlinMetadata(input.baseAddress, input.count, firstChunkNonempty, budget,
+                                              bytes.baseAddress, bytes.count)
+            }
+        }
+        guard count <= UInt(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
 

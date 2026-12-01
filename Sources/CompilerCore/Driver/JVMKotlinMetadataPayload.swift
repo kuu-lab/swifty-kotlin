@@ -1042,33 +1042,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     private func decodedData(limit: Int) throws -> [UInt8] {
-        let marker = data1.first?.utf16.first
-        let rawBytes = marker == 0
-        let hasMarker = rawBytes || marker == 0xFFFF
-        var bytes: [UInt8] = []
-        var buffer: UInt16 = 0
-        var bits = 0
-        var unitCount = 0
-        for (index, chunk) in data1.enumerated() {
-            let units = chunk.utf16
-            for unit in units.dropFirst(index == 0 && hasMarker ? 1 : 0) {
-                guard unitCount < limit else { throw JVMClassReader.Invalid() }
-                unitCount += 1
-                if rawBytes {
-                    guard let byte = UInt8(exactly: unit) else { throw JVMClassReader.Invalid() }
-                    bytes.append(byte)
-                } else {
-                    guard unit <= 0x7F else { throw JVMClassReader.Invalid() }
-                    buffer |= ((unit + 0x7F) & 0x7F) << bits
-                    bits += 7
-                    if bits >= 8 {
-                        bytes.append(UInt8(truncatingIfNeeded: buffer))
-                        buffer >>= 8
-                        bits -= 8
-                    }
-                }
-            }
-        }
+        guard let bytes = LeanParser.decodeKotlinMetadata(data1, limit: limit) else { throw JVMClassReader.Invalid() }
         return bytes
     }
 }
