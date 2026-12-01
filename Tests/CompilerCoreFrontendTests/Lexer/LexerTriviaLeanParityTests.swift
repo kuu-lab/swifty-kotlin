@@ -12,10 +12,17 @@ struct LexerTriviaLeanParityTests {
         " /* outer /* inner */ tail *//**/next", "first \r\n/* outer /* inner */",
         "\"${  /* block */ 1 // comment\r\n + 2 }\"", " \t // 日本語\r\nβ | /",
         "first // trailing trivia", "first /*/", "first\u{0000}third",
-        String(repeating: " \t\r\n", count: 1_024) + "//" + String(repeating: "a", count: 16_384) + "\nlast",
     ])
     func matchesSwiftTriviaScanner(source: String) throws {
         try requireLeanScanner()
+        expectParity(Data(source.utf8))
+    }
+
+    @Test
+    func matchesSwiftForLongTriviaRuns() throws {
+        try requireLeanScanner()
+        let source = String(repeating: " \t\r\n", count: 1_024)
+            + "//" + String(repeating: "a", count: 16_384) + "\nlast"
         expectParity(Data(source.utf8))
     }
 
