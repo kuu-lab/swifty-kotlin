@@ -55,7 +55,8 @@ extension WasmCodegenTests {
         ] + Array("Uncaught Kotlin exception: ".utf8) + [
             0, 0x41, 0x20, 0x0B, 1, 0x0A, // Fixed stderr newline
         ]
-        let section = try #require(wasmSection(11, in: bytes))
+        let dataSection = try wasmSection(11, in: bytes)
+        let section = try #require(dataSection)
         #expect(section.elementsEqual(expected))
         if let run = try runUnderNode(bytes) {
             #expect(run.status == 0)
