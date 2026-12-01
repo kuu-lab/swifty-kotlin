@@ -20,6 +20,25 @@ def selectorOf (kind slot0 slot1 : UInt64) : Option ParserProofs.VirtualCallPlan
   else
     none
 
+def selectorKind : ParserProofs.VirtualCallPlan.DispatchSelector → UInt64
+  | .vtable _ => 0
+  | .itable _ _ => 1
+  | .itableDynamic _ _ => 2
+
+def selectorSlot0 : ParserProofs.VirtualCallPlan.DispatchSelector → UInt64
+  | .vtable slot => UInt64.ofNat slot
+  | .itable interfaceSlot _ => UInt64.ofNat interfaceSlot
+  | .itableDynamic interfaceType _ => UInt64.ofNat interfaceType
+
+def selectorSlot1 : ParserProofs.VirtualCallPlan.DispatchSelector → UInt64
+  | .vtable _ => 0
+  | .itable _ methodSlot => UInt64.ofNat methodSlot
+  | .itableDynamic _ methodSlot => UInt64.ofNat methodSlot
+
+def encodeThrownChannelPosition : Option Nat → UInt64
+  | none => 0
+  | some position => UInt64.ofNat (position + 1)
+
 def writeAll (context : USize) (values : List UInt64) : IO Unit := do
   for value in values do
     writeOutput context value
@@ -37,7 +56,13 @@ def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   | some selector =>
       let plan := ParserProofs.VirtualCallPlan.plan argumentCount.toNat selector appendThrown
       let positions := plan.argumentPositions.map UInt64.ofNat
-      writeAll context ([argumentCount, kind, slot0, slot1, if appendThrown then 1 else 0] ++ positions)
+      writeAll context ([
+        UInt64.ofNat plan.argumentPositions.length,
+        selectorKind plan.selector,
+        selectorSlot0 plan.selector,
+        selectorSlot1 plan.selector,
+        encodeThrownChannelPosition plan.thrownChannelPosition
+      ] ++ positions)
       return UInt64.ofNat (5 + positions.length)
 
 @[export kswiftk_lean_vcall_plan_compute]

@@ -31,17 +31,39 @@ public enum LeanVirtualCallPlanner {
         public let thrownChannelPosition: Int?
     }
 
+    private static func decodedDispatch(kind: UInt64, slot0: UInt64, slot1: UInt64) -> Dispatch? {
+        switch kind {
+        case 0:
+            guard let slot = Int(exactly: slot0) else { return nil }
+            return .vtable(slot: slot)
+        case 1:
+            guard let interfaceSlot = Int(exactly: slot0),
+                  let methodSlot = Int(exactly: slot1)
+            else { return nil }
+            return .itable(interfaceSlot: interfaceSlot, methodSlot: methodSlot)
+        case 2:
+            guard let methodSlot = Int(exactly: slot1) else { return nil }
+            return .itableDynamic(interfaceType: Int64(bitPattern: slot0), methodSlot: methodSlot)
+        default:
+            return nil
+        }
+    }
+
     public static func plan(argumentCount: Int, dispatch: Dispatch, appendThrownChannel: Bool) -> Plan? {
         guard argumentCount >= 0, let encoded = dispatch.encoded else { return nil }
         let input: [UInt64] = [UInt64(argumentCount), encoded.kind, encoded.slot0, encoded.slot1, appendThrownChannel ? 1 : 0]
         guard let output = LeanParser.virtualCallPlan(input, argumentCount: argumentCount),
               output.count == 5 + argumentCount,
               output[0] == UInt64(argumentCount),
-              output[1] == encoded.kind,
-              output[2] == encoded.slot0,
-              output[3] == encoded.slot1,
-              output[4] == (appendThrownChannel ? 1 : 0)
+              let decodedDispatch = decodedDispatch(kind: output[1], slot0: output[2], slot1: output[3])
         else { return nil }
+        let thrownChannelPosition: Int?
+        if output[4] == 0 {
+            thrownChannelPosition = nil
+        } else {
+            guard let encodedPosition = Int(exactly: output[4]), encodedPosition > 0 else { return nil }
+            thrownChannelPosition = encodedPosition - 1
+        }
         var positions: [Int] = []
         positions.reserveCapacity(argumentCount)
         for word in output.dropFirst(5) {
@@ -50,9 +72,9 @@ public enum LeanVirtualCallPlanner {
         }
         guard positions == Array(0 ..< argumentCount) else { return nil }
         return Plan(
-            dispatch: dispatch,
+            dispatch: decodedDispatch,
             argumentPositions: positions,
-            thrownChannelPosition: appendThrownChannel ? argumentCount : nil
+            thrownChannelPosition: thrownChannelPosition
         )
     }
 }
