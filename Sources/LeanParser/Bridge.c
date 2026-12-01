@@ -2,6 +2,7 @@
 #include <pthread.h>
 
 typedef uint32_t (*read_token_fn)(void *, size_t);
+typedef uint32_t (*classify_template_scalar_fn)(const uint8_t *, size_t);
 typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
@@ -51,6 +52,9 @@ extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_TemplateIdentifierFFI(uint8_t builtin, lean_object *world);
+extern size_t kswiftk_lean_template_identifier_scan(size_t context, size_t count);
+extern size_t kswiftk_lean_template_identifier_scalar_width(uint32_t scalar, uint8_t is_start);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
@@ -204,6 +208,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(symbol_recognition_result);
     lean_dec_ref(symbol_recognition_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *template_identifier_result = initialize_ParserProofs_Runtime_TemplateIdentifierFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(template_identifier_result);
+    lean_dec_ref(template_identifier_result);
     if (!ok) {
         return 0;
     }
@@ -469,6 +479,30 @@ uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
         return UINT64_MAX;
     }
     return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
+}
+
+typedef struct {
+    const uint8_t *bytes;
+    size_t count;
+    classify_template_scalar_fn classify;
+} template_identifier_input;
+
+uint32_t kswiftk_lean_template_scalar_at(size_t context, size_t index) {
+    const template_identifier_input *input = (const template_identifier_input *)context;
+    if (index >= input->count) return 0;
+    uint8_t byte = input->bytes[index];
+    if (byte < 0x80) return byte;
+    return input->classify(input->bytes + index, input->count - index);
+}
+
+size_t kswiftk_lean_parser_template_identifier(const uint8_t *bytes, size_t count,
+                                               uint8_t mode, classify_template_scalar_fn classify) {
+    if (count == 0) return 0;
+    if (!prepare_thread()) return SIZE_MAX;
+    template_identifier_input input = { .bytes = bytes, .count = count, .classify = classify };
+    if (mode == 0) return kswiftk_lean_template_identifier_scan((size_t)&input, count);
+    return kswiftk_lean_template_identifier_scalar_width(
+        kswiftk_lean_template_scalar_at((size_t)&input, 0), mode == 1);
 }
 
 uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {

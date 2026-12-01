@@ -24,6 +24,10 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias ClassifyTemplateScalar = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32
+    private typealias ScanTemplateIdentifier = @convention(c) (
+        UnsafePointer<UInt8>, Int, UInt8, ClassifyTemplateScalar
+    ) -> UInt
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -107,6 +111,7 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
+        let scanTemplateIdentifier: ScanTemplateIdentifier
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
@@ -338,6 +343,7 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
+                  let scanTemplateIdentifier = dlsym(handle, "kswiftk_lean_parser_template_identifier"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
@@ -386,6 +392,7 @@ enum LeanParser {
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
+                scanTemplateIdentifier: unsafeBitCast(scanTemplateIdentifier, to: ScanTemplateIdentifier.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
@@ -492,6 +499,36 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
+
+    enum TemplateIdentifierScan: UInt8 {
+        case name = 0
+        case startScalar = 1
+        case continuationScalar = 2
+    }
+
+    private static let classifyTemplateScalar: ClassifyTemplateScalar = { bytes, count in
+        // Match the lexer's UTF-8 replacement behavior for malformed input.
+        let prefix = UnsafeBufferPointer(start: bytes, count: min(4, count))
+        guard let scalar = String(decoding: prefix, as: UTF8.self).unicodeScalars.first else { return 0 }
+        let properties = scalar.properties
+        let startFlag: UInt32 = properties.isIDStart ? 1 << 21 : 0
+        let continuationFlag: UInt32 = properties.isIDContinue ? 1 << 22 : 0
+        return scalar.value | startFlag | continuationFlag
+    }
+
+    static func templateIdentifierWidth(in bytes: Data, at start: Int, mode: TemplateIdentifierScan) -> Int? {
+        guard let bindings else { return nil }
+        guard bytes.indices.contains(start) else { return 0 }
+        return bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+            let index = start - bytes.startIndex
+            let remaining = buffer.count - index
+            let width = bindings.scanTemplateIdentifier(
+                buffer.bindMemory(to: UInt8.self).baseAddress! + index, remaining, mode.rawValue, classifyTemplateScalar
+            )
+            guard width <= UInt(remaining) else { return nil }
+            return Int(width)
+        }
     }
 
     static func gcRootFrameSlots(
