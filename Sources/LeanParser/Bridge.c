@@ -51,6 +51,7 @@ extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_BacktickedIdentifierFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
@@ -101,6 +102,7 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
 extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
                                                            uint8_t third, uint8_t fourth,
                                                            uint8_t fifth, uint8_t count);
+extern uint64_t kswiftk_lean_backticked_identifier_scan(size_t context, size_t count);
 extern lean_object *kswiftk_lean_stackmap_frames_compute(size_t context, uint64_t count,
                                                         lean_object *world);
 
@@ -204,6 +206,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *symbol_recognition_result = initialize_ParserProofs_Runtime_SymbolRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(symbol_recognition_result);
     lean_dec_ref(symbol_recognition_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *backticked_identifier_result = initialize_ParserProofs_Runtime_BacktickedIdentifierFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(backticked_identifier_result);
+    lean_dec_ref(backticked_identifier_result);
     if (!ok) {
         return 0;
     }
@@ -469,6 +477,18 @@ uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
         return UINT64_MAX;
     }
     return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
+}
+
+uint8_t kswiftk_lean_backticked_identifier_byte_at(size_t context, size_t offset) {
+    return ((const uint8_t *)context)[offset];
+}
+
+uint64_t kswiftk_lean_parser_backticked_identifier(const uint8_t *body, size_t count) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    // The scan reads indices below count and does not retain the borrowed buffer.
+    return kswiftk_lean_backticked_identifier_scan((size_t)body, count);
 }
 
 uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {

@@ -2,12 +2,14 @@ import Foundation
 
 final class KotlinLexer {
     typealias SymbolRecognizer = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64?
+    typealias BacktickedIdentifierScanner = (Data, Int) -> (end: Int, needsDiagnostic: Bool)?
 
     let file: FileID
     let bytes: Data
     let interner: StringInterner
     let diagnostics: DiagnosticEngine
     let symbolRecognizer: SymbolRecognizer
+    let backtickedIdentifierScanner: BacktickedIdentifierScanner
 
     var offset: Int = 0
     var templateExpressionNestingDepth: Int = 0
@@ -15,13 +17,15 @@ final class KotlinLexer {
 
     init(
         file: FileID, source: Data, interner: StringInterner, diagnostics: DiagnosticEngine,
-        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol
+        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
+        backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier
     ) {
         self.file = file
         bytes = source
         self.interner = interner
         self.diagnostics = diagnostics
         self.symbolRecognizer = symbolRecognizer
+        self.backtickedIdentifierScanner = backtickedIdentifierScanner
     }
 
     func lexAll() -> [Token] {

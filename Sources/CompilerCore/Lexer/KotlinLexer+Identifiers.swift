@@ -65,21 +65,27 @@ extension KotlinLexer {
     }
 
     func scanBacktickedIdentifier(leadingTrivia: [TriviaPiece], start: Int) -> Token {
-        offset += 1
-        let bodyStart = offset
-        while offset < byteCount(), byte(at: offset) != 0x60 {
-            offset += 1
-        }
-        let body = text(from: bodyStart ..< min(offset, byteCount()))
-        if offset >= byteCount() {
+        let bodyStart = start + 1
+        let (end, needsDiagnostic) = backtickedIdentifierScanner(bytes, bodyStart)
+            ?? swiftFallbackBacktickedIdentifierEnd(bodyStart: bodyStart)
+        offset = end
+        let bodyEnd = needsDiagnostic ? end : end - 1
+        let body = text(from: bodyStart ..< bodyEnd)
+        if needsDiagnostic {
             diagnostics.error(
                 "KSWIFTK-LEX-0002",
                 "Unterminated backticked identifier.",
-                range: makeRange(start: start, end: byteCount())
+                range: makeRange(start: start, end: end)
             )
-        } else {
-            offset += 1
         }
-        return Token(kind: .backtickedIdentifier(interner.intern(body)), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
+        return Token(kind: .backtickedIdentifier(interner.intern(body)), range: makeRange(start: start, end: end), leadingTrivia: leadingTrivia)
+    }
+
+    private func swiftFallbackBacktickedIdentifierEnd(bodyStart: Int) -> (end: Int, needsDiagnostic: Bool) {
+        var end = bodyStart
+        while end < byteCount(), byte(at: end) != 0x60 {
+            end += 1
+        }
+        return end == byteCount() ? (end, true) : (end + 1, false)
     }
 }
