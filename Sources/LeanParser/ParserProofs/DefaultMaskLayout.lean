@@ -21,4 +21,11 @@ theorem mask_bit_width (index : Nat) : (maskBitOf index).2 < 32 := by
   simp
   exact Nat.mod_lt index (by omega)
 
+
+theorem mask_word_strictly_in_range (index paramCount : Nat) (h : index < paramCount) :
+    (maskBitOf index).1 < maskWordCount paramCount := by
+  unfold maskBitOf maskWordCount
+  simp
+  omega
+
 end ParserProofs
