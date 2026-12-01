@@ -76,6 +76,8 @@ extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t coun
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
                                                         size_t start, size_t end_index);
+extern uint8_t kswiftk_lean_step_delegate_braces(uint8_t flags, uint8_t previous, uint8_t current,
+                                                 uint8_t options);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
                                           uint8_t operation, size_t argument);
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
@@ -1007,6 +1009,14 @@ size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, 
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_parser_lookahead((size_t)&callbacks, count, start, operation, argument);
+}
+
+int32_t kswiftk_lean_parser_step_delegate_braces(uint8_t flags, uint8_t previous, uint8_t current,
+                                                uint8_t options) {
+    if (!prepare_thread()) {
+        return -1;
+    }
+    return kswiftk_lean_step_delegate_braces(flags, previous, current, options);
 }
 
 int32_t kswiftk_lean_parser_classify_before_newline(uint8_t kind) {

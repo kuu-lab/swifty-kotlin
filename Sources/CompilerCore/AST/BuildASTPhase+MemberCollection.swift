@@ -353,7 +353,7 @@ extension BuildASTPhase {
         var entries: [SuperTypeEntry] = []
         var current: [Token] = []
         var depth = BracketDepth()
-        var delegateBraceTracker = DelegateExpressionBraceTracker()
+        var delegateBraceTracker = LeanParser.DelegateExpressionBraceTracker(diagnostics: diagnostics)
         while index < tokens.count {
             let token = tokens[index]
             if depth.isAtTopLevel {

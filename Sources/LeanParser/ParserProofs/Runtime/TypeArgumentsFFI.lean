@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.DelegateBraces
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.WhereClauseScans
 

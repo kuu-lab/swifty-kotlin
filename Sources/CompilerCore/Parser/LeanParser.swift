@@ -86,7 +86,10 @@ enum LeanParser {
     private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
 
+    private typealias StepDelegateBraces = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> Int32
+
     private struct Bindings: Sendable {
+        let stepDelegateBraces: StepDelegateBraces
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
@@ -328,6 +331,7 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let stepDelegateBraces = dlsym(handle, "kswiftk_lean_parser_step_delegate_braces"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
@@ -362,6 +366,7 @@ enum LeanParser {
                 return nil
             }
             return Bindings(
+                stepDelegateBraces: unsafeBitCast(stepDelegateBraces, to: StepDelegateBraces.self),
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
@@ -1571,6 +1576,48 @@ enum LeanParser {
         return (consumed, result & 3 >= 2)
     }
 
+    struct DelegateExpressionBraceTracker {
+        private let diagnostics: DiagnosticEngine?
+        // Lean returns the tracker state in the low nibble and the stack edit in the high nibble.
+        private var state: UInt8 = 0
+        private var previous = TokenCode.other
+        private var markers: [Bool] = []
+
+        init(diagnostics: DiagnosticEngine?) {
+            self.diagnostics = diagnostics
+        }
+
+        mutating func note(_ kind: TokenKind, atTopLevel: Bool) {
+            guard state != 0 || (atTopLevel && kind == .softKeyword(.by)) else { return }
+            let current: TokenCode = kind == .keyword(.try) ? .tryKeyword : controlFlowTokenCode(kind)
+            let options: UInt8 = (atTopLevel ? 1 : 0) | (markers.last == true ? 2 : 0)
+            guard let result = bindings?.stepDelegateBraces(
+                state, UInt8(previous.rawValue), UInt8(current.rawValue), options
+            ), let next = UInt8(exactly: result) else {
+                reportUnavailable(diagnostics, at: nil)
+                return
+            }
+            switch next >> 4 {
+            case 1: _ = markers.popLast()
+            case 2: markers.append(false)
+            case 3: markers.append(true)
+            default: break
+            }
+            state = next & 15
+            previous = current
+        }
+
+        mutating func reset() {
+            state = 0
+            previous = .other
+            markers.removeAll(keepingCapacity: true)
+        }
+
+        var commaEndsSupertypeEntry: Bool { state & 2 == 0 }
+
+        func braceContinuesDelegateExpression() -> Bool { state & 8 != 0 }
+    }
+
     private enum TokenCode: UInt32 {
         case other = 0, openAngle, closeAngle, at, dot, colon
         case openParen, closeParen, openBracket, closeBracket, openBrace, closeBrace
@@ -1587,7 +1634,7 @@ enum LeanParser {
         case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
-        case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case ifKeyword, forKeyword, whileKeyword, doKeyword, tryKeyword = 90
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {
