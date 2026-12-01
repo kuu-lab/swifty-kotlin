@@ -47,7 +47,13 @@ extension BuildASTPhase.ExpressionParser {
         // with no type before `->` is rejected by kotlinc. Without this the
         // brace falls through to statement parsing and reports a misleading
         // unresolved-name error for the body instead.
-        reportEmptyLambdaParamType(in: bodyTokens)
+        if let arrowIndex = LeanParser.emptyLambdaParamTypeArrowIndex(in: bodyTokens, diagnostics: diagnostics) {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0020",
+                "Expected type after ':'.",
+                range: bodyTokens[arrowIndex].range
+            )
+        }
 
         let bodyExpr = parseLambdaBody(bodySlice: bodyTokens[...], fallbackStart: openBrace.range.end)
         let range = SourceRange(start: start ?? openBrace.range.start, end: end)
@@ -588,26 +594,6 @@ extension BuildASTPhase.ExpressionParser {
             return false
         }
         return parsed.consumed == typeTokens.count
-    }
-
-    private func reportEmptyLambdaParamType(in tokens: [Token]) {
-        var depth = BuildASTPhase.BracketDepth()
-        var previous: Token?
-        for token in tokens {
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.arrow),
-               previous?.kind == .symbol(.colon)
-            {
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0020",
-                    "Expected type after ':'.",
-                    range: token.range
-                )
-                return
-            }
-            depth.track(token.kind)
-            previous = token
-        }
     }
 
     private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {

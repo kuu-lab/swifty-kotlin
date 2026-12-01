@@ -467,6 +467,12 @@ def functionParameterBoundaryFrom (context count start endIndex : USize) : UInt6
   | none => UInt64.ofNat 18446744073709551615
   | some boundary => (boundary.separator.toUInt64 <<< 32) ||| boundary.typeStart.toUInt64
 
+@[export kswiftk_lean_default_value_separator]
+def defaultValueSeparatorFrom (context count : USize) : UInt64 :=
+  match FunctionParameterBoundaries.defaultValueSeparator (callbackInput context count) 0 count.toNat with
+  | none => UInt64.ofNat 18446744073709551615
+  | some index => index.toUInt64
+
 @[export kswiftk_lean_can_start_type_arguments]
 def canStartFrom (context count start : USize) (hasAnchor : UInt8) : UInt8 :=
   if canStart (callbackInput context count) start.toNat (hasAnchor != 0) then 1 else 0
