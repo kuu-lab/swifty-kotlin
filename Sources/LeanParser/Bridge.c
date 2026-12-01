@@ -88,6 +88,8 @@ extern lean_object *kswiftk_lean_type_arguments(size_t context, size_t count, si
 extern lean_object *kswiftk_lean_genuine_declaration(size_t context, size_t count, size_t start,
                                                     uint8_t mode, uint32_t work_limit,
                                                     lean_object *world);
+extern lean_object *kswiftk_lean_block_dispatch(size_t context, size_t count, size_t start,
+                                                uint8_t flags, uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_parse_file(size_t context, size_t count, size_t start,
                                            uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_property_accessor(size_t context, size_t count, size_t start,
@@ -1075,6 +1077,19 @@ uint64_t kswiftk_lean_parser_declaration_prefix(void *state, read_token_fn read_
     };
     return unpack_scan_result(kswiftk_lean_genuine_declaration((size_t)&callbacks, count, start,
                                                              mode, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_block_dispatch(void *state, read_token_fn read_token,
+                                            record_cache_fn record_cache, report_budget_fn report_budget,
+                                            size_t count, size_t start, uint8_t flags, uint32_t work_limit) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {
+        .state = state, .read_token = read_token, .record_cache = record_cache, .report_budget = report_budget
+    };
+    return unpack_scan_result(kswiftk_lean_block_dispatch((size_t)&callbacks, count, start,
+                                                          flags, work_limit, lean_io_mk_world()));
 }
 
 uint64_t kswiftk_lean_parser_annotation_prefix(void *state, read_token_fn read_token,

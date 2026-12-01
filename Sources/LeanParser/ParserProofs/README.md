@@ -20,9 +20,10 @@ Nightly verification runs the same proof build.
 
 ## Reproduce the parser checks from CI
 
-Run these commands from the repository root to generate the type-argument
+Run this command from the repository root to generate the type-argument
 and function-parameter 791-case oracles and exercise the Swift parser with the
-bundled Lean library:
+bundled Lean library. Block dispatch also uses the type-argument corpus to
+compare the CST, diagnostics, and cursor with the previous Swift block loop:
 
 ```bash
 bash Scripts/check_lean.sh
