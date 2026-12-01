@@ -76,6 +76,7 @@ extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t inp
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
+extern uint8_t kswiftk_lean_type_ref_argument_step(uint8_t phase, uint8_t kind);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
                                                         size_t start, size_t end_index);
 extern uint8_t kswiftk_lean_step_delegate_braces(uint8_t flags, uint8_t previous, uint8_t current,
@@ -1014,6 +1015,13 @@ int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_can_start_type_arguments((size_t)&callbacks, count, start, has_anchor);
+}
+
+int32_t kswiftk_lean_parser_type_ref_argument_step(uint8_t phase, uint8_t kind) {
+    if (!prepare_thread()) {
+        return -1;
+    }
+    return kswiftk_lean_type_ref_argument_step(phase, kind);
 }
 
 uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token_fn read_token,

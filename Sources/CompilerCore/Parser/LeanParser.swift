@@ -17,6 +17,7 @@ enum LeanParser {
         ParseFileItem, EmitFileItem, Int, Int, UInt32
     ) -> UInt64
     private typealias CanStart = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8) -> Int32
+    private typealias TypeRefArgumentStep = @convention(c) (UInt8, UInt8) -> Int32
     private typealias FunctionParameterBoundary = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
@@ -106,6 +107,7 @@ enum LeanParser {
         let stepDelegateBraces: StepDelegateBraces
         let parseFile: ParseFile
         let canStart: CanStart
+        let typeRefArgumentStep: TypeRefArgumentStep
         let functionParameterBoundary: FunctionParameterBoundary
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
@@ -364,6 +366,7 @@ enum LeanParser {
             guard let initialize = dlsym(handle, "kswiftk_lean_parser_init"),
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
+                  let typeRefArgumentStep = dlsym(handle, "kswiftk_lean_parser_type_ref_argument_step"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
@@ -413,6 +416,7 @@ enum LeanParser {
                 stepDelegateBraces: unsafeBitCast(stepDelegateBraces, to: StepDelegateBraces.self),
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
+                typeRefArgumentStep: unsafeBitCast(typeRefArgumentStep, to: TypeRefArgumentStep.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
@@ -1391,6 +1395,43 @@ enum LeanParser {
         var appendImport: Bool { flags & 32 != 0 }
         var flushImports: Bool { flags & 64 != 0 }
         var rootKind: SyntaxKind { flags & 128 != 0 ? .script : .kotlinFile }
+    }
+
+    enum TypeRefArgumentPhase: UInt8 {
+        case opening = 0
+        case firstArgument = 1
+        case afterComma = 2
+        case afterArgument = 3
+    }
+
+    enum TypeRefArgumentAction: Int32 {
+        case reject = 0
+        case opened = 1
+        case close = 2
+        case comma = 3
+        case star = 4
+        case invariant = 5
+        case inProjection = 6
+        case outProjection = 7
+    }
+
+    static func typeRefArgumentAction(
+        for kind: TokenKind,
+        phase: TypeRefArgumentPhase,
+        diagnostics: DiagnosticEngine?,
+        range: SourceRange?
+    ) -> TypeRefArgumentAction? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        let kindCode = UInt8(truncatingIfNeeded: tokenCode(kind).rawValue)
+        let rawAction = bindings.typeRefArgumentStep(phase.rawValue, kindCode)
+        guard let action = TypeRefArgumentAction(rawValue: rawAction) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return action
     }
 
     private static func statementBoundaryScanCount(
