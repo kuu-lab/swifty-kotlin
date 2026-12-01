@@ -579,34 +579,86 @@ extension DataFlowSemaPhase {
         return methods.sorted(by: { $0.id.rawValue < $1.id.rawValue })
     }
 
+    @discardableResult
     static func assignPropertyAccessorVtableSlots(
         for nominalSymbol: SemanticSymbol,
         symbols: SymbolTable,
         inheritedVtable: [SymbolID: Int],
         vtableSlots: inout [SymbolID: Int],
         nextVtableSlot: inout Int
-    ) {
+    ) -> Bool {
         let ownAccessorProperties = orderedOwnAccessorProperties(
             for: nominalSymbol,
             symbols: symbols
         )
+        var entries: [(getterAccessor: SymbolID, setterAccessor: SymbolID?)] = []
+        var inputs: [LeanPropertyAccessorSlotPlanner.Input] = []
+        entries.reserveCapacity(ownAccessorProperties.count)
+        inputs.reserveCapacity(ownAccessorProperties.count)
         for property in ownAccessorProperties {
             let inheritedProperty = property.flags.contains(.overrideMember)
                 ? Self.findInheritedClassProperty(named: property.name, startingAt: nominalSymbol.id, symbols: symbols)
                 : nil
-
             let getterAccessor = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property.id)
+            let setterAccessor: SymbolID? = property.flags.contains(.mutable)
+                ? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property.id)
+                : nil
+            entries.append((getterAccessor: getterAccessor, setterAccessor: setterAccessor))
+            inputs.append(LeanPropertyAccessorSlotPlanner.Input(
+                mutable: property.flags.contains(.mutable),
+                inheritedGetterSlot: inheritedProperty.flatMap {
+                    inheritedVtable[SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: $0)]
+                },
+                inheritedSetterSlot: inheritedProperty.flatMap {
+                    inheritedVtable[SyntheticSymbolScheme.propertySetterAccessorSymbol(for: $0)]
+                }
+            ))
+        }
+
+        var plannedSlots: [SymbolID: Int] = [:]
+        var plannedNextSlot = nextVtableSlot
+        var planIsValid = false
+        if let plan = LeanPropertyAccessorSlotPlanner.plan(properties: inputs, startSlot: nextVtableSlot),
+           plan.assignments.count == entries.count,
+           plan.nextSlot >= nextVtableSlot {
+            planIsValid = true
+            plannedNextSlot = plan.nextSlot
+            for (entry, assignment) in zip(entries, plan.assignments) {
+                if entry.setterAccessor == nil, assignment.setterSlot != nil {
+                    planIsValid = false
+                    break
+                }
+                if entry.setterAccessor != nil, assignment.setterSlot == nil {
+                    planIsValid = false
+                    break
+                }
+                plannedSlots[entry.getterAccessor] = assignment.getterSlot
+                if let setterAccessor = entry.setterAccessor, let setterSlot = assignment.setterSlot {
+                    plannedSlots[setterAccessor] = setterSlot
+                }
+            }
+        }
+        if planIsValid {
+            vtableSlots.merge(plannedSlots) { _, new in new }
+            nextVtableSlot = plannedNextSlot
+            return true
+        }
+
+        for (property, entry) in zip(ownAccessorProperties, entries) {
+            let inheritedProperty = property.flags.contains(.overrideMember)
+                ? Self.findInheritedClassProperty(named: property.name, startingAt: nominalSymbol.id, symbols: symbols)
+                : nil
+
             if let inheritedProperty,
                let matchedSlot = inheritedVtable[SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: inheritedProperty)]
             {
-                vtableSlots[getterAccessor] = matchedSlot
+                vtableSlots[entry.getterAccessor] = matchedSlot
             } else {
-                vtableSlots[getterAccessor] = nextVtableSlot
+                vtableSlots[entry.getterAccessor] = nextVtableSlot
                 nextVtableSlot += 1
             }
 
-            guard property.flags.contains(.mutable) else { continue }
-            let setterAccessor = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property.id)
+            guard let setterAccessor = entry.setterAccessor else { continue }
             if let inheritedProperty,
                let matchedSlot = inheritedVtable[SyntheticSymbolScheme.propertySetterAccessorSymbol(for: inheritedProperty)]
             {
@@ -616,6 +668,7 @@ extension DataFlowSemaPhase {
                 nextVtableSlot += 1
             }
         }
+        return false
     }
 
     private static func orderedOwnAccessorProperties(
