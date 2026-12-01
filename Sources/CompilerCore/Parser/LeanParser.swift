@@ -24,6 +24,12 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias EmitZipEntry = @convention(c) (
+        UnsafeMutableRawPointer, UInt64, UInt64, UInt64, UInt64, UInt16, UInt32, UInt32
+    ) -> Void
+    private typealias DecodeZipDirectory = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UInt64, UInt64, UnsafeMutableRawPointer, EmitZipEntry, UnsafeMutablePointer<UInt64>
+    ) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -108,6 +114,7 @@ enum LeanParser {
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
+        let decodeZipDirectory: DecodeZipDirectory
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let controlFlowBlocks: ControlFlowBlocks
@@ -339,6 +346,7 @@ enum LeanParser {
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let decodeZipDirectory = dlsym(handle, "kswiftk_lean_parser_decode_zip_directory"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
@@ -387,6 +395,7 @@ enum LeanParser {
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                decodeZipDirectory: unsafeBitCast(decodeZipDirectory, to: DecodeZipDirectory.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
@@ -545,6 +554,59 @@ enum LeanParser {
             offset: parameterValues.count, totalCount: totalCount
         ) else { return nil }
         return (parameterSlots, expressionSlots)
+    }
+
+    private struct ZipDecodeOutput {
+        let bytes: UnsafeBufferPointer<UInt8>
+        var entries: [ZipArchive.Entry] = []
+
+        func name(from start: UInt64, to end: UInt64) -> String {
+            String(decoding: bytes[Int(start) ..< Int(end)], as: UTF8.self)
+        }
+    }
+
+    private static let emitZipEntry: EmitZipEntry = { context, nameStart, nameEnd, dataStart, dataEnd,
+        method, crc, uncompressedSize in
+        let output = context.assumingMemoryBound(to: ZipDecodeOutput.self)
+        let name = output.pointee.name(from: nameStart, to: nameEnd)
+        output.pointee.entries.append(ZipArchive.Entry(
+            name: name, compressionMethod: method, uncompressedSize: Int(uncompressedSize),
+            crc32: crc, dataRange: Int(dataStart) ..< Int(dataEnd)
+        ))
+    }
+
+    static func decodeZipDirectory(
+        _ bytes: [UInt8], maximumEntryBytes: Int, maximumTotalBytes: Int
+    ) throws -> [ZipArchive.Entry] {
+        guard let bindings else { throw zipDecoderUnavailable }
+        return try bytes.withUnsafeBufferPointer { input in
+            var output = ZipDecodeOutput(bytes: input)
+            return try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 2) { errorName in
+                let status = withUnsafeMutablePointer(to: &output) { state in
+                    bindings.decodeZipDirectory(
+                        input.baseAddress, input.count, UInt64(bitPattern: Int64(maximumEntryBytes)),
+                        UInt64(bitPattern: Int64(maximumTotalBytes)), state, emitZipEntry, errorName.baseAddress!
+                    )
+                }
+                switch status {
+                case 0: return output.entries
+                case 1: throw KlibFormatError.notAZipArchive
+                case 2: throw KlibFormatError.truncatedArchive
+                case 3: throw KlibFormatError.unsupportedMultiDisk
+                case 4: throw KlibFormatError.unsupportedZip64
+                case 5: throw KlibFormatError.corruptLocalHeader(output.name(from: errorName[0], to: errorName[1]))
+                case 6:
+                    let name = output.name(from: errorName[0], to: errorName[1])
+                    throw KlibFormatError.archiveExpansionLimit("entry '\(name)' exceeds \(maximumEntryBytes) bytes")
+                case 7: throw KlibFormatError.archiveExpansionLimit("archive exceeds \(maximumTotalBytes) bytes")
+                default: throw zipDecoderUnavailable
+                }
+            }
+        }
+    }
+
+    private static var zipDecoderUnavailable: KlibFormatError {
+        .unreadableContainer("Unable to run the bundled Lean ZIP decoder. Build it with Scripts/build_lean.sh.")
     }
 
     private static func encodeLEB128(
