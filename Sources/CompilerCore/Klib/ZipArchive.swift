@@ -25,6 +25,10 @@ package struct ZipArchive: Sendable {
     }
 
     package init(bytes: [UInt8]) throws {
+        try self.init(bytes: bytes, maximumEntryBytes: 256 * 1024 * 1024, maximumTotalBytes: 1024 * 1024 * 1024)
+    }
+
+    init(bytes: [UInt8], maximumEntryBytes: Int, maximumTotalBytes: Int) throws {
         self.bytes = bytes
 
         let eocdOffset = try ZipArchive.findEndOfCentralDirectory(in: bytes)
@@ -47,6 +51,7 @@ package struct ZipArchive: Sendable {
         var entries: [Entry] = []
         entries.reserveCapacity(totalEntries)
         var offsetsByName: [String: Int] = [:]
+        var totalUncompressedSize = 0
 
         for _ in 0 ..< totalEntries {
             guard directoryOffset + 46 <= bytes.count,
@@ -75,6 +80,15 @@ package struct ZipArchive: Sendable {
             }
             _ = flags
 
+            let uncompressedSize = Int(uncompressedSizeRaw)
+            guard uncompressedSize <= maximumEntryBytes else {
+                throw KlibFormatError.archiveExpansionLimit("entry '\(name)' exceeds \(maximumEntryBytes) bytes")
+            }
+            guard uncompressedSize <= maximumTotalBytes - totalUncompressedSize else {
+                throw KlibFormatError.archiveExpansionLimit("archive exceeds \(maximumTotalBytes) bytes")
+            }
+            totalUncompressedSize += uncompressedSize
+
             let dataOffset = try Self.localDataOffset(in: bytes, at: localHeaderOffset, name: name)
             let compressedSize = Int(compressedSizeRaw)
             guard dataOffset >= 0, dataOffset + compressedSize <= bytes.count else {
@@ -85,7 +99,7 @@ package struct ZipArchive: Sendable {
             entries.append(Entry(
                 name: name,
                 compressionMethod: method,
-                uncompressedSize: Int(uncompressedSizeRaw),
+                uncompressedSize: uncompressedSize,
                 crc32: crc,
                 dataRange: dataOffset ..< dataOffset + compressedSize
             ))
@@ -106,6 +120,11 @@ package struct ZipArchive: Sendable {
         let contents: [UInt8]
         switch entry.compressionMethod {
         case 0:
+            guard compressed.count == entry.uncompressedSize else {
+                throw KlibFormatError.sizeMismatch(
+                    "\(entry.name): \(compressed.count) != \(entry.uncompressedSize)"
+                )
+            }
             contents = Array(compressed)
         case 8:
             #if canImport(zlib)

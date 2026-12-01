@@ -89,7 +89,7 @@ enum AndroidPackaging {
         let zip = CommandRunner.resolveExecutable("zip", fallback: "/usr/bin/zip")
         try AndroidBuildTool.run(
             tool: "zip", executable: zip,
-            arguments: ["-q", "-0", unsignedAPK] + dexFiles,
+            arguments: apkZipArguments(archive: unsignedAPK, entries: dexFiles, store: true),
             currentDirectoryPath: dexDirectory.path,
             phaseTimer: phaseTimer, subPhaseName: "Android/add-dex"
         )
@@ -99,7 +99,7 @@ enum AndroidPackaging {
         if !javaResources.isEmpty {
             try AndroidBuildTool.run(
                 tool: "zip", executable: zip,
-                arguments: ["-q", unsignedAPK] + javaResources,
+                arguments: apkZipArguments(archive: unsignedAPK, entries: javaResources, store: false),
                 currentDirectoryPath: staging.path,
                 phaseTimer: phaseTimer, subPhaseName: "Android/add-resources"
             )
@@ -108,7 +108,7 @@ enum AndroidPackaging {
         if !nativeLibraries.isEmpty {
             try AndroidBuildTool.run(
                 tool: "zip", executable: zip,
-                arguments: ["-q", "-0", unsignedAPK] + nativeLibraries,
+                arguments: apkZipArguments(archive: unsignedAPK, entries: nativeLibraries, store: true),
                 currentDirectoryPath: staging.path,
                 phaseTimer: phaseTimer, subPhaseName: "Android/add-native-libraries"
             )
@@ -124,13 +124,20 @@ enum AndroidPackaging {
             )
         }
         let signedAPK = work.appendingPathComponent("app.apk").path
-        let signing = try signingArguments(options: options, phaseTimer: phaseTimer)
+        let signing = try signingInvocation(options: options, phaseTimer: phaseTimer)
         try AndroidBuildTool.run(
             tool: "apksigner", executable: apksigner,
-            arguments: ["sign"] + signing + ["--out", signedAPK, alignedAPK],
+            arguments: ["sign"] + signing.arguments + ["--out", signedAPK, alignedAPK],
+            signingEnvironment: signing.environment,
             phaseTimer: phaseTimer, subPhaseName: "Android/apksigner"
         )
         try installArtifact(from: signedAPK, to: options.outputPath)
+    }
+
+    static func apkZipArguments(archive: String, entries: [String], store: Bool) -> [String] {
+        var arguments = ["-q", "-nw"]
+        if store { arguments.append("-0") }
+        return arguments + [archive, "--"] + entries
     }
 
     private static func resolveToolchain(options: CompilerOptions) throws -> AndroidToolchain {
@@ -236,7 +243,7 @@ enum AndroidPackaging {
     }
 
     static func isPackagedJavaResource(_ name: String) -> Bool {
-        if name.hasSuffix(".class") || name.hasPrefix("/") || name.split(separator: "/").contains("..") {
+        if name.utf8.contains(0) || name.hasSuffix(".class") || name.hasPrefix("/") || name.split(separator: "/").contains("..") {
             return false
         }
         let components = name.split(separator: "/")
@@ -277,16 +284,20 @@ enum AndroidPackaging {
         return written
     }
 
-    private static func signingArguments(
+    static func signingInvocation(
         options: CompilerOptions,
         phaseTimer: PhaseTimer?
-    ) throws -> [String] {
+    ) throws -> (arguments: [String], environment: [String: String]) {
         let android = options.android
         let keystore = android.keystorePath
             ?? NSHomeDirectory() + "/.android/debug.keystore"
         let alias = android.keyAlias ?? "androiddebugkey"
         let storePassword = android.storePassword ?? "android"
         let keyPassword = android.keyPassword ?? storePassword
+        let environment = [
+            "KSWIFTK_APKSIGN_STORE_PASSWORD": storePassword,
+            "KSWIFTK_APKSIGN_KEY_PASSWORD": keyPassword,
+        ]
         let fileManager = FileManager.default
         if !fileManager.fileExists(atPath: keystore) {
             guard android.keystorePath == nil else {
@@ -296,23 +307,22 @@ enum AndroidPackaging {
             }
             try generateDebugKeystore(
                 path: keystore, alias: alias,
-                storePassword: storePassword, keyPassword: keyPassword,
+                signingEnvironment: environment,
                 phaseTimer: phaseTimer
             )
         }
-        return [
+        return ([
             "--ks", keystore,
             "--ks-key-alias", alias,
-            "--ks-pass", "pass:\(storePassword)",
-            "--key-pass", "pass:\(keyPassword)",
-        ]
+            "--ks-pass", "env:KSWIFTK_APKSIGN_STORE_PASSWORD",
+            "--key-pass", "env:KSWIFTK_APKSIGN_KEY_PASSWORD",
+        ], environment)
     }
 
     private static func generateDebugKeystore(
         path: String,
         alias: String,
-        storePassword: String,
-        keyPassword: String,
+        signingEnvironment: [String: String],
         phaseTimer: PhaseTimer?
     ) throws {
         let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
@@ -321,11 +331,12 @@ enum AndroidPackaging {
         try AndroidBuildTool.run(
             tool: "keytool", executable: keytool,
             arguments: [
-                "-genkeypair", "-keystore", path, "-storepass", storePassword,
-                "-keypass", keyPassword, "-alias", alias,
+                "-genkeypair", "-keystore", path, "-storepass:env", "KSWIFTK_APKSIGN_STORE_PASSWORD",
+                "-keypass:env", "KSWIFTK_APKSIGN_KEY_PASSWORD", "-alias", alias,
                 "-keyalg", "RSA", "-keysize", "2048", "-validity", "10950",
                 "-dname", "CN=Android Debug,O=Android,C=US",
             ],
+            signingEnvironment: signingEnvironment,
             phaseTimer: phaseTimer, subPhaseName: "Android/keytool"
         )
     }
