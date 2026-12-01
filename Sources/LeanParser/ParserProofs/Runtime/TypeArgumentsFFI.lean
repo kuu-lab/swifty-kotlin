@@ -1,6 +1,7 @@
 import ParserProofs.Runtime.BracketLiterals
 import ParserProofs.Runtime.DelegateBraces
 import ParserProofs.Runtime.FileLoop
+import ParserProofs.Runtime.TypeParameterScans
 import ParserProofs.Runtime.WhereClauseScans
 
 set_option warningAsError true
@@ -9,6 +10,10 @@ namespace TypeArguments.FFI
 
 @[extern "kswiftk_lean_parse_bracket_element"]
 opaque parseBracketElement (context index : USize) : IO UInt64
+
+@[extern "kswiftk_lean_process_type_parameter_event"]
+opaque processTypeParameterEvent
+    (context action index boundStart boundEnd metadata : USize) : IO UInt64
 
 def scanAccessorModifiers (input : Input) (index : Nat) (visibility : Bool) : Nat → Nat × Bool
   | 0 => (index, visibility)
@@ -227,5 +232,32 @@ def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do
   let input := callbackInput context count
   let result ← scanBracketLiteral input (parseBracketElementAt context input) start.toNat
   return ((result.endIndex - start.toNat) * 2 + (if result.accepted then 1 else 0)).toUInt64
+
+def typeParameterVarianceCode : TypeParameterVariance → Nat
+  | .invariant => 0
+  | .contravariant => 1
+  | .out => 2
+
+def emitTypeParameterEvent (context : USize) : TypeParameterEvent → IO UInt64
+  | .annotation start endIndex =>
+    processTypeParameterEvent context 0 start.toUSize endIndex.toUSize 0 0
+  | .parameter nameIndex bound variance isReified => do
+    let (boundStart, boundEnd, hasBound) := match bound with
+      | none => (0, 0, 0)
+      | some (start, endIndex) => (start, endIndex, 8)
+    let metadata := typeParameterVarianceCode variance + (if isReified then 4 else 0) + hasBound
+    processTypeParameterEvent context 1 nameIndex.toUSize boundStart.toUSize boundEnd.toUSize metadata.toUSize
+
+@[export kswiftk_lean_scan_type_parameter_declarations]
+def scanTypeParameterDeclarationsFrom (context count start : USize) : IO UInt64 := do
+  let input := callbackInput context count
+  let startIndex := start.toNat
+  if startIndex > input.count then return UInt64.ofNat 18446744073709551615
+  let (finalState, events) :=
+    scanTypeParameterEvents input { index := startIndex } (input.count - startIndex + 1)
+  if finalState.index != input.count then return UInt64.ofNat 18446744073709551615
+  for event in events do
+    if (← emitTypeParameterEvent context event) != 1 then return UInt64.ofNat 18446744073709551615
+  return finalState.index.toUInt64
 
 end TypeArguments.FFI
