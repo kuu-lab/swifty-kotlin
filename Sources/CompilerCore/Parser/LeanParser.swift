@@ -73,6 +73,7 @@ enum LeanParser {
     private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
     private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -104,6 +105,7 @@ enum LeanParser {
         let physicalRepr: PhysicalRepr
         let physicalFieldIndex: PhysicalFieldIndex
         let gcFrameExit: GCFrameExit
+        let coroutineResumeDecision: CoroutineResumeDecision
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -321,6 +323,7 @@ enum LeanParser {
                   let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
                   let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
+                  let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -354,7 +357,8 @@ enum LeanParser {
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
                 physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
-                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self)
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
             )
         }
         return nil
@@ -633,6 +637,12 @@ enum LeanParser {
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
+
+    static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.coroutineResumeDecision(flags)
+    }
+
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
         guard let bindings, input.count == 3 else { return nil }
