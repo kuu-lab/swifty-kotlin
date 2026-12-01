@@ -2,6 +2,13 @@ import CompilerCore
 
 extension NativeEmitter {
     final class FunctionEmissionContext {
+        struct SourceExternalSignature {
+            let parameters: [TypeID]
+            let returnType: TypeID
+            let physicalParameterKinds: [LeanExternalPhysicalSignaturePlanner.PhysicalKind]?
+            let physicalReturnKind: LeanExternalPhysicalSignaturePlanner.PhysicalKind?
+        }
+
         let emitter: NativeEmitter
 
         let function: KIRFunction
