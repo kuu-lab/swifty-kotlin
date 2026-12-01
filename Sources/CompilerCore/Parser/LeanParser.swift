@@ -31,6 +31,7 @@ enum LeanParser {
     private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
     private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -111,6 +112,7 @@ enum LeanParser {
         let virtualCallPlan: ComputeVirtualCallPlan
         let verificationTypeTag: ComputeVerificationTypeTag
         let valueClassCarrier: ComputeValueClassCarrier
+        let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
@@ -340,6 +342,7 @@ enum LeanParser {
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
                   let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
+                  let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
@@ -386,6 +389,7 @@ enum LeanParser {
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
                 valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
+                evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
@@ -407,6 +411,21 @@ enum LeanParser {
         }
         return nil
     }()
+
+    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
+        guard let bindings else {
+            preconditionFailure("Lean constant integer arithmetic is unavailable")
+        }
+        var output: UInt64 = 0
+        let status = bindings.evaluateConstantInteger(
+            width, operation, UInt64(bitPattern: lhs), UInt64(bitPattern: rhs), &output
+        )
+        switch status {
+        case 0: return nil
+        case 1: return Int64(bitPattern: output)
+        default: preconditionFailure("Unable to initialize Lean for constant integer arithmetic")
+        }
+    }
 
     static func computeCoroutineLiveness(
         successors: [[UInt]],

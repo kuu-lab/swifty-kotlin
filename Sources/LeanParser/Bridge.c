@@ -153,6 +153,9 @@ extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t conte
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_constant_integer_evaluate(uint8_t width, uint8_t op, uint64_t lhs,
+                                                           uint64_t rhs);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -356,8 +359,29 @@ int kswiftk_lean_parser_init(void) {
     lean_object *valueclass_read_result = initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(valueclass_read_result);
     lean_dec_ref(valueclass_read_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *integer_arithmetic_result = initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(integer_arithmetic_result);
+    lean_dec_ref(integer_arithmetic_result);
     lean_io_mark_end_initialization();
     return ok;
+}
+
+// Status: 0 = no value, 1 = value written, 2 = Lean thread unavailable.
+uint8_t kswiftk_lean_parser_constant_integer(uint8_t width, uint8_t op, uint64_t lhs, uint64_t rhs,
+                                             uint64_t *output) {
+    if (!prepare_thread()) {
+        return 2;
+    }
+    lean_object *result = kswiftk_lean_constant_integer_evaluate(width, op, lhs, rhs);
+    if (lean_is_scalar(result)) {
+        return 0;
+    }
+    *output = lean_unbox_uint64(lean_ctor_get(result, 0));
+    lean_dec(result);
+    return 1;
 }
 
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
