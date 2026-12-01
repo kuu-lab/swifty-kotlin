@@ -150,6 +150,8 @@ extern lean_object *kswiftk_lean_override_default_provider_compute(size_t contex
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_DeflateHuffmanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_deflate_huffman_compute(lean_object *lengths);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
@@ -314,6 +316,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *interface_method_selection_result = initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(interface_method_selection_result);
     lean_dec_ref(interface_method_selection_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *deflate_huffman_result = initialize_ParserProofs_Runtime_DeflateHuffmanFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(deflate_huffman_result);
+    lean_dec_ref(deflate_huffman_result);
     if (!ok) {
         return 0;
     }
@@ -1542,4 +1550,26 @@ uint64_t kswiftk_lean_parser_compose_mask_plan(const uint64_t *input, size_t inp
         return UINT64_MAX;
     }
     return encoded;
+}
+
+size_t kswiftk_lean_parser_deflate_huffman(const intptr_t *lengths, size_t count,
+                                         uint64_t *cells, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    lean_object *input = lean_alloc_array(count, count);
+    for (size_t i = 0; i < count; ++i) {
+        lean_array_set_core(input, i, lean_box_uint64((uint64_t)lengths[i]));
+    }
+    lean_object *output = kswiftk_lean_deflate_huffman_compute(input);
+    size_t size = lean_array_size(output);
+    if (size > capacity) {
+        lean_dec_ref(output);
+        return 0;
+    }
+    for (size_t i = 0; i < size; ++i) {
+        cells[i] = lean_unbox_uint64(lean_array_get_core(output, i));
+    }
+    lean_dec_ref(output);
+    return size;
 }
