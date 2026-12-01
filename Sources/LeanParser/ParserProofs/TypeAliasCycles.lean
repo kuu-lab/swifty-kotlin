@@ -202,20 +202,24 @@ private theorem verifiedRanks_iff_not_accessible {graph : Graph} {ranks : Array 
     · exact hRank
     · exact False.elim (inaccessible (positiveRank_accessible checked node valid (Nat.pos_of_ne_zero hRank)))
 
--- Check the worklist's certificate before using it as the diagnostic result.
-def detect (graph : Graph) : List Nat :=
+def detectWithWorklist (graph : Graph) : Option (List Nat) :=
   let ranks := candidateRanks graph
   if validRanks graph ranks then
-    (List.range graph.size).filter fun node => rankAt ranks node == 0
+    some ((List.range graph.size).filter fun node => rankAt ranks node == 0)
   else
-    detectByPeeling graph
+    none
+
+def detect (graph : Graph) : List Nat :=
+  match detectWithWorklist graph with
+  | some cyclic => cyclic
+  | none => detectByPeeling graph
 
 theorem detect_iff_not_accessible (graph : Graph) (node : Nat) (valid : node < graph.size) :
     node ∈ detect graph ↔ ¬ Acc (edge graph) node := by
-  rw [detect]
-  split
-  · rename_i checked
+  by_cases checked : validRanks graph (candidateRanks graph) = true
+  · simp only [detect, detectWithWorklist, checked, if_true]
     simpa [List.mem_range, valid] using verifiedRanks_iff_not_accessible checked node valid
-  · exact peeling_iff_not_accessible graph node valid
+  · simpa only [detect, detectWithWorklist, checked, if_false] using
+      peeling_iff_not_accessible graph node valid
 
 end ParserProofs.TypeAliasCycles
