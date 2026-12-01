@@ -45,7 +45,11 @@ extension InlineLoweringPass {
 
         func cleanupScopes(to destination: KIRExprID?) -> [ReturnScope] {
             let start = destination.flatMap { dest in scopes.lastIndex { $0.value == dest } }.map { $0 + 1 } ?? 0
-            return scopes.dropFirst(start).filter { $0.function == nil }
+            let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+                scopeIsFunction: scopes.map { $0.function != nil },
+                destinationPosition: start
+            )
+            return indices.map { scopes[$0] }
         }
 
         for instruction in body {
