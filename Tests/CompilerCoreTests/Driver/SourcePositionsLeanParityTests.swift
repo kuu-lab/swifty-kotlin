@@ -64,7 +64,7 @@ struct SourcePositionsLeanParityTests {
     func diagnosticRenderersPreserveScalarAndUTF16Columns() throws {
         let manager = SourceManager()
         let prefix = "// first\r\n\r\n/* 😀 */ "
-        let file = manager.addFile(path: "coordinates.kt", contents: Data((prefix + "#\r\n").utf8))
+        let file = manager.addFile(path: "coordinates.kt", contents: Data((prefix + "~\r\n").utf8))
         let offset = prefix.utf8.count
         let range = SourceRange(
             start: SourceLocation(file: file, offset: offset),

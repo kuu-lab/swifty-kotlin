@@ -7,7 +7,7 @@ extension ServerFlowTests {
     @Test
     func publishesUTF16DiagnosticRangeAfterCRLFAndBlankLine() throws {
         let uri = "file:///tmp/SourcePositions.kt"
-        let source = "// header\r\n\r\n/* 😀 */ #\r\n"
+        let source = "// header\r\n\r\n/* 😀 */ ~\r\n"
         let open = DidOpenTextDocumentParams(
             textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: source)
         )
