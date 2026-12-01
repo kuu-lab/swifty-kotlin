@@ -60,10 +60,7 @@ extension NativeEmitter.FunctionEmissionContext {
             _ = bindings.buildBr(builder, destination: continueBlock)
         } else {
             storeOutThrownIfNonNull(exceptionHandle, suffix: "len_npe_\(instructionIndex)")
-            emitGCFrameLeave(returning: exceptionHandle)
-            emitGCShadowPop(thrown: exceptionHandle)
-            emitRuntimeStackTraceExit()
-            _ = bindings.buildRet(builder, value: zeroReturnValue)
+            emitGCFrameExit(handoff: exceptionHandle, thrown: exceptionHandle, returnValue: zeroReturnValue)
         }
 
         currentBlock = okBlock
