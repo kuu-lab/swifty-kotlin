@@ -145,7 +145,10 @@ extension JVMProgramBuilder {
                 default: representation = nil
                 }
                 switch instruction {
-                case let .call(ref, arguments, output): code.append(.call(ref.suspendABI, Array(arguments.dropLast(ref.suspendDefaultMasks == 0 ? 0 : ref.suspendDefaultMasks + 1)) + [frame] + (ref.suspendDefaultMasks == 0 ? [] : Array(arguments.suffix(ref.suspendDefaultMasks + 1))), raw)); destination = output
+                case let .call(ref, arguments, output):
+                    let order = LeanSuspendArgumentReshapePlanner.authoritativeReshape(argCount: arguments.count, masks: ref.suspendDefaultMasks)
+                    let reshaped = order.map { $0 == arguments.count ? frame : arguments[$0] }
+                    code.append(.call(ref.suspendABI, reshaped, raw)); destination = output
                 case let .foreignCall(method, receiver, arguments, output): code.append(.foreignCall(method.suspendABI, receiver: receiver, arguments: arguments + [frame], result: raw)); destination = output
                 default: preconditionFailure("Expected suspension call")
                 }

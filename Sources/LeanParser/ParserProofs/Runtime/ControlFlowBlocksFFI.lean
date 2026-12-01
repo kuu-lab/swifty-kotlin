@@ -4,10 +4,10 @@ set_option warningAsError true
 
 namespace ParserProofs.Runtime.ControlFlowBlocksFFI
 
-@[extern "kswiftk_lean_control_flow_read_input"]
+@[extern "kswiftk_lean_word_plan_read_input"]
 opaque readInput (context : USize) (index : UInt64) : UInt64
 
-@[extern "kswiftk_lean_control_flow_write_output"]
+@[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 def inputAt (values : List UInt64) (index : Nat) : UInt64 :=
