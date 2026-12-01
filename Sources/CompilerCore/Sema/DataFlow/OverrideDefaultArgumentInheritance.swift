@@ -47,85 +47,69 @@ extension DataFlowSemaPhase {
         }
 
         var resolvedBase: [SymbolID: SymbolID] = [:]
-        var inProgress: Set<SymbolID> = []
 
         func matchingOverrideCandidates(of id: SymbolID) -> [SymbolID] {
             nearestOverriddenFunctionCandidates(of: id, symbols: symbols, types: types)
         }
 
-        // Diamond inheritance (`class C : A(), I` where both declare `f`)
-        // resolves to whichever matching candidate the BFS reaches first;
-        // Kotlin requires such a diamond to already agree on defaults (or the
-        // override to redeclare its own), so any two matches here are
-        // expected to carry the same effective flags.
-        //
-        // KUU-809: the transitive walk used to recurse once per intermediate
-        // override, so a crafted .kklib could spend a native stack frame per
-        // inheritance level. `frames` below is the explicit-stack equivalent:
-        // each frame is one in-flight evaluation (the function symbol plus a
-        // cursor into its candidate list), `pending` carries the next node to
-        // enter, and `result` the answer a completed frame hands to its
-        // parent — a nil answer resumes the parent's candidate scan, matching
-        // `let deeper = resolve(...) else continue` semantics.
-        func resolve(_ rootID: SymbolID) -> SymbolID? {
-            var frames: [(id: SymbolID, candidates: [SymbolID], nextIndex: Int)] = []
-            var result: SymbolID?
-            var pending: SymbolID? = rootID
-            while pending != nil || !frames.isEmpty {
-                if let id = pending {
-                    pending = nil
-                    if let cached = resolvedBase[id] {
-                        result = cached
-                        continue
-                    }
-                    if hasOwnDefault(id) {
-                        result = nil
-                        continue
-                    }
-                    guard inProgress.insert(id).inserted else {
-                        result = nil
-                        continue
-                    }
-                    frames.append((id, matchingOverrideCandidates(of: id), 0))
-                    continue
-                }
-
-                var frame = frames.removeLast()
-                if result != nil {
-                    inProgress.remove(frame.id)
-                    continue
-                }
-                var descended = false
-                while frame.nextIndex < frame.candidates.count {
-                    let candidateID = frame.candidates[frame.nextIndex]
-                    frame.nextIndex += 1
-                    if hasOwnDefault(candidateID) {
-                        result = candidateID
-                        break
-                    }
-                    if let candidate = symbols.symbol(candidateID),
-                       candidate.flags.contains(.overrideMember)
-                    {
-                        frames.append(frame)
-                        pending = candidateID
-                        descended = true
-                        break
-                    }
-                }
-                if !descended {
-                    inProgress.remove(frame.id)
-                }
-            }
-            return result
-        }
-
+        var roots: [SymbolID] = []
         for sym in functionSymbols where sym.flags.contains(.overrideMember) && !sym.flags.contains(.importedLibrary) {
             guard defaultArgFunctionNames.contains(sym.name) else { continue }
             if symbols.importedMemberIndexShape(for: sym.id)?.arity == 0 { continue }
             guard !hasOwnDefault(sym.id) else { continue }
-            if let base = resolve(sym.id) {
-                resolvedBase[sym.id] = base
+            roots.append(sym.id)
+        }
+
+        var indexOf: [SymbolID: Int] = [:]
+        var nodeList: [SymbolID] = []
+        var candidateIndices: [[Int]] = []
+        var nodeHasDefault: [Bool] = []
+        var nodeIsOverride: [Bool] = []
+
+        func intern(_ id: SymbolID) -> Int {
+            if let existing = indexOf[id] { return existing }
+            let index = nodeList.count
+            indexOf[id] = index
+            nodeList.append(id)
+            candidateIndices.append([])
+            nodeHasDefault.append(false)
+            nodeIsOverride.append(false)
+            return index
+        }
+
+        var queue = roots
+        var cursor = 0
+        while cursor < queue.count {
+            let id = queue[cursor]
+            cursor += 1
+            let index = intern(id)
+            guard candidateIndices[index].isEmpty else { continue }
+            nodeHasDefault[index] = hasOwnDefault(id)
+            nodeIsOverride[index] = symbols.symbol(id)?.flags.contains(.overrideMember) ?? false
+            let candidates = matchingOverrideCandidates(of: id)
+            var indices: [Int] = []
+            for candidate in candidates {
+                let candidateIndex = intern(candidate)
+                indices.append(candidateIndex)
+                if candidateIndices[candidateIndex].isEmpty, !queue.contains(candidate) {
+                    queue.append(candidate)
+                }
             }
+            candidateIndices[index] = indices
+        }
+
+        let graph = LeanOverrideDefaultProviderPlanner.Graph(
+            hasDefault: nodeHasDefault,
+            isOverride: nodeIsOverride,
+            candidates: candidateIndices
+        )
+        let rootIndices = queue.isEmpty ? [] : roots.map { intern($0) }
+        let resolution = LeanOverrideDefaultProviderPlanner.authoritativeResolve(
+            graph: graph, roots: rootIndices
+        )
+        for (position, root) in roots.enumerated() {
+            guard position < resolution.count, let hit = resolution[position] else { continue }
+            resolvedBase[root] = nodeList[hit]
         }
 
         for (overrideID, baseID) in resolvedBase {
