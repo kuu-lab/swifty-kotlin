@@ -766,7 +766,9 @@ enum LeanParser {
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
-        let unavailable = JVMFrontendError(message: "Unable to run the bundled Lean Kotlin metadata decoder.")
+        let unavailable = JVMFrontendError(
+            message: "Unable to run the bundled Lean Kotlin metadata decoder. \(runtimeRebuildInstructions)"
+        )
         guard let bindings else { throw unavailable }
         let budget = max(limit, 0)
         var units: [UInt16] = []
@@ -1395,10 +1397,12 @@ enum LeanParser {
         return result == 1
     }
 
+    private static let runtimeRebuildInstructions = "Build it with Scripts/build_lean.sh and rebuild the compiler."
+
     static func reportUnavailable(_ diagnostics: DiagnosticEngine?, at range: SourceRange?) {
         diagnostics?.error(
             "KSWIFTK-PARSE-0032",
-            "Unable to run the bundled Lean parser. Build it with Scripts/build_lean.sh and rebuild the compiler.",
+            "Unable to run the bundled Lean parser. \(runtimeRebuildInstructions)",
             range: range
         )
     }
