@@ -44,6 +44,7 @@ enum LeanParser {
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -137,6 +138,7 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
+        let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
@@ -378,6 +380,7 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
+                  let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
@@ -429,6 +432,7 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
+                decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
@@ -870,6 +874,35 @@ enum LeanParser {
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+    static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
+        let unavailable = JVMFrontendError(
+            message: "Unable to run the bundled Lean Kotlin metadata decoder. \(runtimeRebuildInstructions)"
+        )
+        guard let bindings else { throw unavailable }
+        let budget = max(limit, 0)
+        var units: [UInt16] = []
+        for chunk in chunks {
+            for unit in chunk.utf16 {
+                // The first code unit can be a marker outside the payload budget.
+                guard units.count <= budget else { return nil }
+                units.append(unit)
+            }
+        }
+        let firstChunkNonempty: UInt8 = chunks.first?.isEmpty == false ? 1 : 0
+        var output = Array(repeating: UInt8(0), count: min(units.count, budget))
+        let count = units.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { bytes in
+                bindings.decodeKotlinMetadata(
+                    input.baseAddress, input.count, firstChunkNonempty, budget, bytes.baseAddress, bytes.count
+                )
+            }
+        }
+        if count == UInt.max { return nil }
+        guard count <= UInt(output.count) else { throw unavailable }
+        output.removeLast(output.count - Int(count))
+        return output
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
@@ -1515,10 +1548,12 @@ enum LeanParser {
         return result == 1
     }
 
+    private static let runtimeRebuildInstructions = "Build it with Scripts/build_lean.sh and rebuild the compiler."
+
     static func reportUnavailable(_ diagnostics: DiagnosticEngine?, at range: SourceRange?) {
         diagnostics?.error(
             "KSWIFTK-PARSE-0032",
-            "Unable to run the bundled Lean parser. Build it with Scripts/build_lean.sh and rebuild the compiler.",
+            "Unable to run the bundled Lean parser. \(runtimeRebuildInstructions)",
             range: range
         )
     }

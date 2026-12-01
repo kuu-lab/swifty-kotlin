@@ -167,6 +167,9 @@ extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t conte
 extern lean_object *initialize_ParserProofs_MethodDescriptor(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_method_descriptor_ends(lean_obj_arg bytes);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_KotlinMetadataFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_kotlin_metadata_compute(size_t input, size_t count,
+                                                        uint8_t first_chunk_nonempty, size_t limit);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
 
@@ -370,6 +373,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *propaccessor_slots_result = initialize_ParserProofs_Runtime_PropertyAccessorSlotsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(propaccessor_slots_result);
     lean_dec_ref(propaccessor_slots_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *kotlin_metadata_result = initialize_ParserProofs_Runtime_KotlinMetadataFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(kotlin_metadata_result);
+    lean_dec_ref(kotlin_metadata_result);
     if (!ok) {
         return 0;
     }
@@ -1610,6 +1619,33 @@ uint64_t kswiftk_lean_parser_signature_class_refs(const uint64_t *input, size_t 
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint16_t kswiftk_lean_kotlin_metadata_read_unit(size_t input, size_t index) {
+    return ((const uint16_t *)input)[index];
+}
+
+size_t kswiftk_lean_parser_kotlin_metadata(const uint16_t *input, size_t count,
+                                         uint8_t first_chunk_nonempty, size_t limit,
+                                         uint8_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return SIZE_MAX - 1;
+    }
+    lean_object *result = kswiftk_lean_kotlin_metadata_compute((size_t)input, count, first_chunk_nonempty, limit);
+    if (lean_is_scalar(result)) {
+        return SIZE_MAX;
+    }
+    lean_object *bytes = lean_ctor_get(result, 0);
+    size_t size = lean_sarray_size(bytes);
+    if (size > capacity) {
+        lean_dec_ref(result);
+        return SIZE_MAX - 1;
+    }
+    if (size != 0) {
+        memcpy(output, lean_sarray_cptr(bytes), size);
+    }
+    lean_dec_ref(result);
+    return size;
 }
 
 typedef struct {
