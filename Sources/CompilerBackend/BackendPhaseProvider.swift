@@ -43,7 +43,7 @@ final class RuntimeLinkInputPrefetch: @unchecked Sendable {
                 let manifestURL = CodegenRuntimeSupport.runtimeSharedScratchRoot()
                     .appendingPathComponent(cacheKey, isDirectory: true)
                     .appendingPathComponent("objects-\(configuration.rawValue).manifest")
-                if !CodegenRuntimeSupport.manifestValidatedRuntimeObjectPaths(manifestURL: manifestURL).isEmpty {
+                if FileManager.default.fileExists(atPath: manifestURL.path) {
                     result = try? CodegenRuntimeSupport.runtimeLinkInputs(target: target, configuration: configuration)
                 }
             }
@@ -63,8 +63,11 @@ final class RuntimeLinkInputPrefetch: @unchecked Sendable {
         while let current = slot, current.target == target, current.configuration == configuration {
             if current.finished {
                 slot = nil
-                guard let result = current.result,
-                      result.objects.allSatisfy({ FileManager.default.fileExists(atPath: $0) })
+                guard let result = current.result else { return nil }
+                let manifestURL = CodegenRuntimeSupport.runtimeSharedScratchRoot()
+                    .appendingPathComponent(result.fingerprint, isDirectory: true)
+                    .appendingPathComponent("objects-\(configuration.rawValue).manifest")
+                guard CodegenRuntimeSupport.manifestValidatedRuntimeObjectPaths(manifestURL: manifestURL) == result.objects
                 else { return nil }
                 return result
             }
