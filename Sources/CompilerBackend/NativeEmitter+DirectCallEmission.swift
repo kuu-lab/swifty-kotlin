@@ -636,7 +636,7 @@ extension NativeEmitter.FunctionEmissionContext {
             calleeFunction = nil
         } else if NativeEmitter.isStringLengthAggregateAccessorName(calleeName), argumentValues.count == 1 {
             calleeFunction = declareExternalFunction(
-                named: "__kk_string_struct_get_length",
+                named: calleeName,
                 argumentCount: 1,
                 appendThrownChannel: false
             )
