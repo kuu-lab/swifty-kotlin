@@ -132,6 +132,9 @@ extension CoroutineLoweringPass {
         guard !instructions.isEmpty else {
             return []
         }
+        if let leanBlocks = leanControlFlowBlocks(instructions) {
+            return leanBlocks
+        }
 
         var labelToInstructionIndex: [Int32: Int] = [:]
         for (index, instruction) in instructions.enumerated() {
@@ -188,6 +191,97 @@ extension CoroutineLoweringPass {
         }
 
         return blocks
+    }
+
+    func leanControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock]? {
+        guard let input = controlFlowInput(instructions),
+              let output = LeanControlFlowBlockPlanner.plan(input),
+              output.count >= 2 + instructions.count,
+              let totalBlocks = Int(exactly: output[0]),
+              let edgeCount = Int(exactly: output[1]),
+              edgeCount <= (Int.max - 2 - instructions.count) / 2,
+              output.count == 2 + instructions.count + edgeCount * 2
+        else { return nil }
+
+        var assignments: [Int] = []
+        assignments.reserveCapacity(instructions.count)
+        for index in instructions.indices {
+            guard let assignment = Int(exactly: output[2 + index]) else { return nil }
+            assignments.append(assignment)
+        }
+        guard validateBlockAssignments(assignments, totalBlocks: totalBlocks) else { return nil }
+
+        var groupedIndexes: [[Int]] = Array(repeating: [], count: totalBlocks)
+        for (index, block) in assignments.enumerated() {
+            groupedIndexes[block].append(index)
+        }
+        var successorLists: [[Int]] = Array(repeating: [], count: totalBlocks)
+        let edgeBase = 2 + instructions.count
+        for edgeIndex in 0..<edgeCount {
+            guard let source = Int(exactly: output[edgeBase + edgeIndex * 2]),
+                  let target = Int(exactly: output[edgeBase + edgeIndex * 2 + 1]),
+                  source < totalBlocks, target < totalBlocks
+            else { return nil }
+            successorLists[source].append(target)
+        }
+
+        return groupedIndexes.enumerated().map { blockID, indexes in
+            CFGBlock(
+                instructions: indexes.map { index in
+                    IndexedInstruction(sourceIndex: index, instruction: instructions[index])
+                },
+                successors: successorLists[blockID]
+            )
+        }
+    }
+
+    private func controlFlowInput(_ instructions: [KIRInstruction]) -> [UInt64]? {
+        var input: [UInt64] = [UInt64(instructions.count)]
+        input.reserveCapacity(1 + instructions.count * 2)
+        for instruction in instructions {
+            let kind: UInt64
+            let target: Int32
+            switch instruction {
+            case let .label(label):
+                kind = 1
+                target = label
+            case let .jump(label):
+                kind = 2
+                target = label
+            case let .jumpIfEqual(_, _, label):
+                kind = 3
+                target = label
+            case let .jumpIfNotNull(_, label):
+                kind = 3
+                target = label
+            case .returnUnit, .returnValue, .returnIfEqual, .rethrow:
+                kind = 4
+                target = 0
+            default:
+                kind = 0
+                target = 0
+            }
+            guard target >= 0 else { return nil }
+            input.append(kind)
+            input.append(UInt64(bitPattern: Int64(target)))
+        }
+        return input
+    }
+
+    private func validateBlockAssignments(_ assignments: [Int], totalBlocks: Int) -> Bool {
+        guard totalBlocks == (assignments.last.map { $0 + 1 } ?? 0) else { return false }
+        var expectedNextBlock = 0
+        for (index, assignment) in assignments.enumerated() {
+            guard assignment >= 0, assignment < totalBlocks else { return false }
+            if index == 0 {
+                guard assignment == 0 else { return false }
+            } else if assignment == expectedNextBlock + 1 {
+                expectedNextBlock = assignment
+            } else {
+                guard assignment == expectedNextBlock else { return false }
+            }
+        }
+        return true
     }
 
     private func computeLeaders(
