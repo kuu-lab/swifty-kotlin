@@ -38,6 +38,14 @@ enum LeanParser {
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias SourceLineStarts = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
+    ) -> UnsafeMutablePointer<Int>?
+    private typealias SourceWindow = @convention(c) (
+        UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
+        UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
+    ) -> Int32
+    private typealias SourceColumn = @convention(c) (UnsafePointer<UInt8>?, Int, Int, UInt8) -> Int
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -119,6 +127,9 @@ enum LeanParser {
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
+        let sourceLineStarts: SourceLineStarts
+        let sourceWindow: SourceWindow
+        let sourceColumn: SourceColumn
         let inlineBudget: InlineBudget
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
@@ -349,6 +360,9 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
+                  let sourceLineStarts = dlsym(handle, "kswiftk_lean_source_line_starts"),
+                  let sourceWindow = dlsym(handle, "kswiftk_lean_source_window"),
+                  let sourceColumn = dlsym(handle, "kswiftk_lean_source_column"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
@@ -396,6 +410,9 @@ enum LeanParser {
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
+                sourceLineStarts: unsafeBitCast(sourceLineStarts, to: SourceLineStarts.self),
+                sourceWindow: unsafeBitCast(sourceWindow, to: SourceWindow.self),
+                sourceColumn: unsafeBitCast(sourceColumn, to: SourceColumn.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
@@ -411,6 +428,49 @@ enum LeanParser {
         }
         return nil
     }()
+
+    static func sourceLineStarts(_ contents: Data) -> [Int] {
+        guard let bindings else { preconditionFailure("Lean source positions are unavailable") }
+        return contents.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+            var count = 0
+            guard let starts = bindings.sourceLineStarts(
+                buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count, &count
+            ) else {
+                preconditionFailure("Lean could not build the source line index")
+            }
+            defer { free(starts) }
+            return Array(UnsafeBufferPointer(start: starts, count: count))
+        }
+    }
+
+    static func sourceWindow(
+        lineStarts: [Int], fileSize: Int, coordinate: Int, utf16Character: Int? = nil
+    ) -> (line: Int, bytes: Range<Int>) {
+        guard let bindings else { preconditionFailure("Lean source positions are unavailable") }
+        return lineStarts.withUnsafeBufferPointer { starts in
+            var line = 0
+            var start = 0
+            var stop = 0
+            let success = bindings.sourceWindow(
+                starts.baseAddress, starts.count, fileSize, coordinate,
+                utf16Character ?? 0, utf16Character == nil ? 0 : 1, &line, &start, &stop
+            )
+            precondition(success == 1, "Lean could not find the source line")
+            return (line, start ..< stop)
+        }
+    }
+
+    static func sourceColumn(_ text: String, utf16Character: Int? = nil) -> Int {
+        guard let bindings else { preconditionFailure("Lean source positions are unavailable") }
+        var text = text
+        return text.withUTF8 { bytes in
+            let result = bindings.sourceColumn(
+                bytes.baseAddress, bytes.count, utf16Character ?? 0, utf16Character == nil ? 0 : 1
+            )
+            precondition(result >= 0, "Lean could not convert the source column")
+            return result
+        }
+    }
 
     static func computeCoroutineLiveness(
         successors: [[UInt]],
