@@ -579,13 +579,14 @@ extension DataFlowSemaPhase {
         return methods.sorted(by: { $0.id.rawValue < $1.id.rawValue })
     }
 
+    @discardableResult
     static func assignPropertyAccessorVtableSlots(
         for nominalSymbol: SemanticSymbol,
         symbols: SymbolTable,
         inheritedVtable: [SymbolID: Int],
         vtableSlots: inout [SymbolID: Int],
         nextVtableSlot: inout Int
-    ) {
+    ) -> Bool {
         let ownAccessorProperties = orderedOwnAccessorProperties(
             for: nominalSymbol,
             symbols: symbols
@@ -640,7 +641,7 @@ extension DataFlowSemaPhase {
         if planIsValid {
             vtableSlots.merge(plannedSlots) { _, new in new }
             nextVtableSlot = plannedNextSlot
-            return
+            return true
         }
 
         for (property, entry) in zip(ownAccessorProperties, entries) {
@@ -667,6 +668,7 @@ extension DataFlowSemaPhase {
                 nextVtableSlot += 1
             }
         }
+        return false
     }
 
     private static func orderedOwnAccessorProperties(

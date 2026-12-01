@@ -85,7 +85,7 @@ struct PropertyAccessorSlotPlannerTests {
         var slots: [SymbolID: Int] = [:]
         var nextSlot = 2
 
-        DataFlowSemaPhase.assignPropertyAccessorVtableSlots(
+        let usedLeanPlan = DataFlowSemaPhase.assignPropertyAccessorVtableSlots(
             for: try #require(symbols.symbol(derived)),
             symbols: symbols,
             inheritedVtable: [baseGetter: 0, baseSetter: 1],
@@ -93,6 +93,7 @@ struct PropertyAccessorSlotPlannerTests {
             nextVtableSlot: &nextSlot
         )
 
+        #expect(usedLeanPlan)
         #expect(slots[derivedGetter] == 0)
         #expect(slots[derivedSetter] == 1)
         #expect(slots[freshGetter] == 2)
