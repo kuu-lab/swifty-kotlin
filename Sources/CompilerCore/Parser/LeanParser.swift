@@ -24,6 +24,19 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -37,11 +50,42 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
+    private typealias CoroutineLiveness = @convention(c) (
+        UnsafePointer<UInt>?, UnsafePointer<UInt>?,
+        UnsafePointer<UInt>?, UnsafePointer<UInt>?,
+        UnsafePointer<UInt>?, UnsafePointer<UInt>?,
+        UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?, UInt, UInt
+    ) -> UInt64
+
+    private struct FlatLivenessRows {
+        var offsets: [UInt] = [0]
+        var values: [UInt] = []
+
+        init(_ rows: [[UInt]]) {
+            for row in rows {
+                values.append(contentsOf: row)
+                offsets.append(UInt(values.count))
+            }
+        }
+    }
     private typealias GCRootFramePlan = @convention(c) (
         UnsafePointer<UInt32>?, Int,
         UnsafePointer<UInt32>?, Int,
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
+    private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
+    private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
+    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
+    private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
+    private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
+    private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
+
     private typealias MultiDollarInterpolation = @convention(c) (UInt, UInt, UInt8) -> UInt64
 
     enum MultiDollarInterpolationKind {
@@ -69,9 +113,36 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let multiDollarInterpolation: MultiDollarInterpolation
+        let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
         let gcRootFramePlan: GCRootFramePlan
-        let multiDollarInterpolation: MultiDollarInterpolation
+        let encodeUnsignedLEB128: EncodeLEB128
+        let encodeSignedLEB128: EncodeLEB128
+        let controlFlowBlocks: ControlFlowBlocks
+        let computeBlockNormalization: ComputeBlockNormalization
+        let gcRootClearance: GCRootClearance
+        let computeStackMapFrames: ComputeStackMapFrames
+        let virtualCallPlan: ComputeVirtualCallPlan
+        let verificationTypeTag: ComputeVerificationTypeTag
+        let valueClassCarrier: ComputeValueClassCarrier
+        let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
+        let defaultMaskLayout: ComputeDefaultMaskLayout
+        let composeMaskPlan: ComputeComposeMaskPlan
+        let overrideDefaultProvider: ComputeOverrideDefaultProvider
+        let interfaceMethodSelection: ComputeInterfaceMethodSelection
+        let signatureClassRefs: ComputeSignatureClassRefs
+        let inlineBudget: InlineBudget
+        let valueClassReadPlan: ValueClassReadPlan
+        let propertyAccessorSlots: PropertyAccessorSlots
+        let finallyCleanupPlan: FinallyCleanupPlan
+        let externalPhysicalSignature: ExternalPhysicalSignature
+        let physicalRepr: PhysicalRepr
+        let physicalFieldIndex: PhysicalFieldIndex
+        let gcFrameExit: GCFrameExit
+        let closureCaptureDecision: ClosureCaptureDecision
+        let coroutineResumeDecision: CoroutineResumeDecision
+        let nullAssertDecision: NullAssertDecision
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -272,9 +343,36 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let multiDollarInterpolation = dlsym(handle, "kswiftk_lean_parser_multi_dollar_interpolation"),
+                  let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
-                  let multiDollarInterpolation = dlsym(handle, "kswiftk_lean_parser_multi_dollar_interpolation"),
+                  let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
+                  let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
+                  let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
+                  let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
+                  let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
+                  let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
+                  let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
+                  let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
+                  let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
+                  let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
+                  let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
+                  let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
+                  let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
+                  let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
+                  let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
+                  let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
+                  let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
+                  let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
+                  let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
+                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
+                  let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
+                  let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
+                  let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
+                  let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -292,13 +390,139 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                multiDollarInterpolation: unsafeBitCast(multiDollarInterpolation, to: MultiDollarInterpolation.self),
+                coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
-                multiDollarInterpolation: unsafeBitCast(multiDollarInterpolation, to: MultiDollarInterpolation.self)
+                encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
+                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: ControlFlowBlocks.self),
+                computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
+                gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
+                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
+                virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
+                verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
+                valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
+                adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
+                defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
+                composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
+                overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
+                interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
+                signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
+                inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
+                propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
+                finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
+                externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
+                physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
+                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
+                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
+                closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
+                coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
+                nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self)
             )
         }
         return nil
     }()
+
+    static func computeCoroutineLiveness(
+        successors: [[UInt]],
+        uses: [[UInt]],
+        defs: [[UInt]],
+        variableCount: Int
+    ) -> (liveIn: [[UInt]], liveOut: [[UInt]])? {
+        guard let bindings,
+              let instructionCount = UInt(exactly: successors.count),
+              let variableCountWord = UInt(exactly: variableCount),
+              uses.count == successors.count,
+              defs.count == successors.count
+        else { return nil }
+        let successorRows = FlatLivenessRows(successors)
+        let useRows = FlatLivenessRows(uses)
+        let defRows = FlatLivenessRows(defs)
+        let (roundedVariableCount, additionOverflow) = variableCountWord.addingReportingOverflow(63)
+        guard !additionOverflow else { return nil }
+        guard let wordCount = Int(exactly: roundedVariableCount / 64) else { return nil }
+        let (outputCount, outputOverflow) = successors.count.multipliedReportingOverflow(by: wordCount)
+        guard !outputOverflow else { return nil }
+        var liveInWords = Array(repeating: UInt64(0), count: outputCount)
+        var liveOutWords = Array(repeating: UInt64(0), count: outputCount)
+        let result = successorRows.offsets.withUnsafeBufferPointer { successorOffsets in
+            successorRows.values.withUnsafeBufferPointer { successorValues in
+                useRows.offsets.withUnsafeBufferPointer { useOffsets in
+                    useRows.values.withUnsafeBufferPointer { useValues in
+                        defRows.offsets.withUnsafeBufferPointer { defOffsets in
+                            defRows.values.withUnsafeBufferPointer { defValues in
+                                liveInWords.withUnsafeMutableBufferPointer { liveIn in
+                                    liveOutWords.withUnsafeMutableBufferPointer { liveOut in
+                                        bindings.coroutineLiveness(
+                                            successorOffsets.baseAddress,
+                                            successorValues.baseAddress,
+                                            useOffsets.baseAddress,
+                                            useValues.baseAddress,
+                                            defOffsets.baseAddress,
+                                            defValues.baseAddress,
+                                            liveIn.baseAddress,
+                                            liveOut.baseAddress,
+                                            instructionCount,
+                                            variableCountWord
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard result == 1 else { return nil }
+        func decode(_ words: [UInt64]) -> [[UInt]] {
+            successors.indices.map { instruction in
+                (0 ..< variableCount).compactMap { variable in
+                    let wordOffset = instruction * wordCount
+                    let wordIndex = wordOffset + variable / 64
+                    let bitOffset = UInt64(variable % 64)
+                    let word = words[wordIndex]
+                    let mask = UInt64(1) << bitOffset
+                    return word & mask == 0 ? nil : UInt(variable)
+                }
+            }
+        }
+        return (decode(liveInWords), decode(liveOutWords))
+    }
+
+    static func multiDollarInterpolation(
+        requiredWidth: Int, consecutiveDollars: Int, followingByteKind: UInt8
+    ) -> MultiDollarInterpolationDecision? {
+        guard let bindings,
+              let required = UInt(exactly: requiredWidth),
+              let runLength = UInt(exactly: consecutiveDollars)
+        else {
+            return nil
+        }
+
+        let packed = bindings.multiDollarInterpolation(required, runLength, followingByteKind)
+        guard let literalDollars = Int(exactly: packed >> 2) else {
+            return nil
+        }
+        let kind: MultiDollarInterpolationKind
+        switch packed & 3 {
+        case 0: kind = .literal
+        case 1: kind = .expression
+        case 2: kind = .simpleName
+        default: return nil
+        }
+        let consumedLength: Int
+        switch kind {
+        case .expression: consumedLength = consecutiveDollars + 1
+        case .literal, .simpleName: consumedLength = consecutiveDollars
+        }
+        return MultiDollarInterpolationDecision(
+            kind: kind,
+            literalDollars: literalDollars,
+            consumedLength: consumedLength
+        )
+    }
 
     static func recognizeSymbol(
         _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
@@ -361,38 +585,303 @@ enum LeanParser {
         return (parameterSlots, expressionSlots)
     }
 
-    static func multiDollarInterpolation(
-        requiredWidth: Int, consecutiveDollars: Int, followingByteKind: UInt8
-    ) -> MultiDollarInterpolationDecision? {
-        guard let bindings,
-              let required = UInt(exactly: requiredWidth),
-              let runLength = UInt(exactly: consecutiveDollars)
-        else {
-            return nil
+    private static func encodeLEB128(
+        _ value: UInt64, encoder: (Bindings) -> EncodeLEB128
+    ) -> [UInt8]? {
+        guard let bindings else { return nil }
+        var bytes = Array(repeating: UInt8(0), count: 10)
+        let count = bytes.withUnsafeMutableBufferPointer { buffer in
+            encoder(bindings)(value, buffer.baseAddress!, buffer.count)
         }
-
-        let packed = bindings.multiDollarInterpolation(required, runLength, followingByteKind)
-        guard let literalDollars = Int(exactly: packed >> 2) else {
-            return nil
-        }
-        let kind: MultiDollarInterpolationKind
-        switch packed & 3 {
-        case 0: kind = .literal
-        case 1: kind = .expression
-        case 2: kind = .simpleName
-        default: return nil
-        }
-        let consumedLength: Int
-        switch kind {
-        case .expression: consumedLength = consecutiveDollars + 1
-        case .literal, .simpleName: consumedLength = consecutiveDollars
-        }
-        return MultiDollarInterpolationDecision(
-            kind: kind,
-            literalDollars: literalDollars,
-            consumedLength: consumedLength
-        )
+        guard bytes.indices.contains(count - 1) else { return nil }
+        return Array(bytes.prefix(count))
     }
+
+    static func gcRootClearancePlan(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
+        guard let bindings, candidateCount >= 0, candidateCount <= Int.max - 1 else { return nil }
+        var output = Array(repeating: UInt64.max, count: candidateCount + 1)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.gcRootClearance(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
+        encodeLEB128(value, encoder: \.encodeUnsignedLEB128)
+    }
+
+    static func signedLEB128(_ value: Int64) -> [UInt8]? {
+        encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
+    }
+
+    static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings, let instructionWord = input.first,
+              let instructionCount = Int(exactly: instructionWord),
+              instructionCount <= (Int.max - 2) / 5,
+              input.count == 1 + instructionCount * 2
+        else { return nil }
+        var output = Array(repeating: UInt64.max, count: 2 + instructionCount * 5)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.controlFlowBlocks(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func blockNormalizationPlan(kinds: [UInt8]) -> [Int]? {
+        guard let bindings else { return nil }
+        let inputKinds = kinds.isEmpty ? [UInt8(0)] : kinds
+        var output = Array(repeating: UInt64.max, count: kinds.count + 1)
+        let count = inputKinds.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { entries in
+                bindings.computeBlockNormalization(input.baseAddress!, kinds.count, entries.baseAddress!, entries.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(kinds.count + 1) else { return nil }
+        var plan: [Int] = []
+        plan.reserveCapacity(Int(count))
+        for rawEntry in output.prefix(Int(count)) {
+            guard rawEntry <= UInt64(kinds.count) else { return nil }
+            plan.append(Int(rawEntry))
+        }
+        return plan
+    }
+
+    static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
+        guard let bindings else { return nil }
+        if pcs.isEmpty { return [] }
+        var output = Array(repeating: UInt64.max, count: pcs.count * 2)
+        let count = pcs.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { frames in
+                bindings.computeStackMapFrames(input.baseAddress!, pcs.count, frames.baseAddress!, pcs.count)
+            }
+        }
+        guard count == pcs.count else { return nil }
+        var frames: [(pc: Int, delta: Int)] = []
+        frames.reserveCapacity(count)
+        for index in 0..<count {
+            let pc = output[index * 2]
+            let delta = output[index * 2 + 1]
+            guard pc <= UInt64(Int.max), delta <= UInt64(Int.max) else { return nil }
+            frames.append((pc: Int(pc), delta: Int(delta)))
+        }
+        return frames
+    }
+
+    static func propertyAccessorSlotPlan(_ input: [UInt64], propertyCount: Int) -> [UInt64]? {
+        guard let bindings, propertyCount >= 0 else { return nil }
+        var output = Array(repeating: UInt64.max, count: 1 + propertyCount * 2)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.propertyAccessorSlots(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+
+    static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(input.count, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func virtualCallPlan(_ input: [UInt64], argumentCount: Int) -> [UInt64]? {
+        guard let bindings, input.count == 5 else { return nil }
+        var output = Array(repeating: UInt64.max, count: argumentCount + 5)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.virtualCallPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
+        guard let bindings else { return nil }
+        let input: [UInt64] = [isHandlerSlot ? 1 : 0, uninitialized.map { UInt64(max($0, 0)) } ?? UInt64.max, isThis ? 1 : 0, UInt64(kind)]
+        var output = Array(repeating: UInt64.max, count: 2)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.verificationTypeTag(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count == 2 else { return nil }
+        return (tag: Int(output[0]), offset: Int(output[1]))
+    }
+
+    static func adaptedReferenceRouting(_ input: [UInt64], paramCount: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(paramCount, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.adaptedReferenceRouting(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func defaultMaskLayout(paramCount: Int, layoutCount: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        let input: [UInt64] = [UInt64(paramCount), UInt64(layoutCount)]
+        var output = Array(repeating: UInt64.max, count: max(1 + layoutCount * 2, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.defaultMaskLayout(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func composeMaskPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)?? {
+        guard let bindings else { return nil }
+        let input: [UInt64] = [UInt64(paramCount), hasDefault ? 1 : 0, UInt64(maskCount)]
+        var output = Array(repeating: UInt64.max, count: 2)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.composeMaskPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        if count == 0 { return .some(nil) }
+        guard count == 2 else { return nil }
+        return .some((changes: Int(output[0]), defaults: Int(output[1])))
+    }
+
+    static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(rootCount, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.overrideDefaultProvider(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func interfaceMethodSelection(_ input: [UInt64], keyCount: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(keyCount, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.interfaceMethodSelection(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func valueClassCarrier(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Int? {
+        guard let bindings else { return nil }
+        let input: [UInt64] = [nullable ? 1 : 0, underlyingIsReference ? 1 : 0, underlyingIsNullable ? 1 : 0]
+        var output = Array(repeating: UInt64.max, count: 1)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.valueClassCarrier(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count == 1 else { return nil }
+        return Int(output[0])
+    }
+
+    static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+    static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: 3)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.inlineBudget(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+
+    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalRepr(isStringStruct ? 1 : 0)
+    }
+
+    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.physicalFieldIndex(field)
+    }
+
+    static func externalPhysicalSignaturePlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
+        guard let bindings, outputCapacity >= 0 else { return nil }
+        var output = Array(repeating: UInt64.max, count: outputCapacity)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.externalPhysicalSignature(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+
+    static func nullAssertDecision(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.nullAssertDecision(flags)
+    }
+
+    static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.coroutineResumeDecision(flags)
+    }
+
+
+    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.closureCaptureDecision(flags)
+    }
+
+
+    static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
+        guard let bindings, input.count == 3 else { return nil }
+        var output = Array(repeating: UInt64.max, count: 7)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.gcFrameExit(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
+    }
+
+
+    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
+        guard let bindings else { return nil }
+        return bindings.valueClassReadPlan(flags)
+    }
+
 
     private enum LookaheadOperation: UInt8 {
         case angles, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
