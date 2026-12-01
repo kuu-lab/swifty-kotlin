@@ -151,6 +151,8 @@ extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_CharacterLiteralRecoveryFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_character_literal_recovery_from_bytes(size_t buffer, size_t count);
 extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, uint64_t input_count,
                                                               lean_object *world);
 
@@ -190,6 +192,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(type_arguments_result);
     lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *character_literal_result = initialize_ParserProofs_Runtime_CharacterLiteralRecoveryFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(character_literal_result);
+    lean_dec_ref(character_literal_result);
     if (!ok) {
         return 0;
     }
@@ -384,6 +392,15 @@ size_t kswiftk_lean_liveness_use_at(size_t context, size_t instruction, size_t o
     if (instruction >= callbacks->instruction_count ||
         ordinal >= kswiftk_lean_liveness_use_count(context, instruction)) return SIZE_MAX;
     return callbacks->use_values[callbacks->use_offsets[instruction] + ordinal];
+}
+
+uint8_t kswiftk_lean_character_literal_byte_at(size_t buffer, size_t index) {
+    return ((const uint8_t *)buffer)[index];
+}
+
+uint64_t kswiftk_lean_character_literal_recovery(const uint8_t *buffer, size_t count) {
+    if (!prepare_thread()) return UINT64_MAX;
+    return kswiftk_lean_character_literal_recovery_from_bytes((size_t)buffer, count);
 }
 
 size_t kswiftk_lean_liveness_def_count(size_t context, size_t instruction) {

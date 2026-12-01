@@ -24,6 +24,7 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias RecoverCharacterLiteral = @convention(c) (UnsafeRawPointer, Int) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -101,6 +102,7 @@ enum LeanParser {
         let scanGroup: ScanGroup
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
+        let recoverCharacterLiteral: RecoverCharacterLiteral
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
@@ -330,6 +332,7 @@ enum LeanParser {
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
+                  let recoverCharacterLiteral = dlsym(handle, "kswiftk_lean_character_literal_recovery"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
@@ -376,6 +379,7 @@ enum LeanParser {
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
+                recoverCharacterLiteral: unsafeBitCast(recoverCharacterLiteral, to: RecoverCharacterLiteral.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
@@ -480,6 +484,18 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
+
+    static func recoverCharacterLiteral(_ bytes: Data, at start: Int) -> (end: Int, closed: Bool)? {
+        guard let bindings, start >= 0, start < bytes.count else { return nil }
+        return bytes.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { return nil }
+            let count = buffer.count - start
+            let result = bindings.recoverCharacterLiteral(base.advanced(by: start), count)
+            let consumed = Int(result >> 1)
+            guard result != UInt64.max, consumed <= count else { return nil }
+            return (start + consumed, result & 1 != 0)
+        }
     }
 
     static func gcRootFrameSlots(
