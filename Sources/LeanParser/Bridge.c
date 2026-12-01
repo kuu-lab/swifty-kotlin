@@ -6,6 +6,7 @@ typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
+typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -16,6 +17,7 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
+    write_local_destructuring_fn write_local_destructuring;
 } parser_callbacks;
 
 typedef struct {
@@ -45,6 +47,9 @@ extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_local_destructuring(size_t context, size_t count, size_t after_keyword,
+                                                    uint8_t bare_full_form, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
@@ -326,6 +331,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *propaccessor_slots_result = initialize_ParserProofs_Runtime_PropertyAccessorSlotsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(propaccessor_slots_result);
     lean_dec_ref(propaccessor_slots_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *local_destructuring_result = initialize_ParserProofs_Runtime_LocalDestructuringFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(local_destructuring_result);
+    lean_dec_ref(local_destructuring_result);
     if (!ok) {
         return 0;
     }
@@ -998,6 +1009,25 @@ uint64_t kswiftk_lean_parser_function_parameter_boundary(void *state, read_token
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token};
     return kswiftk_lean_function_parameter_boundary((size_t)&callbacks, count, start, end_index);
+}
+
+lean_object *kswiftk_lean_write_local_destructuring(size_t context, size_t first, size_t second,
+                                                  size_t third, lean_object *world) {
+    (void)world;
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    callbacks->write_local_destructuring(callbacks->state, first, second, third);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_local_destructuring(void *state, read_token_fn read_token,
+                                                write_local_destructuring_fn write_row, size_t count,
+                                                size_t after_keyword, uint8_t bare_full_form) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token, .write_local_destructuring = write_row};
+    return unpack_scan_result(kswiftk_lean_local_destructuring((size_t)&callbacks, count, after_keyword,
+                                                            bare_full_form, lean_io_mk_world()));
 }
 
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,

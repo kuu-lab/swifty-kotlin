@@ -20,6 +20,10 @@ enum LeanParser {
     private typealias FunctionParameterBoundary = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
+    private typealias WriteLocalDestructuring = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void
+    private typealias ScanLocalDestructuring = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, WriteLocalDestructuring, Int, Int, UInt8
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
@@ -90,6 +94,7 @@ enum LeanParser {
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
+        let localDestructuring: ScanLocalDestructuring
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -189,6 +194,63 @@ enum LeanParser {
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         let token = tokens[index]
         return tokenCode(token.kind).rawValue | (token.kind.isLabelName ? 512 : 0)
+    }
+
+    struct LocalDestructuringPlan: Equatable {
+        struct Entry: Equatable {
+            let name: Int?
+            let property: Int?
+            let isMutable: Bool?
+        }
+
+        let opening: Int
+        let closing: Int
+        let initializerStart: Int
+        var entries: [Entry] = []
+    }
+
+    private struct LocalDestructuringState {
+        let tokens: [Token]
+        let interner: StringInterner
+        var plan: LocalDestructuringPlan?
+    }
+
+    // Token codes match LocalDestructuringFFI.decode. Only a plain `_` is a discard.
+    private static let readLocalDestructuringToken: ReadToken = { state, index in
+        let state = state.assumingMemoryBound(to: LocalDestructuringState.self)
+        guard state.pointee.tokens.indices.contains(index) else { return 0 }
+        switch state.pointee.tokens[index].kind {
+        case .missing: return 1
+        case let .identifier(name): return state.pointee.interner.resolve(name) == "_" ? 3 : 2
+        case .keyword(.val): return 4
+        case .keyword(.var): return 5
+        case .backtickedIdentifier, .keyword, .softKeyword: return 2
+        case .symbol(.comma): return 6
+        case .symbol(.assign): return 7
+        case .symbol(.lParen): return 8
+        case .symbol(.rParen): return 9
+        case .symbol(.lBracket): return 10
+        case .symbol(.rBracket): return 11
+        case .symbol(.lBrace): return 12
+        case .symbol(.rBrace): return 13
+        case .symbol(.lessThan): return 14
+        case .symbol(.greaterThan): return 15
+        default: return 0
+        }
+    }
+
+    // The header carries absolute bounds. Entry rows carry one-based name indexes and a binding code.
+    private static let writeLocalDestructuringRow: WriteLocalDestructuring = { state, first, second, third in
+        let state = state.assumingMemoryBound(to: LocalDestructuringState.self)
+        if state.pointee.plan == nil {
+            state.pointee.plan = LocalDestructuringPlan(opening: first, closing: second, initializerStart: third)
+        } else {
+            state.pointee.plan?.entries.append(.init(
+                name: first == 0 ? nil : first - 1,
+                property: second == 0 ? nil : second - 1,
+                isMutable: third == 0 ? nil : third == 2
+            ))
+        }
     }
 
     private static let readWhereClauseToken: ReadToken = { state, index in
@@ -319,6 +381,7 @@ enum LeanParser {
                   let parseFile = dlsym(handle, "kswiftk_lean_parser_parse_file"),
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
+                  let localDestructuring = dlsym(handle, "kswiftk_lean_parser_local_destructuring"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -365,6 +428,7 @@ enum LeanParser {
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
+                localDestructuring: unsafeBitCast(localDestructuring, to: ScanLocalDestructuring.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -1370,6 +1434,28 @@ enum LeanParser {
             "Unable to run the bundled Lean parser. Build it with Scripts/build_lean.sh and rebuild the compiler.",
             range: range
         )
+    }
+
+    static func scanLocalDestructuring(
+        _ tokens: [Token], startIndex: Int, interner: StringInterner, diagnostics: DiagnosticEngine?
+    ) -> LocalDestructuringPlan? {
+        let afterKeyword = startIndex + 1
+        guard tokens.indices.contains(afterKeyword) else { return nil }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
+            return nil
+        }
+        var state = LocalDestructuringState(tokens: tokens, interner: interner)
+        let status = withUnsafeMutablePointer(to: &state) { pointer in
+            bindings.localDestructuring(
+                UnsafeMutableRawPointer(pointer), readLocalDestructuringToken, writeLocalDestructuringRow,
+                tokens.count, afterKeyword, startIndex == -1 ? 1 : 0
+            )
+        }
+        if status == UInt64.max {
+            reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
+        }
+        return status == 1 ? state.plan : nil
     }
 
     static func scanBalancedGroup(
