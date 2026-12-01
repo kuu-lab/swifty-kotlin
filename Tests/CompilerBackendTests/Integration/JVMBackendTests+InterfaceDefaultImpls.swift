@@ -112,6 +112,34 @@ extension JVMBackendTests {
     }
 
     @Test
+    func twoInterfaceParentsWithDistinctDefaultsDispatch() throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            interface Left { fun l() = "L" }
+            interface Right { fun r() = "R" }
+            interface Base { fun base() = "base" }
+            interface L2 : Base
+            interface R2 : Base
+            open class Both : Left, Right
+            class Diamond : L2, R2
+            fun main() {
+                val both = Both()
+                println(both.l())
+                println(both.r())
+                println(Diamond().base())
+            }
+            """, root: root, mode: .jvmJar)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+            guard result.0 == 0 else { return }
+
+            let jar = root.appendingPathComponent("hello.jar")
+            let run = try java(["-jar", jar.path])
+            #expect(run.stdout == "L\nR\nbase\n")
+            #expect(run.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4572PlatformMappedCollectionDefaultsUseJDKInterfaces() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
