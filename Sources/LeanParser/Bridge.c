@@ -50,6 +50,9 @@ extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t bui
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_declaration_visibility(uint8_t modifiers);
+extern uint8_t kswiftk_lean_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
@@ -198,6 +201,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *type_arguments_result = initialize_ParserProofs_Runtime_TypeArgumentsFFI(1, lean_io_mk_world());
     int ok = lean_io_result_is_ok(type_arguments_result);
     lean_dec_ref(type_arguments_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *visibility_result = initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(visibility_result);
+    lean_dec_ref(visibility_result);
     if (!ok) {
         return 0;
     }
@@ -460,6 +469,16 @@ uint64_t kswiftk_lean_coroutine_liveness(
     };
     return unpack_liveness_result(kswiftk_lean_coroutine_liveness_compute(
         (size_t)&callbacks, instruction_count, variable_count, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_declaration_visibility(uint8_t modifiers) {
+    if (!prepare_thread()) return UINT64_MAX;
+    return kswiftk_lean_declaration_visibility(modifiers);
+}
+
+uint8_t kswiftk_lean_parser_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter) {
+    if (!prepare_thread()) return UINT8_MAX;
+    return kswiftk_lean_accessor_visibility(property, getter, setter);
 }
 
 uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,

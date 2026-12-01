@@ -21,6 +21,8 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
+    private typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
+    private typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
@@ -97,6 +99,8 @@ enum LeanParser {
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
         let lookahead: Lookahead
+        let declarationVisibilityPlan: DeclarationVisibilityPlan
+        let accessorVisibilityViolations: AccessorVisibilityViolations
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
         let classifyStatementStop: ClassifyBoundary
@@ -328,6 +332,8 @@ enum LeanParser {
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
+                  let declarationVisibilityPlan = dlsym(handle, "kswiftk_lean_parser_declaration_visibility"),
+                  let accessorVisibilityViolations = dlsym(handle, "kswiftk_lean_parser_accessor_visibility"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
                   let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
@@ -376,6 +382,8 @@ enum LeanParser {
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
+                declarationVisibilityPlan: unsafeBitCast(declarationVisibilityPlan, to: DeclarationVisibilityPlan.self),
+                accessorVisibilityViolations: unsafeBitCast(accessorVisibilityViolations, to: AccessorVisibilityViolations.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
                 classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
@@ -419,6 +427,20 @@ enum LeanParser {
         }
         return nil
     }()
+
+    static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
+        guard let output = bindings?.declarationVisibilityPlan(modifiers), output != UInt64.max else {
+            preconditionFailure("Lean declaration visibility is unavailable")
+        }
+        return output
+    }
+
+    static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
+        guard let output = bindings?.accessorVisibilityViolations(property, getter, setter), output <= 3 else {
+            preconditionFailure("Lean accessor visibility is unavailable")
+        }
+        return output
+    }
 
     static func computeCoroutineLiveness(
         successors: [[UInt]],
