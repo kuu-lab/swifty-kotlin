@@ -35,13 +35,13 @@ def resultRoute (input : NullAssertInput) : NullAssertResultRoute :=
   else
     .copyOperand
 
-def encodeInput (input : NullAssertInput) : UInt64 :=
+def encodeNullAssertInput (input : NullAssertInput) : UInt64 :=
   (if input.probeCannotBeNull then 1 else 0) +
   (if input.hasMessage then 2 else 0) +
   (if input.hasPrimitiveUnbox then 4 else 0) +
   (if input.hasValueClassUnbox then 8 else 0)
 
-def decodeInput (flags : UInt64) : NullAssertInput := {
+def decodeNullAssertInput (flags : UInt64) : NullAssertInput := {
   probeCannotBeNull := flags &&& 1 != 0
   hasMessage := flags &&& 2 != 0
   hasPrimitiveUnbox := flags &&& 4 != 0
@@ -58,7 +58,7 @@ def encodeResultRoute : NullAssertResultRoute → UInt64
   | .primitiveUnbox => 1
   | .valueClassUnbox => 2
 
-def encodeDecision (input : NullAssertInput) : UInt64 :=
+def encodeNullAssertDecision (input : NullAssertInput) : UInt64 :=
   encodeProbeRoute (probeRoute input) +
   encodeResultRoute (resultRoute input) * 4
 
@@ -100,7 +100,7 @@ theorem plain_copy_without_unboxes (input : NullAssertInput)
   simp [resultRoute, hp, hv]
 
 theorem encode_decode_input_roundtrip (input : NullAssertInput) :
-    decodeInput (encodeInput input) = input := by
+    decodeNullAssertInput (encodeNullAssertInput input) = input := by
   cases input with
   | mk c m p v =>
     cases c <;> cases m <;> cases p <;> cases v <;>
