@@ -91,6 +91,7 @@ enum LeanParser {
     private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
     private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
+    private typealias ThrownSlotPlan = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -136,6 +137,7 @@ enum LeanParser {
         let closureCaptureDecision: ClosureCaptureDecision
         let coroutineResumeDecision: CoroutineResumeDecision
         let nullAssertDecision: NullAssertDecision
+        let thrownSlotPlan: ThrownSlotPlan
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -367,6 +369,7 @@ enum LeanParser {
                   let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
                   let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
+                  let thrownSlotPlan = dlsym(handle, "kswiftk_lean_parser_thrown_slot_plan"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -414,7 +417,8 @@ enum LeanParser {
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
                 coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
-                nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self)
+                nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self),
+                thrownSlotPlan: unsafeBitCast(thrownSlotPlan, to: ThrownSlotPlan.self)
             )
         }
         return nil
@@ -842,6 +846,10 @@ enum LeanParser {
     static func nullAssertDecision(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.nullAssertDecision(flags)
+    }
+
+    static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> UInt8? {
+        bindings?.thrownSlotPlan(hasSlot ? 1 : 0, hasResult ? 1 : 0, hasCopyTarget ? 1 : 0)
     }
 
     static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
