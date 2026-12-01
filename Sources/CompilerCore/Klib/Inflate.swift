@@ -9,6 +9,7 @@ package enum KlibFormatError: Error, Equatable {
     case corruptLocalHeader(String)
     case entryNotFound(String)
     case corruptDeflateStream(String)
+    case archiveExpansionLimit(String)
     case crcMismatch(String)
     case sizeMismatch(String)
     case missingManifest
@@ -32,6 +33,7 @@ extension KlibFormatError: CustomStringConvertible {
         case .corruptLocalHeader(let n): return "corrupt local header for '\(n)'"
         case .entryNotFound(let n): return "entry '\(n)' not found"
         case .corruptDeflateStream(let m): return "corrupt deflate stream: \(m)"
+        case .archiveExpansionLimit(let m): return "ZIP expansion limit exceeded: \(m)"
         case .crcMismatch(let n): return "CRC mismatch for '\(n)'"
         case .sizeMismatch(let m): return "size mismatch: \(m)"
         case .missingManifest: return "component has no manifest"
@@ -50,7 +52,7 @@ package enum Inflater {
     package static func inflate(_ bytes: ArraySlice<UInt8>, uncompressedSize: Int? = nil) throws -> [UInt8] {
         var reader = BitReader(bytes: bytes)
         var output: [UInt8] = []
-        output.reserveCapacity(uncompressedSize ?? bytes.count * 4)
+        output.reserveCapacity(min(bytes.count, 64 * 1024))
         // The declared size is enforced while decoding, not only afterwards:
         // a deflate stream expands up to ~1032x its compressed size, so a
         // crafted archive entry could otherwise allocate unboundedly before

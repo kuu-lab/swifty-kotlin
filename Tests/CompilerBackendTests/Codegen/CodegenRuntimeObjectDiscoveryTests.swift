@@ -5,7 +5,7 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenRuntimeObjectDiscoveryTests {
-    private func withScratchLayout(
+    func withScratchLayout(
         configuration: RuntimeBuildConfiguration = .debug,
         _ body: (_ buildDirectory: URL, _ scratchRoot: URL) throws -> Void
     ) throws {
@@ -21,15 +21,14 @@ struct CodegenRuntimeObjectDiscoveryTests {
         try body(buildDirectory, scratchRoot)
     }
 
-    private func writeObject(_ url: URL) throws {
+    func writeObject(_ url: URL) throws {
         try Data("\u{7f}ELF".utf8).write(to: url)
     }
 
     private func canonicalPath(_ path: String) -> String {
-        URL(fileURLWithPath: path)
-            .resolvingSymlinksInPath()
-            .standardizedFileURL
-            .path
+        guard let resolved = path.withCString({ realpath($0, nil) }) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     @Test
@@ -279,7 +278,7 @@ struct CodegenRuntimeObjectDiscoveryTests {
                 manifestURL: manifestURL
             )
 
-            #expect(validated == [first.path, second.path])
+            #expect(validated == [canonicalPath(first.path), canonicalPath(second.path)])
         }
     }
 
@@ -289,12 +288,14 @@ struct CodegenRuntimeObjectDiscoveryTests {
             let survivor = buildDirectory.appendingPathComponent("RuntimeArrayBasics.swift.o")
             let removed = buildDirectory.appendingPathComponent("RuntimeSequence.swift.o")
             try writeObject(survivor)
+            try writeObject(removed)
             let manifestURL = scratchRoot.appendingPathComponent("objects-debug.manifest")
 
             try CodegenRuntimeSupport.writeRuntimeObjectsManifest(
                 [survivor.path, removed.path],
                 to: manifestURL
             )
+            try FileManager.default.removeItem(at: removed)
             let validated = CodegenRuntimeSupport.manifestValidatedRuntimeObjectPaths(
                 manifestURL: manifestURL
             )
@@ -339,7 +340,7 @@ struct CodegenRuntimeObjectDiscoveryTests {
         #expect(timeout == 600)
     }
 
-    private func makeFakeRuntimePackageRoot(
+    func makeFakeRuntimePackageRoot(
         manifest: String = """
         // swift-tools-version: 6.2
         import PackageDescription
@@ -396,7 +397,7 @@ struct CodegenRuntimeObjectDiscoveryTests {
             let resolved = try CodegenRuntimeSupport.runtimePackageRootURL(
                 environment: ["KSWIFTK_PACKAGE_ROOT": overridePath]
             )
-            #expect(resolved.standardizedFileURL == root.standardizedFileURL)
+            #expect(canonicalPath(resolved.path) == canonicalPath(root.path))
         }
     }
 

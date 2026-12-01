@@ -155,6 +155,7 @@ package enum CommandRunner {
         executable: String,
         arguments: [String],
         currentDirectoryPath: String? = nil,
+        environmentOverrides: [String: String] = [:],
         phaseTimer: PhaseTimer? = nil,
         subPhaseName: String? = nil,
         timeout: TimeInterval = 120
@@ -175,6 +176,9 @@ package enum CommandRunner {
             try withProcessLaunchLock {
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
+                if !environmentOverrides.isEmpty {
+                    process.environment = ProcessInfo.processInfo.environment.merging(environmentOverrides) { _, value in value }
+                }
                 if let currentDirectoryPath {
                     process.currentDirectoryURL = URL(fileURLWithPath: currentDirectoryPath)
                 }
