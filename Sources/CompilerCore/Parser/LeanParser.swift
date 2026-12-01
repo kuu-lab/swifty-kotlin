@@ -76,6 +76,7 @@ enum LeanParser {
     ) -> UInt64
     private typealias ControlFlowBlocks = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -120,6 +121,7 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineBudget: InlineBudget
+        let inlineLabels: InlineLabels
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
@@ -350,6 +352,7 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
@@ -397,6 +400,7 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
@@ -790,6 +794,38 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+
+    enum InlineLabelPlan {
+        case allocation(mapping: [Int32: Int32], nextLabel: Int32)
+        case overflow
+    }
+
+    static func inlineLabelPlan(sources: Set<Int32>, first: Int32) -> InlineLabelPlan? {
+        guard let bindings else { return nil }
+        // Bias source IDs so Lean's Nat ordering matches Swift's Int32 ordering.
+        let signBit: UInt32 = 0x8000_0000
+        var input = [UInt64(first), UInt64(Int32.max)]
+        input.append(contentsOf: sources.lazy.map { UInt64(UInt32(bitPattern: $0) ^ signBit) })
+        var output = Array(repeating: UInt64.max, count: 1 + 2 * sources.count)
+        let written = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.inlineLabels(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        if written == 0 { return .overflow }
+        guard written == UInt64(output.count),
+              let nextLabel = Int32(exactly: output[0]), nextLabel >= first
+        else { return nil }
+        var mapping = Dictionary<Int32, Int32>(minimumCapacity: sources.count)
+        for index in stride(from: 1, to: output.count, by: 2) {
+            guard let encodedSource = UInt32(exactly: output[index]),
+                  let target = Int32(exactly: output[index + 1]), target >= first, target < nextLabel
+            else { return nil }
+            let source = Int32(bitPattern: encodedSource ^ signBit)
+            guard sources.contains(source), mapping.updateValue(target, forKey: source) == nil else { return nil }
+        }
+        return .allocation(mapping: mapping, nextLabel: nextLabel)
+    }
 
     static func physicalRepr(isStringStruct: Bool) -> UInt64? {
         guard let bindings else { return nil }
