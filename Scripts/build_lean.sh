@@ -105,7 +105,7 @@ fi
 
 lean_lib="$lean_prefix/lib/lean"
 if [[ "$library" == *.dylib ]]; then
-    runtime_link=("$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
+    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
 else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi

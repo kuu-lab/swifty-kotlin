@@ -112,6 +112,7 @@ enum LeanParser {
         let encodeSignedLEB128: EncodeLEB128
         let controlFlowBlocks: WordPlan
         let kirReadPlan: WordPlan
+        let verifyKIRLabels: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
@@ -344,6 +345,7 @@ enum LeanParser {
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
+                  let verifyKIRLabels = dlsym(handle, "kswiftk_lean_parser_kir_label_verify"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
@@ -393,6 +395,7 @@ enum LeanParser {
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
+                verifyKIRLabels: unsafeBitCast(verifyKIRLabels, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
@@ -609,6 +612,25 @@ enum LeanParser {
         }
         guard count > 0, count <= UInt64(output.count) else { throw LeanKIRReadPlan.Failure.invalidTable }
         return Array(output.prefix(Int(count)))
+    }
+
+    static func kirLabelFailureIndices(_ input: [UInt64], limit: Int, bodyCount: Int) -> [Int]? {
+        guard input.count >= 2, limit > 0, let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: limit)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.verifyKIRLabels(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count <= UInt64(output.count) else { return nil }
+        var indices: [Int] = []
+        for rawIndex in output.prefix(Int(count)) {
+            guard let index = Int(exactly: rawIndex), index > (indices.last ?? -1), index < bodyCount else {
+                return nil
+            }
+            indices.append(index)
+        }
+        return indices
     }
 
     static func blockNormalizationPlan(kinds: [UInt8]) -> [Int]? {

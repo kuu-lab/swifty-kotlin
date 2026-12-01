@@ -125,6 +125,9 @@ extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uin
 extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
                                                        lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_KIRLabelVerificationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_kir_label_verify_compute(size_t context, uint64_t input_count,
+                                                          lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
@@ -258,6 +261,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *kir_read_result = initialize_ParserProofs_Runtime_KIRReadInputFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(kir_read_result);
     lean_dec_ref(kir_read_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *kir_label_result = initialize_ParserProofs_Runtime_KIRLabelVerificationFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(kir_label_result);
+    lean_dec_ref(kir_label_result);
     if (!ok) {
         return 0;
     }
@@ -765,6 +774,11 @@ uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t i
 uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_count,
                                           uint64_t *output, size_t capacity) {
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_read_plan_compute);
+}
+
+uint64_t kswiftk_lean_parser_kir_label_verify(const uint64_t *input, size_t input_count,
+                                              uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_label_verify_compute);
 }
 
 typedef struct {
