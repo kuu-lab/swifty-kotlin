@@ -12,6 +12,7 @@ final class KotlinLexer {
     let symbolRecognizer: SymbolRecognizer
     let identifierRecognizer: IdentifierRecognizer
     let backtickedIdentifierScanner: BacktickedIdentifierScanner
+    private let useLeanTriviaScanner: Bool
 
     var offset: Int = 0
     var templateExpressionNestingDepth: Int = 0
@@ -21,7 +22,8 @@ final class KotlinLexer {
         file: FileID, source: Data, interner: StringInterner, diagnostics: DiagnosticEngine,
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
-        backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier
+        backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
+        useLeanTriviaScanner: Bool = true
     ) {
         self.file = file
         bytes = source
@@ -30,6 +32,7 @@ final class KotlinLexer {
         self.symbolRecognizer = symbolRecognizer
         self.identifierRecognizer = identifierRecognizer
         self.backtickedIdentifierScanner = backtickedIdentifierScanner
+        self.useLeanTriviaScanner = useLeanTriviaScanner
     }
 
     func lexAll() -> [Token] {
@@ -47,6 +50,38 @@ final class KotlinLexer {
     }
 
     func consumeTrivia() -> [TriviaPiece] {
+        guard useLeanTriviaScanner else { return consumeTriviaWithoutLean() }
+        var trivia: [TriviaPiece] = []
+        while offset < byteCount() {
+            let start = offset
+            guard let scan = LeanParser.scanTrivia(bytes, at: start) else {
+                trivia.append(contentsOf: consumeTriviaWithoutLean())
+                return trivia
+            }
+            offset = scan.end
+            switch scan.kind {
+            case .stop:
+                return trivia
+            case .spaces:
+                trivia.append(.spaces(offset - start))
+            case .tabs:
+                trivia.append(.tabs(offset - start))
+            case .newline:
+                trivia.append(.newline)
+            case .shebang:
+                trivia.append(.shebang(text(from: start ..< offset)))
+            case .lineComment:
+                trivia.append(.lineComment(text(from: start ..< offset)))
+            case .blockComment:
+                // The nested block scanner owns the body, cursor, and unterminated diagnostic.
+                guard case let .consumed(piece) = consumeBlockCommentTrivia() else { return trivia }
+                trivia.append(piece)
+            }
+        }
+        return trivia
+    }
+
+    private func consumeTriviaWithoutLean() -> [TriviaPiece] {
         var trivia: [TriviaPiece] = []
         while offset < byteCount() {
             if let piece = consumeWhitespaceTrivia() {
