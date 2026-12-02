@@ -625,6 +625,9 @@ extension CoroutineLoweringPass {
         guard !cfgBlocks.isEmpty else {
             return []
         }
+        if let order = LeanParser.coroutineReachableBlockOrder(cfgBlocks.map(\.successors)) {
+            return order
+        }
         var stack = [0]
         var visited: Set<Int> = []
 
