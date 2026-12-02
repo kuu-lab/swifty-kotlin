@@ -85,6 +85,28 @@ struct IntegerNarrowingPassTests {
 
     // MARK: - Char / small-width arithmetic
 
+    @Test(arguments: [PrimitiveType.byte, .short, .float])
+    func testNonTargetResultKindsPreserveCall(primitive: PrimitiveType) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let sema = Self.sharedSema
+        let type = sema.types.make(.primitive(primitive, .nonNull))
+        let lhs = arena.appendTemporary(type: type)
+        let rhs = arena.appendTemporary(type: type)
+        let result = arena.appendTemporary(type: type)
+        let body: [KIRInstruction] = [
+            .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
+            .returnUnit,
+        ]
+        let (module, declID) = makeModule(body: body, interner: interner, arena: arena)
+        let ctx = makeKIRContext(interner: interner, sema: sema)
+
+        try IntegerNarrowingPass().run(module: module, ctx: ctx)
+
+        #expect(bodyInDecl(declID, module: module) == body)
+        #expect(arena.exprType(result) == type)
+    }
+
     @Test(arguments: [PrimitiveType.ubyte, .ushort, .uint, .ulong, .int, .long])
     func testInvResultIsNarrowedToItsPrimitiveWidth(primitive: PrimitiveType) throws {
         let interner = StringInterner()
