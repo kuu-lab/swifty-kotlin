@@ -1011,9 +1011,10 @@ extension TypeSystem {
         // unless an upper bound is definitely non-null — the implicit bound
         // is `Any?`, so `lub(K, V)` for unrelated `K`, `V` must be `Any?`
         // rather than `Any` (KUU-2693).
-        let anyNullable = anyMarkedNullable || filtered.contains {
+        let anyCapableNullable = filtered.contains {
             isNullableCapableTypeParameter($0, visitedParameters: [])
         }
+        let anyNullable = anyMarkedNullable || anyCapableNullable
         let nonNull = filtered.map { makeNonNullable($0) }
         let base: TypeID
         if let firstNonNull = nonNull.first, nonNull.dropFirst().allSatisfy({ $0 == firstNonNull }) {
@@ -1029,7 +1030,14 @@ extension TypeSystem {
             base = anyType
         }
         guard anyNullable else { return base }
-        if !anyMarkedNullable, isNullableCapableTypeParameter(base, visitedParameters: []) {
+        if !LeanLubNullabilityPlanner.shouldWrap(
+            anyMarked: anyMarkedNullable,
+            anyCapable: anyCapableNullable,
+            // The base capability walk is only needed when no input was
+            // marked nullable; the decision is independent of it otherwise.
+            baseCapable: !anyMarkedNullable
+                && isNullableCapableTypeParameter(base, visitedParameters: [])
+        ) {
             return base
         }
         return makeNullable(base)
