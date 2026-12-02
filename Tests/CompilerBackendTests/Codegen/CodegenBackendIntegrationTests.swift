@@ -1225,7 +1225,6 @@ import Testing
     }
 
     @Test
-    @Test
     func testCodegenCompilesMinOfFloatThreeArgTopLevelCall() throws {
         let source = """
         fun main() {
