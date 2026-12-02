@@ -429,8 +429,6 @@ def decodeKind : UInt8 → Kind
   | 78 => .whereKeyword | 79 => .constructorDelegationKeyword | 80 => .nonToken
   | 81 => .ifKeyword | 82 => .forKeyword | 83 => .whileKeyword | 84 => .doKeyword
   | 85 => .backtickedIdentifier | 86 => .thisKeyword | 87 => .superKeyword
-  | 88 => .booleanLiteral | 89 => .nullLiteral
-  | 90 => .tryKeyword
   | 88 => .booleanLiteral | 89 => .nullLiteral | 90 => .tryKeyword
   | _ => .other
 

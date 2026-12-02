@@ -103,11 +103,10 @@ extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t coun
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
                                                         size_t start, size_t end_index);
 extern uint64_t kswiftk_lean_default_value_separator(size_t context, size_t count);
-extern uint8_t kswiftk_lean_step_delegate_braces(uint8_t flags, uint8_t previous, uint8_t current,
-                                                 uint8_t options);
-
 extern uint64_t kswiftk_lean_string_literal_scan(size_t context, size_t count, size_t start,
                                                 uint64_t delimiter);
+extern uint8_t kswiftk_lean_step_delegate_braces(uint8_t flags, uint8_t previous, uint8_t current,
+                                                 uint8_t options);
 extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
                                           uint8_t operation, size_t argument);
 extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
