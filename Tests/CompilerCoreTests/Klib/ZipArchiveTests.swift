@@ -55,17 +55,16 @@ struct ZipArchiveTests {
 
     @Test
     func inflateDynamicHuffmanBlock() {
-        // "The quick brown fox jumps over the lazy dog. " * 8
-        let expected = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 8)
-        Self.deflate(
-            [
-                0x0B, 0xC9, 0x48, 0x55, 0x28, 0x2C, 0xCD, 0x4C, 0xCE, 0x56, 0x48, 0x2A, 0xCA, 0x2F,
-                0xCF, 0x53, 0x48, 0xCB, 0xAF, 0x50, 0xC8, 0x2A, 0xCD, 0x2D, 0x28, 0x56, 0xC8, 0x2F,
-                0x4B, 0x2D, 0x52, 0x28, 0x01, 0x4A, 0xE7, 0x24, 0x56, 0x55, 0x2A, 0xA4, 0xE4, 0xA7,
-                0xEB, 0x29, 0x84, 0x8C, 0x2A, 0x26, 0x57, 0x31, 0x00,
-            ],
-            expected: expected
-        )
+        let expected = String(repeating: "a", count: 100) + String(repeating: "b", count: 50)
+            + String(repeating: "c", count: 25) + "dddd"
+        let compressed: [UInt8] = [
+            0x05, 0xC1, 0x01, 0x01, 0x00, 0x00, 0x08, 0xC3, 0xA0, 0xAC, 0xEC, 0xF6, 0xCF, 0x20,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x55,
+            0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x6D, 0xDB, 0xB6,
+            0x6D, 0xDB, 0xB6, 0x6D, 0xDB, 0xB6, 0xED, 0xEE, 0xEE, 0x01,
+        ]
+        #expect(compressed[0] >> 1 & 3 == 2)
+        Self.deflate(compressed, expected: expected)
     }
 
     @Test
@@ -315,7 +314,8 @@ struct ZipArchiveTests {
         guard FileManager.default.fileExists(atPath: fixtureURL.path) else {
             return // fixture not present in this checkout
         }
-        let archive = try ZipArchive(data: Data(contentsOf: fixtureURL))
+        let bytes = Array(try Data(contentsOf: fixtureURL))
+        let archive = try ZipArchive(bytes: bytes)
         let names = Set(archive.entries.map(\.name))
         #expect(names.contains("default/manifest"))
         #expect(names.contains("default/ir/irDeclarations.knd"))
@@ -325,5 +325,12 @@ struct ZipArchiveTests {
         let manifest = try #require(archive.entry(named: "default/manifest"))
         let manifestText = String(decoding: try archive.contents(of: manifest), as: UTF8.self)
         #expect(manifestText.contains("unique_name=demo2"))
+
+        let deflatedEntries = archive.entries.filter { $0.compressionMethod == 8 }
+        #expect(!deflatedEntries.isEmpty)
+        for entry in deflatedEntries {
+            let contents = try Inflater.inflate(bytes[entry.dataRange], uncompressedSize: entry.uncompressedSize)
+            #expect(contents == (try archive.contents(of: entry)))
+        }
     }
 }
