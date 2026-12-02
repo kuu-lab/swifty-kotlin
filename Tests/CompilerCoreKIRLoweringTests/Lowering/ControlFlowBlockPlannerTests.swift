@@ -96,6 +96,22 @@ struct ControlFlowBlockPlannerTests {
     }
 
     @Test
+    func leanPathDistinguishesSignedLabelExtremes() throws {
+        let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks([
+            .label(.min),
+            .jumpIfNotNull(value: expr(1), target: .max),
+            .jump(.min),
+            .label(.max),
+            .returnUnit,
+        ]))
+        #expect(shapes(blocks) == [
+            BlockShape(instructions: [0, 1], successors: [2, 1]),
+            BlockShape(instructions: [2], successors: [0]),
+            BlockShape(instructions: [3, 4], successors: []),
+        ])
+    }
+
+    @Test
     func leanPlannerRejectsTruncatedInputBeforeOutputAllocation() {
         #expect(LeanControlFlowBlockPlanner.plan([4, 0, 0]) == nil)
     }
