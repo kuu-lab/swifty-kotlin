@@ -482,6 +482,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 52 =>
       let (endIndex, hasSeparator) := scanSupertypeEntry input position {} (input.count - position + 1)
       some ((endIndex - position) * 2 + if hasSeparator then 1 else 0)
+    | 49 =>
+      let plan := blockRecoveryAt input position
+      some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
