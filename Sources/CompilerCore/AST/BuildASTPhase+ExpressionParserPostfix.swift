@@ -414,33 +414,30 @@ extension BuildASTPhase.ExpressionParser {
         index = prefix.expressionStart
 
         let expr: ExprID?
-        if matches(.symbol(.lBrace)) {
-            let lambdaStart = index
-            if let lambda = parseLambdaLiteral(label: implicitLambdaLabel) {
-                expr = parseInfixOperators(
-                    lhs: parsePostfixSuffixes(lambda, receiverStartIndex: lambdaStart),
-                    minPrecedence: 0
-                )
-            } else {
-                expr = nil
-            }
-        } else if matches(.symbol(.lParen)) {
-            let savedIndex = index
+        let expressionStart = index
+        func finishLambda(_ lambda: ExprID) -> ExprID {
+            parseInfixOperators(
+                lhs: parsePostfixSuffixes(lambda, receiverStartIndex: expressionStart),
+                minPrecedence: 0
+            )
+        }
+
+        switch LeanParser.callArgumentExpressionStart(current(), next: peek(1), diagnostics: diagnostics) {
+        case .lambda:
+            expr = parseLambdaLiteral(label: implicitLambdaLabel).map(finishLambda)
+        case .parenthesizedLambda:
             _ = consume()
-            if matches(.symbol(.lBrace)),
-               let lambdaExpr = parseLambdaLiteral(label: implicitLambdaLabel),
-               matches(.symbol(.rParen))
-            {
-                _ = consume()
-                expr = parseInfixOperators(
-                    lhs: parsePostfixSuffixes(lambdaExpr, receiverStartIndex: savedIndex),
-                    minPrecedence: 0
-                )
-            } else {
-                index = savedIndex
+            let lambda = parseLambdaLiteral(label: implicitLambdaLabel)
+            if let fallback = LeanParser.parenthesizedLambdaFallback(
+                current(), start: expressionStart, parsed: lambda != nil, diagnostics: diagnostics
+            ) {
+                index = fallback
                 expr = parseExpression(minPrecedence: 0)
+            } else {
+                _ = consume()
+                expr = lambda.map(finishLambda)
             }
-        } else {
+        case .expression:
             expr = parseExpression(minPrecedence: 0)
         }
         guard let expr else {
