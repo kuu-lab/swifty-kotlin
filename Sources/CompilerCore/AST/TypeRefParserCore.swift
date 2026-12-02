@@ -243,6 +243,9 @@ enum TypeRefParserCore {
                 next += 1
                 ref = nullableVariant(of: ref, astArena: astArena)
             }
+            if next < tokens.count, tokens[next].kind == .symbol(.arrow) {
+                return nil
+            }
             return (ref, next)
         }
 
@@ -458,8 +461,6 @@ enum TypeRefParserCore {
         case .none:
             return nil
         case .annotation:
-            // Keep annotation arguments and their type parsing in Swift; Lean
-            // only decides that the suspend modifier reaches an annotation.
             guard let parsed = parseSingleTypeRefPrefix(
                 tokens,
                 from: prefix.bodyStart,

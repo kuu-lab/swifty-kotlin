@@ -2704,6 +2704,7 @@ enum LeanParser {
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
         case tryKeyword = 90
+        case suspendModifier = 91
     }
 
     private enum StringTokenCode {
