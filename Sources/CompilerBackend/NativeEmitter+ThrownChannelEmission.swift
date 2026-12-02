@@ -22,7 +22,13 @@ extension NativeEmitter.FunctionEmissionContext {
         instructionIndex: Int,
         namePrefix: String = ""
     ) -> Bool {
-        guard let thrownSlotPointer,
+        let copyTarget = thrownResult.flatMap { copyTargetAllocas[$0.rawValue] }
+        guard let plan = LeanThrownChannelPlanner.plan(
+            hasSlot: thrownSlotPointer != nil,
+            hasResult: thrownResult != nil,
+            hasCopyTarget: copyTarget != nil
+        ),
+              let thrownSlotPointer,
               let thrownValue = bindings.buildLoad(
                   builder,
                   type: int64Type,
@@ -32,29 +38,31 @@ extension NativeEmitter.FunctionEmissionContext {
         else {
             return false
         }
-        if let thrownResult {
-            if let alloca = copyTargetAllocas[thrownResult.rawValue] {
-                _ = bindings.buildStore(builder, value: thrownValue, pointer: alloca)
-                emitGCShadowSet(thrownResult, value: thrownValue)
-                storeGCRoot(for: thrownResult, value: thrownValue)
-            } else {
-                storeResult(thrownResult, thrownValue)
-            }
-        } else if let hasThrown = buildThrownSlotCondition(
-            from: thrownValue,
-            name: "\(namePrefix)has_thrown_\(instructionIndex)"
-        ),
-            let thrownBlock = bindings.appendBasicBlock(
-                context: context,
-                function: llvmFunction.value,
-                name: "\(namePrefix)thrown_\(instructionIndex)"
+        switch (plan, thrownResult, copyTarget) {
+        case (.storeResult, let thrownResult?, nil):
+            storeResult(thrownResult, thrownValue)
+        case (.storeCopyTarget, let thrownResult?, let alloca?):
+            _ = bindings.buildStore(builder, value: thrownValue, pointer: alloca)
+            emitGCShadowSet(thrownResult, value: thrownValue)
+            storeGCRoot(for: thrownResult, value: thrownValue)
+        case (.branchOnNonzero, nil, _):
+            guard let hasThrown = buildThrownSlotCondition(
+                from: thrownValue,
+                name: "\(namePrefix)has_thrown_\(instructionIndex)"
             ),
-            let continueBlock = bindings.appendBasicBlock(
-                context: context,
-                function: llvmFunction.value,
-                name: "\(namePrefix)call_cont_\(instructionIndex)"
-            )
-        {
+                  let thrownBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(namePrefix)thrown_\(instructionIndex)"
+                  ),
+                  let continueBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(namePrefix)call_cont_\(instructionIndex)"
+                  )
+            else {
+                return true
+            }
             _ = bindings.buildCondBr(
                 builder,
                 condition: hasThrown,
@@ -68,6 +76,8 @@ extension NativeEmitter.FunctionEmissionContext {
 
             currentBlock = continueBlock
             bindings.positionBuilder(builder, at: continueBlock)
+        default:
+            preconditionFailure("Lean throw channel plan does not match the result destination")
         }
         return true
     }
