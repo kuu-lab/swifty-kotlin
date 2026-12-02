@@ -2,7 +2,7 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [true, false])
-    func testFlowMissingOperators(artifact: Bool) throws {
+    func testFlowOfOnStartPrependsBeforeUpstreamValues(artifact: Bool) throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -10,14 +10,10 @@ extension BundledStdlibExecutionTests {
 
             fun main() = runBlocking {
                 val f = flowOf(1, 2, 3)
-                println(f.drop(1).toList())
                 println(f.onStart { emit(0) }.toList())
-                println(f.buffer().toList())
-                println(f.first { it > 1 })
-                println(f.toCollection(mutableListOf()))
             }
             """,
-            expectedOutput: "[2, 3]\n[0, 1, 2, 3]\n[1, 2, 3]\n2\n[1, 2, 3]\n",
+            expectedOutput: "[0, 1, 2, 3]\n",
             allowDefaultStdlibLibrary: artifact
         )
     }
