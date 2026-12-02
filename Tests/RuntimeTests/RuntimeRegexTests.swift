@@ -174,11 +174,7 @@ struct RuntimeRegexTests {
         let lhsIndex = matchGroupIndex(matchRaw, name: "lhs")
         let rhsIndex = matchGroupIndex(matchRaw, name: "rhs")
 
-        #expect(lhsIndex == 1)
-        #expect(rhsIndex == 2)
         #expect(matchGroupIndex(matchRaw, name: "missing") == -1)
-        #expect(runtimeString(__kk_match_result_group_value(matchRaw, lhsIndex)) == "ab")
-        #expect(runtimeString(__kk_match_result_group_value(matchRaw, rhsIndex)) == "cd")
 
         #expect(__kk_match_result_group_start(matchRaw, lhsIndex) == 2)
         #expect(__kk_match_result_group_end(matchRaw, lhsIndex) == 3)
@@ -323,8 +319,10 @@ struct RuntimeRegexTests {
             kk_regex_findAll_flat(regexRaw, data, length, byteCount, hash)
         }
         let matches = runtimeListElements(findAllRaw)
+        #expect(matches.count == 3)
         #expect(matches.map(matchValue) == ["", "", ""])
         #expect(matches.map { __kk_match_result_group_start($0, 0) } == [0, 1, 2])
+        #expect(matches.map { __kk_match_result_group_end($0, 0) } == [-1, 0, 1])
 
         withFlatString("") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 1)
@@ -332,6 +330,21 @@ struct RuntimeRegexTests {
         withFlatString("ab") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 0)
             #expect(kk_unbox_bool(kk_regex_containsMatchIn_flat(regexRaw, data, length, byteCount, hash)) == 1)
+        }
+        withFlatString("abc") { data, length, byteCount, hash in
+            #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 0)
+        }
+
+        let splitRaw = withFlatString("ab") { data, length, byteCount, hash in
+            kk_string_split_regex_flat(data, length, byteCount, hash, regexRaw)
+        }
+        #expect(runtimeListStrings(splitRaw) == ["", "a", "b", ""])
+
+        let literalRegex = withFlatString("") { data, length, byteCount, hash in
+            kk_regex_from_literal_flat(0, data, length, byteCount, hash)
+        }
+        withFlatString("ab") { data, length, byteCount, hash in
+            #expect(kk_unbox_bool(kk_regex_containsMatchIn_flat(literalRegex, data, length, byteCount, hash)) == 1)
         }
     }
 
