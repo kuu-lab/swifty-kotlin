@@ -62,6 +62,7 @@ enum LeanParser {
     ) -> Int32
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
     private typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    private typealias RouteAnnotationUseSite = @convention(c) (UInt8, UInt8) -> UInt8
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -196,6 +197,7 @@ enum LeanParser {
         let composeMaskPlan: ComputeComposeMaskPlan
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
+        let explicitAnnotationUsageSite: RouteAnnotationUseSite
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
@@ -555,6 +557,7 @@ enum LeanParser {
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
+                  let explicitAnnotationUsageSite = dlsym(handle, "kswiftk_lean_parser_explicit_annotation_usage_site"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
@@ -630,6 +633,7 @@ enum LeanParser {
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
+                explicitAnnotationUsageSite: unsafeBitCast(explicitAnnotationUsageSite, to: RouteAnnotationUseSite.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
                     unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
@@ -1081,6 +1085,43 @@ enum LeanParser {
 
     static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
         bindings?.jvmNarrowingOpcode(kind)
+    }
+
+    // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
+    enum AnnotationDeclCategory: UInt8 {
+        case classLike = 0, function = 1, property = 2, typeAlias = 3, enumEntry = 4
+    }
+
+    enum ExplicitAnnotationUsageSite: UInt8 {
+        case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
+    }
+
+    static func explicitAnnotationUsageSite(
+        _ target: String,
+        on category: AnnotationDeclCategory,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?
+    ) -> ExplicitAnnotationUsageSite? {
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        let targetCode: UInt8 = switch target.lowercased() {
+        case "property": 1
+        case "field": 2
+        case "delegate": 3
+        case "get": 4
+        case "set": 5
+        case "receiver": 6
+        default: 0
+        }
+        let siteCode = bindings.explicitAnnotationUsageSite(category.rawValue, targetCode)
+        if siteCode == 0 { return nil }
+        guard let site = ExplicitAnnotationUsageSite(rawValue: siteCode) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return site
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
