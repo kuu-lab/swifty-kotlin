@@ -264,16 +264,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *character_literal_result = initialize_ParserProofs_Runtime_CharacterLiteralRecoveryFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(character_literal_result);
-    lean_dec_ref(character_literal_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *string_literal_scan_result = initialize_ParserProofs_Runtime_StringLiteralScanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(string_literal_scan_result);
     lean_dec_ref(string_literal_scan_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *character_literal_result = initialize_ParserProofs_Runtime_CharacterLiteralRecoveryFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(character_literal_result);
+    lean_dec_ref(character_literal_result);
     if (!ok) {
         return 0;
     }
