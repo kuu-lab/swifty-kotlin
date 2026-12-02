@@ -111,6 +111,11 @@ extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, l
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
 extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
+extern uint64_t kswiftk_lean_scan_unicode_escape(uint8_t count, uint8_t first, uint8_t second,
+                                                uint8_t third, uint8_t fourth, uint8_t fifth);
+extern uint64_t kswiftk_lean_scan_utf8_scalar(uint8_t count, uint8_t first, uint8_t second,
+                                              uint8_t third, uint8_t fourth, uint8_t fifth);
+
 extern lean_object *initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
                                                size_t capacity, lean_object *world);
@@ -1721,6 +1726,22 @@ int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
         return -1;
     }
     return kswiftk_lean_dispatch_control_flow_body(kind);
+}
+
+uint64_t kswiftk_lean_parser_scan_unicode_escape(uint8_t count, uint8_t first, uint8_t second,
+                                                uint8_t third, uint8_t fourth, uint8_t fifth) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_scan_unicode_escape(count, first, second, third, fourth, fifth);
+}
+
+uint64_t kswiftk_lean_parser_scan_utf8_scalar(uint8_t count, uint8_t first, uint8_t second,
+                                              uint8_t third, uint8_t fourth, uint8_t fifth) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_scan_utf8_scalar(count, first, second, third, fourth, fifth);
 }
 
 uint64_t kswiftk_lean_parser_scan(void *state, read_token_fn read_token,
