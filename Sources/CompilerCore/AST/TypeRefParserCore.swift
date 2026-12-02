@@ -29,6 +29,21 @@ enum TypeRefParserCore {
         let consumed: Int
     }
 
+    private final class TokenBuffer {
+        let slice: ArraySlice<Token>
+        lazy var array = Array(slice)
+
+        var count: Int { slice.count }
+
+        init(_ slice: ArraySlice<Token>) {
+            self.slice = slice
+        }
+
+        subscript(index: Int) -> Token {
+            slice[slice.startIndex + index]
+        }
+    }
+
     // Function-type recursion retains several native frames per nested type.
     // Keep enough headroom for the smaller stacks used by macOS test workers.
     static let maxRecursionDepth = 32
@@ -66,7 +81,7 @@ enum TypeRefParserCore {
         guard !tokens.isEmpty else {
             return nil
         }
-        let buffer = Array(tokens)
+        let buffer = TokenBuffer(tokens)
         guard let parsed = parseTypeRefPrefix(
             buffer,
             from: 0,
@@ -82,7 +97,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseTypeRefPrefix(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -141,7 +156,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseSingleTypeRefPrefix(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -165,7 +180,7 @@ enum TypeRefParserCore {
             var annotations: [AnnotationNode] = []
             var next = start
             while let parsedAnnotation = AnnotationParsingSupport.parseAnnotation(
-                from: tokens,
+                from: tokens.array,
                 start: next,
                 interner: interner,
                 allowUseSiteTarget: false,
@@ -328,7 +343,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseTypeArgRefsPrefix(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -415,7 +430,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseFunctionTypeRefPrefix(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -672,7 +687,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseContextFunctionTypeParams(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -755,7 +770,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseFunctionParamRefs(
-        in tokens: [Token],
+        in tokens: TokenBuffer,
         range: Range<Int>,
         interner: StringInterner,
         astArena: ASTArena,
@@ -779,7 +794,7 @@ enum TypeRefParserCore {
         var segmentStart = range.lowerBound
         while segmentStart < range.upperBound {
             guard let boundary = LeanParser.nextFunctionParameterBoundary(
-                in: tokens,
+                in: tokens.array,
                 from: segmentStart,
                 to: range.upperBound
             ),
@@ -826,7 +841,7 @@ enum TypeRefParserCore {
         }
     }
 
-    private static func findMatchingCloseParen(in tokens: [Token], from openIndex: Int) -> Int? {
+    private static func findMatchingCloseParen(in tokens: TokenBuffer, from openIndex: Int) -> Int? {
         var depth = 0
         for index in openIndex ..< tokens.count {
             if tokens[index].kind == .symbol(.lParen) {
@@ -878,7 +893,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseNamedTypeOnly(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,
         astArena: ASTArena,
@@ -948,7 +963,7 @@ enum TypeRefParserCore {
     }
 
     private static func parseReceiverFunctionTypeRefSuffix(
-        _ tokens: [Token],
+        _ tokens: TokenBuffer,
         from receiverEnd: Int,
         contextReceivers: [TypeRefID],
         receiver: TypeRefID,

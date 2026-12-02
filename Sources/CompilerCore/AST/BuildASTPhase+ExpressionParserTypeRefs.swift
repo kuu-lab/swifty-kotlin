@@ -89,7 +89,11 @@ extension BuildASTPhase.ExpressionParser {
         return (receiver, parsed.ref, range)
     }
 
-    func parseTypeReference(_ fallbackRange: SourceRange, allowFunctionType: Bool = false) -> TypeRefID? {
+    func parseTypeReference(
+        _ fallbackRange: SourceRange,
+        allowFunctionType: Bool = false,
+        recursionDepth: Int? = nil
+    ) -> TypeRefID? {
         _ = fallbackRange
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = allowFunctionType
@@ -99,7 +103,7 @@ extension BuildASTPhase.ExpressionParser {
             astArena: astArena,
             options: options,
             diagnostics: diagnostics,
-            recursionDepth: recursionDepth
+            recursionDepth: recursionDepth ?? self.recursionDepth
         ) else {
             return nil
         }

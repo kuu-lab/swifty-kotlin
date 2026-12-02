@@ -67,6 +67,7 @@ extension BuildASTPhase {
         let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
+        let constructorHeader = primaryConstructorHeader(from: nodeID, in: arena, interner: interner)
         let initBlocks = declarationInitBlocks(from: nodeID, in: arena, interner: interner, astArena: astArena)
         return ClassDecl(
             range: node.range,
@@ -76,10 +77,8 @@ extension BuildASTPhase {
             isInner: modifiers.contains(.inner),
             typeParams: typeParams,
             primaryConstructorParams: primaryConstructorParams,
-            primaryConstructorModifiers: declarationPrimaryConstructorModifiers(
-                from: nodeID, in: arena, interner: interner
-            ),
-            primaryConstructorAnnotations: declarationPrimaryConstructorAnnotations(from: nodeID, in: arena, interner: interner),
+            primaryConstructorModifiers: constructorHeader.modifiers,
+            primaryConstructorAnnotations: constructorHeader.annotations,
             hasPrimaryConstructorSyntax: declarationHasPrimaryConstructorSyntax(
                 from: nodeID, in: arena, interner: interner
             ),
@@ -106,79 +105,25 @@ extension BuildASTPhase {
         )
     }
 
-    private struct PrimaryConstructorHeaderScan {
-        var annotations: [AnnotationNode] = []
-        var modifiers: Modifiers = []
-        var sawConstructorKeyword = false
-    }
-
-    private func scanPrimaryConstructorHeader(
-        classIndex: Int, in tokens: [Token], interner: StringInterner
-    ) -> PrimaryConstructorHeaderScan {
-        var scan = PrimaryConstructorHeaderScan()
-        var index = classIndex + 1
-        var sawClassName = false
-        var depth = BracketDepth()
-        while index < tokens.count {
-            let token = tokens[index]
-            if !sawClassName {
-                if case .identifier = token.kind {
-                    sawClassName = true
-                } else if case .backtickedIdentifier = token.kind {
-                    sawClassName = true
-                }
-                index += 1
-                continue
-            }
-            if depth.isAtTopLevel {
-                switch token.kind {
-                case .keyword(.constructor), .softKeyword(.constructor):
-                    scan.sawConstructorKeyword = true
-                    return scan
-                case .symbol(.lParen), .symbol(.colon), .symbol(.lBrace):
-                    return scan
-                case .symbol(.at):
-                    if let parsed = AnnotationParsingSupport.parseAnnotation(
-                        from: tokens, start: index, interner: interner, allowUseSiteTarget: false
-                    ) {
-                        scan.annotations.append(parsed.annotation)
-                        index = parsed.nextIndex
-                    } else {
-                        index += 1
-                    }
-                    continue
-                default:
-                    break
-                }
-                if let modifier = modifier(from: token) {
-                    scan.modifiers.insert(modifier)
-                }
-            }
-            depth.track(token.kind)
-            index += 1
-        }
-        return scan
-    }
-
-    private func declarationPrimaryConstructorAnnotations(
+    private func primaryConstructorHeader(
         from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner
-    ) -> [AnnotationNode] {
+    ) -> (modifiers: Modifiers, annotations: [AnnotationNode]) {
         let tokens = collectTokens(from: nodeID, in: arena)
-        guard let classIndex = classDeclarationKeywordIndex(in: tokens) else {
-            return []
+        guard let classIndex = classDeclarationKeywordIndex(in: tokens),
+              let scan = LeanParser.scanPrimaryConstructorHeader(
+                  tokens, afterClassAt: classIndex, interner: interner, diagnostics: diagnostics
+              )
+        else {
+            return ([], [])
         }
-        return scanPrimaryConstructorHeader(classIndex: classIndex, in: tokens, interner: interner).annotations
-    }
-
-    private func declarationPrimaryConstructorModifiers(
-        from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner
-    ) -> Modifiers {
-        let tokens = collectTokens(from: nodeID, in: arena)
-        guard let classIndex = classDeclarationKeywordIndex(in: tokens) else {
-            return []
+        let annotations = scan.annotations.map {
+            AnnotationParsingSupport.makePrimaryConstructorAnnotation(from: tokens, range: $0, interner: interner)
         }
-        let scan = scanPrimaryConstructorHeader(classIndex: classIndex, in: tokens, interner: interner)
-        return scan.sawConstructorKeyword ? scan.modifiers : []
+        let stop = scan.stopIndex < tokens.count ? tokens[scan.stopIndex].kind : nil
+        let modifiers = stop == .keyword(.constructor) || stop == .softKeyword(.constructor)
+            ? Modifiers(scan.modifierIndices.compactMap { modifier(from: tokens[$0]) })
+            : []
+        return (modifiers, annotations)
     }
 
     private func declarationHasPrimaryConstructorSyntax(
@@ -941,32 +886,16 @@ extension BuildASTPhase {
         let isPropertyParameter = modifierPrefixTokens.contains { token in
             token.kind == .keyword(.val) || token.kind == .keyword(.var)
         }
-        var candidateModifiers: Modifiers = []
-        var modifierEntries: [(element: Modifiers.Element, name: String, range: SourceRange)] = []
-        for token in Self.tokensOutsideAnnotationArguments(modifierPrefixTokens) {
-            if token.kind == .keyword(.val) || token.kind == .keyword(.var) {
-                diagnoseValVarParameterKeyword(token, site: site)
-                continue
-            }
-            guard let candidate = modifier(from: token),
-                  case let .keyword(keyword) = token.kind
-            else {
-                continue
-            }
-            guard candidateModifiers.insert(candidate).inserted else {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0448",
-                    "repeated '\(keyword.rawValue)'.",
-                    range: token.range
-                )
-                continue
-            }
-            modifierEntries.append((candidate, keyword.rawValue, token.range))
+        let modifierEntries = Self.tokensOutsideAnnotationArguments(modifierPrefixTokens).compactMap {
+            ModifierOccurrence($0)
         }
-        diagnoseParameterModifierDiagnostics(
+        let candidateModifiers = modifierEntries.reduce(into: Modifiers()) { modifiers, entry in
+            if let modifier = entry.modifier { modifiers.formUnion(modifier) }
+        }
+        Self.diagnoseModifiers(
             modifierEntries,
-            site: site,
-            isPropertyParameter: isPropertyParameter
+            at: ModifierSite(parameterSite: site, isProperty: isPropertyParameter),
+            diagnostics: diagnostics
         )
         let isVararg = candidateModifiers.contains(.vararg)
         let varargRange = isVararg
@@ -1009,121 +938,6 @@ extension BuildASTPhase {
         ))
     }
 
-    private static let constructorPropertyLegalParameterModifiers: Modifiers = [
-        .public, .private, .internal, .protected, .open, .final, .override,
-        .actual, .external, .lateinit, .const,
-    ]
-
-    private static let valueParameterConflictPairs: [(Modifiers.Element, Modifiers.Element)] = [
-        (.private, .public), (.private, .internal), (.private, .protected),
-        (.public, .internal), (.public, .protected), (.internal, .protected),
-        (.abstract, .final), (.sealed, .final), (.final, .open),
-        (.sealed, .open), (.sealed, .inner),
-        (.data, .inner), (.data, .open), (.data, .abstract), (.data, .sealed),
-        (.data, .value), (.inline, .data), (.value, .inline),
-        (.private, .open), (.private, .abstract),
-        (.expect, .actual), (.noinline, .crossinline),
-    ]
-
-    private func diagnoseValVarParameterKeyword(_ token: Token, site: ValueParameterSite) {
-        guard case let .keyword(keyword) = token.kind else {
-            return
-        }
-        let parameterKind: String
-        switch site {
-        case .function:
-            parameterKind = "function parameter"
-        case .secondaryConstructor:
-            parameterKind = "secondary constructor parameter"
-        case .primaryConstructor, .setter:
-            return
-        }
-        diagnostics?.error(
-            "KSWIFTK-SEMA-0444",
-            "'\(keyword.rawValue)' on \(parameterKind) is prohibited.",
-            range: token.range
-        )
-    }
-
-    func diagnoseParameterModifierDiagnostics(
-        _ entries: [(element: Modifiers.Element, name: String, range: SourceRange)],
-        site: ValueParameterSite,
-        isPropertyParameter: Bool
-    ) {
-        var isPrimaryConstructorProperty = false
-        var ownerIsInlineFunction = false
-        switch site {
-        case .primaryConstructor:
-            isPrimaryConstructorProperty = isPropertyParameter
-        case .function(let inline):
-            ownerIsInlineFunction = inline
-        case .secondaryConstructor, .setter:
-            break
-        }
-        var inlineGateReported = ownerIsInlineFunction
-        for (index, entry) in entries.enumerated() {
-            var firstPartner: String?
-            var earlierPartner: String?
-            for (otherIndex, other) in entries.enumerated() where otherIndex != index {
-                guard Self.valueParameterConflictPairs.contains(where: {
-                    ($0 == entry.element && $1 == other.element)
-                        || ($1 == entry.element && $0 == other.element)
-                }) else {
-                    continue
-                }
-                if firstPartner == nil { firstPartner = other.name }
-                if otherIndex < index, earlierPartner == nil { earlierPartner = other.name }
-            }
-            switch entry.element {
-            case .vararg:
-                if case .setter = site {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier 'vararg' is not applicable inside 'setter'.",
-                        range: entry.range
-                    )
-                }
-            case .noinline, .crossinline:
-                if !inlineGateReported {
-                    inlineGateReported = true
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0449",
-                        "modifier is only allowed for function parameters of an inline function.",
-                        range: entry.range
-                    )
-                }
-                if let firstPartner {
-                    emitParameterModifierConflict(entry.name, partner: firstPartner, range: entry.range)
-                }
-            default:
-                let isLegalPropertyModifier = isPrimaryConstructorProperty
-                    && Self.constructorPropertyLegalParameterModifiers.contains(entry.element)
-                if isLegalPropertyModifier {
-                    if let firstPartner {
-                        emitParameterModifierConflict(entry.name, partner: firstPartner, range: entry.range)
-                    }
-                } else {
-                    if isPrimaryConstructorProperty, entry.element == .abstract {
-                        diagnostics?.error(
-                            "KSWIFTK-SEMA-0450",
-                            "property in primary constructor cannot be declared as abstract.",
-                            range: entry.range
-                        )
-                    } else if earlierPartner == nil {
-                        diagnostics?.error(
-                            "KSWIFTK-SEMA-0400",
-                            "modifier '\(entry.name)' is not applicable to 'value parameter'.",
-                            range: entry.range
-                        )
-                    }
-                    if let earlierPartner {
-                        emitParameterModifierConflict(entry.name, partner: earlierPartner, range: entry.range)
-                    }
-                }
-            }
-        }
-    }
-
     /// The modifier prefix of a parameter also holds its annotations, whose
     /// argument lists are expressions: in `@SerialName(value = "id")` the
     /// `value` is a named argument, not the `value` modifier.
@@ -1138,14 +952,6 @@ extension BuildASTPhase {
             }
         }
         return result
-    }
-
-    private func emitParameterModifierConflict(_ name: String, partner: String, range: SourceRange) {
-        diagnostics?.error(
-            "KSWIFTK-SEMA-0402",
-            "modifier '\(name)' is incompatible with '\(partner)'.",
-            range: range
-        )
     }
 
     private func topLevelQuestionColonIndex(in tokens: [Token], startingAt startIndex: Int) -> Int? {
