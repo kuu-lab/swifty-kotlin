@@ -64,6 +64,9 @@ enum LeanParser {
     private typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
+    private typealias CompareMavenVersions = @convention(c) (
+        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int
+    ) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -193,6 +196,7 @@ enum LeanParser {
         let deflateHuffman: ComputeDeflateHuffman
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
+        let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
         let valueClassReadPlan: ValueClassReadPlan
@@ -491,6 +495,7 @@ enum LeanParser {
                   let deflateHuffman = dlsym(handle, "kswiftk_lean_parser_deflate_huffman"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
+                  let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
@@ -563,6 +568,7 @@ enum LeanParser {
                 deflateHuffman: unsafeBitCast(deflateHuffman, to: ComputeDeflateHuffman.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
+                compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
@@ -1200,6 +1206,23 @@ enum LeanParser {
         guard count <= UInt(output.count) else { throw unavailable }
         output.removeLast(output.count - Int(count))
         return output
+    }
+
+    static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
+        guard let bindings else { preconditionFailure("Lean Maven version comparison is unavailable") }
+        let result = left.withUnsafeBufferPointer { leftBuffer in
+            right.withUnsafeBufferPointer { rightBuffer in
+                bindings.compareMavenVersions(
+                    leftBuffer.baseAddress, leftBuffer.count, rightBuffer.baseAddress, rightBuffer.count
+                )
+            }
+        }
+        switch result {
+        case 0: return .orderedAscending
+        case 1: return .orderedSame
+        case 2: return .orderedDescending
+        default: preconditionFailure("Lean returned an invalid Maven version comparison")
+        }
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
