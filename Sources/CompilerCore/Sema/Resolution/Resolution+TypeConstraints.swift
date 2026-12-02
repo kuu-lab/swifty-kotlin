@@ -1182,22 +1182,30 @@ extension OverloadResolver {
         targetNullability: Nullability,
         typeSystem: TypeSystem
     ) -> TypeID? {
-        guard typeSystem.nullabilitySubtype(subtype.nullability, targetNullability) else {
+        let sameSymbol = subtype.classSymbol == superSymbol
+        let nullabilityOk = typeSystem.nullabilitySubtype(subtype.nullability, targetNullability)
+        // Preserve the original short-circuit evaluation order: the nominal
+        // closure is only computed for distinct symbols, and never when
+        // nullability already fails.
+        let reachable = nullabilityOk && !sameSymbol
+            && typeSystem.isNominalSubtypeSymbol(subtype.classSymbol, of: superSymbol)
+        switch LeanNominalAlignmentPlanner.decide(
+            nullabilityOk: nullabilityOk,
+            sameSymbol: sameSymbol,
+            reachable: reachable
+        ) {
+        case .reject:
             return nil
-        }
-        if subtype.classSymbol == superSymbol {
+        case .direct:
             return typeSystem.make(.classType(subtype))
+        case .lifted:
+            let substitutedArgs = typeSystem.liftedNominalSupertypeArgs(from: subtype, to: superSymbol) ?? []
+            return typeSystem.make(.classType(typeSystem.classType(
+                for: superSymbol,
+                arguments: substitutedArgs,
+                nullability: subtype.nullability
+            )))
         }
-        guard typeSystem.isNominalSubtypeSymbol(subtype.classSymbol, of: superSymbol) else {
-            return nil
-        }
-
-        let substitutedArgs = typeSystem.liftedNominalSupertypeArgs(from: subtype, to: superSymbol) ?? []
-        return typeSystem.make(.classType(typeSystem.classType(
-            for: superSymbol,
-            arguments: substitutedArgs,
-            nullability: subtype.nullability
-        )))
     }
 
     func liftClassType(
