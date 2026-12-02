@@ -8,6 +8,7 @@ import Glibc
 enum LeanParser {
     private typealias Initialize = @convention(c) () -> Int32
     private typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    private typealias ReadStringToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
     private typealias RecordCache = @convention(c) (UnsafeMutableRawPointer, Int, Int, UInt8) -> Void
     private typealias ReportBudget = @convention(c) (UnsafeMutableRawPointer, Int) -> Void
     private typealias ParseFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8) -> UInt64
@@ -23,20 +24,28 @@ enum LeanParser {
     private typealias DefaultValueSeparatorScan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int
     ) -> UInt64
+    private typealias ScanStringLiteral = @convention(c) (
+        UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
+    ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    private typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
+    private typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    private typealias PlaceJVMConstant = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias JVMNumericConversion = @convention(c) (UInt8, UInt8) -> UInt32
+    private typealias JVMNarrowingOpcode = @convention(c) (UInt8) -> UInt8
     private typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
     private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -52,8 +61,12 @@ enum LeanParser {
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
+    private typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
+    private typealias CompareMavenVersions = @convention(c) (
+        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int
+    ) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -115,12 +128,26 @@ enum LeanParser {
     private enum WasmBranchDepthFailure: Error {
         case runtimeUnavailable
     }
+    private typealias EmitLambdaParameterRange = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
+    private typealias ScanLambdaParameterRanges = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, EmitLambdaParameterRange, Int, UInt8
+    ) -> UInt64
+
+    private final class LambdaParameterScanState {
+        let tokens: UnsafeBufferPointer<Token>
+        var ranges: [Range<Int>] = []
+
+        init(tokens: UnsafeBufferPointer<Token>) {
+            self.tokens = tokens
+        }
+    }
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
         let defaultValueSeparator: DefaultValueSeparatorScan
+        let scanStringLiteral: ScanStringLiteral
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -140,6 +167,8 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
+        let placeWasmStaticData: PlaceWasmStaticData
+        let finishWasmStaticData: FinishWasmStaticData
         let controlFlowBlocks: WordPlan
         let coroutineReachability: WordPlan
         let kirReadPlan: WordPlan
@@ -148,10 +177,13 @@ enum LeanParser {
         let computeTailrecPlan: ComputeTailrecPlan
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
+        let placeJVMConstant: PlaceJVMConstant
         let virtualCallPlan: ComputeVirtualCallPlan
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let suspendArgumentReshape: ComputeSuspendArgumentReshape
         let verificationTypeTag: ComputeVerificationTypeTag
+        let jvmNumericConversion: JVMNumericConversion
+        let jvmNarrowingOpcode: JVMNarrowingOpcode
         let valueClassCarrier: ComputeValueClassCarrier
         let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
@@ -162,8 +194,10 @@ enum LeanParser {
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
+        let deflateHuffman: ComputeDeflateHuffman
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
+        let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
         let valueClassReadPlan: ValueClassReadPlan
@@ -177,6 +211,7 @@ enum LeanParser {
         let coroutineResumeDecision: CoroutineResumeDecision
         let nullAssertDecision: NullAssertDecision
         let projectionCompositionTable: ProjectionCompositionTable
+        let lambdaParameterRanges: ScanLambdaParameterRanges
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -253,9 +288,27 @@ enum LeanParser {
         return tokenCode(kind).rawValue | (kind.isLabelName ? 512 : 0)
     }
 
+    private static let readStringToken: ReadStringToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return StringTokenCode.eof }
+        return StringTokenCode.encode(tokens[index].kind) ?? StringTokenCode.other
+    }
+
     private static let readWhereClauseToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         return tokens.indices.contains(index) ? syntaxPolicyTokenCode(tokens[index].kind).rawValue : TokenCode.eof.rawValue
+    }
+
+    private static let readLambdaParameterToken: ReadToken = { state, index in
+        let scan = Unmanaged<LambdaParameterScanState>.fromOpaque(state).takeUnretainedValue()
+        guard scan.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        return tokenCode(scan.tokens[index].kind).rawValue
+    }
+
+    private static let emitLambdaParameterRange: EmitLambdaParameterRange = { state, start, finish in
+        guard start >= 0, finish >= start else { return }
+        let scan = Unmanaged<LambdaParameterScanState>.fromOpaque(state).takeUnretainedValue()
+        scan.ranges.append(start ..< finish)
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
@@ -394,6 +447,7 @@ enum LeanParser {
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
+                  let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -413,6 +467,8 @@ enum LeanParser {
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
+                  let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let coroutineReachability = dlsym(handle, "kswiftk_lean_parser_coroutine_reachability"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
@@ -421,10 +477,13 @@ enum LeanParser {
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
+                  let placeJVMConstant = dlsym(handle, "kswiftk_lean_parser_jvm_constant_pool_place"),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let suspendArgumentReshape = dlsym(handle, "kswiftk_lean_parser_suspend_argument_reshape"),
                   let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
+                  let jvmNumericConversion = dlsym(handle, "kswiftk_lean_parser_jvm_numeric_conversion"),
+                  let jvmNarrowingOpcode = dlsym(handle, "kswiftk_lean_parser_jvm_narrowing_opcode"),
                   let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
                   let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
@@ -435,8 +494,10 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
+                  let deflateHuffman = dlsym(handle, "kswiftk_lean_parser_deflate_huffman"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
+                  let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
@@ -450,6 +511,7 @@ enum LeanParser {
                   let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
+                  let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -459,6 +521,7 @@ enum LeanParser {
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
+                scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -478,6 +541,8 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
+                finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
                 coroutineReachability: unsafeBitCast(coroutineReachability, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
@@ -486,10 +551,13 @@ enum LeanParser {
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
+                placeJVMConstant: unsafeBitCast(placeJVMConstant, to: PlaceJVMConstant.self),
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 suspendArgumentReshape: unsafeBitCast(suspendArgumentReshape, to: ComputeSuspendArgumentReshape.self),
                 verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
+                jvmNumericConversion: unsafeBitCast(jvmNumericConversion, to: JVMNumericConversion.self),
+                jvmNarrowingOpcode: unsafeBitCast(jvmNarrowingOpcode, to: JVMNarrowingOpcode.self),
                 valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
                 evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
@@ -500,8 +568,10 @@ enum LeanParser {
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
+                deflateHuffman: unsafeBitCast(deflateHuffman, to: ComputeDeflateHuffman.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
+                compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
@@ -514,7 +584,8 @@ enum LeanParser {
                 closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
                 coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
                 nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self),
-                projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self)
+                projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
+                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
         return nil
@@ -744,6 +815,14 @@ enum LeanParser {
         encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
     }
 
+    static func placeWasmStaticData(cursor: UInt64, length: UInt64) -> UInt64? {
+        bindings?.placeWasmStaticData(cursor, length)
+    }
+
+    static func finishWasmStaticData(cursor: UInt64) -> UInt64? {
+        bindings?.finishWasmStaticData(cursor)
+    }
+
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
         guard let bindings, let instructionWord = input.first,
               let instructionCount = Int(exactly: instructionWord),
@@ -859,6 +938,10 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+    static func placeJVMConstant(occupied: UInt16, existing: UInt16, tag: UInt8) -> UInt32? {
+        bindings?.placeJVMConstant(occupied, existing, tag)
+    }
+
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
         guard let bindings else { return nil }
         if pcs.isEmpty { return [] }
@@ -940,6 +1023,14 @@ enum LeanParser {
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count))).map(Int.init)
+    }
+
+    static func jvmNumericConversion(source: UInt8, target: UInt8) -> UInt32? {
+        bindings?.jvmNumericConversion(source, target)
+    }
+
+    static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
+        bindings?.jvmNarrowingOpcode(kind)
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
@@ -1085,6 +1176,19 @@ enum LeanParser {
         return ends
     }
 
+    static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = [UInt64](repeating: 0, count: outputCapacity)
+        let count = lengths.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { cells in
+                bindings.deflateHuffman(input.baseAddress, input.count, cells.baseAddress!, cells.count)
+            }
+        }
+        guard count > 0, count <= output.count else { return nil }
+        output.removeLast(output.count - count)
+        return output
+    }
+
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings else { return nil }
         var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
@@ -1124,6 +1228,23 @@ enum LeanParser {
         guard count <= UInt(output.count) else { throw unavailable }
         output.removeLast(output.count - Int(count))
         return output
+    }
+
+    static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
+        guard let bindings else { preconditionFailure("Lean Maven version comparison is unavailable") }
+        let result = left.withUnsafeBufferPointer { leftBuffer in
+            right.withUnsafeBufferPointer { rightBuffer in
+                bindings.compareMavenVersions(
+                    leftBuffer.baseAddress, leftBuffer.count, rightBuffer.baseAddress, rightBuffer.count
+                )
+            }
+        }
+        switch result {
+        case 0: return .orderedAscending
+        case 1: return .orderedSame
+        case 2: return .orderedDescending
+        default: preconditionFailure("Lean returned an invalid Maven version comparison")
+        }
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
@@ -1877,6 +1998,39 @@ enum LeanParser {
         return decodeScan(result, parser: parser)
     }
 
+    static func lambdaParameterRanges(
+        in tokens: [Token], preservingEmptyRanges: Bool, diagnostics: DiagnosticEngine?
+    ) -> [Range<Int>]? {
+        guard !tokens.isEmpty else { return [] }
+        guard let bindings else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        var ranges: [Range<Int>] = []
+        let count = tokens.withUnsafeBufferPointer { buffer -> UInt64 in
+            let scan = LambdaParameterScanState(tokens: buffer)
+            let result = withExtendedLifetime(scan) {
+                bindings.lambdaParameterRanges(
+                    Unmanaged.passUnretained(scan).toOpaque(),
+                    readLambdaParameterToken,
+                    emitLambdaParameterRange,
+                    buffer.count,
+                    preservingEmptyRanges ? 1 : 0
+                )
+            }
+            guard let reportedCount = Int(exactly: result), reportedCount == scan.ranges.count else {
+                return UInt64.max
+            }
+            ranges = scan.ranges
+            return result
+        }
+        guard Int(exactly: count) == ranges.count else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        return ranges
+    }
+
     static func canStartTypeArguments(_ parser: KotlinParser, hasAnchorToken: Bool) -> Bool? {
         guard let bindings else { return nil }
         let state = Unmanaged.passUnretained(parser).toOpaque()
@@ -1950,6 +2104,76 @@ enum LeanParser {
             return nil
         }
         return separator
+    }
+
+    enum StringScanStop: UInt64, Equatable, Sendable {
+        case closingQuote
+        case endOfInput
+        case unterminatedInterpolation
+        case fuelExhausted
+    }
+
+    enum StringInterpolationKind: Equatable, Sendable {
+        case none
+        case simpleName
+        case expression
+        case mixed
+    }
+
+    struct StringLiteralScan: Equatable, Sendable {
+        let endIndex: Int
+        let stop: StringScanStop
+        let hasSimpleNameInterpolation: Bool
+        let hasExpressionInterpolation: Bool
+
+        var interpolationKind: StringInterpolationKind {
+            switch (hasSimpleNameInterpolation, hasExpressionInterpolation) {
+            case (false, false): .none
+            case (true, false): .simpleName
+            case (false, true): .expression
+            case (true, true): .mixed
+            }
+        }
+    }
+
+    static func scanStringLiteral(
+        in tokens: ArraySlice<Token>, from start: Int, opening: TokenKind
+    ) -> StringLiteralScan? {
+        guard let bindings,
+              start >= tokens.startIndex,
+              start <= tokens.endIndex,
+              let relativeStart = Int(exactly: start - tokens.startIndex),
+              let delimiter = StringTokenCode.encode(opening),
+              delimiter != StringTokenCode.other
+        else {
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.scanStringLiteral(
+                    UnsafeMutableRawPointer(mutating: state),
+                    readStringToken,
+                    buffer.count,
+                    relativeStart,
+                    delimiter
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let stop = StringScanStop(rawValue: result & 3),
+              stop != .fuelExhausted,
+              let relativeEnd = Int(exactly: result >> 4),
+              relativeStart <= relativeEnd,
+              relativeEnd <= tokens.count
+        else {
+            return nil
+        }
+        return StringLiteralScan(
+            endIndex: tokens.startIndex + relativeEnd,
+            stop: stop,
+            hasSimpleNameInterpolation: result & 4 != 0,
+            hasExpressionInterpolation: result & 8 != 0
+        )
     }
 
     private enum DeclarationScanMode: UInt8 {
@@ -2099,6 +2323,37 @@ enum LeanParser {
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
         case tryKeyword = 90
+    }
+
+    private enum StringTokenCode {
+        static let other: UInt64 = 0
+        static let regularQuote: UInt64 = UInt64(1) << 60
+        static let rawQuote: UInt64 = UInt64(2) << 60
+        static let multiDollarQuoteTag: UInt64 = UInt64(3) << 60
+        static let multiDollarRawQuoteTag: UInt64 = UInt64(4) << 60
+        static let templateExpressionStart: UInt64 = UInt64(5) << 60
+        static let templateExpressionEnd: UInt64 = UInt64(6) << 60
+        static let templateSimpleNameStart: UInt64 = UInt64(7) << 60
+        static let eof: UInt64 = UInt64(8) << 60
+        private static let payloadMask: UInt64 = 0x0FFFFFFFFFFFFFFF
+
+        static func encode(_ kind: TokenKind) -> UInt64? {
+            switch kind {
+            case .stringQuote: return regularQuote
+            case .rawStringQuote: return rawQuote
+            case let .multiDollarStringQuote(dollarCount):
+                guard let count = UInt64(exactly: dollarCount), count & ~payloadMask == 0 else { return nil }
+                return multiDollarQuoteTag | count
+            case let .multiDollarRawStringQuote(dollarCount):
+                guard let count = UInt64(exactly: dollarCount), count & ~payloadMask == 0 else { return nil }
+                return multiDollarRawQuoteTag | count
+            case .templateExprStart: return templateExpressionStart
+            case .templateExprEnd: return templateExpressionEnd
+            case .templateSimpleNameStart: return templateSimpleNameStart
+            case .eof: return eof
+            default: return other
+            }
+        }
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {

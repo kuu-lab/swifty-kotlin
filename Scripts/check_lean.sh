@@ -48,4 +48,10 @@ KSWIFTK_KIR_VERIFY=1 bash Scripts/swift_test.sh "$@" --no-parallel \
 =======
 bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
+<<<<<<< HEAD
+>>>>>>> origin/master
+||||||| a51213c973
+=======
+bash Scripts/swift_test.sh "$@" --no-parallel \
+    --filter '^CompilerCoreTests\.MavenVersionLeanParityTests/'
 >>>>>>> origin/master
