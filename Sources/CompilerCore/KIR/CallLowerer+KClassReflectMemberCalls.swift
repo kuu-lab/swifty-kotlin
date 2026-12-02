@@ -387,86 +387,10 @@ extension CallLowerer {
             return
         }
 
-        let fqName = RuntimeTypeCheckToken.qualifiedName(of: classRefTargetType, sema: sema, interner: interner)
-            ?? RuntimeTypeCheckToken.reflectionQualifiedName(of: symbol, sema: sema, interner: interner)
-        let fqNameInterned = interner.intern(fqName)
-        let fqNameExpr = arena.appendExpr(.stringLiteral(fqNameInterned), type: intType)
-        instructions.append(.constValue(result: fqNameExpr, value: .stringLiteral(fqNameInterned)))
-
-        let simpleNameStr = RuntimeTypeCheckToken.simpleName(of: classRefTargetType, sema: sema, interner: interner)
-            ?? interner.resolve(symbol.name)
-        let simpleInterned = interner.intern(simpleNameStr)
-        let simpleNameExpr = arena.appendExpr(.stringLiteral(simpleInterned), type: intType)
-        instructions.append(.constValue(result: simpleNameExpr, value: .stringLiteral(simpleInterned)))
-
-        let supertypeNameExpr: KIRExprID
-        if let joined = kclassSupertypeDisplayNamesJoined(
-            for: classSymbol, sema: sema, interner: interner
-        ) {
-            let superIn = interner.intern(joined)
-            supertypeNameExpr = arena.appendExpr(.stringLiteral(superIn), type: intType)
-            instructions.append(.constValue(result: supertypeNameExpr, value: .stringLiteral(superIn)))
-        } else {
-            supertypeNameExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: supertypeNameExpr, value: .intLiteral(0)))
-        }
-
-        var flags: Int64 = 0
-        if symbol.flags.contains(.dataType) { flags |= 1 << 0 }
-        if symbol.flags.contains(.sealedType) { flags |= 1 << 1 }
-        if symbol.flags.contains(.valueType) { flags |= 1 << 2 }
-        if symbol.kind == .interface { flags |= 1 << 3 }
-        if symbol.kind == .object { flags |= 1 << 4 }
-        if symbol.kind == .enumClass { flags |= 1 << 5 }
-        if symbol.kind == .annotationClass { flags |= 1 << 6 }
-        let isSealed = symbol.flags.contains(.sealedType)
-        let isAbstract = !isSealed && (symbol.kind == .interface || symbol.kind == .annotationClass || symbol.flags.contains(.abstractType))
-        if isAbstract { flags |= 1 << 7 }
-        if !isSealed && !isAbstract && !symbol.flags.contains(.openType) { flags |= 1 << 8 }
-        if !isSealed && !isAbstract && symbol.flags.contains(.openType) { flags |= 1 << 9 }
-        if symbol.flags.contains(.innerClass) { flags |= 1 << 10 }
-        if symbol.flags.contains(.funInterface) { flags |= 1 << 12 }
-        if symbol.kind == .object {
-            let parentFQName = Array(symbol.fqName.dropLast())
-            if let parentSymbol = sema.symbols.lookup(fqName: parentFQName),
-               sema.symbols.companionObjectSymbol(for: parentSymbol) == classSymbol {
-                flags |= 1 << 11
-            }
-        }
-        let ownerKind = sema.symbols.parentSymbol(for: classSymbol)
-            .flatMap { sema.symbols.symbol($0)?.kind }
-        let isLocalOrAnonymous = sema.symbols.isLocalDeclSynthetic(classSymbol)
-            || sema.symbols.isObjectLiteralSynthetic(classSymbol)
-        if isLocalOrAnonymous
-            || ownerKind.map({ [.function, .property, .local].contains($0) }) == true {
-            flags |= 1 << 13
-        }
-        if symbol.flags.contains(.synthetic),
-           sema.symbols.isObjectLiteralSynthetic(classSymbol) {
-            flags |= 1 << 14
-        }
-        let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
-        instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
-
-        let fieldCount: Int64 = sema.symbols.nominalLayout(for: classSymbol).map { Int64($0.instanceFieldCount) } ?? -1
-        let fieldCountExpr = arena.appendExpr(.intLiteral(fieldCount), type: intType)
-        instructions.append(.constValue(result: fieldCountExpr, value: .intLiteral(fieldCount)))
-
-        let memberCount: Int64 = sema.symbols.nominalLayout(for: classSymbol).map { Int64($0.instanceFieldCount + $0.vtableSize) } ?? -1
-        let memberCountExpr = arena.appendExpr(.intLiteral(memberCount), type: intType)
-        instructions.append(.constValue(result: memberCountExpr, value: .intLiteral(memberCount)))
-
-        let constructorCount = Int64(sema.symbols.declaredChildren(of: classSymbol).filter { sema.symbols.symbol($0)?.kind == .constructor }.count)
-        let constructorCountExpr = arena.appendExpr(.intLiteral(constructorCount), type: intType)
-        instructions.append(.constValue(result: constructorCountExpr, value: .intLiteral(constructorCount)))
-
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(
-            callee: interner.intern("__kk_kclass_register_metadata"),
-            arguments: [typeTokenExpr, fqNameExpr, simpleNameExpr, supertypeNameExpr, flagsExpr, fieldCountExpr, memberCountExpr, constructorCountExpr],
-            result: registerResult,
-            canThrow: false
-        ))
+        emitKClassMetadataCall(
+            for: symbol, classLiteralType: classRefTargetType, typeTokenExpr: typeTokenExpr,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         emitClassTypeParameterMetadataRegistration(
             for: classSymbol,
             typeTokenExpr: typeTokenExpr,
