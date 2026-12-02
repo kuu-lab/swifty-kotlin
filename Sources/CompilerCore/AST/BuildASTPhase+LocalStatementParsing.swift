@@ -162,76 +162,27 @@ extension BuildASTPhase {
         astArena: ASTArena,
         diagnostics: DiagnosticEngine? = nil
     ) -> ExprID? {
-        // After val/var keyword, expect `(` — but the CST parser may insert
-        // a `missing(identifier)` token before it when it expects a property name.
-        var afterKeyword = startIndex + 1
-        while afterKeyword < statementTokens.count,
-              case .missing = statementTokens[afterKeyword].kind
-        {
-            afterKeyword += 1
-        }
-        guard afterKeyword < statementTokens.count else {
-            return nil
-        }
-        let openKind = statementTokens[afterKeyword].kind
-        let openSymbol: Symbol
-        let closeSymbol: Symbol
-        switch openKind {
-        case .symbol(.lParen):
-            openSymbol = .lParen
-            closeSymbol = .rParen
-        case .symbol(.lBracket):
-            openSymbol = .lBracket
-            closeSymbol = .rBracket
-        default:
-            return nil
-        }
-
-        var depth = 0
-        var closeParenIndex: Int?
-        for i in afterKeyword ..< statementTokens.count {
-            switch statementTokens[i].kind {
-            case .symbol(openSymbol):
-                depth += 1
-            case .symbol(closeSymbol):
-                depth -= 1
-                if depth == 0 {
-                    closeParenIndex = i
-                    break
-                }
-            default:
-                break
-            }
-            if closeParenIndex != nil { break }
-        }
-        guard let closeParenIndex else {
-            return nil
-        }
-
-        let innerTokens = Array(statementTokens[(afterKeyword + 1) ..< closeParenIndex])
-        let isSquare = openSymbol == .lBracket
-        guard let entries = parseDestructuringEntries(
-            innerTokens,
-            interner: interner,
-            allowsFullForm: isSquare || startIndex == -1
+        guard let plan = LeanParser.scanLocalDestructuring(
+            statementTokens, startIndex: startIndex, interner: interner, diagnostics: diagnostics
         ) else {
             return nil
         }
-        let names = entries.names
-        guard !names.isEmpty else {
-            return nil
+        func internName(at index: Int?) -> InternedString? {
+            guard let index else { return nil }
+            switch statementTokens[index].kind {
+            case let .identifier(name), let .backtickedIdentifier(name): return name
+            case let .keyword(keyword): return interner.intern(keyword.rawValue)
+            case let .softKeyword(keyword): return interner.intern(keyword.rawValue)
+            default: return nil
+            }
         }
-
-        var assignIndex: Int?
-        for i in (closeParenIndex + 1) ..< statementTokens.count where statementTokens[i].kind == .symbol(.assign) {
-            assignIndex = i
-            break
+        var names: [InternedString?] = []
+        var properties: [InternedString?] = []
+        for entry in plan.entries {
+            names.append(internName(at: entry.name))
+            properties.append(internName(at: entry.property))
         }
-        guard let assignIndex else {
-            return nil
-        }
-
-        let initializerTokens = statementTokens[(assignIndex + 1)...].filter { token in
+        let initializerTokens = statementTokens[plan.initializerStart...].filter { token in
             token.kind != .symbol(.semicolon)
         }
         guard !initializerTokens.isEmpty else {
@@ -256,97 +207,13 @@ extension BuildASTPhase {
         ))
         astArena.setDestructuringDeclLayout(
             DestructuringDeclLayout(
-                syntax: isSquare ? .squareBrackets : .parentheses,
-                properties: entries.properties,
-                mutableFlags: entries.mutableFlags
+                syntax: statementTokens[plan.opening].kind == .symbol(.lBracket) ? .squareBrackets : .parentheses,
+                properties: properties,
+                mutableFlags: plan.entries.compactMap(\.isMutable)
             ),
             for: declExpr
         )
         return declExpr
-    }
-
-    private static func parseDestructuringEntries(
-        _ innerTokens: [Token],
-        interner: StringInterner,
-        allowsFullForm: Bool
-    ) -> (names: [InternedString?], properties: [InternedString?], mutableFlags: [Bool])? {
-        var entryTokens: [[Token]] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        for token in innerTokens {
-            if depth.isAtTopLevel, token.kind == .symbol(.comma) {
-                entryTokens.append(current)
-                current = []
-                continue
-            }
-            depth.track(token.kind)
-            current.append(token)
-        }
-        if !current.isEmpty { entryTokens.append(current) }
-
-        func nameOf(_ token: Token) -> InternedString?? {
-            switch token.kind {
-            case let .identifier(name):
-                interner.resolve(name) == "_" ? .some(nil) : .some(name)
-            case let .backtickedIdentifier(name):
-                .some(name)
-            case let .keyword(keyword):
-                .some(interner.intern(keyword.rawValue))
-            case let .softKeyword(soft):
-                .some(interner.intern(soft.rawValue))
-            default:
-                nil
-            }
-        }
-
-        var names: [InternedString?] = []
-        var properties: [InternedString?] = []
-        var mutableFlags: [Bool] = []
-        var declaringEntries = 0
-        for var tokens in entryTokens {
-            var entryMutable: Bool?
-            if allowsFullForm, tokens.count > 1 {
-                if tokens[0].kind == .keyword(.val) {
-                    entryMutable = false
-                    tokens.removeFirst()
-                } else if tokens[0].kind == .keyword(.var) {
-                    entryMutable = true
-                    tokens.removeFirst()
-                }
-            }
-            guard let first = tokens.first, let name = nameOf(first) else {
-                continue
-            }
-            var property: InternedString?
-            var depth = BracketDepth()
-            var assignmentIndex: Int?
-            if tokens.count > 1 {
-                for index in 1 ..< tokens.count {
-                    if tokens[index].kind == .symbol(.assign), depth.isAtTopLevel {
-                        assignmentIndex = index
-                        break
-                    }
-                    depth.track(tokens[index].kind)
-                }
-            }
-            if let assignmentIndex,
-               tokens.indices.contains(assignmentIndex + 1),
-               let target = nameOf(tokens[assignmentIndex + 1])
-            {
-                property = target
-            }
-            names.append(name)
-            properties.append(property)
-            mutableFlags.append(entryMutable ?? false)
-            if entryMutable != nil { declaringEntries += 1 }
-        }
-        if allowsFullForm, declaringEntries > 0 {
-            guard declaringEntries == names.count else { return nil }
-        } else {
-            mutableFlags = []
-        }
-        guard !names.isEmpty else { return nil }
-        return (names, properties, mutableFlags)
     }
 
     private func validateLocalVariableModifiers(
