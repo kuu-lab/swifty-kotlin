@@ -495,6 +495,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         | .typeOnly => 0
         | .call close => close + 1
     | 40 => some (constructorArgumentEnd input position {} (input.count - position))
+    | 49 =>
+      let plan := blockRecoveryAt input position
+      some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
