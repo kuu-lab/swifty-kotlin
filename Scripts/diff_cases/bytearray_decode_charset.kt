@@ -1,8 +1,5 @@
 fun main() {
-    // Default (UTF-8) decoding
     val utf8Bytes = byteArrayOf(72, 101, 108, 108, 111)
-    println(String(utf8Bytes, Charsets.UTF_8)) // Hello
-
     // Explicit UTF-8 charset
     println(String(utf8Bytes, Charsets.UTF_8)) // Hello
 
