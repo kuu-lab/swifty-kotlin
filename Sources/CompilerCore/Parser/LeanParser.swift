@@ -8,6 +8,7 @@ import Glibc
 enum LeanParser {
     private typealias Initialize = @convention(c) () -> Int32
     private typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    private typealias ReadStringToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
     private typealias RecordCache = @convention(c) (UnsafeMutableRawPointer, Int, Int, UInt8) -> Void
     private typealias ReportBudget = @convention(c) (UnsafeMutableRawPointer, Int) -> Void
     private typealias ParseFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8) -> UInt64
@@ -22,6 +23,9 @@ enum LeanParser {
     ) -> UInt64
     private typealias DefaultValueSeparatorScan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int
+    ) -> UInt64
+    private typealias ScanStringLiteral = @convention(c) (
+        UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
     private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
@@ -121,6 +125,7 @@ enum LeanParser {
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
         let defaultValueSeparator: DefaultValueSeparatorScan
+        let scanStringLiteral: ScanStringLiteral
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -250,6 +255,12 @@ enum LeanParser {
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         let kind = tokens[index].kind
         return tokenCode(kind).rawValue | (kind.isLabelName ? 512 : 0)
+    }
+
+    private static let readStringToken: ReadStringToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return StringTokenCode.eof }
+        return StringTokenCode.encode(tokens[index].kind) ?? StringTokenCode.other
     }
 
     private static let readWhereClauseToken: ReadToken = { state, index in
@@ -393,6 +404,7 @@ enum LeanParser {
                   let canStart = dlsym(handle, "kswiftk_lean_parser_can_start_type_arguments"),
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
+                  let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -457,6 +469,7 @@ enum LeanParser {
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
+                scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -1930,6 +1943,76 @@ enum LeanParser {
         return separator
     }
 
+    enum StringScanStop: UInt64, Equatable, Sendable {
+        case closingQuote
+        case endOfInput
+        case unterminatedInterpolation
+        case fuelExhausted
+    }
+
+    enum StringInterpolationKind: Equatable, Sendable {
+        case none
+        case simpleName
+        case expression
+        case mixed
+    }
+
+    struct StringLiteralScan: Equatable, Sendable {
+        let endIndex: Int
+        let stop: StringScanStop
+        let hasSimpleNameInterpolation: Bool
+        let hasExpressionInterpolation: Bool
+
+        var interpolationKind: StringInterpolationKind {
+            switch (hasSimpleNameInterpolation, hasExpressionInterpolation) {
+            case (false, false): .none
+            case (true, false): .simpleName
+            case (false, true): .expression
+            case (true, true): .mixed
+            }
+        }
+    }
+
+    static func scanStringLiteral(
+        in tokens: ArraySlice<Token>, from start: Int, opening: TokenKind
+    ) -> StringLiteralScan? {
+        guard let bindings,
+              start >= tokens.startIndex,
+              start <= tokens.endIndex,
+              let relativeStart = Int(exactly: start - tokens.startIndex),
+              let delimiter = StringTokenCode.encode(opening),
+              delimiter != StringTokenCode.other
+        else {
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                bindings.scanStringLiteral(
+                    UnsafeMutableRawPointer(mutating: state),
+                    readStringToken,
+                    buffer.count,
+                    relativeStart,
+                    delimiter
+                )
+            }
+        }
+        guard result != UInt64.max,
+              let stop = StringScanStop(rawValue: result & 3),
+              stop != .fuelExhausted,
+              let relativeEnd = Int(exactly: result >> 4),
+              relativeStart <= relativeEnd,
+              relativeEnd <= tokens.count
+        else {
+            return nil
+        }
+        return StringLiteralScan(
+            endIndex: tokens.startIndex + relativeEnd,
+            stop: stop,
+            hasSimpleNameInterpolation: result & 4 != 0,
+            hasExpressionInterpolation: result & 8 != 0
+        )
+    }
+
     private enum DeclarationScanMode: UInt8 {
         case verdict, boundary, enumBody = 3
     }
@@ -2077,6 +2160,37 @@ enum LeanParser {
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
         case tryKeyword = 90
+    }
+
+    private enum StringTokenCode {
+        static let other: UInt64 = 0
+        static let regularQuote: UInt64 = UInt64(1) << 60
+        static let rawQuote: UInt64 = UInt64(2) << 60
+        static let multiDollarQuoteTag: UInt64 = UInt64(3) << 60
+        static let multiDollarRawQuoteTag: UInt64 = UInt64(4) << 60
+        static let templateExpressionStart: UInt64 = UInt64(5) << 60
+        static let templateExpressionEnd: UInt64 = UInt64(6) << 60
+        static let templateSimpleNameStart: UInt64 = UInt64(7) << 60
+        static let eof: UInt64 = UInt64(8) << 60
+        private static let payloadMask: UInt64 = 0x0FFFFFFFFFFFFFFF
+
+        static func encode(_ kind: TokenKind) -> UInt64? {
+            switch kind {
+            case .stringQuote: return regularQuote
+            case .rawStringQuote: return rawQuote
+            case let .multiDollarStringQuote(dollarCount):
+                guard let count = UInt64(exactly: dollarCount), count & ~payloadMask == 0 else { return nil }
+                return multiDollarQuoteTag | count
+            case let .multiDollarRawStringQuote(dollarCount):
+                guard let count = UInt64(exactly: dollarCount), count & ~payloadMask == 0 else { return nil }
+                return multiDollarRawQuoteTag | count
+            case .templateExprStart: return templateExpressionStart
+            case .templateExprEnd: return templateExpressionEnd
+            case .templateSimpleNameStart: return templateSimpleNameStart
+            case .eof: return eof
+            default: return other
+            }
+        }
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {
