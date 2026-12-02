@@ -2193,6 +2193,28 @@ size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length
     return count <= length ? count : SIZE_MAX;
 }
 
+size_t kswiftk_lean_parser_deflate_huffman(const intptr_t *lengths, size_t count,
+                                         uint64_t *cells, size_t capacity) {
+    if (!prepare_thread()) {
+        return 0;
+    }
+    lean_object *input = lean_alloc_array(count, count);
+    for (size_t i = 0; i < count; ++i) {
+        lean_array_set_core(input, i, lean_box_uint64((uint64_t)lengths[i]));
+    }
+    lean_object *output = kswiftk_lean_deflate_huffman_compute(input);
+    size_t size = lean_array_size(output);
+    if (size > capacity) {
+        lean_dec_ref(output);
+        return 0;
+    }
+    for (size_t i = 0; i < size; ++i) {
+        cells[i] = lean_unbox_uint64(lean_array_get_core(output, i));
+    }
+    lean_dec_ref(output);
+    return size;
+}
+
 size_t *kswiftk_lean_source_line_starts(const uint8_t *bytes, size_t count, size_t *line_count) {
     if (!prepare_thread()) return NULL;
     lean_object *input = lean_alloc_sarray(1, count, count);
@@ -2243,26 +2265,4 @@ size_t kswiftk_lean_source_column(const uint8_t *bytes, size_t count, intptr_t c
     lean_object *column = lean_int64_to_int(character);
     lean_object *result = kswiftk_lean_source_compute_column(text, column, to_utf8);
     return lean_usize_of_nat_mk(result);
-}
-
-size_t kswiftk_lean_parser_deflate_huffman(const intptr_t *lengths, size_t count,
-                                         uint64_t *cells, size_t capacity) {
-    if (!prepare_thread()) {
-        return 0;
-    }
-    lean_object *input = lean_alloc_array(count, count);
-    for (size_t i = 0; i < count; ++i) {
-        lean_array_set_core(input, i, lean_box_uint64((uint64_t)lengths[i]));
-    }
-    lean_object *output = kswiftk_lean_deflate_huffman_compute(input);
-    size_t size = lean_array_size(output);
-    if (size > capacity) {
-        lean_dec_ref(output);
-        return 0;
-    }
-    for (size_t i = 0; i < size; ++i) {
-        cells[i] = lean_unbox_uint64(lean_array_get_core(output, i));
-    }
-    lean_dec_ref(output);
-    return size;
 }
