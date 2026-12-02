@@ -2,29 +2,7 @@
 #include <pthread.h>
 #include <string.h>
 
-typedef uint32_t (*read_token_fn)(void *, size_t);
-typedef uint64_t (*read_string_token_fn)(void *, size_t);
-typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
-typedef void (*report_budget_fn)(void *, size_t);
-typedef void (*emit_lambda_parameter_range_fn)(void *, size_t, size_t);
-typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
-typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
-typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
-typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
-typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
-
-typedef struct {
-    void *state;
-    read_token_fn read_token;
-    record_cache_fn record_cache;
-    report_budget_fn report_budget;
-    emit_lambda_parameter_range_fn emit_lambda_parameter_range;
-    void *file_state;
-    parse_file_item_fn parse_file_item;
-    emit_file_item_fn emit_file_item;
-    write_local_destructuring_fn write_local_destructuring;
-} parser_callbacks;
+#include "BridgeSupport.h"
 
 typedef struct {
     void *state;
@@ -224,10 +202,6 @@ extern lean_object *initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(u
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_NominalLayoutOrderFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_nominal_layout_compute(size_t context, size_t root_count,
-                                                      uint64_t max_depth, uint64_t max_types,
-                                                      lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
@@ -247,9 +221,6 @@ extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, ui
 extern lean_object *initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constant_integer_evaluate(uint8_t width, uint8_t op, uint64_t lhs,
                                                            uint64_t rhs);
-extern lean_object *initialize_ParserProofs_Runtime_MavenVersionFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_maven_version_compute(
-    size_t left, size_t left_size, size_t right, size_t right_size, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -351,6 +322,20 @@ static int32_t run_lean_batch(uint32_t version, const uint64_t *input, size_t in
     if (!success) return LEAN_BATCH_LEAN_FAILURE;
     *written_count = io.written;
     return LEAN_BATCH_OK;
+}
+
+bool kswiftk_lean_bridge_prepare_thread(void) {
+    return prepare_thread();
+}
+
+uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *result) {
+    return unpack_scan_result(result);
+}
+
+int32_t kswiftk_lean_bridge_run_batch(uint32_t version, const uint64_t *input, size_t input_count,
+                                      uint64_t *output, size_t output_capacity, size_t *written_count,
+                                      kswiftk_lean_batch_compute compute) {
+    return run_lean_batch(version, input, input_count, output, output_capacity, written_count, compute);
 }
 
 int kswiftk_lean_parser_init(void) {
@@ -606,12 +591,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *nominal_layout_result = initialize_ParserProofs_Runtime_NominalLayoutOrderFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(nominal_layout_result);
-    lean_dec_ref(nominal_layout_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *interface_method_selection_result = initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(interface_method_selection_result);
     lean_dec_ref(interface_method_selection_result);
@@ -643,12 +622,6 @@ int kswiftk_lean_parser_init(void) {
     lean_object *signature_class_refs_result = initialize_ParserProofs_Runtime_SignatureClassRefsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(signature_class_refs_result);
     lean_dec_ref(signature_class_refs_result);
-    if (!ok) {
-        return 0;
-    }
-    lean_object *maven_version_result = initialize_ParserProofs_Runtime_MavenVersionFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(maven_version_result);
-    lean_dec_ref(maven_version_result);
     if (!ok) {
         return 0;
     }
@@ -717,6 +690,10 @@ int kswiftk_lean_parser_init(void) {
     lean_object *integer_narrowing_result = initialize_ParserProofs_Runtime_IntegerNarrowingFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(integer_narrowing_result);
     lean_dec_ref(integer_narrowing_result);
+    // Feature bridges in Bridge/*.c rely on this generated pass instead of a block above.
+    if (ok) {
+        ok = kswiftk_lean_bridge_initialize_runtime_modules();
+    }
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -1256,6 +1233,11 @@ static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_
     return encoded;
 }
 
+uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
+                                           size_t capacity, kswiftk_lean_word_plan_compute compute) {
+    return run_word_plan(input, input_count, output, capacity, compute);
+}
+
 uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
                                                  uint64_t *output, size_t capacity) {
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_control_flow_blocks_compute);
@@ -1539,20 +1521,6 @@ static uint64_t unpack_scan_result(lean_object *result) {
         : UINT64_MAX;
     lean_dec_ref(result);
     return packed;
-}
-
-uint64_t kswiftk_lean_maven_version_read_word(size_t buffer, size_t index) {
-    return ((const uint64_t *)buffer)[index];
-}
-
-uint64_t kswiftk_lean_parser_compare_maven_versions(
-    const uint64_t *left, size_t left_size, const uint64_t *right, size_t right_size
-) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return unpack_scan_result(kswiftk_lean_maven_version_compute(
-        (size_t)left, left_size, (size_t)right, right_size, lean_io_mk_world()));
 }
 
 lean_object *kswiftk_lean_parse_file_item(size_t context, uint8_t dispatch, lean_object *world) {
@@ -2440,58 +2408,6 @@ size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length
     }
     lean_dec(result);
     return count <= length ? count : SIZE_MAX;
-}
-
-typedef struct {
-    const uint32_t *roots;
-    void *swift_context;
-    size_t (*load_parents)(void *context, uint32_t node);
-    uint32_t (*read_parent)(void *context, size_t index);
-    void (*emit)(void *context, uint8_t kind, uint32_t node);
-} nominal_layout_io;
-
-uint32_t kswiftk_lean_nominal_layout_read_root(size_t context, size_t index) {
-    nominal_layout_io *io = (nominal_layout_io *)context;
-    return io->roots[index];
-}
-
-lean_object *kswiftk_lean_nominal_layout_load_parents(size_t context, uint32_t node, lean_object *world) {
-    (void)world;
-    nominal_layout_io *io = (nominal_layout_io *)context;
-    return lean_io_result_mk_ok(lean_box_usize(io->load_parents(io->swift_context, node)));
-}
-
-lean_object *kswiftk_lean_nominal_layout_read_parent(size_t context, size_t index, lean_object *world) {
-    (void)world;
-    nominal_layout_io *io = (nominal_layout_io *)context;
-    return lean_io_result_mk_ok(lean_box_uint32(io->read_parent(io->swift_context, index)));
-}
-
-lean_object *kswiftk_lean_nominal_layout_emit(size_t context, uint8_t kind, uint32_t node, lean_object *world) {
-    (void)world;
-    nominal_layout_io *io = (nominal_layout_io *)context;
-    io->emit(io->swift_context, kind, node);
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-int32_t kswiftk_lean_parser_nominal_layout_order(const uint32_t *roots, size_t root_count,
-                                               uint64_t max_depth, uint64_t max_types,
-                                               void *swift_context,
-                                               size_t (*load_parents)(void *, uint32_t),
-                                               uint32_t (*read_parent)(void *, size_t),
-                                               void (*emit)(void *, uint8_t, uint32_t)) {
-    if (!prepare_thread()) {
-        return 0;
-    }
-    nominal_layout_io io = {
-        .roots = roots, .swift_context = swift_context, .load_parents = load_parents,
-        .read_parent = read_parent, .emit = emit,
-    };
-    lean_object *result = kswiftk_lean_nominal_layout_compute((size_t)&io, root_count, max_depth, max_types,
-                                                            lean_io_mk_world());
-    bool ok = lean_io_result_is_ok(result);
-    lean_dec_ref(result);
-    return ok;
 }
 
 size_t kswiftk_lean_parser_deflate_huffman(const intptr_t *lengths, size_t count,

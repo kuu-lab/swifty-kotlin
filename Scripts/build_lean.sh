@@ -45,10 +45,10 @@ swift_identity_source() {
 source_fingerprint() {
     {
         uname -sm
-        "${hash[@]}" Scripts/build_lean.sh "$source_dir/Bridge.c" "$source_dir/lakefile.toml" \
-            "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        find "$source_dir/ParserProofs" -type f -name '*.lean' | LC_ALL=C sort |
-            while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
+        "${hash[@]}" Scripts/build_lean.sh "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
+            "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
+        { find "$source_dir/ParserProofs" -type f -name '*.lean'; find "$source_dir/Bridge" -type f -name '*.c'; } |
+            LC_ALL=C sort | while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
 
@@ -120,7 +120,35 @@ for module in "$source_dir"/ParserProofs/*.lean "$source_dir"/ParserProofs/Runti
     relative=${module#"$source_dir"/}
     generated+=("$source_dir/.lake/build/ir/${relative%.lean}.c")
 done
-"$c_compiler" -fPIC -O2 -I "$lean_prefix/include" "$source_dir/Bridge.c" "${generated[@]}" \
+
+# Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
+# Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.
+runtime_modules="$build_dir/runtime_modules.c"
+{
+    printf '#include "BridgeSupport.h"\n\n'
+    for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
+        name=$(basename "$module" .lean)
+        if [[ ! "$name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
+            echo "error: Lean runtime module name must be alphanumeric: $module" >&2
+            exit 1
+        fi
+        printf 'extern lean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world);\n' "$name"
+    done
+    printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
+    for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
+        printf '    result = initialize_ParserProofs_Runtime_%s(1, lean_io_mk_world());\n' "$(basename "$module" .lean)"
+        printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
+        printf '    lean_dec_ref(result);\n'
+    done
+    printf '    return 1;\n}\n'
+} > "$runtime_modules"
+bridges=()
+while IFS= read -r bridge; do
+    bridges+=("$bridge")
+done < <(find "$source_dir/Bridge" -type f -name '*.c' | LC_ALL=C sort)
+
+"$c_compiler" -fPIC -O2 -I "$lean_prefix/include" -I "$source_dir" \
+    "$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules" "${generated[@]}" \
     "${runtime_link[@]}" "${platform_flags[@]}" -o "$build_dir/$library"
 if [[ "$library" == *.so ]]; then
     cp "$lean_lib/libleanshared.so" "$build_dir/"
