@@ -89,26 +89,14 @@ final class JVMConstantPool {
             referencedClassNames.formUnion(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: value))
         }
         let units = kotlinLiteral ? KotlinStringSurrogateEncoding.utf16CodeUnits(value) : Array(value.utf16)
-        var encoded = Data()
-        // CONSTANT_Utf8 uses modified UTF-8 over UTF-16 code units: NUL is
-        // encoded as C0 80 and supplementary characters as two surrogate units.
-        for unit in units {
-            switch unit {
-            case 1...0x7F: encoded.append(UInt8(unit))
-            case 0...0x7FF:
-                encoded.append(UInt8(0xC0 | (unit >> 6)))
-                encoded.append(UInt8(0x80 | (unit & 0x3F)))
-            default:
-                encoded.append(UInt8(0xE0 | (unit >> 12)))
-                encoded.append(UInt8(0x80 | ((unit >> 6) & 0x3F)))
-                encoded.append(UInt8(0x80 | (unit & 0x3F)))
-            }
-        }
-        guard encoded.count <= 65_535 else {
-            throw JVMEmissionError.limit("A JVM string constant exceeds 65535 modified UTF-8 bytes.")
+        let encoded: [UInt8]
+        do {
+            encoded = try JVMModifiedUTF8.encode(units)
+        } catch JVMModifiedUTF8.Failure.lengthLimit {
+            throw JVMEmissionError.limit(JVMModifiedUTF8.Failure.lengthLimit.description)
         }
         var entry = JVMBytes()
-        entry.u1(1); entry.u2(UInt16(encoded.count)); entry.data.append(encoded)
+        entry.u1(1); entry.u2(UInt16(encoded.count)); entry.data.append(contentsOf: encoded)
         return try intern(entry)
     }
 
