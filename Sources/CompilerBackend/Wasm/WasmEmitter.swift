@@ -12,11 +12,32 @@ import CompilerCore
 
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
+    case leanBranchDepthUnavailable(String)
 
     public var description: String {
         switch self {
         case let .nonLaminarControlFlow(name):
             "wasm emitter: non-laminar control flow in '\(name)'"
+        case let .leanBranchDepthUnavailable(name):
+            "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
+        }
+    }
+
+    var diagnosticCode: String {
+        switch self {
+        case .nonLaminarControlFlow:
+            "KSWIFTK-WASM-0003"
+        case .leanBranchDepthUnavailable:
+            "KSWIFTK-WASM-0004"
+        }
+    }
+
+    var diagnosticMessage: String {
+        switch self {
+        case .nonLaminarControlFlow:
+            "wasm emission failed: \(self)"
+        case .leanBranchDepthUnavailable:
+            "wasm branch-depth lookup failed: \(self)"
         }
     }
 }
@@ -1424,11 +1445,15 @@ public struct WasmEmitter {
             }
         }
         if let first = emissionErrors.first {
-            diagnostics?.error(
-                "KSWIFTK-WASM-0003",
-                "wasm emission failed: \(first)",
-                range: nil
-            )
+            if let wasmError = first as? WasmEmitterError {
+                diagnostics?.error(wasmError.diagnosticCode, wasmError.diagnosticMessage, range: nil)
+            } else {
+                diagnostics?.error(
+                    "KSWIFTK-WASM-0003",
+                    "wasm emission failed: \(first)",
+                    range: nil
+                )
+            }
             throw first
         }
 
