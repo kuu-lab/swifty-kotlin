@@ -165,6 +165,9 @@ struct JVMClassFileReadbackTests {
     func readbackMatchesPlannedShape() throws {
         try withWorkspace { root in
             try compile(fixtureSource, root: root)
+            let run = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "1\n")
             let classFile = root.appendingPathComponent("classes/HelloKt.class").path
             let verbose = try javap(["-v", "-cp", root.appendingPathComponent("classes").path, "HelloKt"])
             #expect(verbose.exitCode == 0, "\(verbose.stderr)")
@@ -251,14 +254,5 @@ struct JVMClassFileReadbackTests {
         }
     }
 
-    @Test
-    func validFixturePassesVerifierAndExecutes() throws {
-        try withWorkspace { root in
-            try compile(fixtureSource, root: root)
-            let run = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "1\n")
-        }
-    }
 }
 #endif
