@@ -18,9 +18,9 @@ def assignSlots {α : Type} (xs : List α) : List (α × Nat) :=
   assignSlotsFrom xs 0
 
 /-- Lookup the slot assigned to a target. -/
-def lookupSlot {α : Type} [BEq α] (target : α) : List (α × Nat) → Option Nat
+def lookupSpillSlot {α : Type} [BEq α] (target : α) : List (α × Nat) → Option Nat
   | [] => none
-  | (x, slot) :: rest => if x == target then some slot else lookupSlot target rest
+  | (x, slot) :: rest => if x == target then some slot else lookupSpillSlot target rest
 
 /-- The slots are exactly `start, start + 1, …` in order — the specification
     of the layout. -/
@@ -64,11 +64,11 @@ theorem slots_nodup {α : Type} (xs : List α) (start : Nat) :
 /-- Coverage: every target in the input list is assigned a slot. -/
 theorem all_targets_assigned {α : Type} [BEq α] [LawfulBEq α]
     (target : α) (xs : List α) (start : Nat) (h : target ∈ xs) :
-    (lookupSlot target (assignSlotsFrom xs start)).isSome := by
+    (lookupSpillSlot target (assignSlotsFrom xs start)).isSome := by
   induction xs generalizing start with
   | nil => cases h
   | cons x rest ih =>
-      simp only [assignSlotsFrom, lookupSlot]
+      simp only [assignSlotsFrom, lookupSpillSlot]
       cases hbeq : (x == target) with
       | true => simp
       | false =>
@@ -84,21 +84,21 @@ theorem all_targets_assigned {α : Type} [BEq α] [LawfulBEq α]
 /-- The head of the spill list gets exactly the starting slot. -/
 theorem head_slot {α : Type} [BEq α] [LawfulBEq α]
     (x : α) (rest : List α) (start : Nat) :
-    lookupSlot x (assignSlotsFrom (x :: rest) start) = some start := by
-  simp only [assignSlotsFrom, lookupSlot]
+    lookupSpillSlot x (assignSlotsFrom (x :: rest) start) = some start := by
+  simp only [assignSlotsFrom, lookupSpillSlot]
   have hrfl : (x == x) = true := LawfulBEq.rfl
   simp [hrfl]
 
 /-- Every assigned slot is at least the starting index, so slot zero belongs
     to the first spilled expression and restores never read a negative slot. -/
-theorem lookupSlot_ge_start {α : Type} [BEq α]
+theorem lookupSpillSlot_ge_start {α : Type} [BEq α]
     (target : α) (xs : List α) (start n : Nat)
-    (h : lookupSlot target (assignSlotsFrom xs start) = some n) :
+    (h : lookupSpillSlot target (assignSlotsFrom xs start) = some n) :
     start ≤ n := by
   induction xs generalizing start with
-  | nil => simp [assignSlotsFrom, lookupSlot] at h
+  | nil => simp [assignSlotsFrom, lookupSpillSlot] at h
   | cons x rest ih =>
-      simp only [assignSlotsFrom, lookupSlot] at h
+      simp only [assignSlotsFrom, lookupSpillSlot] at h
       split at h
       · injection h with hn; omega
       · have := ih (start + 1) h
