@@ -220,7 +220,7 @@ enum DiagnosticRegistry {
             code: "KSWIFTK-LEX-0008",
             pass: "LEX",
             defaultSeverity: .error,
-            summary: "Unable to run the bundled Lean lexer byte scanners."
+            summary: "Unable to run the bundled Lean lexer."
         ),
     ]
 

@@ -1,3 +1,10 @@
+private enum MultiDollarFollowingByteKind: UInt8 {
+    case braced
+    case backticked
+    case identifierStart
+    case other
+}
+
 extension KotlinLexer {
     private static let maximumTemplateExpressionNestingDepth = 64
 
@@ -364,25 +371,48 @@ extension KotlinLexer {
     }
 
     private func scanDollarInterpolation(dollarCount: Int, segmentStart: inout Int, tokens: inout [Token]) {
+        let dollarStart = offset
         let consecutiveDollars = countConsecutiveDollars(at: offset)
         let afterDollars = offset + consecutiveDollars
+        let followingByteKind: MultiDollarFollowingByteKind
+        if afterDollars >= byteCount() {
+            followingByteKind = .other
+        } else if byte(at: afterDollars) == 0x7B {
+            followingByteKind = .braced
+        } else if byte(at: afterDollars) == 0x60 {
+            followingByteKind = .backticked
+        } else if templateIdentifierScalarByteLength(at: afterDollars, isStart: true) != nil {
+            followingByteKind = .identifierStart
+        } else {
+            followingByteKind = .other
+        }
 
-        if consecutiveDollars >= dollarCount,
-           afterDollars < byteCount(),
-           byte(at: afterDollars) == 0x7B
-        {
-            let literalDollars = consecutiveDollars - dollarCount
-            if literalDollars > 0 {
-                appendSegment(to: &tokens, from: segmentStart, to: offset + literalDollars, leadingTrivia: [])
-            } else {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-            }
-            let templateStart = offset + literalDollars
-            offset = afterDollars + 1
+        guard let decision = LeanParser.multiDollarInterpolation(
+            requiredWidth: dollarCount,
+            consecutiveDollars: consecutiveDollars,
+            followingByteKind: followingByteKind.rawValue
+        ) else {
+            diagnostics.error(
+                "KSWIFTK-LEX-0008",
+                "Unable to run the bundled Lean lexer.",
+                range: makeRange(start: dollarStart, end: afterDollars)
+            )
+            offset = afterDollars
+            return
+        }
+
+        switch decision.kind {
+        case .literal:
+            offset = dollarStart + decision.consumedLength
+        case .expression:
+            let templateStart = dollarStart + decision.literalDollars
+            appendSegment(to: &tokens, from: segmentStart, to: templateStart, leadingTrivia: [])
+            let consumedEnd = dollarStart + decision.consumedLength
+            offset = consumedEnd
             tokens.append(
                 Token(
                     kind: .templateExprStart,
-                    range: makeRange(start: templateStart, end: templateStart + dollarCount + 1),
+                    range: makeRange(start: templateStart, end: consumedEnd),
                     leadingTrivia: []
                 )
             )
@@ -390,29 +420,18 @@ extension KotlinLexer {
             tokens.append(contentsOf: templateExpr.tokens)
             tokens.append(Token(kind: .templateExprEnd, range: templateExpr.closeRange, leadingTrivia: []))
             segmentStart = offset
-            return
-        }
-
-        if consecutiveDollars >= dollarCount,
-           afterDollars < byteCount(),
-           byte(at: afterDollars) == 0x60
-               || templateIdentifierScalarByteLength(at: afterDollars, isStart: true) != nil
-        {
-            let literalDollars = consecutiveDollars - dollarCount
-            if literalDollars > 0 {
-                appendSegment(to: &tokens, from: segmentStart, to: offset + literalDollars, leadingTrivia: [])
-            } else {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-            }
-            let templateStart = offset + literalDollars
+        case .simpleName:
+            let templateStart = dollarStart + decision.literalDollars
+            appendSegment(to: &tokens, from: segmentStart, to: templateStart, leadingTrivia: [])
+            let consumedEnd = dollarStart + decision.consumedLength
             tokens.append(
                 Token(
                     kind: .templateSimpleNameStart,
-                    range: makeRange(start: templateStart, end: templateStart + dollarCount),
+                    range: makeRange(start: templateStart, end: consumedEnd),
                     leadingTrivia: []
                 )
             )
-            offset = afterDollars
+            offset = consumedEnd
             if byte(at: offset) == 0x60 {
                 tokens.append(scanBacktickedIdentifier(leadingTrivia: [], start: offset))
                 segmentStart = offset
@@ -424,10 +443,7 @@ extension KotlinLexer {
                 return
             }
             segmentStart = offset
-            return
         }
-
-        offset += consecutiveDollars
     }
 
     @discardableResult
