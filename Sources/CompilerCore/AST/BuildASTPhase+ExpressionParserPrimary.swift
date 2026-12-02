@@ -366,19 +366,15 @@ extension BuildASTPhase.ExpressionParser {
             shouldDecodeEscapes = false
         }
 
-        var hasTemplate = false
-        var scanIdx = index
-        while scanIdx < tokens.endIndex {
-            let tk = tokens[scanIdx]
-            if tk.kind == closingKind { break }
-            if case .templateExprStart = tk.kind { hasTemplate = true; break }
-            if case .templateSimpleNameStart = tk.kind { hasTemplate = true; break }
-            scanIdx += 1
+        guard let scan = LeanParser.scanStringLiteral(in: tokens, from: index, opening: closingKind) else {
+            LeanParser.reportUnavailable(diagnostics, at: open.range)
+            return nil
         }
+        let hasTemplate = scan.interpolationKind != .none
 
         if !hasTemplate {
             var pieces: [String] = []
-            while let token = current() {
+            while index < scan.endIndex, let token = current() {
                 if token.kind == closingKind {
                     _ = consume()
                     end = token.range.end
@@ -398,7 +394,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         var parts: [StringTemplatePart] = []
-        while let token = current() {
+        while index < scan.endIndex, let token = current() {
             if token.kind == closingKind {
                 _ = consume()
                 end = token.range.end
