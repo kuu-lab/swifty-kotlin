@@ -39,7 +39,17 @@ extension TypeSystem {
     }
 
     private func capturePosition(_ outer: TypeVariance, composedWith inner: TypeVariance) -> TypeVariance {
-        if outer == .invariant || inner == .invariant { return .invariant }
-        return outer == inner ? .out : .in
+        func tag(of variance: TypeVariance) -> LeanCaptureVariancePlanner.Variance {
+            switch variance {
+            case .invariant: return .invariant
+            case .out: return .out
+            case .in: return .in
+            }
+        }
+        switch LeanCaptureVariancePlanner.compose(tag(of: outer), with: tag(of: inner)) {
+        case .invariant: return .invariant
+        case .out: return .out
+        case .in: return .in
+        }
     }
 }
