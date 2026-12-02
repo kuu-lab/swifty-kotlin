@@ -62,6 +62,7 @@ enum LeanParser {
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     private typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    private typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     private typealias CompareMavenVersions = @convention(c) (
@@ -195,6 +196,7 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
         let deflateHuffman: ComputeDeflateHuffman
+        let wasmControlFlowIntervals: ComputeWasmControlFlowIntervals
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
         let compareMavenVersions: CompareMavenVersions
@@ -494,6 +496,7 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let deflateHuffman = dlsym(handle, "kswiftk_lean_parser_deflate_huffman"),
+                  let wasmControlFlowIntervals = dlsym(handle, "kswiftk_lean_parser_wasm_control_flow_intervals"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
@@ -570,6 +573,7 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 deflateHuffman: unsafeBitCast(deflateHuffman, to: ComputeDeflateHuffman.self),
+                wasmControlFlowIntervals: unsafeBitCast(wasmControlFlowIntervals, to: ComputeWasmControlFlowIntervals.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
@@ -1182,6 +1186,21 @@ enum LeanParser {
         }
         guard count > 0, count <= output.count else { return nil }
         output.removeLast(output.count - count)
+        return output
+    }
+
+    static func wasmControlFlowIntervals(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = Array(repeating: UInt64.max, count: outputCapacity)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.wasmControlFlowIntervals(
+                    inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count
+                )
+            }
+        }
+        guard count <= UInt64(output.count) else { return nil }
+        output.removeLast(output.count - Int(count))
         return output
     }
 
