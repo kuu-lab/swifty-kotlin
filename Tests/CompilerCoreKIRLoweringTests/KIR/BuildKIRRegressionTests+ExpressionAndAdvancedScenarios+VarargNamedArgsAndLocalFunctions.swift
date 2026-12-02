@@ -375,12 +375,6 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testLocalFunctionScopeRegistrationAllowsCallResolution() throws {
-        let ctx = try sharedVarargCtx()
-        #expect(!(ctx.diagnostics.hasError), "Local function call should resolve without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
-    }
-
-    @Test
     func testLocalFunctionKIRGenerationEmitsFunctionDecl() throws {
         let ctx = try sharedVarargCtx()
         #expect(!(ctx.diagnostics.hasError), "Expected no errors: \(ctx.diagnostics.diagnostics.map(\.message))")
