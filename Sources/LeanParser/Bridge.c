@@ -168,6 +168,7 @@ extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t 
                                                        lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ProjectionCompositionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_OverrideVisibilityFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
@@ -462,6 +463,13 @@ int kswiftk_lean_parser_init(void) {
     lean_object *projection_composition_result = initialize_ParserProofs_Runtime_ProjectionCompositionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(projection_composition_result);
     lean_dec_ref(projection_composition_result);
+    if (!ok) {
+        return 0;
+    }
+
+    lean_object *override_visibility_result = initialize_ParserProofs_Runtime_OverrideVisibilityFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(override_visibility_result);
+    lean_dec_ref(override_visibility_result);
     if (!ok) {
         return 0;
     }

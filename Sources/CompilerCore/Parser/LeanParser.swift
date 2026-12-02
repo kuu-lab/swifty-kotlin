@@ -149,6 +149,7 @@ enum LeanParser {
             self.tokens = tokens
         }
     }
+    private typealias CompareOverrideVisibility = @convention(c) (UInt8, UInt8) -> UInt8
 
     private struct Bindings: Sendable {
         let parseFile: ParseFile
@@ -225,6 +226,7 @@ enum LeanParser {
         let nullAssertDecision: NullAssertDecision
         let projectionCompositionTable: ProjectionCompositionTable
         let lambdaParameterRanges: ScanLambdaParameterRanges
+        let compareOverrideVisibility: CompareOverrideVisibility
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -586,6 +588,7 @@ enum LeanParser {
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
+                  let compareOverrideVisibility = dlsym(handle, "kswiftk_lean_parser_compare_override_visibility"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -666,7 +669,8 @@ enum LeanParser {
                 coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
                 nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self),
                 projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
-                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
+                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self),
+                compareOverrideVisibility: unsafeBitCast(compareOverrideVisibility, to: CompareOverrideVisibility.self)
             )
         }
         return nil
@@ -1477,6 +1481,10 @@ enum LeanParser {
 
     static func projectionCompositionTable() -> UInt64? {
         bindings?.projectionCompositionTable(0)
+    }
+
+    static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
+        bindings?.compareOverrideVisibility(child, base)
     }
 
     static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
