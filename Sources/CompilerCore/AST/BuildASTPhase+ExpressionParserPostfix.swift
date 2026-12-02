@@ -401,22 +401,15 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func parseCallArgument(implicitLambdaLabel: InternedString? = nil) -> CallArgument? {
-        var isSpread = false
-        var label: InternedString?
-        if let first = current(),
-           let second = peek(1),
-           isArgumentLabelToken(first.kind),
-           second.kind == .symbol(.assign)
-        {
-            label = tokenText(first)
-            _ = consume()
-            _ = consume()
+        guard current() != nil else {
+            _ = parseExpression(minPrecedence: 0)
+            return nil
         }
-
-        if matches(.symbol(.star)) {
-            _ = consume()
-            isSpread = true
+        guard let prefix = LeanParser.scanCallArgumentPrefix(tokens[index...], diagnostics: diagnostics) else {
+            return nil
         }
+        let label = prefix.labelIndex.flatMap { tokenText(tokens[$0]) }
+        index = prefix.expressionStart
 
         let expr: ExprID?
         if matches(.symbol(.lBrace)) {
@@ -451,11 +444,7 @@ extension BuildASTPhase.ExpressionParser {
         guard let expr else {
             return nil
         }
-        return CallArgument(label: label, isSpread: isSpread, expr: expr)
-    }
-
-    func isArgumentLabelToken(_ kind: TokenKind) -> Bool {
-        kind.isLabelName
+        return CallArgument(label: label, isSpread: prefix.isSpread, expr: expr)
     }
 
     func isPostfixSuffixStart(_ kind: TokenKind) -> Bool {
