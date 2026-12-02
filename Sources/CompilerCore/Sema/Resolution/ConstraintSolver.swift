@@ -362,11 +362,15 @@ final class ConstraintSolver {
         to array: inout [TypeID],
         typeSystem: TypeSystem
     ) {
-        guard !array.contains(where: { typeSystem.isSubtype(value, $0) }) else {
-            return
-        }
-        array.removeAll { typeSystem.isSubtype($0, value) }
-        appendUnique(value, to: &array)
+        let valueIsSubtypeOf = array.map { typeSystem.isSubtype(value, $0) }
+        let isSubtypeOfValue = array.map { typeSystem.isSubtype($0, value) }
+        let planned = LeanConstraintBoundPlanner.insert(
+            bounds: array.map { UInt64(bitPattern: Int64($0.rawValue)) },
+            value: UInt64(bitPattern: Int64(value.rawValue)),
+            valueIsSubtypeOf: valueIsSubtypeOf,
+            isSubtypeOfValue: isSubtypeOfValue
+        )
+        array = planned.map { TypeID(rawValue: Int32(bitPattern: UInt32(truncatingIfNeeded: $0))) }
     }
 
     private func firstRelevantBlameRange(
