@@ -32,7 +32,27 @@ extension CallLowerer {
             return lateinitStatus
         }
 
-        if sema.bindings.scopeFunctionKind(for: exprID) != nil {
+        let foldCallBinding = args.isEmpty ? sema.bindings.callBindings[exprID] : nil
+        let foldCalleeIsConst: Bool = {
+            guard let chosen = foldCallBinding?.chosenCallee,
+                  propertyConstantInitializers[chosen] != nil,
+                  let symInfo = sema.symbols.symbol(chosen)
+            else { return false }
+            return symInfo.flags.contains(.constValue)
+        }()
+        let foldReceiverNonNullable: Bool = {
+            guard let receiverType = sema.bindings.exprTypes[receiverExpr] else { return false }
+            return receiverType == sema.types.makeNonNullable(receiverType)
+        }()
+        let safeCallStrategy = LeanSafeMemberCallPlanner.decide(
+            isLateinitForm: false,
+            isScopeFunction: sema.bindings.scopeFunctionKind(for: exprID) != nil,
+            hasNoArgs: args.isEmpty,
+            isConstCallee: foldCalleeIsConst,
+            receiverNonNullable: foldReceiverNonNullable
+        )
+
+        if safeCallStrategy == .scopeFunction {
             let scopeBoundType = boundType ?? sema.types.anyType
             let nullableResultType = sema.types.makeNullable(scopeBoundType)
             let result = arena.appendTemporary(type: nullableResultType
@@ -75,22 +95,13 @@ extension CallLowerer {
         // For nullable receivers, safe-call semantics (`receiver?.const`)
         // require the result to be null if the receiver is null, so we
         // must not replace the whole expression with the constant value.
-        if args.isEmpty {
-            let callBinding = sema.bindings.callBindings[exprID]
-            if let chosen = callBinding?.chosenCallee,
-               let constant = propertyConstantInitializers[chosen],
-               let symInfo = sema.symbols.symbol(chosen),
-               symInfo.flags.contains(.constValue)
-            {
-                let receiverType = sema.bindings.exprTypes[receiverExpr]
-                if let receiverType,
-                   receiverType == sema.types.makeNonNullable(receiverType)
-                {
-                    let id = arena.appendExpr(constant, type: boundType ?? sema.types.anyType)
-                    instructions.append(.constValue(result: id, value: constant))
-                    return id
-                }
-            }
+        if safeCallStrategy == .constFold,
+           let chosen = foldCallBinding?.chosenCallee,
+           let constant = propertyConstantInitializers[chosen]
+        {
+            let id = arena.appendExpr(constant, type: boundType ?? sema.types.anyType)
+            instructions.append(.constValue(result: id, value: constant))
+            return id
         }
 
         let loweredReceiverID = precomputedReceiverID ?? driver.lowerExpr(
