@@ -9,6 +9,7 @@ package enum KlibFormatError: Error, Equatable {
     case corruptLocalHeader(String)
     case entryNotFound(String)
     case corruptDeflateStream(String)
+    case unavailableDeflateTable
     case archiveExpansionLimit(String)
     case crcMismatch(String)
     case sizeMismatch(String)
@@ -33,6 +34,7 @@ extension KlibFormatError: CustomStringConvertible {
         case .corruptLocalHeader(let n): return "corrupt local header for '\(n)'"
         case .entryNotFound(let n): return "entry '\(n)' not found"
         case .corruptDeflateStream(let m): return "corrupt deflate stream: \(m)"
+        case .unavailableDeflateTable: return "Lean DEFLATE table builder unavailable"
         case .archiveExpansionLimit(let m): return "ZIP expansion limit exceeded: \(m)"
         case .crcMismatch(let n): return "CRC mismatch for '\(n)'"
         case .sizeMismatch(let m): return "size mismatch: \(m)"
@@ -67,8 +69,8 @@ package enum Inflater {
                 try inflateStored(reader: &reader, into: &output, outputLimit: outputLimit)
             case 1:
                 try inflateHuffman(reader: &reader, into: &output,
-                                   literalTable: fixedLiteralTable,
-                                   distanceTable: fixedDistanceTable,
+                                   literalTable: fixedLiteralTable.get(),
+                                   distanceTable: fixedDistanceTable.get(),
                                    outputLimit: outputLimit)
             case 2:
                 let tables = try readDynamicTables(reader: &reader)
@@ -89,7 +91,7 @@ package enum Inflater {
         return output
     }
 
-    private struct BitReader {
+    fileprivate struct BitReader {
         let bytes: ArraySlice<UInt8>
         var index: ArraySlice<UInt8>.Index
         var bitBuffer: UInt64 = 0
@@ -170,82 +172,43 @@ package enum Inflater {
         }
     }
 
-    private struct HuffmanTable {
-        private struct Prefix {
-            let symbol: Int16
-            let length: UInt8
-        }
-
+    struct HuffmanTable {
         let counts: [Int]
         let symbols: [Int]
         let maxLength: Int
-        private let prefixLength: Int
-        private let prefixes: [Prefix]
+        let prefixLength: Int
+        let prefixes: [Int]
 
         init(codeLengths: [Int]) throws {
-            var counts = [Int](repeating: 0, count: 16)
-            var maxLength = 0
-            for length in codeLengths {
-                guard length >= 0 && length <= 15 else {
-                    throw KlibFormatError.corruptDeflateStream("invalid code length \(length)")
-                }
-                counts[length] += 1
-                maxLength = max(maxLength, length)
+            // The bridge emits a single signed invalid length or a header, counts, symbols, and packed prefixes.
+            let symbolStart = 2 + 16
+            let prefixStart = symbolStart + codeLengths.count
+            guard let cells = LeanParser.deflateHuffman(codeLengths, outputCapacity: prefixStart + 256) else {
+                throw KlibFormatError.unavailableDeflateTable
             }
-            self.counts = counts
-            self.maxLength = maxLength
-            var symbols = [Int](repeating: 0, count: codeLengths.count)
-            // Length-0 (unused) symbols are not stored, so counts[0] must not
-            // contribute to the offsets — the accumulation starts at length 2
-            // (offsets[1] stays 0).
-            var offsets = [Int](repeating: 0, count: 16)
-            for length in 2 ..< 16 {
-                offsets[length] = offsets[length - 1] + counts[length - 1]
+            if cells.count == 1 {
+                throw KlibFormatError.corruptDeflateStream("invalid code length \(Int(truncatingIfNeeded: cells[0]))")
             }
-            for (symbol, length) in codeLengths.enumerated() where length != 0 {
-                symbols[offsets[length]] = symbol
-                offsets[length] += 1
+            guard cells.count >= prefixStart, cells[0] <= 15, cells[1] <= 8 else {
+                throw KlibFormatError.unavailableDeflateTable
             }
-            self.symbols = symbols
-            prefixLength = min(maxLength, 8)
-            prefixes = Self.makePrefixes(counts: counts, symbols: symbols, length: prefixLength)
+            maxLength = Int(cells[0])
+            prefixLength = Int(cells[1])
+            counts = cells[2 ..< symbolStart].map(Int.init)
+            symbols = cells[symbolStart ..< prefixStart].map(Int.init)
+            prefixes = cells[prefixStart...].map(Int.init)
+            guard prefixes.isEmpty || prefixes.count == 1 << prefixLength else {
+                throw KlibFormatError.unavailableDeflateTable
+            }
         }
 
-        private static func makePrefixes(counts: [Int], symbols: [Int], length: Int) -> [Prefix] {
-            guard length > 0 else { return [] }
-            var prefixes = Array(repeating: Prefix(symbol: 0, length: 0), count: 1 << length)
-            var first = 0
-            var offset = 0
-            for width in 1 ... length {
-                let count = counts[width]
-                guard first + count <= 1 << width else { return [] }
-                for index in 0 ..< count {
-                    // Canonical codes arrive most-significant bit first, while
-                    // the bit reader stores the next bit in the low position.
-                    var code = first + index
-                    var slot = 0
-                    for _ in 0 ..< width {
-                        slot = (slot << 1) | (code & 1)
-                        code >>= 1
-                    }
-                    let prefix = Prefix(symbol: Int16(symbols[offset + index]), length: UInt8(width))
-                    while slot < prefixes.count {
-                        prefixes[slot] = prefix
-                        slot += 1 << width
-                    }
-                }
-                first = (first + count) << 1
-                offset += count
-            }
-            return prefixes
-        }
-
-        func decode(reader: inout BitReader) throws -> Int {
+        fileprivate func decode(reader: inout BitReader) throws -> Int {
             if !prefixes.isEmpty, let bits = reader.peek(prefixLength) {
-                let prefix = prefixes[bits]
-                if prefix.length > 0 {
-                    reader.consume(Int(prefix.length))
-                    return Int(prefix.symbol)
+                let entry = prefixes[bits]
+                let width = entry & 15
+                if width > 0 {
+                    reader.consume(width)
+                    return entry >> 4
                 }
             }
             // An all-zero-length table is legal in DEFLATE (a block that never
@@ -271,19 +234,19 @@ package enum Inflater {
         }
     }
 
-    private static let fixedLiteralTable: HuffmanTable = {
+    private static let fixedLiteralTable = Result {
         var lengths = [Int](repeating: 0, count: 288)
         for i in 0 ... 143 { lengths[i] = 8 }
         for i in 144 ... 255 { lengths[i] = 9 }
         for i in 256 ... 279 { lengths[i] = 7 }
         for i in 280 ... 287 { lengths[i] = 8 }
-        return try! HuffmanTable(codeLengths: lengths)
-    }()
+        return try HuffmanTable(codeLengths: lengths)
+    }
 
-    private static let fixedDistanceTable: HuffmanTable = {
+    private static let fixedDistanceTable = Result {
         let lengths = [Int](repeating: 5, count: 30)
-        return try! HuffmanTable(codeLengths: lengths)
-    }()
+        return try HuffmanTable(codeLengths: lengths)
+    }
 
     private static func readDynamicTables(
         reader: inout BitReader
