@@ -30,12 +30,15 @@ extension NativeEmitter {
         return maxCount
     }
 
-    private static func effectiveExternalCalleeNameForArity(_ calleeName: String, argumentCount: Int) -> String {
-        if isStringLengthAggregateAccessorName(calleeName), argumentCount == 1 {
-            "__kk_string_struct_get_length"
-        } else {
-            calleeName
+    static func effectiveExternalCalleeNameForArity(_ calleeName: String, argumentCount: Int) -> String {
+        let kind = LeanExternalCalleePlanner.kind(for: calleeName)
+        if let selection = LeanExternalCalleePlanner.selectEntry(kind: kind, argumentCount: argumentCount) {
+            return selection == .canonicalStringLength ? "__kk_string_struct_get_length" : calleeName
         }
+        if isStringLengthAggregateAccessorName(calleeName), argumentCount == 1 {
+            return "__kk_string_struct_get_length"
+        }
+        return calleeName
     }
 
     static func isStringLengthAggregateAccessorName(_ calleeName: String) -> Bool {
@@ -48,10 +51,19 @@ extension NativeEmitter {
         for calleeName: String,
         resolvedSymbol: SymbolID?
     ) -> String? {
-        if ["and", "or", "xor"].contains(calleeName),
-           let resolvedSymbol,
-           resolvedSymbol != .invalid
-        {
+        let hasValidResolvedSymbol = if let resolvedSymbol, resolvedSymbol != .invalid {
+            true
+        } else {
+            false
+        }
+        let kind = LeanExternalCalleePlanner.kind(for: calleeName)
+        if let alias = LeanExternalCalleePlanner.primitiveAlias(
+            for: kind,
+            hasValidResolvedSymbol: hasValidResolvedSymbol
+        ) {
+            return alias == .none ? nil : alias.runtimeName
+        }
+        if ["and", "or", "xor"].contains(calleeName), hasValidResolvedSymbol {
             return nil
         }
         return switch calleeName {
