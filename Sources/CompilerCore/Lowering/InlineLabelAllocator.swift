@@ -74,40 +74,33 @@ struct InlineLabelAllocator {
         return nextCallerLabel
     }
 
-    mutating func relocate(_ instructions: [KIRInstruction]) -> [KIRInstruction] {
+    mutating func relocate(_ instructions: [KIRInstruction]) -> [KIRInstruction]? {
         var labelMapping: [Int32: Int32] = [:]
         return relocate(instructions, labelMapping: &labelMapping)
     }
 
     mutating func relocate(
         _ instructions: [KIRInstruction], labelMapping: inout [Int32: Int32]
-    ) -> [KIRInstruction] {
-        var labelIDs: Set<Int32> = []
-        let locallyDefinedLabels = Set(instructions.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        for instruction in instructions {
-            if let id = KIRLabelRelocation.maxLabelID(of: instruction) {
-                labelIDs.insert(id)
-            }
-            if case let .jump(target) = instruction,
-               let externalTarget = KIRExternalLoopJump.label(for: target),
-               locallyDefinedLabels.contains(externalTarget)
-            {
-                labelIDs.insert(externalTarget)
-            }
-        }
+    ) -> [KIRInstruction]? {
+        labelMapping = [:]
+        // Definitions already contribute their IDs when a marked jump targets a local label.
+        let labelIDs = Set(instructions.lazy.compactMap { KIRLabelRelocation.maxLabelID(of: $0) })
         guard !labelIDs.isEmpty else {
-            labelMapping = [:]
             return instructions
         }
 
-        var mapping: [Int32: Int32] = [:]
-        for id in labelIDs.sorted() {
-            mapping[id] = allocateCallerLabel()
+        guard let plan = LeanParser.inlineLabelPlan(sources: labelIDs, first: nextCallerLabel) else {
+            return nil
         }
-        labelMapping = mapping
-        return instructions.map { KIRLabelRelocation.rewriteLabels(of: $0, mapping: mapping) }
+        switch plan {
+        case .allocation(let mapping, let nextLabel):
+            nextCallerLabel = nextLabel
+            labelMapping = mapping
+            return instructions.map { KIRLabelRelocation.rewriteLabels(of: $0, mapping: mapping) }
+        case .overflow:
+            hasOverflowed = true
+            nextCallerLabel = Int32.max
+            return instructions
+        }
     }
 }

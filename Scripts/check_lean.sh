@@ -42,4 +42,6 @@ KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
     bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
 bash Scripts/swift_test.sh "$@" --no-parallel \
+    --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
+bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.PrimaryConstructorHeaderLeanTests/'
