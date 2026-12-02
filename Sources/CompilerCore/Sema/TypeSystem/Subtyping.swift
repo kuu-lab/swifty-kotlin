@@ -981,25 +981,49 @@ extension TypeSystem {
     }
 
     func isProjectionSubtype(_ lhs: Projection, _ rhs: Projection) -> Bool {
-        if case .star = rhs { return true }
-        if case .invalid = rhs { return false }
-        if case .invalid = lhs { return false }
-        if case .star = lhs { return false }
-
-        switch (lhs, rhs) {
-        case let (.invariant(la), .invariant(ra)):
-            return isSubtype(la, ra) && isSubtype(ra, la)
-        case let (.invariant(la), .out(ra)):
-            return isSubtype(la, ra)
-        case let (.invariant(la), .in(ra)):
-            return isSubtype(ra, la)
-        case let (.out(la), .out(ra)):
-            return isSubtype(la, ra)
-        case let (.in(la), .in(ra)):
-            return isSubtype(ra, la)
-        default:
-            return false
+        func kindAndInner(of projection: Projection) -> (LeanProjectionSubtypePlanner.Kind, TypeID?) {
+            switch projection {
+            case let .invariant(type): return (.invariant, type)
+            case let .out(type): return (.out, type)
+            case let .in(type): return (.in, type)
+            case .star: return (.star, nil)
+            case .invalid: return (.invalid, nil)
+            }
         }
+        let (lhsKind, lhsInner) = kindAndInner(of: lhs)
+        let (rhsKind, rhsInner) = kindAndInner(of: rhs)
+        // Evaluate only the directions the polarity pair needs — matching the
+        // original lazy structure. Computing both unconditionally would
+        // recurse into the comparison itself for self-referential types.
+        let needsForward: Bool
+        let needsBackward: Bool
+        switch (lhsKind, rhsKind) {
+        case (.invariant, .invariant):
+            needsForward = true
+            needsBackward = true
+        case (.invariant, .out), (.out, .out):
+            needsForward = true
+            needsBackward = false
+        case (.invariant, .in), (.in, .in):
+            needsForward = false
+            needsBackward = true
+        default:
+            needsForward = false
+            needsBackward = false
+        }
+        var forward = false
+        var backward = false
+        if let lhsInner, let rhsInner {
+            if needsForward { forward = isSubtype(lhsInner, rhsInner) }
+            // `invariant`/`invariant` short-circuits on a failed forward
+            // check, exactly like the original `&&` chain.
+            if needsBackward && (!needsForward || forward) {
+                backward = isSubtype(rhsInner, lhsInner)
+            }
+        }
+        return LeanProjectionSubtypePlanner.accepted(
+            lhs: lhsKind, rhs: rhsKind, forward: forward, backward: backward
+        )
     }
 
     private func lubReapplyingNullability(
