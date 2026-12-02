@@ -1,5 +1,13 @@
 extension KotlinLexer {
     func templateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
+        let mode: LeanParser.TemplateIdentifierScan = isStart ? .startScalar : .continuationScalar
+        if let width = LeanParser.templateIdentifierWidth(in: bytes, at: position, mode: mode) {
+            return width > 0 ? width : nil
+        }
+        return swiftTemplateIdentifierScalarByteLength(at: position, isStart: isStart)
+    }
+
+    func swiftTemplateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
         guard position < byteCount() else { return nil }
         let firstByte = byte(at: position)
         if firstByte < 0x80 {
@@ -19,22 +27,30 @@ extension KotlinLexer {
     }
 
     func scanTemplateName(leadingTrivia: [TriviaPiece], start: Int) -> Token? {
-        guard templateIdentifierScalarByteLength(at: start, isStart: true) != nil else {
-            return nil
-        }
-        return scanTemplateNameCore(start: start, leadingTrivia: leadingTrivia)
+        let width = templateNameWidth(at: start)
+        guard width > 0 else { return nil }
+        return consumeTemplateName(start: start, width: width, leadingTrivia: leadingTrivia)
     }
 
-    private func scanTemplateNameCore(start: Int, leadingTrivia: [TriviaPiece]) -> Token {
-        var cursor = start
-        while cursor < byteCount(),
-              let scalarByteLength = templateIdentifierScalarByteLength(at: cursor, isStart: false)
-        {
-            cursor += scalarByteLength
-        }
+    func templateNameWidth(at start: Int) -> Int {
+        LeanParser.templateIdentifierWidth(in: bytes, at: start, mode: .name)
+            ?? swiftTemplateIdentifierWidth(at: start)
+    }
+
+    func consumeTemplateName(start: Int, width: Int, leadingTrivia: [TriviaPiece]) -> Token {
+        let cursor = start + width
         let name = text(from: start ..< cursor)
         offset = cursor
         return Token(kind: .identifier(interner.intern(name)), range: makeRange(start: start, end: cursor), leadingTrivia: leadingTrivia)
+    }
+
+    func swiftTemplateIdentifierWidth(at start: Int) -> Int {
+        guard swiftTemplateIdentifierScalarByteLength(at: start, isStart: true) != nil else { return 0 }
+        var cursor = start
+        while let width = swiftTemplateIdentifierScalarByteLength(at: cursor, isStart: false) {
+            cursor += width
+        }
+        return cursor - start
     }
 
     private func scanIdentifierCore(start: Int, leadingTrivia: [TriviaPiece]) -> Token {
