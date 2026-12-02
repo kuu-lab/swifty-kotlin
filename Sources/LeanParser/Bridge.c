@@ -2,29 +2,7 @@
 #include <pthread.h>
 #include <string.h>
 
-typedef uint32_t (*read_token_fn)(void *, size_t);
-typedef uint64_t (*read_string_token_fn)(void *, size_t);
-typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
-typedef void (*report_budget_fn)(void *, size_t);
-typedef void (*emit_lambda_parameter_range_fn)(void *, size_t, size_t);
-typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
-typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
-typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
-typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
-typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
-
-typedef struct {
-    void *state;
-    read_token_fn read_token;
-    record_cache_fn record_cache;
-    report_budget_fn report_budget;
-    emit_lambda_parameter_range_fn emit_lambda_parameter_range;
-    void *file_state;
-    parse_file_item_fn parse_file_item;
-    emit_file_item_fn emit_file_item;
-    write_local_destructuring_fn write_local_destructuring;
-} parser_callbacks;
+#include "BridgeSupport.h"
 
 typedef struct {
     void *state;
@@ -104,18 +82,10 @@ extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t
 
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_IntegerLiteralFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_integer_literal_compute(size_t context, uint8_t kind,
-                                                         lean_object *bytes, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
 extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
-extern uint64_t kswiftk_lean_scan_unicode_escape(uint8_t count, uint8_t first, uint8_t second,
-                                                uint8_t third, uint8_t fourth, uint8_t fifth);
-extern uint64_t kswiftk_lean_scan_utf8_scalar(uint8_t count, uint8_t first, uint8_t second,
-                                              uint8_t third, uint8_t fourth, uint8_t fifth);
-
 extern lean_object *initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
                                                size_t capacity, lean_object *world);
@@ -251,9 +221,6 @@ extern lean_object *kswiftk_lean_signature_class_refs_compute(size_t context, ui
 extern lean_object *initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constant_integer_evaluate(uint8_t width, uint8_t op, uint64_t lhs,
                                                            uint64_t rhs);
-extern lean_object *initialize_ParserProofs_Runtime_MavenVersionFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_maven_version_compute(
-    size_t left, size_t left_size, size_t right, size_t right_size, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
 
@@ -357,6 +324,20 @@ static int32_t run_lean_batch(uint32_t version, const uint64_t *input, size_t in
     return LEAN_BATCH_OK;
 }
 
+bool kswiftk_lean_bridge_prepare_thread(void) {
+    return prepare_thread();
+}
+
+uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *result) {
+    return unpack_scan_result(result);
+}
+
+int32_t kswiftk_lean_bridge_run_batch(uint32_t version, const uint64_t *input, size_t input_count,
+                                      uint64_t *output, size_t output_capacity, size_t *written_count,
+                                      kswiftk_lean_batch_compute compute) {
+    return run_lean_batch(version, input, input_count, output, output_capacity, written_count, compute);
+}
+
 int kswiftk_lean_parser_init(void) {
     lean_initialize_runtime_module();
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
@@ -447,12 +428,6 @@ int kswiftk_lean_parser_init(void) {
     lean_object *vcall_result = initialize_ParserProofs_Runtime_VirtualCallPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(vcall_result);
     lean_dec_ref(vcall_result);
-    if (!ok) {
-        return 0;
-    }
-    lean_object *integer_literal_result = initialize_ParserProofs_Runtime_IntegerLiteralFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(integer_literal_result);
-    lean_dec_ref(integer_literal_result);
     if (!ok) {
         return 0;
     }
@@ -650,12 +625,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *maven_version_result = initialize_ParserProofs_Runtime_MavenVersionFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(maven_version_result);
-    lean_dec_ref(maven_version_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *propaccessor_slots_result = initialize_ParserProofs_Runtime_PropertyAccessorSlotsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(propaccessor_slots_result);
     lean_dec_ref(propaccessor_slots_result);
@@ -721,6 +690,10 @@ int kswiftk_lean_parser_init(void) {
     lean_object *integer_narrowing_result = initialize_ParserProofs_Runtime_IntegerNarrowingFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(integer_narrowing_result);
     lean_dec_ref(integer_narrowing_result);
+    // Feature bridges in Bridge/*.c rely on this generated pass instead of a block above.
+    if (ok) {
+        ok = kswiftk_lean_bridge_initialize_runtime_modules();
+    }
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -1115,25 +1088,6 @@ uint64_t kswiftk_lean_parser_vcall_plan(const uint64_t *input, size_t input_coun
     return encoded;
 }
 
-lean_object *kswiftk_lean_integer_literal_write_bits(size_t context, uint64_t bits, lean_object *world) {
-    (void)world;
-    *(uint64_t *)context = bits;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_integer_literal(const uint8_t *bytes, size_t count, uint8_t kind, uint64_t *bits) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    lean_object *spelling = lean_alloc_sarray(1, count, count);
-    if (count != 0) {
-        memcpy(lean_sarray_cptr(spelling), bytes, count);
-    }
-    // The exported Lean function consumes the ByteArray.
-    lean_object *result = kswiftk_lean_integer_literal_compute((size_t)bits, kind, spelling, lean_io_mk_world());
-    return unpack_scan_result(result);
-}
-
 lean_object *kswiftk_lean_leb128_write_bytes(
     size_t context, uint32_t b0, uint32_t b1, uint32_t b2, uint32_t b3, uint32_t b4,
     uint32_t b5, uint32_t b6, uint32_t b7, uint32_t b8, uint32_t b9,
@@ -1277,6 +1231,11 @@ static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
+                                           size_t capacity, kswiftk_lean_word_plan_compute compute) {
+    return run_word_plan(input, input_count, output, capacity, compute);
 }
 
 uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
@@ -1564,20 +1523,6 @@ static uint64_t unpack_scan_result(lean_object *result) {
     return packed;
 }
 
-uint64_t kswiftk_lean_maven_version_read_word(size_t buffer, size_t index) {
-    return ((const uint64_t *)buffer)[index];
-}
-
-uint64_t kswiftk_lean_parser_compare_maven_versions(
-    const uint64_t *left, size_t left_size, const uint64_t *right, size_t right_size
-) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return unpack_scan_result(kswiftk_lean_maven_version_compute(
-        (size_t)left, left_size, (size_t)right, right_size, lean_io_mk_world()));
-}
-
 lean_object *kswiftk_lean_parse_file_item(size_t context, uint8_t dispatch, lean_object *world) {
     (void)world;
     parser_callbacks *callbacks = (parser_callbacks *)context;
@@ -1726,22 +1671,6 @@ int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
         return -1;
     }
     return kswiftk_lean_dispatch_control_flow_body(kind);
-}
-
-uint64_t kswiftk_lean_parser_scan_unicode_escape(uint8_t count, uint8_t first, uint8_t second,
-                                                uint8_t third, uint8_t fourth, uint8_t fifth) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return kswiftk_lean_scan_unicode_escape(count, first, second, third, fourth, fifth);
-}
-
-uint64_t kswiftk_lean_parser_scan_utf8_scalar(uint8_t count, uint8_t first, uint8_t second,
-                                              uint8_t third, uint8_t fourth, uint8_t fifth) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return kswiftk_lean_scan_utf8_scalar(count, first, second, third, fourth, fifth);
 }
 
 uint64_t kswiftk_lean_parser_scan(void *state, read_token_fn read_token,
