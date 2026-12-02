@@ -89,12 +89,11 @@ extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t i
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_StackMapFramesFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_JVMConstantPoolFFI(uint8_t builtin, lean_object *world);
+extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t existing, uint8_t tag);
 extern lean_object *initialize_ParserProofs_Runtime_JVMBranchPatchFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_jvm_branch_patch_compute(uint64_t code_size, uint64_t opcode_pc,
                                                      uint64_t target_pc, uint8_t wide);
-
-extern lean_object *initialize_ParserProofs_Runtime_JVMConstantPoolFFI(uint8_t builtin, lean_object *world);
-extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t existing, uint8_t tag);
 
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
@@ -608,19 +607,19 @@ int32_t kswiftk_lean_parser_wasm_branch_depth(const int32_t *labels, size_t coun
     return 1;
 }
 
+uint32_t kswiftk_lean_parser_jvm_constant_pool_place(uint16_t occupied, uint16_t existing, uint8_t tag) {
+    if (!prepare_thread()) {
+        return UINT32_MAX;
+    }
+    return kswiftk_lean_jvm_constant_pool_place(occupied, existing, tag);
+}
+
 uint64_t kswiftk_lean_parser_jvm_branch_patch(uint64_t code_size, uint64_t opcode_pc,
                                             uint64_t target_pc, uint8_t wide) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
     return kswiftk_lean_jvm_branch_patch_compute(code_size, opcode_pc, target_pc, wide);
-}
-
-uint32_t kswiftk_lean_parser_jvm_constant_pool_place(uint16_t occupied, uint16_t existing, uint8_t tag) {
-    if (!prepare_thread()) {
-        return UINT32_MAX;
-    }
-    return kswiftk_lean_jvm_constant_pool_place(occupied, existing, tag);
 }
 
 size_t kswiftk_lean_liveness_successor_count(size_t context, size_t instruction) {
