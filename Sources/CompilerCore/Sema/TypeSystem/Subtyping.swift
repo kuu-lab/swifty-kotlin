@@ -859,20 +859,32 @@ extension TypeSystem {
     }
 
     public func glb(_ types: [TypeID]) -> TypeID {
-        guard let first = types.first else {
-            return errorType
-        }
-        if types.dropFirst().allSatisfy({ $0 == first }) {
-            return first
+        let first = types.first ?? errorType
+        let allEqual = types.first.map { first in types.dropFirst().allSatisfy { $0 == first } } ?? false
+        let containsNothing = types.contains {
+            if case .nothing = kind(of: $0) { return true }
+            return false
         }
         let hasNullableNothing = types.contains { kind(of: $0) == .nothing(.nullable) }
-        if types.contains(where: { if case .nothing = kind(of: $0) { return true }; return false }) {
-            if hasNullableNothing, types.allSatisfy({ isSubtype(nullableNothingType, $0) }) {
-                return nullableNothingType
-            }
+        let subsumesAll = types.allSatisfy { isSubtype(nullableNothingType, $0) }
+        switch LeanGlbPlanner.decide(
+            isEmpty: types.isEmpty,
+            allEqual: allEqual,
+            containsNothing: containsNothing,
+            containsNullableNothing: hasNullableNothing,
+            nullableNothingSubsumesAll: subsumesAll
+        ) {
+        case .errorType:
+            return errorType
+        case .singleType:
+            return first
+        case .nullableNothing:
+            return nullableNothingType
+        case .nothing:
             return nothingType
+        case .intersection:
+            return make(.intersection(types))
         }
-        return make(.intersection(types))
     }
 
     func nullabilitySubtype(_ lhs: Nullability, _ rhs: Nullability) -> Bool {
