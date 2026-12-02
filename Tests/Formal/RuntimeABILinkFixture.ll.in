@@ -1,0 +1,30 @@
+@bytes = private constant [6 x i8] c"abcdef"
+
+define i32 @main() {
+entry:
+  %outLength = alloca i64
+  %outHash = alloca i64
+  %outThrown = alloca i64
+  store i64 0, ptr %outLength
+  store i64 0, ptr %outHash
+  store i64 0, ptr %outThrown
+  %fromUtf8 = CALL_kk_string_from_utf8
+  %utf8Ok = icmp eq ptr %fromUtf8, @bytes
+  %normalized = CALL___kk_string_normalize_flat
+  %normalizedOk = icmp eq ptr %normalized, @bytes
+  %length = load i64, ptr %outLength
+  %lengthOk = icmp eq i64 %length, 10
+  %hash = load i64, ptr %outHash
+  %hashOk = icmp eq i64 %hash, 12
+  %number = CALL___kk_string_toInt_radix_flat
+  %numberOk = icmp eq i64 %number, 23
+  %thrown = load i64, ptr %outThrown
+  %thrownOk = icmp eq i64 %thrown, 19
+  %stringOk = and i1 %utf8Ok, %normalizedOk
+  %outputsOk = and i1 %lengthOk, %hashOk
+  %parseOk = and i1 %numberOk, %thrownOk
+  %stringAndOutputsOk = and i1 %stringOk, %outputsOk
+  %ok = and i1 %stringAndOutputsOk, %parseOk
+  %status = select i1 %ok, i32 0, i32 1
+  ret i32 %status
+}

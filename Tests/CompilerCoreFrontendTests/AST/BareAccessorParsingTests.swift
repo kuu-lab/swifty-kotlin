@@ -60,6 +60,59 @@ struct BareAccessorParsingTests {
         )
     }
 
+    @Test(arguments: [
+        ("var x = 1\nget; |set", ["get;"], []),
+        ("var x = 1\nset;\n|get", ["set;"], []),
+        ("var x = 1\nget\nset\n|val next = 2", ["get", "set"], []),
+        ("var x = 1\nprivate get;\nset\n|val next = 2", ["private get;", "set"], []),
+        ("var x = 1\n@A get;\nset\n|val next = 2", ["@A get;", "set"], []),
+        ("var x: Int\nget() = 1;\nset\n|val next = 2", ["get() = 1;", "set"], []),
+        ("var x: Int\nset(v) {}\nget\n|val next = 2", ["set(v) {}", "get"], []),
+        ("var x? = 1\nget; |set", ["get;"], ["KSWIFTK-PARSE-0019"]),
+    ] as [(String, [String], [String])])
+    func propertyAccessorStoppingPosition(
+        markedSource: String, expectedAccessors: [String], expectedDiagnosticCodes: [String]
+    ) throws {
+        let marker = try #require(markedSource.firstIndex(of: "|"))
+        let stop = markedSource[..<marker].utf8.count
+        var source = markedSource
+        source.remove(at: marker)
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let property = parser.parsePropertyDeclaration()
+        #expect(parser.arena.node(property).kind == .propertyDecl)
+        let accessors = parser.arena.children(of: property).compactMap { child -> String? in
+            guard case let .node(id) = child else { return nil }
+            let node = parser.arena.node(id)
+            guard node.kind == .propertyAccessor else { return nil }
+            let bytes = source.utf8
+            let start = bytes.index(bytes.startIndex, offsetBy: node.range.start.offset)
+            let end = bytes.index(bytes.startIndex, offsetBy: node.range.end.offset)
+            return String(decoding: bytes[start..<end], as: UTF8.self)
+        }
+        #expect(accessors == expectedAccessors)
+        #expect(parser.stream.peek().range.start.offset == stop)
+        #expect(lexed.diagnostics.diagnostics.map(\.code) == expectedDiagnosticCodes)
+    }
+
+    @Test
+    func bareAccessorChildClassification() {
+        let lexed = lex("get set ; private @ `get`")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let children = lexed.tokens.map { SyntaxChild.token(parser.arena.appendToken($0)) }
+        let body = parser.arena.appendNode(kind: .block, range: parser.invalidRange, [])
+        let invalidToken = SyntaxChild.token(TokenID(rawValue: -1))
+        let bare = Array(children.prefix(3))
+
+        #expect(LeanParser.isBarePropertyAccessor(parser, children: []))
+        #expect(LeanParser.isBarePropertyAccessor(parser, children: bare))
+        for child in Array(children.dropFirst(3)) + [.node(body), invalidToken] {
+            #expect(!LeanParser.isBarePropertyAccessor(parser, children: [bare[0], child, bare[2]]))
+        }
+        #expect(parser.stream.index == 0)
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
     @Test
     func bareGetterDeclAnchorsAtAccessorKeyword() throws {
         let source = """

@@ -443,6 +443,9 @@ opaque recordCache (context start endIndex : USize) (declares : UInt8) : IO Unit
 @[extern "kswiftk_lean_report_budget"]
 opaque reportBudget (context index : USize) : IO Unit
 
+@[extern "kswiftk_lean_emit_lambda_parameter_range"]
+opaque emitLambdaParameterRange (context start finish : USize) : IO Unit
+
 @[extern "kswiftk_lean_parse_file_item"]
 opaque parseFileItem (context : USize) (dispatch : UInt8) : IO UInt64
 
@@ -467,6 +470,12 @@ def functionParameterBoundaryFrom (context count start endIndex : USize) : UInt6
   match FunctionParameterBoundaries.nextBoundary (callbackInput context count) start.toNat endIndex.toNat with
   | none => UInt64.ofNat 18446744073709551615
   | some boundary => (boundary.separator.toUInt64 <<< 32) ||| boundary.typeStart.toUInt64
+
+@[export kswiftk_lean_default_value_separator]
+def defaultValueSeparatorFrom (context count : USize) : UInt64 :=
+  match FunctionParameterBoundaries.defaultValueSeparator (callbackInput context count) 0 count.toNat with
+  | none => UInt64.ofNat 18446744073709551615
+  | some index => index.toUInt64
 
 @[export kswiftk_lean_can_start_type_arguments]
 def canStartFrom (context count start : USize) (hasAnchor : UInt8) : UInt8 :=
