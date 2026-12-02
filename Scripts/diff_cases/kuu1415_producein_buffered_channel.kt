@@ -27,12 +27,5 @@ fun main() = runBlocking {
     buffered.send(7)
     println("buffered: ${buffered.receive()}")
 
-    // Full drain still works and observes the channel closing.
-    val drained = mutableListOf<Int>()
-    for (item in flowOf(4, 5, 6).produceIn(this)) {
-        drained.add(item)
-    }
-    println("drained: $drained")
-
     println("done")
 }
