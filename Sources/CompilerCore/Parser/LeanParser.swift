@@ -123,6 +123,7 @@ enum LeanParser {
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
         let classifyStatementStop: ClassifyBoundary
+        let dispatchControlFlowBody: ClassifyToken
         let scan: Scan
         let declarationPrefix: FlaggedScan
         let annotationPrefix: ScanAnnotationPrefix
@@ -392,6 +393,7 @@ enum LeanParser {
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
                   let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
+                  let dispatchControlFlowBody = dlsym(handle, "kswiftk_lean_parser_dispatch_control_flow_body"),
                   let scan = dlsym(handle, "kswiftk_lean_parser_scan"),
                   let declarationPrefix = dlsym(handle, "kswiftk_lean_parser_declaration_prefix"),
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
@@ -453,6 +455,7 @@ enum LeanParser {
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
                 classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
+                dispatchControlFlowBody: unsafeBitCast(dispatchControlFlowBody, to: ClassifyToken.self),
                 scan: unsafeBitCast(scan, to: Scan.self),
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
@@ -1597,6 +1600,21 @@ enum LeanParser {
         return result == 1
     }
 
+    enum ControlFlowBodyDispatch: Int32 {
+        case inlineBody = 0, block, ifStatement, whenStatement, tryStatement, loop
+    }
+
+    static func controlFlowBodyDispatch(_ token: Token, diagnostics: DiagnosticEngine) -> ControlFlowBodyDispatch {
+        let kind = token.kind == .keyword(.try) ? TokenCode.tryKeyword : controlFlowTokenCode(token.kind)
+        guard let result = bindings?.dispatchControlFlowBody(UInt8(kind.rawValue)),
+              let dispatch = ControlFlowBodyDispatch(rawValue: result)
+        else {
+            reportUnavailable(diagnostics, at: token.rangeIfAvailable)
+            return .inlineBody
+        }
+        return dispatch
+    }
+
     static func recoverySkipCount(
         _ parser: KotlinParser, inBlock: Bool, fromNestingLimit: Bool = false
     ) -> Int? {
@@ -1992,6 +2010,7 @@ enum LeanParser {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case tryKeyword = 90
     }
 
     private static func accessorKeywordFlags(_ kind: TokenKind) -> UInt32 {
