@@ -108,7 +108,7 @@ struct RuntimeMathEdgeCaseTests {
 
     @Test
     func testPowDoubleInfinityBase() {
-        // Inf^2 == Inf; Inf^(-1) == 0
+        // Inf^2 == Inf
         let infSquared = doubleFromBits(__kk_math_pow(doubleToBits(Double.infinity), doubleToBits(2.0)))
         #expect(infSquared.isInfinite)
     }
