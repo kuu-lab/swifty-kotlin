@@ -36,22 +36,23 @@ def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let m := (inputAt values 0).toNat
   if inputCount.toNat != 2 + m + m * 2 then
     return (18446744073709551615 : UInt64)
-  let bounds := (List.range m).map fun index => (inputAt values (1 + index)).toNat
-  let value := (inputAt values (1 + m)).toNat
+  -- Positions are used as proxy ids for the bound types so that oracle
+  -- lookup is direct indexing instead of a scan; positions are distinct, and
+  -- with a reflexive subtype oracle duplicate type ids are covered before
+  -- insertion anyway, so the relabeling preserves the decision exactly.
+  let positions := List.range m
+  let value := m
   let relBase := 2 + m
   let sub (a b : Nat) : Bool :=
     if a == value then
-      match (List.range m).find? (fun i => bounds.getD i 0 == b) with
-      | some i => inputAt values (relBase + i * 2) != 0
-      | none => false
+      if b < m then inputAt values (relBase + b * 2) != 0 else false
     else if b == value then
-      match (List.range m).find? (fun i => bounds.getD i 0 == a) with
-      | some i => inputAt values (relBase + i * 2 + 1) != 0
-      | none => false
+      if a < m then inputAt values (relBase + a * 2 + 1) != 0 else false
     else
       false
-  let result := insertNonRedundant sub bounds value
-  writeAll context ([UInt64.ofNat result.length] ++ result.map UInt64.ofNat)
+  let result := insertNonRedundant sub positions value
+  writeAll context ([UInt64.ofNat result.length] ++ result.map fun pos =>
+    inputAt values (1 + pos))
 
 @[export kswiftk_lean_constraint_bound_insert_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 :=

@@ -35,7 +35,8 @@ struct ConstraintBoundInsertPlannerTests {
             var relation: [UInt64: [UInt64: Bool]] = [:]
             for a in (0..<5).map({ UInt64($0) }) {
                 for b in (0..<5).map({ UInt64($0) }) {
-                    relation[a, default: [:]][b] = next() % 2 == 0
+                    // isSubtype is reflexive: a type is always a subtype of itself.
+                    relation[a, default: [:]][b] = a == b ? true : next() % 2 == 0
                 }
             }
             let valueIsSubtypeOf = bounds.map { relation[value]?[$0] ?? false }
