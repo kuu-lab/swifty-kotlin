@@ -4,6 +4,7 @@ import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators
+import ParserProofs.Runtime.TypeParameterScans
 import ParserProofs.Runtime.WhereClauseScans
 import ParserProofs.Runtime.BraceBody
 import ParserProofs.Runtime.DelegateSemicolons
@@ -499,6 +500,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 46 =>
       let plan := planBraceBody input position (argument != 0)
       some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
+    | 47 =>
+      match inlineUpperBound input position with
+      | none => some 0
+      | some (_, endIndex) => some endIndex
     | 49 =>
       let plan := blockRecoveryAt input position
       some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
