@@ -82,6 +82,28 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func tiedVersionsKeepTheFirstCoordinateAndItsFailure() throws {
+        try withRepository { repo in
+            let available = "g:core:1.0"
+            let missing = "g:core:01_00"
+            try repo.publish(available, files: [
+                ".module": try module(available, file: ".jar"), ".jar": "core",
+            ])
+
+            #expect(try repo.resolve([available, missing, "g:core:1.0-rc"]) == [
+                "g:core:1.0|core-1.0.jar",
+            ])
+            do {
+                _ = try repo.resolve([missing, available, "g:core:1.0-rc"])
+                Issue.record("Expected the missing first candidate to stay selected")
+            } catch MavenResolutionError.notFound(let file, let repositories) {
+                #expect(file == "core-01_00.pom")
+                #expect(repositories == [String(repo.root.absoluteString.dropLast())])
+            }
+        }
+    }
+
+    @Test
     func resolvesMultiplatformRedirectsAndNewestVersion() throws {
         try withRepository { repo in
             // `ui` is a Kotlin Multiplatform root; its Android variant lives in `ui-android`.

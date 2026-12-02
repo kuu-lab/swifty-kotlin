@@ -336,27 +336,14 @@ extension BuildASTPhase.ExpressionParser {
             return []
         }
 
-        var segments: [[Token]] = []
-        var currentSegment: [Token] = []
-        var depth = BuildASTPhase.BracketDepth()
-        for token in tokens {
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                if !currentSegment.isEmpty {
-                    segments.append(currentSegment)
-                    currentSegment = []
-                }
-                continue
-            }
-            depth.track(token.kind)
-            currentSegment.append(token)
-        }
-        if !currentSegment.isEmpty {
-            segments.append(currentSegment)
-        }
+        guard let segments = LeanParser.lambdaParameterRanges(
+            in: tokens, preservingEmptyRanges: false, diagnostics: diagnostics
+        ) else { return [] }
 
         var params: [LambdaParam] = []
         var usedNames = avoidingNames.union(tokens.compactMap { tokenText($0) })
-        for (index, segment) in segments.enumerated() {
+        for (index, range) in segments.enumerated() {
+            let segment = Array(tokens[range])
             if let closeIndex = lambdaDestructuringCloseIndex(in: segment[...]),
                let destructuring = extractDestructuringParameter(from: Array(segment[...closeIndex]))
             {
@@ -539,18 +526,15 @@ extension BuildASTPhase.ExpressionParser {
         if tokens.isEmpty { return true }
         let params = Array(tokens)
         if extractDestructuringParameter(from: params) != nil { return true }
-        var depth = BuildASTPhase.BracketDepth()
-        var segmentStart = params.startIndex
-        for idx in params.indices {
-            if params[idx].kind == .symbol(.comma), depth.isAtTopLevel {
-                guard isWellFormedLambdaParamSegment(params[segmentStart ..< idx]) else {
-                    return false
-                }
-                segmentStart = idx + 1
+        guard let segments = LeanParser.lambdaParameterRanges(
+            in: params, preservingEmptyRanges: true, diagnostics: diagnostics
+        ) else { return false }
+        for range in segments {
+            guard isWellFormedLambdaParamSegment(params[range]) else {
+                return false
             }
-            depth.track(params[idx].kind)
         }
-        return isWellFormedLambdaParamSegment(params[segmentStart...])
+        return true
     }
 
     private func isWellFormedLambdaParamSegment(_ segment: ArraySlice<Token>) -> Bool {
