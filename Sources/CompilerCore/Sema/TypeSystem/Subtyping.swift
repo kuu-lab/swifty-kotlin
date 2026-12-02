@@ -888,11 +888,14 @@ extension TypeSystem {
     }
 
     func nullabilitySubtype(_ lhs: Nullability, _ rhs: Nullability) -> Bool {
-        if lhs == rhs { return true }
-        if lhs == .nonNull, rhs == .nullable { return true }
-        if lhs == .platformType { return true }
-        if rhs == .platformType { return true }
-        return false
+        func tag(of nullability: Nullability) -> LeanNullabilitySubtypePlanner.Tag {
+            switch nullability {
+            case .nonNull: return .nonNull
+            case .nullable: return .nullable
+            case .platformType: return .platformType
+            }
+        }
+        return LeanNullabilitySubtypePlanner.accepted(lhs: tag(of: lhs), rhs: tag(of: rhs))
     }
 
     func isNominalSubtypeSymbol(_ candidate: SymbolID, of base: SymbolID) -> Bool {
