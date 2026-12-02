@@ -482,12 +482,14 @@ jobs:
           compression-level: 0
 
   verify-js-annotations:
-    name: JS annotations native source/artifact O0/O2 evidence
+    name: JS annotations native source/artifact O0/O2 evidence (shard ${{ matrix.shard_index }})
     needs: build-release-kswiftc
     runs-on: ubuntu-latest
-    # The full O0/O2 evidence matrix has hit the 120-minute deadline on every
-    # recent nightly; give it headroom.
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1, 2, 3]
     env:
       KOTLINC: /not-used-by-js-annotations
       JAVA_BIN: /not-used-by-js-annotations
@@ -515,10 +517,11 @@ jobs:
           tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
           test -x "$install_dir/kswiftc"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
-      - name: Run complete JS annotation evidence matrix
+      - name: Run JS annotation evidence shard
         run: |
           python3 Scripts/js_annotations/run_ci.py \
             --kswiftc "$KSWIFTC" \
+            --shard "${{ matrix.shard_index }}/4" \
             --artifact-root "$RUNNER_TEMP/js-annotations-evidence"
       - name: Publish JS annotation evidence summary
         if: always()
@@ -534,7 +537,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: js-annotations-evidence-${{ github.run_id }}
+          name: js-annotations-evidence-${{ github.run_id }}-shard-${{ matrix.shard_index }}
           path: |
             ${{ runner.temp }}/js-annotations-evidence
             !${{ runner.temp }}/js-annotations-evidence/**/module-cache/**

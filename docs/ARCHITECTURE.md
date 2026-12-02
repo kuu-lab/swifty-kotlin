@@ -441,7 +441,7 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（8 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンク）/ `RuntimeTestsParallel` / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
 | `refactoring-metrics` | `Scripts/loc_report.sh`（artifact `refactoring-metrics-<run id>`） |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
-| `verify-js-annotations` | release `kswiftc` artifact を使い、`Scripts/js_annotations/run_ci.py` で JS annotation evidence matrix を O0/O2 実行。artifact `js-annotations-evidence-<run id>` |
+| `verify-js-annotations` | release `kswiftc` artifact を使い、JS annotation の fixture を 4 分割して source/artifact × O0/O2 で実行。artifact `js-annotations-evidence-<run id>-shard-<0–3>` |
 | `verify-diff` | release `kswiftc` を展開し、JDK 21 + kotlinc 2.4.20 で `Scripts/diff_kotlinc.sh` を O0 は 4 シャード、O2 は 8 シャードに分けて実行。O0 shard 1 は `Scripts/diff_diagnostics.sh` も実行。失敗時は `kotlinc-diff-regression-<run id>-<O0\|O2>-shard-<n>` artifact |
 | `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` マーカー付きケースを `kswiftc --emit jar` + `java -Xverify:all -cp` で実行し kotlinc 参照と diff。JVM stdlib jar を `Scripts/validate_jvm_stdlib.py` で静的検証。artifact `kotlinc-diff-jvm-<run id>` |
 | `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` マーカー付きケースを `kswiftc --target wasm32-wasi` + `node:wasi` / `wasmtime`（engine マトリクス）で実行し kotlinc 参照と diff。artifact `kotlinc-diff-wasm-<run id>-<engine>` |
