@@ -5,9 +5,7 @@ import Testing
 @Suite
 struct PrimitiveBitFunctionTypeTests {
 
-    // MARK: - Shared Sema context
-
-    private static let sharedSources: [String] = [
+    private static let sources: [String] = [
         """
         package sample0
         fun probe(value: Long): Long {
@@ -31,40 +29,13 @@ struct PrimitiveBitFunctionTypeTests {
         """
     ]
 
-    private static nonisolated(unsafe) var _sharedCtx: CompilationContext?
-
-    private func sharedCtx() throws -> CompilationContext {
-        if let cached = Self._sharedCtx { return cached }
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: Self.sharedSources) { paths in
+    @Test
+    func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
+        try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths)
             try runSema(ctx)
-            result = ctx
+            #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
         }
-        let ctx = try #require(result)
-        Self._sharedCtx = ctx
-        return ctx
-    }
-    @Test func testLongBitExtractionFunctionsPreserveLongResultType() throws {
-
-        let ctx = try sharedCtx()
-            #expect(
-                ctx.diagnostics.diagnostics.isEmpty,
-                Comment(rawValue: "Long bit functions should preserve their Kotlin result types, got: \(ctx.diagnostics.diagnostics)")
-            )
-
-    }
-
-    /// BUG-015: an arithmetic compound assignment used to demote the target local to
-    /// `Int`, so later `Long` member calls such as `value and 0xFFL` failed to resolve.
-    @Test func testCompoundAssignmentPreservesNonIntNumericLocalTypes() throws {
-
-        let ctx = try sharedCtx()
-            #expect(
-                ctx.diagnostics.diagnostics.isEmpty,
-                Comment(rawValue: "Compound assignment should preserve Long/Double local types, got: \(ctx.diagnostics.diagnostics)")
-            )
-
     }
 
     @Test
@@ -129,5 +100,4 @@ struct PrimitiveBitFunctionTypeTests {
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
         }
     }
-
 }
