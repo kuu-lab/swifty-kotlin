@@ -101,6 +101,9 @@ enum LeanParser {
     private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
     private typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
+    private typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
+    private typealias CalleePrimitiveAlias = @convention(c) (UInt64, UInt64) -> UInt64
+
     private typealias WasmBranchDepth = @convention(c) (
         UnsafePointer<Int32>?, Int, UInt32, UnsafeMutablePointer<UInt64>?
     ) -> Int32
@@ -123,6 +126,8 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
+        let calleeEntryKey: CalleeEntryKey
+        let calleePrimitiveAlias: CalleePrimitiveAlias
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
@@ -388,6 +393,8 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
+                  let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
+                  let calleePrimitiveAlias = dlsym(handle, "kswiftk_lean_parser_callee_primitive_alias"),
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
@@ -445,6 +452,8 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
+                calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
+                calleePrimitiveAlias: unsafeBitCast(calleePrimitiveAlias, to: CalleePrimitiveAlias.self),
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
@@ -568,6 +577,32 @@ enum LeanParser {
             }
         }
         return (decode(liveInWords), decode(liveOutWords))
+    }
+
+    static func externalCalleeEntryKey(
+
+        rawKey: UInt64,
+
+        canonicalStringLengthKey: UInt64,
+
+        kind: UInt64,
+
+        argumentCount: Int
+
+    ) -> UInt64? {
+
+        guard let bindings, let argumentCount = UInt64(exactly: argumentCount) else { return nil }
+
+        return bindings.calleeEntryKey(rawKey, canonicalStringLengthKey, kind, argumentCount)
+
+    }
+
+    static func externalCalleePrimitiveAlias(kind: UInt64, hasValidResolvedSymbol: Bool) -> UInt64? {
+
+        guard let bindings else { return nil }
+
+        return bindings.calleePrimitiveAlias(kind, hasValidResolvedSymbol ? 1 : 0)
+
     }
 
     static func wasmBranchDepth(for label: Int32, in activeStack: [Int32]) throws -> Int? {
