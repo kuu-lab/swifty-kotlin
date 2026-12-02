@@ -969,25 +969,26 @@ extension TypeSystem {
     }
 
     func isProjectionSubtype(_ lhs: Projection, _ rhs: Projection) -> Bool {
-        if case .star = rhs { return true }
-        if case .invalid = rhs { return false }
-        if case .invalid = lhs { return false }
-        if case .star = lhs { return false }
-
-        switch (lhs, rhs) {
-        case let (.invariant(la), .invariant(ra)):
-            return isSubtype(la, ra) && isSubtype(ra, la)
-        case let (.invariant(la), .out(ra)):
-            return isSubtype(la, ra)
-        case let (.invariant(la), .in(ra)):
-            return isSubtype(ra, la)
-        case let (.out(la), .out(ra)):
-            return isSubtype(la, ra)
-        case let (.in(la), .in(ra)):
-            return isSubtype(ra, la)
-        default:
-            return false
+        func kindAndInner(of projection: Projection) -> (LeanProjectionSubtypePlanner.Kind, TypeID?) {
+            switch projection {
+            case let .invariant(type): return (.invariant, type)
+            case let .out(type): return (.out, type)
+            case let .in(type): return (.in, type)
+            case .star: return (.star, nil)
+            case .invalid: return (.invalid, nil)
+            }
         }
+        let (lhsKind, lhsInner) = kindAndInner(of: lhs)
+        let (rhsKind, rhsInner) = kindAndInner(of: rhs)
+        var forward = false
+        var backward = false
+        if let lhsInner, let rhsInner {
+            forward = isSubtype(lhsInner, rhsInner)
+            backward = isSubtype(rhsInner, lhsInner)
+        }
+        return LeanProjectionSubtypePlanner.accepted(
+            lhs: lhsKind, rhs: rhsKind, forward: forward, backward: backward
+        )
     }
 
     private func lubReapplyingNullability(
