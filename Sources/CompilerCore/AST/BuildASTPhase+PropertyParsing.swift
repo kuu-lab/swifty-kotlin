@@ -910,48 +910,14 @@ extension BuildASTPhase {
             internedIdentifier(from: token, interner: interner) != nil
                 && TypeRefParserCore.isDeclarationNameToken(token.kind)
         })
-        var modifierEntries: [(element: Modifiers.Element, name: String, range: SourceRange)] = []
-        var seenModifiers: Modifiers = []
-        for (index, token) in nameZoneTokens.enumerated() {
-            if let nameIndex, index >= nameIndex {
-                break
-            }
-            if token.kind == .keyword(.val) || token.kind == .keyword(.var) {
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0002",
-                    "Expected parameter name.",
-                    range: token.range
-                )
-                let followingIndex = index + 1
-                if followingIndex < nameZoneTokens.count {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0002",
-                        "Expected ')'.",
-                        range: nameZoneTokens[followingIndex].range
-                    )
-                }
-                continue
-            }
-            guard let candidate = modifier(from: token),
-                  case let .keyword(keyword) = token.kind
-            else {
-                continue
-            }
-            guard seenModifiers.insert(candidate).inserted else {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0448",
-                    "repeated '\(keyword.rawValue)'.",
-                    range: token.range
-                )
-                continue
-            }
-            modifierEntries.append((candidate, keyword.rawValue, token.range))
+        let modifierEntries = nameZoneTokens.indices.prefix(nameIndex ?? nameZoneTokens.count).compactMap { index in
+            let followingIndex = index + 1
+            let followingRange = nameZoneTokens.indices.contains(followingIndex)
+                ? nameZoneTokens[followingIndex].range
+                : nil
+            return ModifierOccurrence(nameZoneTokens[index], followingRange: followingRange)
         }
-        diagnoseParameterModifierDiagnostics(
-            modifierEntries,
-            site: .setter,
-            isPropertyParameter: false
-        )
+        Self.diagnoseModifiers(modifierEntries, at: .setter, diagnostics: diagnostics)
         guard let nameIndex else {
             return nil
         }

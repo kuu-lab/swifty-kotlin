@@ -32,11 +32,13 @@ def verify(output, expected_file):
     require(terminal.get("frozen_inputs_unchanged") is True
             and terminal.get("proof_capture_errors") == [], "Frozen-input/terminal proof incomplete")
     counts = json.loads((output / "all.test-counts.json").read_text())
+    expected_counts = {
+        "metadata": (1, 2, 1), "runtime": (4, 4, 1),
+        "native-originals": (2, 6, 1), "native-public": (2, 6, 1),
+    }
     require({key: (value["methods"], value["cases"], value["suites"])
-             for key, value in counts.items()} ==
-            {"metadata": (1, 2, 1), "runtime": (4, 4, 1), "native": (4, 12, 1)},
-            "Expected exact Core1/2 + Runtime4/4 + Backend4/12 scope")
-    for stage in ("metadata", "runtime", "native"):
+             for key, value in counts.items()} == expected_counts, "Expected exact Apple candidate scope")
+    for stage in expected_counts:
         log = "".join((output / (stage + suffix)).read_text(errors="replace")
                       for suffix in (".stdout", ".stderr"))
         require("Test process crash (retried)" not in log
