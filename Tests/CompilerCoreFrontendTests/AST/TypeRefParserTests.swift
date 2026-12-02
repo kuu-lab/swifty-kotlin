@@ -116,6 +116,21 @@ struct TypeRefParserTests {
         #expect(!lexed.diagnostics.hasError)
     }
 
+    @Test(arguments: ["(Int) -> String", "(Int)? -> String"])
+    func functionTypesDisabledRejectArrowAfterGroupedType(_ source: String) {
+        let lexed = lex(source)
+        let result = TypeRefParserCore.parseTypeRefPrefix(
+            lexed.tokens.dropLast(),
+            interner: lexed.interner,
+            astArena: ASTArena(),
+            options: makeOptions(allowFunctionType: false),
+            diagnostics: lexed.diagnostics
+        )
+
+        #expect(result == nil)
+        #expect(!lexed.diagnostics.hasError)
+    }
+
     @Test
     func unterminatedFunctionTypeHeaderKeepsLegacyRejection() throws {
         let lexed = lex("(Int")
