@@ -9,7 +9,7 @@
 namespace ParserProofs
 
 /-- What a state does when control leaves it. -/
-inductive Step where
+inductive SMStep where
   /-- Fall through to the next state. -/
   | advance
   /-- Suspend until a resume delivers a value. -/
@@ -24,10 +24,10 @@ inductive Step where
 /-- One machine state: effects emitted on entry and its step. -/
 structure SMState where
   effectsOnEntry : Nat
-  step : Step
+  step : SMStep
 
 /-- The outcome of running the machine. -/
-inductive Outcome where
+inductive SMOutcome where
   /-- Completed normally with the total observed effects. -/
   | completed (effects : Nat)
   /-- Aborted by an exception with the effects observed before the abort. -/
@@ -39,7 +39,7 @@ inductive Outcome where
 /-- Run synchronously until completion, a throw, or the first suspension.
     Each state is entered at most once because the recursion consumes the
     state list. -/
-def runSync : List SMState → Nat → Outcome
+def runSync : List SMState → Nat → SMOutcome
   | [], acc => .completed acc
   | s :: rest, acc =>
       let acc' := acc + s.effectsOnEntry
@@ -60,7 +60,7 @@ inductive Resume where
     An exception delivered to a `suspendOrThrow` state rethrows immediately;
     delivered to a `suspendValue` state it also aborts (there is no value to
     continue with). -/
-def resume (event : Resume) : List SMState → Nat → Outcome
+def resume (event : Resume) : List SMState → Nat → SMOutcome
   | s :: rest, acc =>
       match event, s.step with
       | .value, _ => runSync rest acc
