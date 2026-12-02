@@ -11,7 +11,7 @@ import Testing
 /// local-declaration path skipped the call entirely, regardless of the delegate's return type.
 @Suite
 struct LocalDelegatePropertyKIRTests {
-    @Test func testLocalValCustomDelegateEmitsGetValueCall() throws {
+    @Test func testLocalValCustomDelegatePrintsGetValueResultNotDelegateInstance() throws {
         let source = """
         class IntProp {
             operator fun getValue(thisRef: Any?, property: Any?): Int = 42
@@ -26,29 +26,6 @@ struct LocalDelegatePropertyKIRTests {
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local custom delegate should compile without errors: \(diagnosticMessages)")
-
-        let module = try #require(ctx.kir)
-        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: mainBody, interner: ctx.interner)
-
-        #expect(
-            callees.contains("getValue"),
-            "Local delegated declaration should call getValue, got: \(callees)"
-        )
-    }
-
-    @Test func testLocalValCustomDelegatePrintsGetValueResultNotDelegateInstance() throws {
-        let source = """
-        class IntProp {
-            operator fun getValue(thisRef: Any?, property: Any?): Int = 42
-        }
-        fun main() {
-            val x by IntProp()
-            println(x)
-        }
-        """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -135,43 +112,6 @@ struct LocalDelegatePropertyKIRTests {
         )
     }
 
-    @Test func testLocalValProvideDelegateEmitsProvideDelegateThenGetValue() throws {
-        // BUG-146: a local delegate whose factory exposes `provideDelegate` must
-        // first call `provideDelegate` and then resolve getValue against its
-        // *result* (the effective delegate), not bind the local to the raw
-        // factory instance.
-        let source = """
-        class ValidatedDelegate(private val value: String) {
-            operator fun getValue(thisRef: Any?, property: Any?): String = value
-        }
-        class DelegateFactory {
-            operator fun provideDelegate(thisRef: Any?, prop: Any?): ValidatedDelegate = ValidatedDelegate("ok")
-        }
-        fun main() {
-            val name by DelegateFactory()
-            println(name)
-        }
-        """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
-
-        let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
-        #expect(!(ctx.diagnostics.hasError), "local provideDelegate declaration should compile without errors: \(diagnosticMessages)")
-
-        let module = try #require(ctx.kir)
-        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: mainBody, interner: ctx.interner)
-
-        #expect(
-            callees.contains("provideDelegate"),
-            "Local delegated declaration with a provideDelegate operator should call provideDelegate, got: \(callees)"
-        )
-        #expect(
-            callees.contains("getValue"),
-            "Local provideDelegate declaration should still call getValue on the effective delegate, got: \(callees)"
-        )
-    }
-
     @Test func testLocalValProvideDelegateGetValueReceivesProvideDelegateResult() throws {
         // The effective delegate is provideDelegate's return value, so getValue's
         // receiver argument must be provideDelegate's result — never the raw
@@ -190,6 +130,9 @@ struct LocalDelegatePropertyKIRTests {
         """
         let ctx = makeContextFromSource(source)
         try runToKIR(ctx)
+
+        let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
+        #expect(!(ctx.diagnostics.hasError), "local provideDelegate declaration should compile without errors: \(diagnosticMessages)")
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
