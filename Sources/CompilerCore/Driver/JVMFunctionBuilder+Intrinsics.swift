@@ -399,6 +399,19 @@ extension JVMFunctionBuilder {
         if member == "floorDiv", let floor = try numericFloorDiv(receiverID, args: args, id: id) { return floor }
         if let reflection = try reflectionMember(receiverID, name: member, args: args, id: id) { return reflection }
         guard let sourceType = try? program.expressionType(receiverID) else { return nil }
+        if member == "contains", args.count == 1, sourceType.referenceName == "[C" {
+            return JVMIntrinsicResult(value: try jdkCall(
+                "kotlin/collections/ArraysKt", member, [sourceType, .char], .boolean,
+                arguments: [requireValue(receiverID), requireValue(args[0].expr)]
+            ))
+        }
+        if member == "contains", args.count == 1, sourceType.referenceName == "kotlin/ranges/IntProgression" {
+            return JVMIntrinsicResult(value: try jdkCall(
+                "kotlin/collections/CollectionsKt", member,
+                [.reference("java/lang/Iterable", nullable: false), .reference("java/lang/Object", nullable: true)],
+                .boolean, arguments: [requireValue(receiverID), requireValue(args[0].expr)]
+            ))
+        }
         if sourceType.referenceName == "kotlin/ranges/ClosedFloatingPointRange" {
             let comparable: JVMValueType = .reference("java/lang/Comparable", nullable: false)
             let receiver = try requireValue(receiverID)
@@ -586,6 +599,21 @@ extension JVMFunctionBuilder {
             if owner == "java/util/ArrayList" { owner = "java/util/List" }
             if owner == "java/util/LinkedHashSet" { owner = "java/util/Set" }
             if owner == "java/util/LinkedHashMap" || owner == "java/util/HashMap" { owner = "java/util/Map" }
+            if owner == "java/util/List", args.isEmpty, member == "sort" || member == "sortDescending" {
+                try requireMutableCollection(receiverID, at: id)
+                let receiver = try requireValue(receiverID)
+                var parameters: [JVMValueType] = [.reference(owner, nullable: false)]
+                var values = [receiver]
+                if member == "sortDescending" {
+                    let comparatorType = JVMValueType.reference("java/util/Comparator", nullable: false)
+                    guard let comparator = try jdkCall("java/util/Collections", "reverseOrder", [], comparatorType) else {
+                        throw fail("JVM reverseOrder must return a comparator.", id)
+                    }
+                    parameters.append(comparatorType)
+                    values.append(comparator)
+                }
+                return JVMIntrinsicResult(value: try jdkCall("java/util/Collections", "sort", parameters, .unit, arguments: values))
+            }
             if member == "isNullOrEmpty", args.isEmpty,
                ["java/util/Collection", "java/util/List", "java/util/Set", "java/util/Map"].contains(owner) {
                 return try collectionIsNullOrEmpty(receiverID, owner: owner)
@@ -596,7 +624,11 @@ extension JVMFunctionBuilder {
             // below would miscompile the call (e.g. Collection.removeAll for
             // MutableCollection.removeAll(Array)). Members that keep bespoke
             // intrinsic lowering for their extension callees stay on this path.
-            if !["filterKeys", "filterValues", "mapKeys", "mapValues", "getOrElse", "getOrPut", "forEach"].contains(member),
+            let isConditionalMapRemove = owner == "java/util/Map" && member == "remove" && args.count == 2
+                && binding.flatMap { program.sema.symbols.symbol($0.chosenCallee) }?.fqName
+                    == ["kotlin", "collections", "remove"].map(context.interner.intern)
+            if !isConditionalMapRemove,
+               !["filterKeys", "filterValues", "mapKeys", "mapValues", "getOrElse", "getOrPut", "forEach"].contains(member),
                collectionCallIsExtension(id) {
                 return nil
             }

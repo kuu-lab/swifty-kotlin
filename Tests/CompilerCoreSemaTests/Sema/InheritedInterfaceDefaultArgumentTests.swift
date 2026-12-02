@@ -40,7 +40,7 @@ struct InheritedInterfaceDefaultArgumentTests {
     func defaultsDoNotLeakOutsideTheInterfaceReceiver(source: String) throws {
         let ctx = makeContext(declarations + "\nfun warm(): String = Leaf().label()\n" + source)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0480" })
     }
 
     @Test(arguments: [

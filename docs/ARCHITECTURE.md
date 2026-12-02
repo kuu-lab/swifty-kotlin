@@ -437,12 +437,12 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | ジョブ | 内容 |
 |---|---|
 | `build-debug-tests` | `Scripts/build_swift_tests.sh` でコンパイラと全テストターゲットをデバッグビルドし、`swift-debug-tests-<run id>` artifact にする（1 回だけ） |
-| `verify-core` | `build-debug-tests` の成果物を展開し、`CompilerCore{Frontend,Sema,KIRLowering,}Tests` の 4 ターゲットをメソッド単位の動的シャード（6 分割）で実行。Golden 4 スイートは `KSWIFTK_GOLDEN_SHARD_INDEX/COUNT` で分割。shard 1 だけ `SmokeTests` と `FrontendParallelBenchmarkTests` も実行。LLVM 不要 |
-| `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（4 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンク）/ `RuntimeTestsParallel` / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
+| `verify-core` | `build-debug-tests` の成果物を展開し、`CompilerCore{Frontend,Sema,KIRLowering,}Tests` の 4 ターゲットをメソッド単位の動的シャード（8 分割）で実行。Golden 4 スイートは `KSWIFTK_GOLDEN_SHARD_INDEX/COUNT` で分割。shard 1 だけ `SmokeTests` と `FrontendParallelBenchmarkTests` も実行。LLVM 不要 |
+| `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（8 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンク）/ `RuntimeTestsParallel` / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
 | `refactoring-metrics` | `Scripts/loc_report.sh`（artifact `refactoring-metrics-<run id>`） |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
 | `verify-js-annotations` | release `kswiftc` artifact を使い、`Scripts/js_annotations/run_ci.py` で JS annotation evidence matrix を O0/O2 実行。artifact `js-annotations-evidence-<run id>` |
-| `verify-diff` | release `kswiftc` を展開し、JDK 21 + kotlinc 2.4.20 で `Scripts/diff_kotlinc.sh` を O0 / O2 それぞれ 4 シャード実行。O0 shard 1 は `Scripts/diff_diagnostics.sh` も実行。失敗時は `kotlinc-diff-regression-<run id>-<O0\|O2>-shard-<n>` artifact |
+| `verify-diff` | release `kswiftc` を展開し、JDK 21 + kotlinc 2.4.20 で `Scripts/diff_kotlinc.sh` を O0 は 4 シャード、O2 は 8 シャードに分けて実行。O0 shard 1 は `Scripts/diff_diagnostics.sh` も実行。失敗時は `kotlinc-diff-regression-<run id>-<O0\|O2>-shard-<n>` artifact |
 | `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` マーカー付きケースを `kswiftc --emit jar` + `java -Xverify:all -cp` で実行し kotlinc 参照と diff。JVM stdlib jar を `Scripts/validate_jvm_stdlib.py` で静的検証。artifact `kotlinc-diff-jvm-<run id>` |
 | `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` マーカー付きケースを `kswiftc --target wasm32-wasi` + `node:wasi` / `wasmtime`（engine マトリクス）で実行し kotlinc 参照と diff。artifact `kotlinc-diff-wasm-<run id>-<engine>` |
 | `mutation-fuzzer` | `build-release-kswiftc` の release artifact を再利用し、`Scripts/mutate_diff_cases.py` でコミット済み crash corpus（`Tests/CrashCorpus`）を replay してから bounded fuzz を実行（seed 23023・64 ケース・900 秒）。artifact `nightly-mutation-fuzzer-<run id>` |

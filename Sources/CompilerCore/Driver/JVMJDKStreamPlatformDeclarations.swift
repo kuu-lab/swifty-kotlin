@@ -214,8 +214,8 @@ extension JVMClasspathIndex {
                 fun findFirst(): java.util.Optional<T>
                 fun <R> collect(collector: Collector<in T, *, R>): R
                 fun mapToInt(mapper: ToIntFunction<in T>): IntStream
-                fun mapToLong(mapper: ToLongFunction<in T>): LongStream
-                fun mapToDouble(mapper: ToDoubleFunction<in T>): DoubleStream
+                fun mapToLong(mapper: ToLongFunction<in T>): java.util.stream.LongStream
+                fun mapToDouble(mapper: ToDoubleFunction<in T>): java.util.stream.DoubleStream
             }
             """, 0x0601, "java/lang/Object", [], [
                 method("java/util/stream/Stream", "map", [function], stream, isInterface: true),

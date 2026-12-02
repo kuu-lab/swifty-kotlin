@@ -42,13 +42,16 @@ fun main() = runBlocking {
 
     // ActorScope: upstream declares ActorScope : ReceiveChannel; `channel`
     // returns the same handle under a Channel static type.
+    val actorDone = CompletableDeferred<Unit>()
     val act = actor<Int> {
         println("actor scope is Channel: ${this is Channel<*>}")
         println("actor channel is Channel: ${channel is Channel<*>}")
         for (e in channel) println("actor got $e")
         println("actor done")
+        actorDone.complete(Unit)
     }
     act.send(1)
     act.close()
+    actorDone.await()
     println("all-done")
 }

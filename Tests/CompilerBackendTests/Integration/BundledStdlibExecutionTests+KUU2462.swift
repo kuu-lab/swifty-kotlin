@@ -18,7 +18,7 @@ extension BundledStdlibExecutionTests {
         let minimum = try Data(contentsOf: minimumPath)
         let publicOriginal = try Data(contentsOf: publicPath)
         try #require(FileFingerprint.sha256Hex(minimum)
-                     == "91bd8253f13b8b93a4d5381922365f54896a17571566318075bd9dc72db412d0")
+                     == "081298d6e0a89d16722c41906cb59ba4940e03aed9f1de95d8b59f5540637396")
         try #require(FileFingerprint.sha256Hex(publicOriginal)
                      == "3dcdc1d17365a50b3540337a7d273a2385ce87ecfc2f3c1ea997b8d469b37295")
 
