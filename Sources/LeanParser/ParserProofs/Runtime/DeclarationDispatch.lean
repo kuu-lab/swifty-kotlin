@@ -501,6 +501,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let plan := planBraceBody input position (argument != 0)
       some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
     | 47 => some (topLevelSemicolonSpanEnd input position 0 (input.count - position))
+    | 49 =>
+      let plan := blockRecoveryAt input position
+      some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1

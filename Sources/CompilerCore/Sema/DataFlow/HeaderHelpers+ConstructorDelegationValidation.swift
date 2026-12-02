@@ -9,6 +9,7 @@ extension DataFlowSemaPhase {
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID),
                       case let .classDecl(classDecl) = decl,
+                      !classDecl.secondaryConstructors.isEmpty,
                       let classSymbol = symbols.symbols(atDeclSite: classDecl.range).first(where: { id in
                           guard let sym = symbols.symbol(id) else { return false }
                           return sym.kind == .class || sym.kind == .enumClass || sym.kind == .annotationClass
@@ -16,34 +17,35 @@ extension DataFlowSemaPhase {
                 else {
                     continue
                 }
-                for secondaryCtor in classDecl.secondaryConstructors {
-                    guard let delegation = secondaryCtor.delegationCall,
-                          delegation.kind == .super_
-                    else {
+                let constructors = classDecl.secondaryConstructors
+                let hasSuperclass = symbols.directSupertypes(for: classSymbol).contains {
+                    let kind = symbols.symbol($0)?.kind
+                    return kind == .class || kind == .enumClass
+                }
+                guard let plan = LeanParser.constructorDelegationDiagnostics(
+                    hasPrimarySyntax: classDecl.hasPrimaryConstructorSyntax,
+                    hasSuperclass: hasSuperclass,
+                    kinds: constructors.map { $0.delegationCall?.kind }
+                ) else {
+                    LeanParser.reportUnavailable(diagnostics, at: classDecl.range)
+                    return
+                }
+
+                for (constructor, diagnostic) in zip(constructors, plan) {
+                    switch diagnostic {
+                    case .none:
                         continue
-                    }
-                    let superTypes = symbols.directSupertypes(for: classSymbol)
-                    let classSupertypes = superTypes.filter {
-                        let kind = symbols.symbol($0)?.kind
-                        return kind == .class || kind == .enumClass
-                    }
-                    if classSupertypes.isEmpty {
+                    case .missingSuperclass:
                         diagnostics.error(
                             "KSWIFTK-SEMA-0021",
                             "Cannot delegate to super: class has no superclass.",
-                            range: delegation.range
+                            range: constructor.delegationCall?.range
                         )
-                    }
-                }
-                if !classDecl.hasPrimaryConstructorSyntax,
-                   !classDecl.secondaryConstructors.isEmpty,
-                   classDecl.secondaryConstructors.allSatisfy({ $0.delegationCall?.kind == .this })
-                {
-                    for secondaryCtor in classDecl.secondaryConstructors {
+                    case .delegationCycle:
                         diagnostics.error(
                             "KSWIFTK-SEMA-0412",
                             "there's a cycle in the delegation calls chain.",
-                            range: secondaryCtor.delegationCall?.range ?? secondaryCtor.range
+                            range: constructor.delegationCall?.range ?? constructor.range
                         )
                     }
                 }
