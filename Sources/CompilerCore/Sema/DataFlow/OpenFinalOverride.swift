@@ -1459,14 +1459,14 @@ extension DataFlowSemaPhase {
             }
             let code: String
             let verb: String
-            switch compareOverrideVisibilities(childVisibility, baseVisibility) {
-            case let order? where order < 0:
+            switch OverrideVisibilityComparison.compare(childVisibility, baseVisibility) {
+            case .narrower:
                 code = "KSWIFTK-SEMA-0478"
                 verb = "weaken"
-            case nil:
+            case .incomparable:
                 code = "KSWIFTK-SEMA-0479"
                 verb = "change"
-            default:
+            case .equal, .wider:
                 return
             }
             let candidate = (
@@ -1693,19 +1693,6 @@ extension DataFlowSemaPhase {
         if modifiers.contains(.protected) { return .protected }
         if modifiers.contains(.internal) { return .internal }
         if modifiers.contains(.public) { return .public }
-        return nil
-    }
-
-    /// Kotlin's `Visibilities.compare`: `private` is narrower than every
-    /// visibility and `public` wider than every visibility, while `protected`
-    /// and `internal` are unordered relative to each other (nil result).
-    /// Negative means the child is the narrower visibility.
-    private func compareOverrideVisibilities(_ child: Visibility, _ base: Visibility) -> Int? {
-        if child == base { return 0 }
-        if child == .private { return -1 }
-        if base == .private { return 1 }
-        if child == .public { return 1 }
-        if base == .public { return -1 }
         return nil
     }
 
@@ -2850,12 +2837,12 @@ extension DataFlowSemaPhase {
         // the same factories the accessor-level check emits, only naming
         // the member itself rather than 'accessor'.
         let violation: (code: String, verb: String)?
-        switch compareOverrideVisibilities(childVisibility, parentVisibility) {
-        case let order? where order < 0:
+        switch OverrideVisibilityComparison.compare(childVisibility, parentVisibility) {
+        case .narrower:
             violation = (code: "KSWIFTK-SEMA-0478", verb: "weaken")
-        case nil:
+        case .incomparable:
             violation = (code: "KSWIFTK-SEMA-0479", verb: "change")
-        default:
+        case .equal, .wider:
             violation = nil
         }
         if let violation {
