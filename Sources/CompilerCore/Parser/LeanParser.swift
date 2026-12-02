@@ -42,6 +42,9 @@ enum LeanParser {
     private typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ComputeConstructorDelegation = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
+    ) -> Int32
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias PlaceJVMConstant = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
@@ -185,6 +188,7 @@ enum LeanParser {
         let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
+        let computeConstructorDelegation: ComputeConstructorDelegation
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let placeJVMConstant: PlaceJVMConstant
@@ -548,6 +552,7 @@ enum LeanParser {
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
+                  let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let placeJVMConstant = dlsym(handle, "kswiftk_lean_parser_jvm_constant_pool_place"),
@@ -627,6 +632,7 @@ enum LeanParser {
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
+                computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 placeJVMConstant: unsafeBitCast(placeJVMConstant, to: PlaceJVMConstant.self),
@@ -1033,6 +1039,39 @@ enum LeanParser {
 
     static func placeJVMConstant(occupied: UInt16, existing: UInt16, tag: UInt8) -> UInt32? {
         bindings?.placeJVMConstant(occupied, existing, tag)
+    }
+
+    enum ConstructorDelegationDiagnostic: UInt8 {
+        case none = 0
+        case missingSuperclass = 1
+        case delegationCycle = 2
+    }
+
+    static func constructorDelegationDiagnostics(
+        hasPrimarySyntax: Bool,
+        hasSuperclass: Bool,
+        kinds: [ConstructorDelegationKind?]
+    ) -> [ConstructorDelegationDiagnostic]? {
+        guard let bindings else { return nil }
+        let input: [UInt8] = kinds.map {
+            switch $0 {
+            case nil: 0
+            case .this: 1
+            case .super_: 2
+            }
+        }
+        var output = Array(repeating: UInt8.max, count: input.count)
+        let success = input.withUnsafeBufferPointer { kinds in
+            output.withUnsafeMutableBufferPointer { diagnostics in
+                bindings.computeConstructorDelegation(
+                    kinds.baseAddress, kinds.count, hasPrimarySyntax ? 1 : 0, hasSuperclass ? 1 : 0,
+                    diagnostics.baseAddress
+                )
+            }
+        }
+        guard success == 1 else { return nil }
+        let plan = output.compactMap(ConstructorDelegationDiagnostic.init(rawValue:))
+        return plan.count == output.count ? plan : nil
     }
 
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {

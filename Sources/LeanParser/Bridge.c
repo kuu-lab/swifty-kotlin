@@ -166,6 +166,10 @@ extern lean_object *kswiftk_lean_coroutine_reachability_compute(size_t context, 
 extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
                                                        lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ConstructorDelegationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_constructor_delegation_compute(size_t context, uint64_t count,
+                                                                uint8_t has_primary_syntax, uint8_t has_superclass,
+                                                                lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ProjectionCompositionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideVisibilityFFI(uint8_t builtin, lean_object *world);
@@ -444,6 +448,12 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(reachability_result);
     lean_dec_ref(reachability_result);
 
+    if (!ok) {
+        return 0;
+    }
+    lean_object *constructor_delegation_result = initialize_ParserProofs_Runtime_ConstructorDelegationFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(constructor_delegation_result);
+    lean_dec_ref(constructor_delegation_result);
     if (!ok) {
         return 0;
     }
@@ -943,6 +953,41 @@ uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
         return UINT64_MAX;
     }
     return encoded;
+}
+
+typedef struct {
+    const uint8_t *kinds;
+    uint8_t *diagnostics;
+    size_t count;
+    size_t written;
+} constructor_delegation_io;
+
+uint8_t kswiftk_lean_constructor_delegation_read_kind(size_t context, uint64_t index) {
+    const constructor_delegation_io *io = (const constructor_delegation_io *)context;
+    return index < io->count ? io->kinds[index] : 0;
+}
+
+lean_object *kswiftk_lean_constructor_delegation_write_diagnostic(
+    size_t context, uint8_t diagnostic, lean_object *world) {
+    (void)world;
+    constructor_delegation_io *io = (constructor_delegation_io *)context;
+    if (io->written < io->count) {
+        io->diagnostics[io->written] = diagnostic;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+int kswiftk_lean_parser_constructor_delegation(const uint8_t *kinds, size_t count,
+                                               uint8_t has_primary_syntax, uint8_t has_superclass,
+                                               uint8_t *diagnostics) {
+    if (!prepare_thread() || (count != 0 && (!kinds || !diagnostics))) {
+        return 0;
+    }
+    constructor_delegation_io io = {.kinds = kinds, .diagnostics = diagnostics, .count = count, .written = 0};
+    uint64_t reported = unpack_scan_result(kswiftk_lean_constructor_delegation_compute(
+        (size_t)&io, count, has_primary_syntax, has_superclass, lean_io_mk_world()));
+    return reported != UINT64_MAX && reported == count && io.written == count;
 }
 
 uint64_t kswiftk_lean_stackmap_read_pc(size_t context, uint64_t index) {
