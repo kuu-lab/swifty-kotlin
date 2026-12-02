@@ -187,11 +187,15 @@ final class JVMMethodEmitter {
             name: try pool.utf8(function.reference.name), descriptor: try pool.utf8(function.reference.descriptor),
             access: sanitizeVarargs((function.access ?? (function.isPrivate ? 0x000A : 0x0009)) | (function.typeParameters.contains(where: \.isReified) || function.isHiddenByDeprecation ? 0x1000 : 0) | (function.isSynchronized ? 0x0020 : 0)), code: code, stack: UInt16(maxStack),
             locals: UInt16(function.locals.last.map { $0.slot + $0.type.width } ?? 0), frames: frames,
-            exceptions: try function.handlers.compactMap { h in
-                guard let start = assembler.labels[h.start], let end = assembler.labels[h.end], let handler = assembler.labels[h.handler], start <= end else { throw JVMEmissionError.limit("Invalid JVM exception range.") }
-                if start == end { return nil }
-                return (UInt16(start), UInt16(end), UInt16(handler), try h.type.map(pool.classInfo) ?? 0)
-            }, signature: function.genericSignature
+            exceptions: try { () throws -> [(UInt16, UInt16, UInt16, UInt16)] in
+                let planned = LeanExceptionGuardPlanner.planTable(function.handlers.map {
+                    (assembler.labels[$0.start], assembler.labels[$0.end], assembler.labels[$0.handler])
+                })
+                guard case let .entries(entries) = planned else { throw JVMEmissionError.limit("Invalid JVM exception range.") }
+                return try entries.map { entry in
+                    (UInt16(entry.start), UInt16(entry.end), UInt16(entry.handler), try function.handlers[entry.sourceIndex].type.map(pool.classInfo) ?? 0)
+                }
+            }(), signature: function.genericSignature
         )
     }
     func inlineSuspendResult(key: String, physicalKey: String, result: JVMValue) throws {
