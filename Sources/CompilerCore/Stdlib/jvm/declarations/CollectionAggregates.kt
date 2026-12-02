@@ -21,7 +21,11 @@ public fun Iterable<Double>.minOrNull(): Double? = null!!
 public fun Iterable<Float>.minOrNull(): Float? = null!!
 public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? = null!!
 
+public fun Iterable<Double>.max(): Double = null!!
+public fun Iterable<Float>.max(): Float = null!!
 public fun <T : Comparable<T>> Iterable<T>.max(): T = null!!
+public fun Iterable<Double>.min(): Double = null!!
+public fun Iterable<Float>.min(): Float = null!!
 public fun <T : Comparable<T>> Iterable<T>.min(): T = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? = null!!

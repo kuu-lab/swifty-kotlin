@@ -15,7 +15,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -53,10 +52,12 @@ public fun <T> Flow<T>.sample(periodMillis: Long): Flow<T> {
     return flow {
         coroutineScope {
             val sampleJob = currentCoroutineContext().job
-            val producerJob = CompletableDeferred<Job>()
+            // A cancelled scope may prevent the producer from entering its body.
+            val producerLifecycle = Channel<Unit>(1)
             val values = produce<T>(capacity = Channel.CONFLATED) {
                 val job = currentCoroutineContext().job
-                producerJob.complete(job)
+                job.invokeOnCompletion { producerLifecycle.close() }
+                producerLifecycle.trySend(Unit)
                 // Upstream scopedFlow propagates a producer's cancellation.
                 // Observe cancellation start so suspended downstream cleanup
                 // can run before the producer's finally block finishes.
@@ -105,9 +106,9 @@ public fun <T> Flow<T>.sample(periodMillis: Long): Flow<T> {
                     }
                 }
             } catch (failure: Throwable) {
-                if (sampleJob.isCancelled && producerJob.isCompleted) {
+                if (sampleJob.isCancelled && producerLifecycle.tryReceive().isSuccess) {
                     // A synchronous scope join can be reentrant on the producer's stack.
-                    withContext(NonCancellable) { producerJob.await().join() }
+                    withContext(NonCancellable) { producerLifecycle.receiveCatching() }
                 }
                 throw failure
             }

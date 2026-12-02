@@ -109,6 +109,12 @@ interface MutableMap<K, V>: Map<K, V> {
     }
     operator fun set(key: K, value: V)
     fun remove(key: K): V?
+    fun remove(key: K, value: V): Boolean {
+        val current = get(key)
+        if (current != value || (current == null && !containsKey(key))) return false
+        remove(key)
+        return true
+    }
     fun clear()
 }
 

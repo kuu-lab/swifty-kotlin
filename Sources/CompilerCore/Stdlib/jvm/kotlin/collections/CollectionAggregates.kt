@@ -66,7 +66,15 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     return min
 }
 
+public fun Iterable<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
+
 public fun <T : Comparable<T>> Iterable<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
 
 public fun <T : Comparable<T>> Iterable<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
 
