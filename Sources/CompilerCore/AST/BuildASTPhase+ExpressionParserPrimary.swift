@@ -107,31 +107,13 @@ extension BuildASTPhase.ExpressionParser {
     private func parsePrimaryNumericOrChar(_ token: Token) -> ExprID? {
         switch token.kind {
         case let .intLiteral(text):
-            _ = consume()
-            let value = parseSignedLiteral(text, range: token.range) ?? 0
-            if value > Int64(Int32.max) || value < Int64(Int32.min) {
-                return astArena.appendExpr(.longLiteral(value, token.range))
-            }
-            return astArena.appendExpr(.intLiteral(value, token.range))
+            return parseIntegerLiteral(text, as: .int, range: token.range)
         case let .longLiteral(text):
-            _ = consume()
-            let value = parseSignedLiteral(text, range: token.range) ?? 0
-            return astArena.appendExpr(.longLiteral(value, token.range))
+            return parseIntegerLiteral(text, as: .long, range: token.range)
         case let .uintLiteral(text):
-            _ = consume()
-            guard let value = parseUnsignedLiteral(text, range: token.range) else {
-                return nil
-            }
-            if value > UInt32.max {
-                return astArena.appendExpr(.ulongLiteral(value, token.range))
-            }
-            return astArena.appendExpr(.uintLiteral(value, token.range))
+            return parseIntegerLiteral(text, as: .uint, range: token.range)
         case let .ulongLiteral(text):
-            _ = consume()
-            guard let value = parseUnsignedLiteral(text, range: token.range) else {
-                return nil
-            }
-            return astArena.appendExpr(.ulongLiteral(value, token.range))
+            return parseIntegerLiteral(text, as: .ulong, range: token.range)
         case let .floatLiteral(text):
             _ = consume()
             let stripped = String(text.dropLast()).replacingOccurrences(of: "_", with: "")
@@ -154,85 +136,37 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func parseUnsignedLiteral(_ text: String, range: SourceRange) -> UInt64? {
-        var numPart = text.replacingOccurrences(of: "_", with: "")
-        if numPart.uppercased().hasSuffix("UL") {
-            numPart = String(numPart.dropLast(2))
-        } else if numPart.last == "u" || numPart.last == "U" {
-            numPart = String(numPart.dropLast())
-        }
-        let lower = numPart.lowercased()
-        let result: UInt64? = if lower.hasPrefix("0x") {
-            UInt64(numPart.dropFirst(2).filter(\.isHexDigit), radix: 16)
-        } else if lower.hasPrefix("0b") {
-            UInt64(numPart.dropFirst(2).filter { $0 == "0" || $0 == "1" }, radix: 2)
-        } else {
-            UInt64(numPart.filter(\.isNumber), radix: 10)
-        }
-        if let val = result {
-            return val
-        }
-        diagnostics?.error(
-            "KSWIFTK-LEX-0003",
-            "Invalid unsigned literal format or overflow.",
-            range: range
-        )
-        return nil
-    }
-
-    private func parseSignedLiteral(_ text: String, range: SourceRange) -> Int64? {
-        var numPart = text.replacingOccurrences(of: "_", with: "")
-        let isNegative = numPart.hasPrefix("-")
-        if isNegative {
-            numPart.removeFirst()
-        }
-
-        if numPart.last == "l" || numPart.last == "L" {
-            numPart.removeLast()
-        }
-
-        let lower = numPart.lowercased()
-        let magnitude: UInt64? = if lower.hasPrefix("0x") {
-            UInt64(numPart.dropFirst(2).filter(\.isHexDigit), radix: 16)
-        } else if lower.hasPrefix("0b") {
-            UInt64(numPart.dropFirst(2).filter { $0 == "0" || $0 == "1" }, radix: 2)
-        } else {
-            UInt64(numPart.filter(\.isNumber), radix: 10)
-        }
-
-        guard let magnitude else {
-            diagnostics?.error(
-                "KSWIFTK-LEX-0002",
-                "Invalid signed literal format or overflow.",
-                range: range
-            )
-            return nil
-        }
-
-        if isNegative {
-            if magnitude == 1 << 63 {
-                return Int64.min
-            }
-            guard magnitude <= UInt64(Int64.max) else {
-                diagnostics?.error(
-                    "KSWIFTK-LEX-0002",
-                    "Signed literal overflow.",
-                    range: range
-                )
+    private func parseIntegerLiteral(
+        _ text: String, as kind: LeanParser.IntegerLiteralKind, range: SourceRange
+    ) -> ExprID? {
+        _ = consume()
+        let result = LeanParser.decodeIntegerLiteral(text, as: kind)
+        switch result {
+        case let .int(value):
+            return astArena.appendExpr(.intLiteral(value, range))
+        case let .long(value):
+            return astArena.appendExpr(.longLiteral(value, range))
+        case let .uint(value):
+            return astArena.appendExpr(.uintLiteral(value, range))
+        case let .ulong(value):
+            return astArena.appendExpr(.ulongLiteral(value, range))
+        case .invalidMagnitude, .signedOverflow:
+            if kind == .uint || kind == .ulong {
+                diagnostics?.error("KSWIFTK-LEX-0003", "Invalid unsigned literal format or overflow.", range: range)
                 return nil
             }
-            return -Int64(magnitude)
+            let message: String
+            if case .signedOverflow = result {
+                message = "Signed literal overflow."
+            } else {
+                message = "Invalid signed literal format or overflow."
+            }
+            diagnostics?.error("KSWIFTK-LEX-0002", message, range: range)
+            return astArena.appendExpr(kind == .long ? .longLiteral(0, range) : .intLiteral(0, range))
+        case .intMinOperand, nil:
+            LeanParser.reportUnavailable(diagnostics, at: range)
+            return nil
         }
-
-        if magnitude <= UInt64(Int64.max) {
-            return Int64(magnitude)
-        }
-        diagnostics?.error(
-            "KSWIFTK-LEX-0002",
-            "Signed literal overflow.",
-            range: range
-        )
-        return nil
     }
 
     private func parsePrimaryIdentifier(_ token: Token) -> ExprID? {
