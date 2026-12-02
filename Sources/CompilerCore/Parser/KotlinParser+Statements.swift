@@ -11,71 +11,30 @@ extension KotlinParser {
             return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
         }
 
-        // The first token after `{` is treated as if it has a leading newline,
-        // because `{` acts as a statement separator in Kotlin.  This allows
-        // single-line class/interface bodies like `interface I { fun f(): T }`
-        // to parse the member function as a declaration node.
         var atBlockStart = true
         var closed = false
-
-        while !stream.atEOF() {
-            let token = stream.peek()
-            if case .symbol(.rBrace) = token.kind {
+        block: while let dispatch = LeanParser.blockDispatch(self, isClassBody: isClassBody, atBlockStart: atBlockStart) {
+            switch dispatch {
+            case .eof:
+                break block
+            case .close:
                 _ = consumeToken(into: &children, range: &range)
                 closed = true
-                break
-            }
-            if isLabelStart {
+                break block
+            case .statement:
                 children.append(.node(parseStatement(inBlock: true)))
-                atBlockStart = false
-                continue
-            }
-            // `constructor` is a soft keyword: in executable blocks it is an
-            // ordinary name, and its call must survive into the expression AST.
-            if isClassBody,
-               token.kind == .keyword(.constructor) || token.kind == .softKeyword(.constructor)
-            {
+            case .constructor:
                 children.append(.node(parseConstructorDeclaration()))
-                atBlockStart = false
-                continue
-            }
-            // A `;` is an explicit statement separator, so a declaration-start
-            // token right after one is always a fresh declaration — even when
-            // it shares a physical line with the statement that preceded the
-            // `;` (e.g. `val y = 1; @Anno constructor() : this(0)`).
-            // A `}` closing a block-bodied member (class/object/fun body) also
-            // self-terminates the declaration in Kotlin, so a same-line
-            // declaration after it is valid (e.g. `class A { class B { } class C }`).
-            let precededBySemicolon = lastConsumedToken?.kind == .symbol(.semicolon)
-            let precededByBlockClose = lastConsumedToken?.kind == .symbol(.rBrace)
-            let startsCompanionMember = isClassBody && token.kind == .keyword(.companion)
-                && stream.peek(1).kind == .keyword(.object)
-            let hasDeclarationPrefix: Bool
-            if token.kind == .softKeyword(.context)
-                || (!isClassBody && token.kind == .symbol(.at))
-            {
-                hasDeclarationPrefix = declarationPrefixVerdict(at: 0) == .declaration
-            } else {
-                hasDeclarationPrefix = true
-            }
-            let isAnonymousFunction = isAnonymousFunctionExpressionStart()
-            if isDeclarationStart(token.kind), hasDeclarationPrefix, !LeanParser.isObjectExpressionStart(self),
-               !isAnonymousFunction,
-               hasLeadingNewline(token) || atBlockStart || precededBySemicolon || precededByBlockClose || startsCompanionMember
-            {
+            case .declaration:
                 children.append(.node(parseDeclaration(isLocal: !isClassBody)))
-                atBlockStart = false
-            } else if !shouldStopStatementBefore(token, inBlock: true) {
-                children.append(.node(parseStatement(inBlock: true)))
-                atBlockStart = false
-            } else {
-                let before = stream.index
-                skipToSynchronizationPoint(inBlock: true, into: &children, range: &range)
-                if stream.index == before, !stream.atEOF() {
+            case .recover:
+                guard let plan = LeanParser.blockRecovery(self) else { break block }
+                consumeSkippedTokens(plan.skippedCount, into: &children, range: &range)
+                if plan.forceAdvance {
                     _ = consumeToken(into: &children, range: &range)
                 }
-                atBlockStart = false
             }
+            atBlockStart = false
         }
 
         if !closed {
@@ -367,29 +326,19 @@ extension KotlinParser {
         stopBeforeCatchFinally: Bool,
         stopBeforeTopLevelComma: Bool
     ) {
-        let token = stream.peek()
-        switch token.kind {
-        case .symbol(.lBrace):
-            let block = parseBlock()
-            children.append(.node(block))
-            range.append(arena.node(block).range)
-        case .keyword(.if):
-            let node = parseIfStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.when):
-            let node = parseWhenStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.try):
-            let node = parseTryStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.for), .keyword(.while), .keyword(.do):
-            let node = parseLoopStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        default:
+        let node: NodeID
+        switch LeanParser.controlFlowBodyDispatch(stream.peek(), diagnostics: diagnostics) {
+        case .block:
+            node = parseBlock()
+        case .ifStatement:
+            node = parseIfStatement(inBlock: inBlock)
+        case .whenStatement:
+            node = parseWhenStatement(inBlock: inBlock)
+        case .tryStatement:
+            node = parseTryStatement(inBlock: inBlock)
+        case .loop:
+            node = parseLoopStatement(inBlock: inBlock)
+        case .inlineBody:
             consumeInlineBody(
                 inBlock: inBlock,
                 into: &children,
@@ -398,7 +347,10 @@ extension KotlinParser {
                 stopBeforeCatchFinally: stopBeforeCatchFinally,
                 stopBeforeTopLevelComma: stopBeforeTopLevelComma
             )
+            return
         }
+        children.append(.node(node))
+        range.append(arena.node(node).range)
     }
 
     func consumeInlineBody(

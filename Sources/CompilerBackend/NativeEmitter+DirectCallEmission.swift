@@ -615,21 +615,16 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
         let externalRuntimeSpec = NativeEmitter.runtimeABIFunctionByName[effectiveExternalName]
-        let sourceExternalAppendThrownChannel = externalRuntimeSpec?.parameters.contains {
-            $0.name == "outThrown" && $0.type == .nullableIntptrPointer
-        } ?? true
+        let runtimeHasThrownResult = externalRuntimeSpec?.parameters.contains(where: \.isThrownResult)
         let sourceExternalCallSignature = !isInternalCall
             ? sourceExternalSignature(
                 for: effectiveSymbol,
                 argumentCount: argumentValues.count,
-                appendThrownChannel: sourceExternalAppendThrownChannel
+                appendThrownChannel: runtimeHasThrownResult ?? true
             )
             : nil
         let shouldAppendThrownChannel = isInternalCall
-            || (NativeEmitter.runtimeABIFunctionByName[effectiveExternalName].map { spec in
-                spec.parameters.contains { $0.name == "outThrown" && $0.type == .nullableIntptrPointer }
-            }
-                ?? (usesThrownChannel || sourceExternalCallSignature != nil))
+            || (runtimeHasThrownResult ?? (usesThrownChannel || sourceExternalCallSignature != nil))
 
         if let effectiveSymbol,
            let internalFunction = internalFunctions[effectiveSymbol]
@@ -641,7 +636,7 @@ extension NativeEmitter.FunctionEmissionContext {
             calleeFunction = nil
         } else if NativeEmitter.isStringLengthAggregateAccessorName(calleeName), argumentValues.count == 1 {
             calleeFunction = declareExternalFunction(
-                named: "__kk_string_struct_get_length",
+                named: calleeName,
                 argumentCount: 1,
                 appendThrownChannel: false
             )
