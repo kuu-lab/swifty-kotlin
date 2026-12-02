@@ -1681,11 +1681,6 @@ int32_t kswiftk_lean_parser_propagate_constraint_bounds(
     return ok ? 1 : 0;
 }
 
-int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,
-                                                     uint64_t *output, size_t capacity, size_t *written_count) {
-    return run_lean_batch(version, input, input_count, output, capacity, written_count,
-                          kswiftk_lean_override_default_provider_compute);
-
 typedef uint64_t (*overload_query_fn)(const void *, uint8_t, size_t, size_t);
 
 typedef struct {
@@ -1706,35 +1701,10 @@ uint64_t kswiftk_lean_parser_select_overload(size_t candidate_count, const void 
     return kswiftk_lean_overload_selection_compute((size_t)&callbacks, candidate_count);
 }
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} override_default_provider_io;
-
-uint64_t kswiftk_lean_override_default_provider_read_input(size_t context, uint64_t index) {
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return 0;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_override_default_provider_write_output(size_t context, uint64_t index,
-                                                                 uint64_t value, lean_object *world) {
-    (void)world;
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-        return lean_io_result_mk_ok(lean_box(0));
-    }
-    io->output[index] = value;
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
+int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,
+                                                     uint64_t *output, size_t capacity, size_t *written_count) {
+    return run_lean_batch(version, input, input_count, output, capacity, written_count,
+                          kswiftk_lean_override_default_provider_compute);
 }
 
 uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, size_t input_count,
