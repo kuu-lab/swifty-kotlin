@@ -16,33 +16,45 @@ final class IntegerNarrowingPass: LoweringPass {
     static let requiredStage: KIRStage = .propertyLowered
     static let producedStage: KIRStage = .integerNarrowed
 
-    private static let narrowingCalleeNames: Set<String> = [
-        "kk_op_add", "kk_op_sub", "kk_op_mul", "kk_op_div",
-        "kk_op_mod", "kk_op_floor_div", "kk_op_floor_mod",
-        "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
-        "kk_op_inv", "kk_op_uminus",
+    // The tags and result layout are shared with Runtime/IntegerNarrowingFFI.lean.
+    private enum Operation: UInt8 {
+        case add = 1, sub, arithmetic, inv, shl, shr, ushr
+    }
+
+    private enum ResultKind: UInt8 {
+        case other = 0, byte, short, int, long, ubyte, ushort, uint, ulong, char
+
+        init(_ primitive: PrimitiveType) {
+            self = switch primitive {
+            case .byte: .byte
+            case .short: .short
+            case .int: .int
+            case .long: .long
+            case .ubyte: .ubyte
+            case .ushort: .ushort
+            case .uint: .uint
+            case .ulong: .ulong
+            case .char: .char
+            default: .other
+            }
+        }
+    }
+
+    private static let operations: [String: Operation] = [
+        "kk_op_add": .add, "kk_op_sub": .sub,
+        "kk_op_mul": .arithmetic, "kk_op_div": .arithmetic, "kk_op_mod": .arithmetic,
+        "kk_op_floor_div": .arithmetic, "kk_op_floor_mod": .arithmetic,
+        "kk_bitwise_and": .arithmetic, "kk_bitwise_or": .arithmetic, "kk_bitwise_xor": .arithmetic,
+        "kk_op_uminus": .arithmetic, "kk_op_inv": .inv,
+        "kk_op_shl": .shl, "kk_op_shr": .shr, "kk_op_ushr": .ushr,
     ]
 
-    private static let intShiftRenameNames: [String: String] = [
-        "kk_op_shl": "kk_op_ishl",
-        "kk_op_shr": "kk_op_ishr",
-        "kk_op_ushr": "kk_op_iushr",
+    private static let shiftCallees: [String?] = [
+        nil, "kk_op_ishl", "kk_op_ishr", "kk_op_iushr", "kk_op_lshl", "kk_op_lshr", "kk_op_lushr",
     ]
 
-    private static let longShiftRenameNames: [String: String] = [
-        "kk_op_shl": "kk_op_lshl",
-        "kk_op_shr": "kk_op_lshr",
-        "kk_op_ushr": "kk_op_lushr",
-    ]
-
-    private static let uintShiftRenameNames: [String: String] = [
-        "kk_op_shl": "kk_op_ishl",
-        "kk_op_shr": "kk_op_iushr",
-    ]
-
-    private static let ulongShiftRenameNames: [String: String] = [
-        "kk_op_shl": "kk_op_lshl",
-        "kk_op_shr": "kk_op_lushr",
+    private static let wrapperCallees: [String?] = [
+        nil, "kk_int_narrow", "kk_uint_narrow", "kk_int_to_ubyte", "kk_int_to_ushort", "kk_int_to_char",
     ]
 
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
@@ -51,10 +63,8 @@ final class IntegerNarrowingPass: LoweringPass {
         if !module.features.isDisjoint(with: [.hasBinaryOp, .hasUnaryOp]) {
             return true
         }
-        let narrowingIDs = Set(Self.narrowingCalleeNames.map { ctx.interner.intern($0) })
-        let shiftIDs = Set(Self.intShiftRenameNames.keys.map { ctx.interner.intern($0) })
-        return !narrowingIDs.isDisjoint(with: module.usedCallees)
-            || !shiftIDs.isDisjoint(with: module.usedCallees)
+        let usedCallees = module.usedCallees
+        return Self.operations.keys.contains { usedCallees.contains(ctx.interner.intern($0)) }
     }
 
     func run(module: KIRModule, ctx: KIRContext) throws {
@@ -62,45 +72,16 @@ final class IntegerNarrowingPass: LoweringPass {
             module.recordLowering(Self.name)
             return
         }
+        guard let selectPlan = LeanParser.integerNarrowingPlan else {
+            throw CompilerPipelineError.invalidInput("Lean integer narrowing planner is unavailable.")
+        }
         let interner = ctx.interner
         let arena = module.arena
-        let narrowCallee = interner.intern("kk_int_narrow")
-        let unarrowCallee = interner.intern("kk_uint_narrow")
-        let invCallee = interner.intern("kk_op_inv")
-        let smallUnsignedInvNarrowCallees: [PrimitiveType: InternedString] = [
-            .ubyte: interner.intern("kk_int_to_ubyte"),
-            .ushort: interner.intern("kk_int_to_ushort"),
-        ]
-        let charArithmeticAdd = interner.intern("kk_op_add")
-        let charArithmeticSub = interner.intern("kk_op_sub")
-        let charWrapCallee = interner.intern("kk_int_to_char")
-        let narrowingIDs = Set(Self.narrowingCalleeNames.map { interner.intern($0) })
-        let intShiftRenameIDs: [InternedString: InternedString] = Dictionary(
-            uniqueKeysWithValues: Self.intShiftRenameNames.map { (interner.intern($0.key), interner.intern($0.value)) }
+        let operations = Dictionary(
+            uniqueKeysWithValues: Self.operations.map { (interner.intern($0.key), $0.value) }
         )
-        let longShiftRenameIDs: [InternedString: InternedString] = Dictionary(
-            uniqueKeysWithValues: Self.longShiftRenameNames.map { (interner.intern($0.key), interner.intern($0.value)) }
-        )
-        let uintShiftRenameIDs: [InternedString: InternedString] = Dictionary(
-            uniqueKeysWithValues: Self.uintShiftRenameNames.map { (interner.intern($0.key), interner.intern($0.value)) }
-        )
-        let ulongShiftRenameIDs: [InternedString: InternedString] = Dictionary(
-            uniqueKeysWithValues: Self.ulongShiftRenameNames.map { (interner.intern($0.key), interner.intern($0.value)) }
-        )
-        let shiftRenameIDsByResultKind: [PrimitiveType: [InternedString: InternedString]] = [
-            .int: intShiftRenameIDs,
-            .long: longShiftRenameIDs,
-            .ulong: ulongShiftRenameIDs,
-        ]
-
-        func resultPrimitive(_ result: KIRExprID?) -> PrimitiveType? {
-            guard let result, let typeID = arena.exprType(result),
-                  case let .primitive(primitive, _) = types.kind(of: typeID)
-            else {
-                return nil
-            }
-            return primitive
-        }
+        let shifts = Self.shiftCallees.map { $0.map(interner.intern) }
+        let wrappers = Self.wrapperCallees.map { $0.map(interner.intern) }
 
         module.arena.transformFunctions { function in
             var updated = function
@@ -110,59 +91,31 @@ final class IntegerNarrowingPass: LoweringPass {
                 newBody.currentSourceRange = index < function.instructionLocations.count
                     ? function.instructionLocations[index]
                     : nil
-                guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType) = instruction else {
+                guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType) = instruction,
+                      let operation = operations[callee],
+                      let result, let resultType = arena.exprType(result),
+                      case let .primitive(primitive, _) = types.kind(of: resultType)
+                else {
+                    newBody.append(instruction)
+                    continue
+                }
+                let plan = selectPlan(operation.rawValue, ResultKind(primitive).rawValue)
+                guard plan != 0 else {
                     newBody.append(instruction)
                     continue
                 }
 
-                let resultKind = resultPrimitive(result)
-
-                func appendCall(callee newCallee: InternedString, result newResult: KIRExprID?) {
-                    newBody.append(.call(
-                        symbol: symbol, callee: newCallee, arguments: arguments, result: newResult,
-                        canThrow: canThrow, thrownResult: thrownResult,
-                        isSuperCall: isSuperCall, qualifiedSuperType: qualifiedSuperType
-                    ))
+                let operationCallee = shifts[Int(plan & 0xFF)] ?? callee
+                let wrapper = wrappers[Int(plan >> 8)]
+                let rawResult = wrapper.map { _ in arena.appendTemporary(type: resultType) } ?? result
+                newBody.append(.call(
+                    symbol: symbol, callee: operationCallee, arguments: arguments, result: rawResult,
+                    canThrow: canThrow, thrownResult: thrownResult,
+                    isSuperCall: isSuperCall, qualifiedSuperType: qualifiedSuperType
+                ))
+                if let wrapper {
+                    newBody.append(.call(callee: wrapper, arguments: [rawResult], result: result, canThrow: false))
                 }
-
-                func appendWrappedCall(opCallee: InternedString, wrapCallee: InternedString, result: KIRExprID, fallbackType: TypeID? = nil) {
-                    let rawResult = arena.appendTemporary(type: arena.exprType(result) ?? fallbackType)
-                    appendCall(callee: opCallee, result: rawResult)
-                    newBody.append(.call(callee: wrapCallee, arguments: [rawResult], result: result, canThrow: false))
-                }
-
-                if callee == invCallee, let result, let resultKind,
-                   let wrapCallee = smallUnsignedInvNarrowCallees[resultKind]
-                {
-                    appendWrappedCall(opCallee: callee, wrapCallee: wrapCallee, result: result)
-                    continue
-                }
-
-                if let resultKind, let renamed = shiftRenameIDsByResultKind[resultKind]?[callee] {
-                    appendCall(callee: renamed, result: result)
-                    continue
-                }
-                if resultKind == .uint, let result, let renamed = uintShiftRenameIDs[callee] {
-                    appendWrappedCall(opCallee: renamed, wrapCallee: unarrowCallee, result: result, fallbackType: types.uintType)
-                    continue
-                }
-
-                if narrowingIDs.contains(callee), let result, resultKind == .int {
-                    appendWrappedCall(opCallee: callee, wrapCallee: narrowCallee, result: result, fallbackType: types.intType)
-                    continue
-                }
-
-                if callee == charArithmeticAdd || callee == charArithmeticSub, let result, resultKind == .char {
-                    appendWrappedCall(opCallee: callee, wrapCallee: charWrapCallee, result: result, fallbackType: types.charType)
-                    continue
-                }
-
-                if narrowingIDs.contains(callee), let result, resultKind == .uint {
-                    appendWrappedCall(opCallee: callee, wrapCallee: unarrowCallee, result: result, fallbackType: types.uintType)
-                    continue
-                }
-
-                newBody.append(instruction)
             }
             updated.replaceBody(newBody)
             return updated
