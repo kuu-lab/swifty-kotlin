@@ -319,21 +319,36 @@ public extension TypeSystem {
         let kind = kind(of: type)
         switch kind {
         case let .typeParam(typeParam):
-            if typeParam.capture != nil { return type }
-            if let variable = typeVarBySymbol[typeParam.symbol],
-               let concrete = substitution[variable]
-            {
-                switch typeParam.nullability {
-                case .nullable:
-                    return makeNullable(concrete)
-                case .platformType:
-                    if nullability(of: concrete) == .nullable { return concrete }
-                    return withNullability(.platformType, for: concrete)
-                case .nonNull:
-                    return concrete
-                }
+            let variable = typeVarBySymbol[typeParam.symbol]
+            let concrete = variable.flatMap { substitution[$0] }
+            let paramNullability: LeanSubstituteNullabilityPlanner.ParamNullability
+            switch typeParam.nullability {
+            case .nullable: paramNullability = .nullable
+            case .platformType: paramNullability = .platformType
+            case .nonNull: paramNullability = .nonNull
             }
-            return type
+            let outcome = LeanSubstituteNullabilityPlanner.decide(
+                hasCapture: typeParam.capture != nil,
+                hasEntry: concrete != nil,
+                nullability: paramNullability,
+                concreteNullable: concrete.map { nullability(of: $0) == .nullable } ?? false
+            )
+            switch outcome {
+            case .original:
+                return type
+            case .wrapNullable:
+                guard let concrete else { return type }
+                return makeNullable(concrete)
+            case .useConcretePlain:
+                guard let concrete else { return type }
+                return concrete
+            case .adjustToPlatform:
+                guard let concrete else { return type }
+                return withNullability(.platformType, for: concrete)
+            case .useConcreteNonNull:
+                guard let concrete else { return type }
+                return concrete
+            }
 
         case let .classType(classType):
             let newArgs = classType.args.map {
