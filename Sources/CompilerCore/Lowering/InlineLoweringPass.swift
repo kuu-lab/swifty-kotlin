@@ -277,8 +277,12 @@ final class InlineLoweringPass: LoweringPass {
                         loweredBody.append(.constValue(result: callerThrownResult, value: .null))
                     }
                     var relocation: [Int32: Int32] = [:]
+                    guard let remappedInstructions = labels.relocate(expandedLambda.instructions, labelMapping: &relocation) else {
+                        LeanParser.reportUnavailable(ctx.diagnostics, at: function.sourceRange)
+                        return (callerBody, callerLocations, false, [:])
+                    }
                     let (reroutedInstructions, throwDispatchLabel) = InlineThrowRerouting.rerouteUnprotectedThrows(
-                        in: labels.relocate(expandedLambda.instructions, labelMapping: &relocation),
+                        in: remappedInstructions,
                         callerThrownResult: callerThrownResult,
                         labels: &labels
                     )
@@ -398,7 +402,10 @@ final class InlineLoweringPass: LoweringPass {
             expandedSymbol = inlineTarget.symbol
 
             var relocation: [Int32: Int32] = [:]
-            let remappedInstructions = labels.relocate(expansion.instructions, labelMapping: &relocation)
+            guard let remappedInstructions = labels.relocate(expansion.instructions, labelMapping: &relocation) else {
+                LeanParser.reportUnavailable(ctx.diagnostics, at: function.sourceRange)
+                return (callerBody, callerLocations, false, [:])
+            }
             let relocatedExpansion = expansion.remappingCallExternalLoopAliases(using: relocation)
 
             if let callerThrownResult {
