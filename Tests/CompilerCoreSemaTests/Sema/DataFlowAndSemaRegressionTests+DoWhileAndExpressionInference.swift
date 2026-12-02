@@ -413,12 +413,11 @@ extension DataFlowAndSemaRegressionTests {
 
             let interner = ctx.interner
 
+            #expect(!sema.bindings.exprTypes.isEmpty)
+
             // === testTypedLocalDeclarationInfersCorrectly ===
 
             do {
-
-
-
 
                 let xSymbol = sema.symbols.allSymbols().first { symbol in
                     symbol.name == interner.intern("x") && symbol.kind == .local
@@ -429,22 +428,11 @@ extension DataFlowAndSemaRegressionTests {
 
             // === testDoWhileLoopInfersUnitType ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testCompoundAssignmentOperators ===
 
             do {
 
                 let sample2Path = paths[2]
-
 
                 let sample2Diagnostics = diagnosticsForPath(sample2Path, in: ctx)
 
@@ -458,7 +446,6 @@ extension DataFlowAndSemaRegressionTests {
 
                 let sample3Path = paths[3]
 
-
                 let sample3Diagnostics = diagnosticsForPath(sample3Path, in: ctx)
 
                 assertNoDiagnostic("KSWIFTK-SEMA-0014", in: sample3Diagnostics)
@@ -467,22 +454,9 @@ extension DataFlowAndSemaRegressionTests {
 
             // === testWhenExpressionInference ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testReturnExpressionInference ===
 
             do {
-
-
-
 
                 let body = try findKIRFunctionBody(named: "earlyReturn", in: module, interner: interner)
                 let returnCount = body.filter { instruction in
@@ -495,111 +469,21 @@ extension DataFlowAndSemaRegressionTests {
 
             // === testLongLiteralInference ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testFloatLiteralInference ===
-
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
 
             // === testDoubleLiteralInference ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testCharLiteralInference ===
-
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
 
             // === testIsCheckInfersBoolean ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testSafeCastInfersNullableType ===
-
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
 
             // === testHardCastInference ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testNullAssertInfersNonNullable ===
 
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
-
             // === testElvisOperatorInference ===
-
-            do {
-
-
-
-
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
-
-            }
 
         }
     }
