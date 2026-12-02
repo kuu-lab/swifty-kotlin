@@ -488,6 +488,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
         some (byOffset * 2 ^ 32 + boundary)
       else none
     | 38 => some (delegateExpressionSpanEnd input position {} (input.count - position))
+    | 49 =>
+      let plan := blockRecoveryAt input position
+      some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
     | _ => none
   match result with
   | some index => index.toUSize + 1
