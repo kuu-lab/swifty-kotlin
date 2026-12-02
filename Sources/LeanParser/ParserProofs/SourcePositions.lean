@@ -181,6 +181,71 @@ def utf8Column (text : List Char) (remaining : Nat) (bytes : Nat := 0) : Nat :=
 def utf8Length (text : List Char) : Nat :=
   (text.map Char.utf8Size).sum
 
+def utf8ColumnFrom (text : String) (byteOffset remaining : Nat) : Nat :=
+  if _h : remaining = 0 then byteOffset
+  else
+    match text.get? ⟨byteOffset⟩ with
+    | none => byteOffset
+    | some scalar =>
+      if isLineBreak scalar then byteOffset
+      else utf8ColumnFrom text (byteOffset + scalar.utf8Size) (remaining - utf16Width scalar)
+termination_by remaining
+decreasing_by
+  have positive : 0 < utf16Width scalar := by unfold utf16Width; split <;> omega
+  omega
+
+private theorem scalarAtBoundary (before suffix : List Char) (start : String.Pos) :
+    String.utf8GetAux? (before ++ suffix) start ⟨start.byteIdx + utf8Length before⟩ = suffix.head? := by
+  induction before generalizing start with
+  | nil => cases suffix <;> cases start <;> simp [String.utf8GetAux?, utf8Length]
+  | cons scalar before ih =>
+    have advance : 0 < utf8Length (scalar :: before) := by
+      have := Char.utf8Size_pos scalar
+      simp [utf8Length]
+      omega
+    have different : start ≠ ⟨start.byteIdx + utf8Length (scalar :: before)⟩ := by
+      intro same
+      have eq := congrArg String.Pos.byteIdx same
+      dsimp at eq
+      omega
+    simp only [List.cons_append, String.utf8GetAux?, different, if_false]
+    simpa [utf8Length, Nat.add_assoc] using ih (start + scalar)
+
+private theorem utf8Length_appendScalar (before : List Char) (scalar : Char) :
+    utf8Length (before ++ [scalar]) = utf8Length before + scalar.utf8Size := by
+  induction before with
+  | nil => simp [utf8Length]
+  | cons head tail ih =>
+    simpa [utf8Length, Nat.add_assoc] using congrArg (head.utf8Size + ·) ih
+
+private theorem utf8ColumnFrom_atBoundary (before suffix : List Char) (remaining : Nat) :
+    utf8ColumnFrom ⟨before ++ suffix⟩ (utf8Length before) remaining =
+      utf8Column suffix remaining (utf8Length before) := by
+  induction suffix generalizing before remaining with
+  | nil =>
+    have atEnd : (⟨before⟩ : String).get? ⟨utf8Length before⟩ = none := by
+      simpa [String.get?] using scalarAtBoundary before [] 0
+    rw [utf8ColumnFrom]
+    simp [atEnd, utf8Column]
+  | cons scalar suffix ih =>
+    have current : (⟨before ++ scalar :: suffix⟩ : String).get? ⟨utf8Length before⟩ =
+        some scalar := by
+      simpa [String.get?] using scalarAtBoundary before (scalar :: suffix) 0
+    rw [utf8ColumnFrom, utf8Column]
+    by_cases zero : remaining = 0
+    · simp [zero]
+    · rw [dif_neg zero, current]
+      by_cases lineBreak : isLineBreak scalar = true
+      · simp [lineBreak]
+      · have next := ih (before ++ [scalar]) (remaining - utf16Width scalar)
+        simp [List.append_assoc, utf8Length_appendScalar] at next
+        simpa [zero, lineBreak] using next
+
+theorem utf8ColumnFrom_start (text : String) (remaining : Nat) :
+    utf8ColumnFrom text 0 remaining = utf8Column text.toList remaining := by
+  cases text with
+  | mk chars => simpa [utf8Length, String.toList] using utf8ColumnFrom_atBoundary [] chars remaining
+
 theorem utf16Column_cons (scalar : Char) (tail : List Char) :
     utf16Column (scalar :: tail) = utf16Width scalar + utf16Column tail := by
   have fold (text : List Char) (n : Nat) :

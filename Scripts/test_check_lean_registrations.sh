@@ -66,7 +66,7 @@ EOF
 
 unset TEST_ORACLE KSWIFTK_KIR_VERIFY
 run_checks() {
-    (cd "$test_dir" && LEAN=bin/lean bash repo/Scripts/check_lean.sh "$@")
+    (cd "$test_dir" && LEAN=bin/lean ./repo/Scripts/check_lean.sh "$@")
 }
 
 cat > "$test_dir/expected" <<'EOF'

@@ -40,6 +40,16 @@ struct SourcePositionsLeanParityTests {
     }
 
     @Test
+    func convertsColumnsNearBothEndsOfALongLine() {
+        let manager = SourceManager()
+        let contents = Data(("a😀" + String(repeating: "é", count: 16_384) + "\r\n").utf8)
+        let file = manager.addFile(path: "long-line.kt", contents: contents)
+
+        #expect(manager.offset(ofLine: 0, utf16Character: 2, in: file) == 5)
+        #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: file) == contents.count - 2)
+    }
+
+    @Test
     func unknownFilesPreserveFallbacks() {
         let manager = SourceManager()
         let file = FileID(rawValue: 0)

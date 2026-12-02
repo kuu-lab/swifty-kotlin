@@ -19,7 +19,7 @@ def computeWindow (context count fileSize : USize) (coordinate character : Int) 
 
 @[export kswiftk_lean_source_compute_column]
 def computeColumn (text : String) (character : Int) (toUTF8 : Bool) : Nat :=
-  if toUTF8 then utf8Column text.toList character.toNat
+  if toUTF8 then utf8ColumnFrom text 0 character.toNat
   else utf16Column text.toList
 
 end ParserProofs.Runtime.SourcePositionsFFI
