@@ -58,6 +58,7 @@ enum LeanParser {
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
+    private typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     private typealias Scan = @convention(c) (
@@ -170,6 +171,7 @@ enum LeanParser {
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
+        let deflateHuffman: ComputeDeflateHuffman
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineBudget: InlineBudget
@@ -451,6 +453,7 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
+                  let deflateHuffman = dlsym(handle, "kswiftk_lean_parser_deflate_huffman"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
@@ -518,6 +521,7 @@ enum LeanParser {
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
+                deflateHuffman: unsafeBitCast(deflateHuffman, to: ComputeDeflateHuffman.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
@@ -1090,6 +1094,19 @@ enum LeanParser {
         guard (0...bytes.count).contains(count) else { return nil }
         ends.removeLast(ends.count - count)
         return ends
+    }
+
+    static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
+        guard let bindings else { return nil }
+        var output = [UInt64](repeating: 0, count: outputCapacity)
+        let count = lengths.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { cells in
+                bindings.deflateHuffman(input.baseAddress, input.count, cells.baseAddress!, cells.count)
+            }
+        }
+        guard count > 0, count <= output.count else { return nil }
+        output.removeLast(output.count - count)
+        return output
     }
 
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
