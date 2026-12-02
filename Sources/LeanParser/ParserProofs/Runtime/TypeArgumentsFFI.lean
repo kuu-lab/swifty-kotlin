@@ -1,5 +1,5 @@
-import ParserProofs.Runtime.BlockDispatch
 import ParserProofs.Runtime.ControlFlowBodyDispatch
+import ParserProofs.Runtime.BlockDispatch
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.LambdaParameterRangesFFI
 import ParserProofs.Runtime.WhereClauseScans
