@@ -52,6 +52,16 @@ Do not add an initialization block to `kswiftk_lean_parser_init`.
 initializers return early after their first run, so modules that `Bridge.c`
 already initializes are unaffected.
 
+Feature files can use the shared token helpers directly. In Swift, `ReadToken`,
+`TokenCode`, `tokenCode(_:)`, `LookaheadOperation`, the other `@convention(c)`
+type aliases, and `bindings` are internal for this reason. To use an existing
+binding such as `lookahead` with a new operation, keep the operation code in the
+feature file instead of adding a case to `LookaheadOperation`. In C,
+`BridgeSupport.h` declares the callback types, `parser_callbacks`, and
+`kswiftk_lean_bridge_run_word_plan`. Put a feature's extra callbacks in its own
+struct and point `parser_callbacks.feature` at it instead of adding fields to
+`parser_callbacks`.
+
 `featureSymbol` returns `nil` when the bundle or the symbol is missing, so an
 unavailable feature does not disable the rest of the bundle. Existing features
 stay in `Bridge.c` and `LeanParser.swift` until someone touches them.

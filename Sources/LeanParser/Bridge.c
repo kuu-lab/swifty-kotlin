@@ -4,30 +4,6 @@
 
 #include "BridgeSupport.h"
 
-typedef uint32_t (*read_token_fn)(void *, size_t);
-typedef uint64_t (*read_string_token_fn)(void *, size_t);
-typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
-typedef void (*report_budget_fn)(void *, size_t);
-typedef void (*emit_lambda_parameter_range_fn)(void *, size_t, size_t);
-typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
-typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
-typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
-typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
-typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
-
-typedef struct {
-    void *state;
-    read_token_fn read_token;
-    record_cache_fn record_cache;
-    report_budget_fn report_budget;
-    emit_lambda_parameter_range_fn emit_lambda_parameter_range;
-    void *file_state;
-    parse_file_item_fn parse_file_item;
-    emit_file_item_fn emit_file_item;
-    write_local_destructuring_fn write_local_destructuring;
-} parser_callbacks;
-
 typedef struct {
     void *state;
     read_string_token_fn read_token;
@@ -1255,6 +1231,11 @@ static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_
         return UINT64_MAX;
     }
     return encoded;
+}
+
+uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
+                                           size_t capacity, kswiftk_lean_word_plan_compute compute) {
+    return run_word_plan(input, input_count, output, capacity, compute);
 }
 
 uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
