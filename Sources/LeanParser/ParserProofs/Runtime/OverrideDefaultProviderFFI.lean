@@ -5,23 +5,6 @@ set_option warningAsError true
 
 namespace ParserProofs.Runtime.OverrideDefaultProviderFFI
 
-@[extern "kswiftk_lean_word_buffer_read"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_buffer_write"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
-def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
-  let mut values := []
-  for index in List.range count do
-    values := readInput context (UInt64.ofNat index) :: values
-  return values.reverse
-
-def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
-  for pair in values.zipIdx do
-    writeOutput context (UInt64.ofNat pair.2) pair.1
-  return UInt64.ofNat values.length
-
 structure NodeData where
   hasDefault : Bool
   isOverride : Bool

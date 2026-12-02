@@ -6,10 +6,10 @@ namespace ParserProofs.Runtime.TypeAliasCyclesFFI
 
 open TypeAliasCycles
 
-@[extern "kswiftk_lean_word_buffer_read"]
+@[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (context : USize) (index : UInt64) : UInt64
 
-@[extern "kswiftk_lean_word_buffer_write"]
+@[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeWord (context : USize) (index value : UInt64) : IO Unit
 
 private def decode (read : Nat → Nat) (inputCount : Nat) : Option Graph := do
