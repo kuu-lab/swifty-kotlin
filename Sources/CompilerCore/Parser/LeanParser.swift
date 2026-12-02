@@ -33,6 +33,8 @@ enum LeanParser {
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    private typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
+    private typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -148,6 +150,8 @@ enum LeanParser {
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
+        let placeWasmStaticData: PlaceWasmStaticData
+        let finishWasmStaticData: FinishWasmStaticData
         let controlFlowBlocks: WordPlan
         let coroutineReachability: WordPlan
         let kirReadPlan: WordPlan
@@ -430,6 +434,8 @@ enum LeanParser {
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
+                  let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
+                  let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let coroutineReachability = dlsym(handle, "kswiftk_lean_parser_coroutine_reachability"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
@@ -498,6 +504,8 @@ enum LeanParser {
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
+                placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
+                finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
                 coroutineReachability: unsafeBitCast(coroutineReachability, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
@@ -764,6 +772,14 @@ enum LeanParser {
 
     static func signedLEB128(_ value: Int64) -> [UInt8]? {
         encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
+    }
+
+    static func placeWasmStaticData(cursor: UInt64, length: UInt64) -> UInt64? {
+        bindings?.placeWasmStaticData(cursor, length)
+    }
+
+    static func finishWasmStaticData(cursor: UInt64) -> UInt64? {
+        bindings?.finishWasmStaticData(cursor)
     }
 
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
