@@ -112,6 +112,7 @@ enum LeanParser {
     private typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias IntegerNarrowingPlan = @convention(c) (UInt8, UInt8) -> UInt16
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -209,6 +210,7 @@ enum LeanParser {
         let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
+        let integerNarrowingPlan: IntegerNarrowingPlan
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
@@ -568,6 +570,7 @@ enum LeanParser {
                   let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
+                  let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
@@ -647,6 +650,7 @@ enum LeanParser {
                 compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
+                integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
@@ -1468,6 +1472,10 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+
+    static var integerNarrowingPlan: IntegerNarrowingPlan? {
+        bindings?.integerNarrowingPlan
+    }
 
     static func valueClassReadPlan(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }

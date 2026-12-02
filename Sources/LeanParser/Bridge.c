@@ -89,6 +89,7 @@ extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uin
 extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_IntegerNarrowingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
@@ -652,6 +653,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *integer_arithmetic_result = initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(integer_arithmetic_result);
     lean_dec_ref(integer_arithmetic_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *integer_narrowing_result = initialize_ParserProofs_Runtime_IntegerNarrowingFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(integer_narrowing_result);
+    lean_dec_ref(integer_narrowing_result);
     lean_io_mark_end_initialization();
     return ok;
 }
