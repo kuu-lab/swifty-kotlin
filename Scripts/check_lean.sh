@@ -35,6 +35,9 @@ pending_infix_oracle="$work_dir/pending-infix.json"
 KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
     bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/'
+KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
+    bash Scripts/swift_test.sh "$@" --no-parallel \
+    --filter '^CompilerCoreFrontendTests\.BlockDispatchLeanParityTests/'
 KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE="$function_parameters_oracle" \
     bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/'

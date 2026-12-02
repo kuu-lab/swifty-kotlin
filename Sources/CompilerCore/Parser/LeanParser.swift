@@ -168,6 +168,7 @@ enum LeanParser {
         let dispatchControlFlowBody: ClassifyToken
         let scan: Scan
         let declarationPrefix: FlaggedScan
+        let blockDispatch: FlaggedScan
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
@@ -532,6 +533,7 @@ enum LeanParser {
                   let dispatchControlFlowBody = dlsym(handle, "kswiftk_lean_parser_dispatch_control_flow_body"),
                   let scan = dlsym(handle, "kswiftk_lean_parser_scan"),
                   let declarationPrefix = dlsym(handle, "kswiftk_lean_parser_declaration_prefix"),
+                  let blockDispatch = dlsym(handle, "kswiftk_lean_parser_block_dispatch"),
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
@@ -612,6 +614,7 @@ enum LeanParser {
                 dispatchControlFlowBody: unsafeBitCast(dispatchControlFlowBody, to: ClassifyToken.self),
                 scan: unsafeBitCast(scan, to: Scan.self),
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
+                blockDispatch: unsafeBitCast(blockDispatch, to: FlaggedScan.self),
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
@@ -1573,6 +1576,7 @@ enum LeanParser {
         case constructorTail, declarationHeaderNewline, whenSubjectTail, parenthesizedReceiver, contextClauseTail
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
         case pendingInfixOperator, barePropertyAccessor
+        case blockRecovery = 49
     }
 
     struct PendingInfixScan: Equatable {
@@ -2038,24 +2042,35 @@ enum LeanParser {
         )
     }
 
-    struct TopLevelRecovery {
+    struct StatementRecovery {
         let skippedCount: Int
         let forceAdvance: Bool
     }
 
-    static func topLevelRecovery(_ parser: KotlinParser, before: Int) -> TopLevelRecovery? {
+    static func blockRecovery(_ parser: KotlinParser) -> StatementRecovery? {
+        guard let encoded = lookahead(parser, offset: 0, operation: .blockRecovery, reader: readStatementBoundaryToken)
+        else { return nil }
+        let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
+        guard plan.skippedCount + (plan.forceAdvance ? 1 : 0) <= parser.stream.tokens.count - parser.stream.index else {
+            parser.reportUnavailableLeanParser()
+            return nil
+        }
+        return plan
+    }
+
+    static func topLevelRecovery(_ parser: KotlinParser, before: Int) -> StatementRecovery? {
         if let result = lookahead(
             parser, offset: 0, operation: .topLevelRecovery, argument: UInt(before), reader: readStatementBoundaryToken
         ) {
             guard result != 0 else { return nil }
             let encoded = result - 1
-            let plan = TopLevelRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
+            let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
             let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
             if count <= parser.stream.tokens.count - parser.stream.index { return plan }
             parser.reportUnavailableLeanParser()
         }
         guard parser.stream.index == before else { return nil }
-        return TopLevelRecovery(skippedCount: 0, forceAdvance: !parser.stream.atEOF())
+        return StatementRecovery(skippedCount: 0, forceAdvance: !parser.stream.atEOF())
     }
 
     static func qualifiedPathCount(_ parser: KotlinParser, allowImportWildcard: Bool, stopAtAs: Bool) -> Int {
@@ -2424,6 +2439,35 @@ enum LeanParser {
         case enumBody = 3
         case enumBodyListOpen = 4
         case enumBodyListEnded = 5
+    }
+
+    enum BlockDispatch: UInt64 {
+        case eof, close, statement, constructor, declaration, recover
+    }
+
+    static func blockDispatch(_ parser: KotlinParser, isClassBody: Bool, atBlockStart: Bool) -> BlockDispatch? {
+        guard let bindings else {
+            parser.reportUnavailableLeanParser()
+            return nil
+        }
+        var flags: UInt8 = (isClassBody ? 1 : 0) | (atBlockStart ? 2 : 0)
+        if let previous = parser.lastConsumedToken.map({ tokenCode($0.kind) }),
+           previous == .semicolon || previous == .closeBrace
+        {
+            flags |= UInt8(previous.rawValue) << 2
+        }
+        let state = Unmanaged.passUnretained(parser).toOpaque()
+        let result = withExtendedLifetime(parser) {
+            bindings.blockDispatch(
+                state, readToken, recordGenuineCache, reportBudget, parser.stream.tokens.count,
+                parser.stream.index, flags, UInt32(KotlinParser.declarationLookaheadWorkLimit)
+            )
+        }
+        guard let dispatch = BlockDispatch(rawValue: result) else {
+            parser.reportUnavailableLeanParser()
+            return nil
+        }
+        return dispatch
     }
 
     private static func scanDeclaration(
