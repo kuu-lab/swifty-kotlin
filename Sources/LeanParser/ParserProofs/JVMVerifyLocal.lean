@@ -2,7 +2,7 @@
 -- instructions. Each instruction steps the verification-type stack and the
 -- initialization state; the rules are local (per instruction), and out-of-
 -- scope opcodes are reported separately from verification failures. The
--- proofs pin the contract: every successful step preserves the width
+-- proofs pin the contract: every successful jvmStep preserves the width
 -- invariant (category-2 types occupy two stack slots) and the initialization
 -- discipline (uninitializedThis cannot escape before init).
 
@@ -36,7 +36,7 @@ inductive InitState where
 def VStack := List VType
 
 /-- The typed core instruction subset. -/
-inductive Instr where
+inductive JVMInstr where
   | iconst          -- push int
   | lconst          -- push long (cat 2)
   | iadd            -- pop int, int; push int
@@ -55,7 +55,7 @@ inductive StepResult where
   | outOfScope
 
 /-- Local stepping rule. -/
-def step (instr : Instr) (stack : VStack) (init : InitState) : StepResult :=
+def jvmStep (instr : JVMInstr) (stack : VStack) (init : InitState) : StepResult :=
   match instr, stack with
   | .iconst, s => .ok (.int :: s) init
   | .lconst, s => .ok (.long :: s) init
@@ -91,86 +91,86 @@ def width : VStack → Nat
 
 /-- `iadd` on a conforming stack reduces width by exactly one. -/
 theorem iadd_width (rest : VStack) (init : InitState) :
-    match step .iadd (.int :: .int :: rest) init with
+    match jvmStep .iadd (.int :: .int :: rest) init with
     | .ok s _ => width s + 1 = width (.int :: .int :: rest)
     | _ => False := by
-  simp [step, width, category] <;> omega
+  simp [jvmStep, width, category] <;> omega
 
 /-- `ladd` on a conforming stack reduces width by exactly two — the
     category-2 contract. -/
 theorem ladd_width (rest : VStack) (init : InitState) :
-    match step .ladd (.long :: .long :: rest) init with
+    match jvmStep .ladd (.long :: .long :: rest) init with
     | .ok s _ => width s + 2 = width (.long :: .long :: rest)
     | _ => False := by
-  simp [step, width, category] <;> omega
+  simp [jvmStep, width, category] <;> omega
 
 /-- Pushing a category-2 constant increases width by exactly two. -/
 theorem lconst_width (s : VStack) (init : InitState) :
-    match step .lconst s init with
+    match jvmStep .lconst s init with
     | .ok s' _ => width s' = width s + 2
     | _ => False := by
-  simp [step, width, category] <;> omega
+  simp [jvmStep, width, category] <;> omega
 
 /-- `pop` rejects category-2 tops: the width contract cannot be maintained
     by a single-slot pop. -/
 theorem pop_rejects_cat2 (rest : VStack) (init : InitState) :
-    step .pop (.long :: rest) init = .typeFailure := by
-  simp [step, isCat1, category]
+    jvmStep .pop (.long :: rest) init = .typeFailure := by
+  simp [jvmStep, isCat1, category]
 
 /-- `dup` rejects category-2 tops. -/
 theorem dup_rejects_cat2 (rest : VStack) (init : InitState) :
-    step .dup (.long :: rest) init = .typeFailure := by
-  simp [step, isCat1, category]
+    jvmStep .dup (.long :: rest) init = .typeFailure := by
+  simp [jvmStep, isCat1, category]
 
 /-- The initialization discipline: using `this` while uninitialized is a
-    verification failure, never a successful step. -/
+    verification failure, never a successful jvmStep. -/
 theorem useThis_rejects_uninitialized (rest : VStack) (init : InitState) :
-    step .useThis (.uninitializedThis :: rest) init = .typeFailure := rfl
+    jvmStep .useThis (.uninitializedThis :: rest) init = .typeFailure := rfl
 
 /-- Copies of `this` left on the stack by `dup` are upgraded when the
     initializing call completes — the verifier tracks objects, not slots. -/
 theorem init_upgrades_remaining_copies :
-    step .initCall [.uninitializedThis, .uninitializedThis] .uninitialized
+    jvmStep .initCall [.uninitializedThis, .uninitializedThis] .uninitialized
       = .ok [.reference 0] .initialized := rfl
 
 /-- The upgraded copy is then usable: `dup; init; use` verifies. -/
 theorem dup_init_use_verifies :
-    (match step .dup [.uninitializedThis] .uninitialized with
+    (match jvmStep .dup [.uninitializedThis] .uninitialized with
      | .ok s i =>
-         match step .initCall s i with
-         | .ok s' i' => step .useThis s' i'
+         match jvmStep .initCall s i with
+         | .ok s' i' => jvmStep .useThis s' i'
          | r => r
      | r => r) = .ok [.reference 0] .initialized := rfl
 
 /-- Uninitialized copies of newly allocated objects are not upgraded by
     initializing `this` — only `uninitializedThis` is. -/
 theorem init_leaves_other_uninitialized (allocId : Nat) :
-    step .initCall [.uninitializedThis, .uninitialized allocId] .uninitialized
+    jvmStep .initCall [.uninitializedThis, .uninitialized allocId] .uninitialized
       = .ok [.uninitialized allocId] .initialized := rfl
 
 /-- After `initCall` consumes uninitializedThis the frame is initialized. -/
 theorem initCall_initializes (rest : VStack) :
-    step .initCall (.uninitializedThis :: rest) .uninitialized
+    jvmStep .initCall (.uninitializedThis :: rest) .uninitialized
       = .ok (rest.map fun t => if t == .uninitializedThis then .reference 0 else t)
           .initialized := rfl
 
 /- Out-of-scope opcodes are distinguishable from verification failures: the
-   core step function never produces `outOfScope` — the driver reserves that
+   core jvmStep function never produces `outOfScope` — the driver reserves that
    outcome for opcodes outside the subset, so the two are disjoint by
    construction. The examples pin it for representative shapes. -/
 theorem iadd_never_out_of_scope (s : VStack) (init : InitState) :
-    step .iadd s init ≠ .outOfScope := by
+    jvmStep .iadd s init ≠ .outOfScope := by
   cases s with
-  | nil => simp [step]
+  | nil => simp [jvmStep]
   | cons t rest =>
       cases t <;> cases rest with
-      | nil => simp [step]
-      | cons t2 rest2 => cases t2 <;> simp [step]
+      | nil => simp [jvmStep]
+      | cons t2 rest2 => cases t2 <;> simp [jvmStep]
 
 theorem initCall_never_out_of_scope (s : VStack) (init : InitState) :
-    step .initCall s init ≠ .outOfScope := by
+    jvmStep .initCall s init ≠ .outOfScope := by
   cases s with
-  | nil => simp [step]
-  | cons t rest => cases t <;> simp [step]
+  | nil => simp [jvmStep]
+  | cons t rest => cases t <;> simp [jvmStep]
 
 end ParserProofs
