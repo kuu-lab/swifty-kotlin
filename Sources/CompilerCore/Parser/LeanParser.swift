@@ -2346,7 +2346,7 @@ enum LeanParser {
         case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
-        case ifKeyword, forKeyword, whileKeyword, doKeyword, tryKeyword = 90
+        case ifKeyword, forKeyword, whileKeyword, doKeyword
         case tryKeyword = 90
     }
 
