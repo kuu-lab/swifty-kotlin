@@ -98,10 +98,117 @@ theorem enumBodyModifierDispatch (modifier : (input.get index).kind = .modifier)
     enumBodyStartsDeclaration input index probe = pure (isBareDeclarationStart (input.get (index + 1)).kind) := by
   simp [enumBodyStartsDeclaration, modifier, notConstructor] <;> rfl
 
+inductive EnumBodyAction where
+  | enumEntry | declaration | statement | separator | close | eof
+  deriving DecidableEq
+
+structure EnumBodyPlan where
+  action : EnumBodyAction
+  cursor : Nat
+  entryListEnded : Bool
+  deriving DecidableEq
+
+def enumBodyActionCode : EnumBodyAction → Nat
+  | .enumEntry => 0
+  | .declaration => 1
+  | .statement => 2
+  | .separator => 3
+  | .close => 4
+  | .eof => 5
+
+def encodeEnumBodyPlan (plan : EnumBodyPlan) : Nat :=
+  enumBodyActionCode plan.action * 2 + (if plan.entryListEnded then 1 else 0)
+
+def enumBodyPlanModel (input : Input) (index : Nat) (entryListEnded declarationStarts : Bool) : EnumBodyPlan :=
+  let token := input.get index
+  let result : EnumBodyAction × Bool :=
+    if token.kind == .eof then (.eof, entryListEnded)
+    else if token.kind == .closeBrace then (.close, entryListEnded)
+    else if declarationStarts then (.declaration, entryListEnded)
+    else if !entryListEnded && (token.identifierLike || enumEntryAfterAnnotations input index) then
+      (.enumEntry, entryListEnded)
+    else if token.kind == .comma || token.kind == .semicolon then
+      (.separator, entryListEnded || token.kind == .semicolon)
+    else
+      (.statement, entryListEnded)
+  ⟨result.1, index, result.2⟩
+
+def enumBodyItemPlan (input : Input) (index : Nat) (entryListEnded : Bool)
+    (probe : IO GenuineVerdict) : IO EnumBodyPlan := do
+  let token := input.get index
+  if token.kind == .eof || token.kind == .closeBrace then
+    return enumBodyPlanModel input index entryListEnded false
+  let declarationStarts ← enumBodyStartsDeclaration input index probe
+  return enumBodyPlanModel input index entryListEnded declarationStarts
+
+theorem enumBodyItemPlanStopsAtCloseBrace (close : (input.get index).kind = .closeBrace) :
+    enumBodyItemPlan input index entryListEnded probe =
+      pure ⟨.close, index, entryListEnded⟩ := by
+  simp [enumBodyItemPlan, enumBodyPlanModel, close]
+
+theorem enumBodyItemPlanStopsAtEOF (eof : (input.get index).kind = .eof) :
+    enumBodyItemPlan input index entryListEnded probe =
+      pure ⟨.eof, index, entryListEnded⟩ := by
+  simp [enumBodyItemPlan, enumBodyPlanModel, eof]
+
+theorem enumBodyPlanKeepsCursor (input : Input) (index : Nat) (entryListEnded declarationStarts : Bool) :
+    (enumBodyPlanModel input index entryListEnded declarationStarts).cursor = index := by
+  rfl
+
+theorem enumBodyPlanStopsAtCloseBrace (close : (input.get index).kind = .closeBrace) :
+    let plan := enumBodyPlanModel input index entryListEnded declarationStarts
+    plan.action = .close ∧ plan.cursor = index ∧ plan.entryListEnded = entryListEnded := by
+  simp [enumBodyPlanModel, close]
+
+theorem enumBodyPlanStopsAtEOF (eof : (input.get index).kind = .eof) :
+    let plan := enumBodyPlanModel input index entryListEnded declarationStarts
+    plan.action = .eof ∧ plan.cursor = index ∧ plan.entryListEnded = entryListEnded := by
+  simp [enumBodyPlanModel, eof]
+
+theorem enumBodySemicolonEndsEntryList
+    (semicolon : (input.get index).kind = .semicolon)
+    (notIdentifier : (input.get index).identifierLike = false)
+    (notDeclaration : declarationStarts = false) :
+    let plan := enumBodyPlanModel input index entryListEnded declarationStarts
+    plan.action = .separator ∧ plan.cursor = index ∧ plan.entryListEnded = true := by
+  simp [enumBodyPlanModel, semicolon, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
+
+theorem enumBodyCommaPreservesEntryList
+    (comma : (input.get index).kind = .comma)
+    (notIdentifier : (input.get index).identifierLike = false)
+    (notDeclaration : declarationStarts = false) :
+    let plan := enumBodyPlanModel input index entryListEnded declarationStarts
+    plan.action = .separator ∧ plan.cursor = index ∧ plan.entryListEnded = entryListEnded := by
+  simp [enumBodyPlanModel, comma, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
+
+theorem enumBodyNamedIdentifierStartsEntry
+    (identifier : (input.get index).kind = .identifier)
+    (identifierLike : (input.get index).identifierLike = true)
+    (notDeclaration : declarationStarts = false) :
+    (enumBodyPlanModel input index false declarationStarts).action = .enumEntry := by
+  simp [enumBodyPlanModel, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
+
+theorem enumBodyIdentifierAfterEntryListIsStatement
+    (identifier : (input.get index).kind = .identifier)
+    (identifierLike : (input.get index).identifierLike = true)
+    (notDeclaration : declarationStarts = false) :
+    let plan := enumBodyPlanModel input index true declarationStarts
+    plan.action = .statement ∧ plan.cursor = index ∧ plan.entryListEnded := by
+  simp [enumBodyPlanModel, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
+
+theorem enumBodyCompanionObjectStartsDeclaration
+    (companion : (input.get index).kind = .companionKeyword)
+    (notConstructor : (input.get index).constructorKeyword = false) :
+    enumBodyStartsDeclaration input index probe = pure true := by
+  simp [enumBodyStartsDeclaration, companion, notConstructor, isBareDeclarationStart] <;> rfl
+
 @[export kswiftk_lean_genuine_declaration]
 def genuineDeclarationFrom (context count start : USize) (mode : UInt8) (workLimit : UInt32) : IO UInt64 := do
   let input := callbackInput context count
   let scan := runGenuineDeclarationAt context input start.toNat workLimit.toNat
+  if mode == 4 || mode == 5 then
+    let plan ← enumBodyItemPlan input start.toNat (mode == 5) scan
+    return (encodeEnumBodyPlan plan).toUInt64
   if mode == 3 then
     return if ← enumBodyStartsDeclaration input start.toNat scan then 1 else 0
   if mode != 0 then
