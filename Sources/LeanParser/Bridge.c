@@ -105,6 +105,11 @@ extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, l
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
 extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
+extern lean_object *initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
+                                               size_t capacity, lean_object *world);
+extern lean_object *kswiftk_lean_jvm_mutf8_decode(size_t input, size_t count, size_t output,
+                                               size_t capacity, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -437,6 +442,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *wasm_data_result = initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(wasm_data_result);
     lean_dec_ref(wasm_data_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *mutf8_result = initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(mutf8_result);
+    lean_dec_ref(mutf8_result);
     if (!ok) {
         return 0;
     }
@@ -1127,6 +1138,46 @@ uint64_t kswiftk_lean_parser_wasm_static_data_place(uint64_t cursor, uint64_t le
 
 uint64_t kswiftk_lean_parser_wasm_static_data_finish(uint64_t cursor) {
     return prepare_thread() ? kswiftk_lean_wasm_static_data_finish(cursor) : UINT64_MAX;
+}
+
+uint8_t kswiftk_lean_jvm_mutf8_read_byte(size_t input, size_t index) {
+    return ((const uint8_t *)input)[index];
+}
+
+uint16_t kswiftk_lean_jvm_mutf8_read_unit(size_t input, size_t index) {
+    return ((const uint16_t *)input)[index];
+}
+
+lean_object *kswiftk_lean_jvm_mutf8_write_byte(size_t output, size_t index, uint8_t value,
+                                            lean_object *world) {
+    (void)world;
+    ((uint8_t *)output)[index] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+lean_object *kswiftk_lean_jvm_mutf8_write_unit(size_t output, size_t index, uint16_t value,
+                                            lean_object *world) {
+    (void)world;
+    ((uint16_t *)output)[index] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_jvm_mutf8_encode(const uint16_t *input, size_t count,
+                                            uint8_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return unpack_scan_result(kswiftk_lean_jvm_mutf8_encode(
+        (size_t)input, count, (size_t)output, capacity, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_jvm_mutf8_decode(const uint8_t *input, size_t count,
+                                            uint16_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return unpack_scan_result(kswiftk_lean_jvm_mutf8_decode(
+        (size_t)input, count, (size_t)output, capacity, lean_io_mk_world()));
 }
 
 
