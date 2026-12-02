@@ -55,6 +55,10 @@ extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
+
 extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_TailrecPlanFFI(uint8_t builtin, lean_object *world);
@@ -66,7 +70,6 @@ extern lean_object *initialize_ParserProofs_Runtime_PhysicalTypeLoweringFFI(uint
 extern lean_object *kswiftk_lean_externsig_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
-extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(uint8_t builtin, lean_object *world);
@@ -162,13 +165,12 @@ extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_type_alias_cycles_compute(size_t context, uint64_t input_count,
-                                                          lean_object *world);
-
 extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
                                                            size_t variable_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_type_alias_cycles_compute(size_t context, uint64_t input_count,
+                                                          lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
@@ -370,16 +372,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *type_alias_cycles_result = initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(type_alias_cycles_result);
-    lean_dec_ref(type_alias_cycles_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *constraint_bounds_result = initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(constraint_bounds_result);
     lean_dec_ref(constraint_bounds_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *type_alias_cycles_result = initialize_ParserProofs_Runtime_TypeAliasCyclesFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(type_alias_cycles_result);
+    lean_dec_ref(type_alias_cycles_result);
     if (!ok) {
         return 0;
     }
@@ -429,6 +430,14 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *callee_names_result = initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(callee_names_result);
+    lean_dec_ref(callee_names_result);
+
+    if (!ok) {
+        return 0;
+    }
+
     lean_object *externsig_result = initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(externsig_result);
     lean_dec_ref(externsig_result);
