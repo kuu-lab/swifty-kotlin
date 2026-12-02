@@ -22,6 +22,9 @@ struct GCShadowFrameCodegenTests {
         _ ir: String, name: String, index: Int, directStoreValue: String? = nil
     ) -> Bool {
         if let line = gepLine(named: name, in: ir) {
+            if line.contains(" i8, ") {
+                return line.contains(" %gc_root_slots, ") && hasGEPIndex(line, index * MemoryLayout<Int64>.size)
+            }
             return hasGEPIndex(line, index)
         }
         guard index == 0, let directStoreValue else { return false }

@@ -607,9 +607,10 @@ final class JVMFunctionBuilder {
         )
     }
     func value(_ type: JVMValueType) throws -> JVMValue {
-        guard type != .unit, nextSlot + type.width <= 65_535 else { throw fail("JVM local-variable slot limit exceeded or Unit used as a value.") }
+        guard type != .unit else { throw fail("JVM local-variable slot limit exceeded or Unit used as a value.") }
+        guard case let .allocated(newNextSlot) = LeanLocalSlotPlanner.decide(nextSlot: nextSlot, width: type.width) else { throw fail("JVM local-variable slot limit exceeded or Unit used as a value.") }
         let result = JVMValue(slot: nextSlot, type: type)
-        nextSlot += type.width; locals.append(result)
+        nextSlot = newNextSlot; locals.append(result)
         return result
     }
     func isDefinitelyNotNullTypeParameter(_ type: TypeID) -> Bool {

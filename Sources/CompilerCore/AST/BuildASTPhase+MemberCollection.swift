@@ -349,85 +349,51 @@ extension BuildASTPhase {
         }
         let colonToken = tokens[index]
         index += 1
+        guard let scan = LeanParser.scanSupertypeHeader(
+            in: tokens,
+            from: index,
+            mode: .classDeclaration,
+            diagnostics: diagnostics
+        ) else {
+            return []
+        }
 
         var entries: [SuperTypeEntry] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var delegateBraceTracker = DelegateExpressionBraceTracker()
-        while index < tokens.count {
-            let token = tokens[index]
-            if depth.isAtTopLevel {
-                if token.kind == .symbol(.lBrace) {
-                    if delegateBraceTracker.braceContinuesDelegateExpression() {
-                        delegateBraceTracker.note(token.kind, atTopLevel: true)
-                        current.append(token)
-                        depth.track(token.kind)
-                        index += 1
-                        continue
-                    }
-                    break
-                }
-                if token.kind == .symbol(.semicolon) {
-                    break
-                }
-                if case .softKeyword(.where) = token.kind {
-                    break
-                }
-                if token.kind == .symbol(.comma), delegateBraceTracker.commaEndsSupertypeEntry {
-                    if let entry = parseSuperTypeEntry(from: current, interner: interner, astArena: astArena) {
-                        entries.append(entry)
-                    } else {
-                        diagnostics?.error(
-                            "KSWIFTK-PARSE-0020",
-                            "Expected type after ':'.",
-                            range: current.first?.range ?? token.range
-                        )
-                    }
-                    current.removeAll(keepingCapacity: true)
-                    delegateBraceTracker.reset()
-                    index += 1
-                    continue
-                }
+        for scannedEntry in scan.entries {
+            let current = Array(tokens[scannedEntry.range])
+            let delegateIndex = scannedEntry.delegateIndex.map { $0 - scannedEntry.range.lowerBound }
+            if let entry = parseSuperTypeEntry(
+                from: current,
+                delegateIndex: delegateIndex,
+                interner: interner,
+                astArena: astArena
+            ) {
+                entries.append(entry)
+            } else {
+                let following = tokens.indices.contains(scannedEntry.range.upperBound)
+                    ? tokens[scannedEntry.range.upperBound]
+                    : nil
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0020",
+                    "Expected type after ':'.",
+                    range: current.first?.range ?? following?.range ?? colonToken.range
+                )
             }
-
-            delegateBraceTracker.note(token.kind, atTopLevel: depth.isAtTopLevel)
-            depth.track(token.kind)
-            current.append(token)
-            index += 1
-        }
-        if let entry = parseSuperTypeEntry(from: current, interner: interner, astArena: astArena) {
-            entries.append(entry)
-        } else {
-            let following = index < tokens.count ? tokens[index] : nil
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0020",
-                "Expected type after ':'.",
-                range: current.first?.range ?? following?.range ?? colonToken.range
-            )
         }
         return entries
     }
 
     private func parseSuperTypeEntry(
         from tokens: [Token],
+        delegateIndex: Int?,
         interner: StringInterner,
         astArena: ASTArena
     ) -> SuperTypeEntry? {
         guard !tokens.isEmpty else { return nil }
 
-        var byIndex: Int?
-        var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            if case .softKeyword(.by) = token.kind, depth.isAtTopLevel {
-                byIndex = index
-                break
-            }
-            depth.track(token.kind)
-        }
-
         let typeTokens: [Token]
         let exprTokens: [Token]
-        if let byIndex {
+        if let byIndex = delegateIndex {
             typeTokens = Array(tokens[..<byIndex])
             // Remove only entry-level semicolons; semicolons inside delegate
             // bodies (`by when (x) { 1 -> f(); g() ... }`) are part of the

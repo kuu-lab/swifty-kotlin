@@ -15,7 +15,11 @@ extension BuildASTPhase {
         guard case let .keyword(keyword) = token.kind else {
             return nil
         }
-        return Self.keywordModifierMap[keyword]
+        return Self.modifier(for: keyword)
+    }
+
+    static func modifier(for keyword: Keyword) -> Modifiers.Element? {
+        keywordModifierMap[keyword]
     }
 
     func declarationModifiers(

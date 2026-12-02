@@ -246,26 +246,30 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        let successorRows = (0 ..< count).map { instructionSuccessors(at: $0) }
-        let leanLiveness = LeanCoroutineLivenessPlanner.solve(
-            successors: successorRows,
-            uses: useBits,
-            defs: defBits,
-            variableCount: trackedByRawValue.count
-        ).flatMap { result in
-            result.liveIn.count == count && result.liveOut.count == count ? result : nil
+        // The Lean solver stores dense rows per instruction, which can exhaust memory on
+        // generated initializers. Large functions use the packed block liveness below.
+        let leanLiveness: (liveIn: [[Int]], liveOut: [[Int]])?
+        if count <= 1_048_576 / trackedByRawValue.count {
+            leanLiveness = LeanCoroutineLivenessPlanner.solve(
+                successors: (0 ..< count).map { instructionSuccessors(at: $0) },
+                uses: useBits,
+                defs: defBits,
+                variableCount: trackedByRawValue.count
+            ).flatMap { result in
+                result.liveIn.count == count && result.liveOut.count == count ? result : nil
+            }
+        } else {
+            leanLiveness = nil
         }
 
         let maxTrackedRawValue = trackedByRawValue.map { Int($0.rawValue) }.max() ?? -1
         let shadowSlotBase = gcRootFrameSlotCount + function.params.count
         let clearanceRootCount = shadowSlotBase + maxTrackedRawValue + 1
-        var clearanceSlotsByBit: [Int32: Int] = [:]
-        clearanceSlotsByBit.reserveCapacity(trackedByRawValue.count)
-        for (bit, expression) in trackedByRawValue.enumerated() {
-            let ordinal = gcRootFrameSlotOrdinalByExpression[expression.rawValue]
+        let clearanceSlots = trackedByRawValue.map { expression in
+            gcRootFrameSlotOrdinalByExpression[expression.rawValue]
                 ?? shadowSlotBase + Int(expression.rawValue)
-            clearanceSlotsByBit[Int32(bit)] = ordinal
         }
+        let hasSharedClearanceSlots = Set(clearanceSlots).count != clearanceSlots.count
 
         var blockOf = [Int](repeating: 0, count: count)
         var blockStart: [Int] = []
@@ -384,8 +388,8 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        func bitIsSet(_ bits: [UInt64], _ bit: Int) -> Bool {
-            bits[bit >> 6] & (UInt64(1) << UInt64(bit & 63)) != 0
+        func bitIsSet(_ bits: [UInt64], _ bit: Int, base: Int = 0) -> Bool {
+            bits[base + (bit >> 6)] & (UInt64(1) << UInt64(bit & 63)) != 0
         }
 
         func setBitIndices(_ bits: [UInt64]) -> [Int] {
@@ -401,27 +405,28 @@ extension NativeEmitter.FunctionEmissionContext {
             return indices
         }
 
-        func emitSetBits(_ bits: [UInt64]) -> [KIRExprID] {
-            setBitIndices(bits).map { trackedByRawValue[$0] }
-        }
-
-        func bitsAt(_ bits: [UInt64], base: Int) -> [Int] {
-            setBitIndices(Array(bits[base ..< base + wordCount]))
-        }
-
-        func filterDeadExpressions(_ dead: [KIRExprID], liveBits: [Int]) -> [KIRExprID] {
-            guard !dead.isEmpty else { return dead }
-            let deadBits = dead.compactMap { bitIndexByRawValue[$0.rawValue] }
-            guard deadBits.count == dead.count else { return dead }
+        func filterDeadExpressions(_ deadBits: [Int], isLive: (Int) -> Bool) -> [KIRExprID] {
+            guard !deadBits.isEmpty, !hasSharedClearanceSlots else { return [] }
+            let dead = deadBits.map { trackedByRawValue[$0] }
+            var candidates: [Int32] = []
+            var live: [Int32] = []
+            var slots: [Int32: Int] = [:]
+            for (index, bit) in deadBits.enumerated() {
+                let candidate = Int32(index)
+                candidates.append(candidate)
+                slots[candidate] = clearanceSlots[bit]
+                if isLive(bit) { live.append(candidate) }
+            }
             guard let plan = LeanGCRootClearancePlanner.plan(
-                candidates: deadBits.map(Int32.init),
-                live: liveBits.map(Int32.init),
-                slots: clearanceSlotsByBit,
+                candidates: candidates,
+                live: live,
+                slots: slots,
                 rootCount: clearanceRootCount
-            ), plan.count <= deadBits.count else { return dead }
-            let plannedExpressions = plan.compactMap { bit -> Int32? in
-                guard let index = Int(exactly: bit), trackedByRawValue.indices.contains(index) else { return nil }
-                return trackedByRawValue[index].rawValue
+            ), plan.count <= dead.count else { return dead }
+            let plannedExpressions = plan.compactMap { candidate -> Int32? in
+                let index = Int(candidate)
+                guard dead.indices.contains(index) else { return nil }
+                return dead[index].rawValue
             }
             guard plannedExpressions.count == plan.count else { return dead }
             return adoptGCRootClearancePlan(dead: dead, plan: plannedExpressions)
@@ -452,15 +457,17 @@ extension NativeEmitter.FunctionEmissionContext {
                     }
                     if !bits.isEmpty {
                         bits.sort()
-                        var dead: [KIRExprID] = []
+                        var dead: [Int] = []
                         dead.reserveCapacity(bits.count)
                         var previous = -1
                         for bit in bits where bit != previous {
-                            dead.append(trackedByRawValue[bit])
+                            dead.append(bit)
                             previous = bit
                         }
-                        let liveAfterBits = leanLiveness?.liveOut[index] ?? setBitIndices(current)
-                        deadAfterInstruction[index] = filterDeadExpressions(dead, liveBits: liveAfterBits)
+                        let liveAfter = leanLiveness?.liveOut[index]
+                        deadAfterInstruction[index] = filterDeadExpressions(dead) { bit in
+                            liveAfter?.contains(bit) ?? bitIsSet(current, bit)
+                        }
                     }
                 case .jumpIfEqual, .jumpIfNotNull, .returnIfEqual:
                     if index + 1 < count {
@@ -475,11 +482,10 @@ extension NativeEmitter.FunctionEmissionContext {
                                 incoming[word] |= mask
                             }
                         }
-                        let fallthroughLiveBits = leanLiveness?.liveIn[index + 1] ?? bitsAt(liveIn, base: nextBase)
-                        deadOnFallthrough[index] = filterDeadExpressions(
-                            emitSetBits(incoming),
-                            liveBits: fallthroughLiveBits
-                        )
+                        let fallthroughLive = leanLiveness?.liveIn[index + 1]
+                        deadOnFallthrough[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
+                            fallthroughLive?.contains(bit) ?? bitIsSet(liveIn, bit, base: nextBase)
+                        }
                     }
                 case .label:
                     var hasIncoming = false
@@ -504,11 +510,10 @@ extension NativeEmitter.FunctionEmissionContext {
                         for word in 0 ..< wordCount {
                             incoming[word] &= ~liveIn[base + word]
                         }
-                        let labelLiveBits = leanLiveness?.liveIn[index] ?? bitsAt(liveIn, base: base)
-                        deadOnLabelEntry[index] = filterDeadExpressions(
-                            emitSetBits(incoming),
-                            liveBits: labelLiveBits
-                        )
+                        let labelLive = leanLiveness?.liveIn[index]
+                        deadOnLabelEntry[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
+                            labelLive?.contains(bit) ?? bitIsSet(liveIn, bit, base: base)
+                        }
                     }
                 default:
                     break

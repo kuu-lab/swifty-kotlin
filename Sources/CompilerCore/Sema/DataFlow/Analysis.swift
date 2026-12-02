@@ -1370,7 +1370,7 @@ final class DataFlowAnalyzer {
         valueFacts: DataFlowValueFacts? = nil
     ) -> Bool {
         if branches.hasElse {
-            return true
+            return isWhenCoverageExhaustive(candidates: [], covered: [], hasElse: true)
         }
         if isSubjectFullyCoveredByTypeChecks(
             subjectType: subjectType, branches: branches, sema: sema,
@@ -1378,23 +1378,31 @@ final class DataFlowAnalyzer {
         ) {
             return true
         }
-        if let possibleValues = valueFacts?.possibleValues,
-           possibleValues.allSatisfy({
-               isWhenBranchCovered($0, branches: branches, sema: sema)
-           })
-        {
-            return true
+        if let possibleValues = valueFacts?.possibleValues {
+            let candidates = Array(possibleValues.filter { valueMayReach($0, facts: valueFacts) })
+            let covered = candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) }
+            if isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false) {
+                return true
+            }
         }
         let kind = sema.types.kind(of: subjectType)
         switch kind {
         case .primitive(.boolean, .nonNull):
-            return [DataFlowValue.boolean(true), .boolean(false)]
+            let candidates = [DataFlowValue.boolean(true), .boolean(false)]
                 .filter { valueMayReach($0, facts: valueFacts) }
-                .allSatisfy { isWhenBranchCovered($0, branches: branches, sema: sema) }
+            return isWhenCoverageExhaustive(
+                candidates: candidates,
+                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
+                hasElse: false
+            )
         case .primitive(.boolean, .nullable):
-            return [DataFlowValue.boolean(true), .boolean(false), .null]
+            let candidates = [DataFlowValue.boolean(true), .boolean(false), .null]
                 .filter { valueMayReach($0, facts: valueFacts) }
-                .allSatisfy { isWhenBranchCovered($0, branches: branches, sema: sema) }
+            return isWhenCoverageExhaustive(
+                candidates: candidates,
+                covered: candidates.filter { isWhenBranchCovered($0, branches: branches, sema: sema) },
+                hasElse: false
+            )
         case let .classType(classType):
             return isClassWhenExhaustive(
                 classType: classType,
@@ -1630,17 +1638,22 @@ final class DataFlowAnalyzer {
 
         switch classSymbol.kind {
         case .enumClass:
-            let enumEntrySymbols = enumEntrySymbols(for: classSymbol, sema: sema)
-            guard !enumEntrySymbols.isEmpty else {
+            let entries = enumEntrySymbols(for: classSymbol, sema: sema)
+            guard !entries.isEmpty else {
                 return false
             }
-            let hasAllReachableEntries = enumEntrySymbols.allSatisfy { entry in
-                !valueMayReach(.symbol(entry), facts: valueFacts)
-                    || isWhenBranchCovered(.symbol(entry), branches: branches, sema: sema)
-            }
+            let candidates = entries.compactMap { entry -> DataFlowValue? in
+                let value = DataFlowValue.symbol(entry)
+                return valueMayReach(value, facts: valueFacts) ? value : nil
+            } + (classType.nullability == .nullable && valueMayReach(.null, facts: valueFacts) ? [.null] : [])
             let nullIsReachable = classType.nullability == .nullable
                 && valueMayReach(.null, facts: valueFacts)
-            return hasAllReachableEntries && (!nullIsReachable || branches.hasNullCase)
+            let covered = candidates.filter { value in
+                if case .null = value { return branches.hasNullCase }
+                return isWhenBranchCovered(value, branches: branches, sema: sema)
+            }
+            return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
+                && (!nullIsReachable || branches.hasNullCase)
 
         default:
             if classSymbol.flags.contains(.sealedType) {
@@ -1648,15 +1661,54 @@ final class DataFlowAnalyzer {
                 guard !subtypes.isEmpty else {
                     return false
                 }
-                let hasAllSealedSubtypes = subtypes.allSatisfy {
-                    isSealedSubtypeCovered($0, branches: branches, sema: sema, valueFacts: valueFacts)
+                let candidates = subtypes.compactMap { subtype -> DataFlowValue? in
+                    isSealedSubtypeReachable(subtype, valueFacts: valueFacts, sema: sema)
+                        ? .symbol(subtype)
+                        : nil
+                } + (classType.nullability == .nullable && valueMayReach(.null, facts: valueFacts) ? [.null] : [])
+                let covered = candidates.filter { value in
+                    switch value {
+                    case .null:
+                        return branches.hasNullCase
+                    case let .symbol(subtype):
+                        return isSealedSubtypeCovered(subtype, branches: branches, sema: sema, valueFacts: valueFacts)
+                    case .boolean:
+                        return false
+                    }
                 }
                 let nullIsReachable = classType.nullability == .nullable
                     && valueMayReach(.null, facts: valueFacts)
-                return hasAllSealedSubtypes && (!nullIsReachable || branches.hasNullCase)
+                return isWhenCoverageExhaustive(candidates: candidates, covered: covered, hasElse: false)
+                    && (!nullIsReachable || branches.hasNullCase)
             }
             return false
         }
+    }
+
+    private func isSealedSubtypeReachable(
+        _ subtype: SymbolID,
+        valueFacts: DataFlowValueFacts?,
+        sema: SemaModule
+    ) -> Bool {
+        let enumeratesInhabitants: Bool = {
+            guard let symbol = sema.symbols.symbol(subtype) else { return false }
+            return symbol.flags.contains(.sealedType) || symbol.kind == .enumClass
+        }()
+        if !enumeratesInhabitants,
+           let possibleValues = valueFacts?.possibleValues,
+           !possibleValues.contains(.symbol(subtype))
+        {
+            return false
+        }
+        if valueFacts?.excludedValues.contains(.symbol(subtype)) == true {
+            return false
+        }
+        if valueFacts?.excludedTypes.contains(where: {
+            isSealedSubtypeWithin(subtype, targetType: $0, sema: sema)
+        }) == true {
+            return false
+        }
+        return true
     }
 
     private func isSealedSubtypeCovered(
@@ -1670,22 +1722,7 @@ final class DataFlowAnalyzer {
         // leaf-oriented possibleValues shortcut would mark it covered
         // unconditionally. Its reachability is decided by the recursive
         // inhabitant check below.
-        let enumeratesInhabitants: Bool = {
-            guard let symbol = sema.symbols.symbol(subtype) else { return false }
-            return symbol.flags.contains(.sealedType) || symbol.kind == .enumClass
-        }()
-        if !enumeratesInhabitants,
-           let possibleValues = valueFacts?.possibleValues,
-           !possibleValues.contains(.symbol(subtype))
-        {
-            return true
-        }
-        if valueFacts?.excludedValues.contains(.symbol(subtype)) == true {
-            return true
-        }
-        if valueFacts?.excludedTypes.contains(where: {
-            isSealedSubtypeWithin(subtype, targetType: $0, sema: sema)
-        }) == true {
+        if !isSealedSubtypeReachable(subtype, valueFacts: valueFacts, sema: sema) {
             return true
         }
         if let name = sema.symbols.symbol(subtype)?.name,
@@ -1728,6 +1765,36 @@ final class DataFlowAnalyzer {
             return false
         }
         return !facts.excludedValues.contains(value)
+    }
+
+    private func isWhenCoverageExhaustive(
+        candidates: [DataFlowValue],
+        covered: [DataFlowValue],
+        hasElse: Bool
+    ) -> Bool {
+        func identifier(for value: DataFlowValue) -> UInt64 {
+            switch value {
+            case .null:
+                return 0
+            case .boolean(false):
+                return 1
+            case .boolean(true):
+                return 2
+            case let .symbol(symbol):
+                return UInt64(UInt32(bitPattern: symbol.rawValue)) + 3
+            }
+        }
+        let candidateIDs = candidates.map(identifier(for:))
+        let coveredIDs = covered.map(identifier(for:))
+        guard let result = LeanParser.whenCoverage(
+            candidates: candidateIDs,
+            covered: coveredIDs,
+            hasElse: hasElse
+        ) else {
+            assertionFailure("Lean when-coverage bridge is unavailable")
+            return false
+        }
+        return result
     }
 
     private func isWhenBranchCovered(
