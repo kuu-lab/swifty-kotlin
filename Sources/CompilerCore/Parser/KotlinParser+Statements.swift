@@ -588,7 +588,46 @@ extension KotlinParser {
         }
     }
 
+    private func leanResolveStatementKind(_ candidate: SyntaxKind, children: [SyntaxChild]) -> SyntaxKind? {
+        guard children.count <= 4096 else { return nil }
+        let leadClass: UInt64
+        switch candidate {
+        case .ifExpr: leadClass = 1
+        case .whenExpr: leadClass = 2
+        case .tryExpr: leadClass = 3
+        case .callExpr: leadClass = 4
+        default: leadClass = 0
+        }
+        var input: [UInt64] = [leadClass, UInt64(children.count)]
+        input.reserveCapacity(children.count + 2)
+        for child in children {
+            var bits: UInt64 = 0
+            if case let .node(childID) = child, arena.node(childID).kind == .block {
+                bits |= 1
+            }
+            if case let .token(tokenID) = child,
+               let token = arena.token(tokenID),
+               token.kind == .symbol(.lParen)
+            {
+                bits |= 2
+            }
+            input.append(bits)
+        }
+        guard let encoded = LeanParser.statementKind(input) else { return nil }
+        switch encoded {
+        case 0: return .statement
+        case 1: return .ifExpr
+        case 2: return .whenExpr
+        case 3: return .tryExpr
+        case 4: return .callExpr
+        default: return nil
+        }
+    }
+
     func resolveStatementKind(_ candidate: SyntaxKind, children: [SyntaxChild]) -> SyntaxKind {
+        if let leanResult = leanResolveStatementKind(candidate, children: children) {
+            return leanResult
+        }
         switch candidate {
         case .ifExpr, .whenExpr, .tryExpr:
             return candidate
