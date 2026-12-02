@@ -535,7 +535,9 @@ extension DataFlowSemaPhase {
         }
 
         for annotation in decl.annotations {
-            guard let site = annotationUsageSite(for: annotation, on: decl, ownerSymbol: ownerSymbol) else {
+            guard let site = annotationUsageSite(
+                for: annotation, on: decl, ownerSymbol: ownerSymbol, diagnostics: diagnostics
+            ) else {
                 continue
             }
             validateAnnotationTarget(
@@ -1309,43 +1311,41 @@ extension DataFlowSemaPhase {
     private func annotationUsageSite(
         for annotation: AnnotationNode,
         on decl: Decl,
-        ownerSymbol: SemanticSymbol?
+        ownerSymbol: SemanticSymbol?,
+        diagnostics: DiagnosticEngine
     ) -> AnnotationUsageSite? {
-        let useSiteTarget = annotation.useSiteTarget?.lowercased()
+        if let target = annotation.useSiteTarget {
+            let category: LeanParser.AnnotationDeclCategory = switch decl {
+            case .classDecl, .interfaceDecl, .objectDecl: .classLike
+            case .funDecl: .function
+            case .propertyDecl: .property
+            case .typeAliasDecl: .typeAlias
+            case .enumEntryDecl: .enumEntry
+            }
+            switch LeanParser.explicitAnnotationUsageSite(
+                target, on: category, diagnostics: diagnostics,
+                at: annotation.constructionTokens?.first?.range ?? decl.range
+            ) {
+            case .property: return .property(explicitUseSiteTarget: true)
+            case .field: return .field
+            case .delegate: return .delegate
+            case .getter: return .getter
+            case .setter: return .setter
+            case .extensionReceiver: return .extensionReceiver
+            case nil: return nil
+            }
+        }
+
         switch decl {
         case .classDecl, .interfaceDecl, .objectDecl:
-            guard useSiteTarget == nil else {
-                return nil
-            }
             return .classLike(ownerSymbol?.kind ?? fallbackClassLikeKind(for: decl))
         case .funDecl:
-            if useSiteTarget == "receiver" { return .extensionReceiver }
-            guard useSiteTarget == nil else { return nil }
             return .function
         case .propertyDecl:
-            switch useSiteTarget {
-            case nil:
-                return .property(explicitUseSiteTarget: false)
-            case "property":
-                return .property(explicitUseSiteTarget: true)
-            case "field":
-                return .field
-            case "delegate":
-                return .delegate
-            case "get":
-                return .getter
-            case "set":
-                return .setter
-            default:
-                return nil
-            }
+            return .property(explicitUseSiteTarget: false)
         case .typeAliasDecl:
-            guard useSiteTarget == nil else {
-                return nil
-            }
             return .typeAlias
         case .enumEntryDecl:
-            guard useSiteTarget == nil else { return nil }
             return .enumEntry
         }
     }
