@@ -95,11 +95,10 @@ extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_WhenCoverageFFI(uint8_t builtin, lean_object *world);
-
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
 extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
+extern lean_object *initialize_ParserProofs_Runtime_WhenCoverageFFI(uint8_t builtin, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -230,11 +229,10 @@ typedef struct {
     size_t written;
     int invalid;
 } leb128_output;
-extern lean_object *kswiftk_lean_when_coverage_from_lists(lean_object *candidates, lean_object *covered,
-                                                          uint8_t has_else, lean_object *world);
-
 extern lean_object *kswiftk_lean_lambda_parameter_ranges(size_t context, size_t count,
                                                         uint8_t preserve_empty, lean_object *world);
+extern lean_object *kswiftk_lean_when_coverage_from_lists(lean_object *candidates, lean_object *covered,
+                                                          uint8_t has_else, lean_object *world);
 
 static pthread_key_t thread_key;
 
@@ -565,6 +563,14 @@ int kswiftk_lean_parser_init(void) {
     return ok;
 }
 
+uint32_t kswiftk_lean_parser_jvm_numeric_conversion(uint8_t source, uint8_t target) {
+    return prepare_thread() ? kswiftk_lean_jvm_numeric_conversion(source, target) : UINT32_MAX;
+}
+
+uint8_t kswiftk_lean_parser_jvm_narrowing_opcode(uint8_t kind) {
+    return prepare_thread() ? kswiftk_lean_jvm_narrowing_opcode(kind) : UINT8_MAX;
+}
+
 static lean_object *nat_list_from_uint64(const uint64_t *values, size_t count) {
     lean_object *list = lean_box(0);
     for (size_t index = count; index > 0; --index) {
@@ -596,14 +602,6 @@ int32_t kswiftk_lean_parser_when_coverage(const uint64_t *candidates, size_t can
     uint64_t exhaustive = lean_unbox_uint64(lean_io_result_get_value(result));
     lean_dec_ref(result);
     return exhaustive <= 1 ? (int32_t)exhaustive : -1;
-}
-
-uint32_t kswiftk_lean_parser_jvm_numeric_conversion(uint8_t source, uint8_t target) {
-    return prepare_thread() ? kswiftk_lean_jvm_numeric_conversion(source, target) : UINT32_MAX;
-}
-
-uint8_t kswiftk_lean_parser_jvm_narrowing_opcode(uint8_t kind) {
-    return prepare_thread() ? kswiftk_lean_jvm_narrowing_opcode(kind) : UINT8_MAX;
 }
 
 // Status: 0 = no value, 1 = value written, 2 = Lean thread unavailable.
