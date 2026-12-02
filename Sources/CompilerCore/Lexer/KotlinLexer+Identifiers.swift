@@ -7,7 +7,7 @@ extension KotlinLexer {
         return swiftTemplateIdentifierScalarByteLength(at: position, isStart: isStart)
     }
 
-    private func swiftTemplateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
+    func swiftTemplateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
         guard position < byteCount() else { return nil }
         let firstByte = byte(at: position)
         if firstByte < 0x80 {
@@ -44,7 +44,7 @@ extension KotlinLexer {
         return Token(kind: .identifier(interner.intern(name)), range: makeRange(start: start, end: cursor), leadingTrivia: leadingTrivia)
     }
 
-    private func swiftTemplateIdentifierWidth(at start: Int) -> Int {
+    func swiftTemplateIdentifierWidth(at start: Int) -> Int {
         guard swiftTemplateIdentifierScalarByteLength(at: start, isStart: true) != nil else { return 0 }
         var cursor = start
         while let width = swiftTemplateIdentifierScalarByteLength(at: cursor, isStart: false) {

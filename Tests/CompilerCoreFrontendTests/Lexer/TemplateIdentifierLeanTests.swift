@@ -32,6 +32,27 @@ struct TemplateIdentifierLeanTests {
         #expect(LeanParser.templateIdentifierWidth(in: longName, at: 0, mode: .name) == longName.count)
     }
 
+    @Test
+    func swiftFallbackMatchesLeanWidths() throws {
+        let inputs: [[UInt8]] = [
+            Array("_0é漢𐐀\u{0301}٣·😀x".utf8), Array("\u{0301}a".utf8), Array("9a".utf8), Array("😀".utf8),
+            [0xF0, 0x90, 0x24, 0x61], [0xE2, 0x82], [0xC3], [0x61, 0xE2, 0x82, 0x0A], [0x80, 0x61],
+        ]
+        for input in inputs {
+            let data = Data(input)
+            let lexer = KotlinLexer(
+                file: FileID(rawValue: 0), source: data, interner: StringInterner(), diagnostics: DiagnosticEngine()
+            )
+            let name = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
+            #expect(lexer.swiftTemplateIdentifierWidth(at: 0) == name, "\(input)")
+            for (isStart, mode) in [(true, LeanParser.TemplateIdentifierScan.startScalar), (false, .continuationScalar)] {
+                let lean = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: mode))
+                #expect(lexer.swiftTemplateIdentifierScalarByteLength(at: 0, isStart: isStart) == (lean > 0 ? lean : nil),
+                        "\(input) isStart: \(isStart)")
+            }
+        }
+    }
+
     @Test(arguments: [false, true], [1, 2])
     func stringsKeepTheirTokenKindsAndByteRanges(raw: Bool, dollarCount: Int) {
         let quote = raw ? "\"\"\"" : "\""

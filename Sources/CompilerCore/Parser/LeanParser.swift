@@ -872,7 +872,6 @@ enum LeanParser {
     }
 
     private static let classifyTemplateScalar: ClassifyTemplateScalar = { bytes, count in
-        // Match the lexer's UTF-8 replacement behavior for malformed input.
         let prefix = UnsafeBufferPointer(start: bytes, count: min(4, count))
         guard let scalar = String(decoding: prefix, as: UTF8.self).unicodeScalars.first else { return 0 }
         let properties = scalar.properties
