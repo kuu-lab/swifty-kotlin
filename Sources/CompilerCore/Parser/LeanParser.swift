@@ -1918,6 +1918,10 @@ enum LeanParser {
         lookahead(parser, offset: 0, operation: .labelStart, reader: readLabelToken) == 1
     }
 
+    static func isLabelStart(_ parser: KotlinParser, atOffset offset: Int) -> Bool {
+        lookahead(parser, offset: offset, operation: .labelStart, reader: readLabelToken) == 1
+    }
+
     static func isLoopStart(_ parser: KotlinParser, kind: TokenKind) -> Bool {
         lookahead(parser, offset: 0, operation: .loopStart, argument: UInt(syntaxPolicyTokenCode(kind).rawValue)) == 1
     }
