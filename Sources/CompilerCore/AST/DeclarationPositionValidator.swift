@@ -372,34 +372,30 @@ struct DeclarationPositionValidator {
     }
 
     private func validateAccessorVisibility(_ decl: PropertyDecl, declID: DeclID) {
+        let getterVisibility = decl.getter?.visibility
+        let setterVisibility = decl.setter?.visibility
+        guard getterVisibility != nil || setterVisibility != nil else { return }
+
         let effectiveVisibility: Visibility?
         if decl.modifiers.contains(.override),
-           decl.modifiers.isDisjoint(with: Self.visibilityModifierMask)
+           decl.modifiers.isDisjoint(with: LeanDeclarationVisibility.modifierMask)
         {
             effectiveVisibility = inheritedPropertyVisibility?(declID)
         } else {
             effectiveVisibility = Visibility(modifiers: decl.modifiers)
         }
 
-        if let getter = decl.getter, let getterVisibility = getter.visibility {
-            let differs: Bool
-            if let effectiveVisibility {
-                differs = getterVisibility != effectiveVisibility
-            } else {
-                differs = getterVisibility == .private
-            }
-            if differs {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0476",
-                    "getter visibility must be the same as property visibility.",
-                    range: getter.range
-                )
-            }
+        let violations = LeanDeclarationVisibility.accessorViolations(
+            property: effectiveVisibility, getter: getterVisibility, setter: setterVisibility
+        )
+        if violations.getter, let getter = decl.getter {
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0476",
+                "getter visibility must be the same as property visibility.",
+                range: getter.range
+            )
         }
-        if let setter = decl.setter, let setterVisibility = setter.visibility,
-           let effectiveVisibility,
-           !Self.isNotMorePermissive(setterVisibility, than: effectiveVisibility)
-        {
+        if violations.setter, let setter = decl.setter {
             diagnostics?.error(
                 "KSWIFTK-SEMA-0477",
                 "setter visibility cannot be more permissive than property visibility.",
@@ -407,14 +403,6 @@ struct DeclarationPositionValidator {
             )
         }
     }
-
-    private static func isNotMorePermissive(_ accessor: Visibility, than property: Visibility) -> Bool {
-        accessor == property || accessor == .private || property == .public
-    }
-
-    private static let visibilityModifierMask: Modifiers = [
-        .private, .internal, .protected, .public,
-    ]
 
     private func isImplicitlyAbstractInterfaceProperty(_ decl: PropertyDecl) -> Bool {
         decl.initializer == nil && decl.getter == nil && decl.setter == nil
@@ -1356,20 +1344,6 @@ struct DeclarationPositionValidator {
         }
     }
 
-    @discardableResult
-    private func emitIncompatiblePairs(
-        _ modifiers: Modifiers,
-        pairs: [(Modifiers, String, Modifiers, String)],
-        invalidModifiers: Modifiers = [],
-        range: SourceRange
-    ) -> Modifiers {
-        let plan = incompatiblePairEmissions(
-            modifiers, pairs: pairs, invalidModifiers: invalidModifiers
-        )
-        emitPairConflicts(plan.emissions, range: range)
-        return plan.covered
-    }
-
     private func incompatiblePairEmissions(
         _ modifiers: Modifiers,
         pairs: [(Modifiers, String, Modifiers, String)],
@@ -1413,18 +1387,9 @@ struct DeclarationPositionValidator {
 
     @discardableResult
     private func validateVisibilityModifierConflicts(_ modifiers: Modifiers, range: SourceRange) -> Modifiers {
-        emitIncompatiblePairs(
-            modifiers,
-            pairs: [
-                (.private, "private", .public, "public"),
-                (.private, "private", .internal, "internal"),
-                (.private, "private", .protected, "protected"),
-                (.public, "public", .internal, "internal"),
-                (.public, "public", .protected, "protected"),
-                (.internal, "internal", .protected, "protected"),
-            ],
-            range: range
-        )
+        let plan = LeanDeclarationVisibility.modifierPlan(modifiers)
+        emitPairConflicts(plan.emissions, range: range)
+        return plan.covered
     }
 
     private func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {

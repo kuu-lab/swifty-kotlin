@@ -47,7 +47,7 @@ let package = Package(
         .target(
             name: "LeanParserSourceInputs",
             path: "Sources/LeanParser",
-            exclude: ["Bridge.c", "lakefile.toml", "lake-manifest.json", "lean-toolchain"],
+            exclude: ["Bridge.c", "Bridge", "BridgeSupport.h", "lakefile.toml", "lake-manifest.json", "lean-toolchain"],
             resources: [.copy("ParserProofs")]
         ),
         .target(
