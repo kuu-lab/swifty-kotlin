@@ -30,17 +30,11 @@ struct SignatureClassRefsPlannerTests {
             "Lcom/foo/Outer<Ljava/lang/String;>.Thing<Lcom/foo/Container.Nested;>;",
             "Lcom/foo/Outer<TT;>.Inner;",
         ]
-        var checked = 0
         for input in inputs {
             let lean = LeanSignatureClassRefsPlanner.classReferences(in: input)
             let legacy = LeanSignatureClassRefsPlanner.fallbackClassReferences(in: input)
-            if let lean, lean == legacy {
-                checked += 1
-            } else {
-                Issue.record("mismatch at \(input): lean=\(String(describing: lean)) legacy=\(legacy)")
-            }
+            #expect(lean == legacy, "signature: \(input)")
         }
-        #expect(checked == inputs.count)
     }
 
     @Test("type variable names are never reported as class references")
