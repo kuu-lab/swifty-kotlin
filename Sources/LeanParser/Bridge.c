@@ -11,6 +11,7 @@ typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
 typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
 typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
+typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -22,6 +23,7 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
+    write_local_destructuring_fn write_local_destructuring;
 } parser_callbacks;
 
 typedef struct {
@@ -59,10 +61,17 @@ extern lean_object *initialize_ParserProofs_Runtime_WasmBranchDepth(uint8_t buil
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_branch_depth(size_t context, size_t count, uint32_t target);
 extern lean_object *initialize_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_local_destructuring(size_t context, size_t count, size_t after_keyword,
+                                                    uint8_t bare_full_form, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_declaration_visibility(uint8_t modifiers);
+extern uint8_t kswiftk_lean_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter);
 extern lean_object *initialize_ParserProofs_Runtime_SymbolRecognitionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_LexerTriviaFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
@@ -84,6 +93,7 @@ extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uin
 extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassReadPlanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_IntegerNarrowingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
@@ -98,6 +108,11 @@ extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, l
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
 extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
+extern lean_object *initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
+                                               size_t capacity, lean_object *world);
+extern lean_object *kswiftk_lean_jvm_mutf8_decode(size_t input, size_t count, size_t output,
+                                               size_t capacity, lean_object *world);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -116,6 +131,8 @@ extern lean_object *kswiftk_lean_type_arguments(size_t context, size_t count, si
 extern lean_object *kswiftk_lean_genuine_declaration(size_t context, size_t count, size_t start,
                                                     uint8_t mode, uint32_t work_limit,
                                                     lean_object *world);
+extern lean_object *kswiftk_lean_block_dispatch(size_t context, size_t count, size_t start,
+                                                uint8_t flags, uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_parse_file(size_t context, size_t count, size_t start,
                                            uint32_t work_limit, lean_object *world);
 extern lean_object *kswiftk_lean_property_accessor(size_t context, size_t count, size_t start,
@@ -131,6 +148,7 @@ extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_
                                                            uint8_t fifth, uint8_t count);
 extern lean_object *initialize_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_identifier_recognition_from_bytes(size_t source, size_t count);
+extern uint64_t kswiftk_lean_lexer_trivia_scan(size_t base, size_t count, size_t start);
 extern lean_object *kswiftk_lean_stackmap_frames_compute(size_t context, uint64_t count,
                                                         lean_object *world);
 
@@ -161,8 +179,14 @@ extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_KIRLabelVerificationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kir_label_verify_compute(size_t context, uint64_t input_count,
                                                           lean_object *world);
+
+extern lean_object *initialize_ParserProofs_Runtime_ConstructorDelegationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_constructor_delegation_compute(size_t context, uint64_t count,
+                                                                uint8_t has_primary_syntax, uint8_t has_superclass,
+                                                                lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ProjectionCompositionFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_OverrideVisibilityFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
@@ -200,8 +224,9 @@ extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count);
+extern lean_object *initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
+extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
@@ -210,6 +235,9 @@ extern lean_object *initialize_ParserProofs_MethodDescriptor(uint8_t builtin, le
 extern lean_object *kswiftk_lean_method_descriptor_ends(lean_obj_arg bytes);
 extern lean_object *initialize_ParserProofs_Runtime_DeflateHuffmanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_deflate_huffman_compute(lean_object *lengths);
+extern lean_object *initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_wasm_control_flow_intervals_compute(size_t context, uint64_t input_count,
+                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_KotlinMetadataFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kotlin_metadata_compute(size_t input, size_t count,
@@ -253,6 +281,78 @@ static bool prepare_thread(void) {
     return false;
 }
 
+typedef enum {
+    LEAN_BATCH_OK = 0,
+    LEAN_BATCH_UNSUPPORTED_VERSION = 1,
+    LEAN_BATCH_INVALID_BUFFER = 2,
+    LEAN_BATCH_INPUT_OUT_OF_BOUNDS = 3,
+    LEAN_BATCH_OUTPUT_TOO_SMALL = 4,
+    LEAN_BATCH_LEAN_FAILURE = 5,
+    LEAN_BATCH_RUNTIME_UNAVAILABLE = 6,
+} lean_batch_status;
+
+enum { LEAN_BATCH_VERSION = 1 };
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t output_capacity;
+    size_t written;
+    lean_batch_status status;
+} lean_batch_io;
+
+typedef lean_object *(*lean_batch_compute)(size_t, size_t, lean_object *);
+
+static lean_object *batch_error(lean_batch_io *io, lean_batch_status status, const char *message) {
+    if (io->status == LEAN_BATCH_OK) {
+        io->status = status;
+    }
+    return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(message)));
+}
+
+lean_object *kswiftk_lean_batch_read(size_t context, size_t index, lean_object *world) {
+    (void)world;
+    lean_batch_io *io = (lean_batch_io *)context;
+    if (index >= io->input_count) {
+        return batch_error(io, LEAN_BATCH_INPUT_OUT_OF_BOUNDS, "Lean batch input index out of bounds");
+    }
+    return lean_io_result_mk_ok(lean_box_uint64(io->input[index]));
+}
+
+lean_object *kswiftk_lean_batch_append(size_t context, uint64_t value, lean_object *world) {
+    (void)world;
+    lean_batch_io *io = (lean_batch_io *)context;
+    if (io->written >= io->output_capacity) {
+        return batch_error(io, LEAN_BATCH_OUTPUT_TOO_SMALL, "Lean batch output buffer too small");
+    }
+    io->output[io->written++] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static int32_t run_lean_batch(uint32_t version, const uint64_t *input, size_t input_count,
+                              uint64_t *output, size_t output_capacity, size_t *written_count,
+                              lean_batch_compute compute) {
+    if (written_count == NULL) return LEAN_BATCH_INVALID_BUFFER;
+    *written_count = 0;
+    if (version != LEAN_BATCH_VERSION) return LEAN_BATCH_UNSUPPORTED_VERSION;
+    if ((input == NULL && input_count != 0) || (output == NULL && output_capacity != 0) ||
+        input_count > SIZE_MAX / sizeof(*input) || output_capacity > SIZE_MAX / sizeof(*output)) {
+        return LEAN_BATCH_INVALID_BUFFER;
+    }
+    if (!prepare_thread()) return LEAN_BATCH_RUNTIME_UNAVAILABLE;
+
+    lean_batch_io io = {.input = input, .input_count = input_count, .output = output,
+                        .output_capacity = output_capacity, .written = 0, .status = LEAN_BATCH_OK};
+    lean_object *result = compute((size_t)&io, input_count, lean_io_mk_world());
+    bool success = lean_io_result_is_ok(result);
+    lean_dec_ref(result);
+    if (io.status != LEAN_BATCH_OK) return io.status;
+    if (!success) return LEAN_BATCH_LEAN_FAILURE;
+    *written_count = io.written;
+    return LEAN_BATCH_OK;
+}
+
 int kswiftk_lean_parser_init(void) {
     lean_initialize_runtime_module();
     if (pthread_key_create(&thread_key, finalize_thread) != 0) {
@@ -267,6 +367,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *string_literal_scan_result = initialize_ParserProofs_Runtime_StringLiteralScanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(string_literal_scan_result);
     lean_dec_ref(string_literal_scan_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *visibility_result = initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(visibility_result);
+    lean_dec_ref(visibility_result);
     if (!ok) {
         return 0;
     }
@@ -286,6 +392,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *wasm_branch_depth_result = initialize_ParserProofs_Runtime_WasmBranchDepth(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(wasm_branch_depth_result);
     lean_dec_ref(wasm_branch_depth_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *trivia_result = initialize_ParserProofs_Runtime_LexerTriviaFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(trivia_result);
+    lean_dec_ref(trivia_result);
     if (!ok) {
         return 0;
     }
@@ -346,6 +458,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *mutf8_result = initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(mutf8_result);
+    lean_dec_ref(mutf8_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *control_flow_result = initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(control_flow_result);
     lean_dec_ref(control_flow_result);
@@ -356,6 +474,12 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(reachability_result);
     lean_dec_ref(reachability_result);
 
+    if (!ok) {
+        return 0;
+    }
+    lean_object *constructor_delegation_result = initialize_ParserProofs_Runtime_ConstructorDelegationFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(constructor_delegation_result);
+    lean_dec_ref(constructor_delegation_result);
     if (!ok) {
         return 0;
     }
@@ -381,6 +505,13 @@ int kswiftk_lean_parser_init(void) {
     lean_object *projection_composition_result = initialize_ParserProofs_Runtime_ProjectionCompositionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(projection_composition_result);
     lean_dec_ref(projection_composition_result);
+    if (!ok) {
+        return 0;
+    }
+
+    lean_object *override_visibility_result = initialize_ParserProofs_Runtime_OverrideVisibilityFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(override_visibility_result);
+    lean_dec_ref(override_visibility_result);
     if (!ok) {
         return 0;
     }
@@ -469,6 +600,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *annotation_use_site_result = initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(annotation_use_site_result);
+    lean_dec_ref(annotation_use_site_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *override_default_provider_result = initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(override_default_provider_result);
     lean_dec_ref(override_default_provider_result);
@@ -497,6 +634,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
+    lean_object *wasm_intervals_result = initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(wasm_intervals_result);
+    lean_dec_ref(wasm_intervals_result);
+    if (!ok) {
+        return 0;
+    }
     lean_object *signature_class_refs_result = initialize_ParserProofs_Runtime_SignatureClassRefsFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(signature_class_refs_result);
     lean_dec_ref(signature_class_refs_result);
@@ -518,6 +661,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *kotlin_metadata_result = initialize_ParserProofs_Runtime_KotlinMetadataFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(kotlin_metadata_result);
     lean_dec_ref(kotlin_metadata_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *local_destructuring_result = initialize_ParserProofs_Runtime_LocalDestructuringFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(local_destructuring_result);
+    lean_dec_ref(local_destructuring_result);
     if (!ok) {
         return 0;
     }
@@ -562,6 +711,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *integer_arithmetic_result = initialize_ParserProofs_Runtime_ConstantIntegerArithmeticFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(integer_arithmetic_result);
     lean_dec_ref(integer_arithmetic_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *integer_narrowing_result = initialize_ParserProofs_Runtime_IntegerNarrowingFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(integer_narrowing_result);
+    lean_dec_ref(integer_narrowing_result);
     lean_io_mark_end_initialization();
     return ok;
 }
@@ -696,6 +851,16 @@ uint64_t kswiftk_lean_coroutine_liveness(
         (size_t)&callbacks, instruction_count, variable_count, lean_io_mk_world()));
 }
 
+uint64_t kswiftk_lean_parser_declaration_visibility(uint8_t modifiers) {
+    if (!prepare_thread()) return UINT64_MAX;
+    return kswiftk_lean_declaration_visibility(modifiers);
+}
+
+uint8_t kswiftk_lean_parser_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter) {
+    if (!prepare_thread()) return UINT8_MAX;
+    return kswiftk_lean_accessor_visibility(property, getter, setter);
+}
+
 uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
                                                uint8_t third, uint8_t fourth,
                                                uint8_t fifth, uint8_t count) {
@@ -718,6 +883,17 @@ uint64_t kswiftk_lean_parser_identifier_recognition(const uint8_t *source, size_
         return 0;
     }
     return kswiftk_lean_identifier_recognition_from_bytes((size_t)source, count);
+}
+
+uint8_t kswiftk_lean_lexer_trivia_byte(size_t base, size_t count, size_t index) {
+    return index < count ? ((const uint8_t *)base)[index] : 0;
+}
+
+uint64_t kswiftk_lean_parser_lexer_trivia(const uint8_t *bytes, size_t count, size_t start) {
+    if (bytes == NULL || start >= count || count > (UINT64_MAX >> 3) || !prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_lexer_trivia_scan((size_t)bytes, count, start);
 }
 
 uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {
@@ -819,6 +995,41 @@ uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
         return UINT64_MAX;
     }
     return encoded;
+}
+
+typedef struct {
+    const uint8_t *kinds;
+    uint8_t *diagnostics;
+    size_t count;
+    size_t written;
+} constructor_delegation_io;
+
+uint8_t kswiftk_lean_constructor_delegation_read_kind(size_t context, uint64_t index) {
+    const constructor_delegation_io *io = (const constructor_delegation_io *)context;
+    return index < io->count ? io->kinds[index] : 0;
+}
+
+lean_object *kswiftk_lean_constructor_delegation_write_diagnostic(
+    size_t context, uint8_t diagnostic, lean_object *world) {
+    (void)world;
+    constructor_delegation_io *io = (constructor_delegation_io *)context;
+    if (io->written < io->count) {
+        io->diagnostics[io->written] = diagnostic;
+    }
+    io->written += 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+int kswiftk_lean_parser_constructor_delegation(const uint8_t *kinds, size_t count,
+                                               uint8_t has_primary_syntax, uint8_t has_superclass,
+                                               uint8_t *diagnostics) {
+    if (!prepare_thread() || (count != 0 && (!kinds || !diagnostics))) {
+        return 0;
+    }
+    constructor_delegation_io io = {.kinds = kinds, .diagnostics = diagnostics, .count = count, .written = 0};
+    uint64_t reported = unpack_scan_result(kswiftk_lean_constructor_delegation_compute(
+        (size_t)&io, count, has_primary_syntax, has_superclass, lean_io_mk_world()));
+    return reported != UINT64_MAX && reported == count && io.written == count;
 }
 
 uint64_t kswiftk_lean_stackmap_read_pc(size_t context, uint64_t index) {
@@ -958,6 +1169,46 @@ uint64_t kswiftk_lean_parser_wasm_static_data_finish(uint64_t cursor) {
     return prepare_thread() ? kswiftk_lean_wasm_static_data_finish(cursor) : UINT64_MAX;
 }
 
+uint8_t kswiftk_lean_jvm_mutf8_read_byte(size_t input, size_t index) {
+    return ((const uint8_t *)input)[index];
+}
+
+uint16_t kswiftk_lean_jvm_mutf8_read_unit(size_t input, size_t index) {
+    return ((const uint16_t *)input)[index];
+}
+
+lean_object *kswiftk_lean_jvm_mutf8_write_byte(size_t output, size_t index, uint8_t value,
+                                            lean_object *world) {
+    (void)world;
+    ((uint8_t *)output)[index] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+lean_object *kswiftk_lean_jvm_mutf8_write_unit(size_t output, size_t index, uint16_t value,
+                                            lean_object *world) {
+    (void)world;
+    ((uint16_t *)output)[index] = value;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_jvm_mutf8_encode(const uint16_t *input, size_t count,
+                                            uint8_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return unpack_scan_result(kswiftk_lean_jvm_mutf8_encode(
+        (size_t)input, count, (size_t)output, capacity, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_jvm_mutf8_decode(const uint8_t *input, size_t count,
+                                            uint16_t *output, size_t capacity) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return unpack_scan_result(kswiftk_lean_jvm_mutf8_decode(
+        (size_t)input, count, (size_t)output, capacity, lean_io_mk_world()));
+}
+
 
 typedef struct {
     const uint64_t *input;
@@ -1023,6 +1274,11 @@ uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_c
 uint64_t kswiftk_lean_parser_kir_label_verify(const uint64_t *input, size_t input_count,
                                               uint64_t *output, size_t capacity) {
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_label_verify_compute);
+}
+
+uint64_t kswiftk_lean_parser_wasm_control_flow_intervals(const uint64_t *input, size_t input_count,
+                                                       uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_wasm_control_flow_intervals_compute);
 }
 
 typedef struct {
@@ -1398,6 +1654,25 @@ uint64_t kswiftk_lean_parser_scan_string_literal(void *state, read_string_token_
     return kswiftk_lean_string_literal_scan((size_t)&callbacks, count, start, delimiter);
 }
 
+lean_object *kswiftk_lean_write_local_destructuring(size_t context, size_t first, size_t second,
+                                                  size_t third, lean_object *world) {
+    (void)world;
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    callbacks->write_local_destructuring(callbacks->state, first, second, third);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_local_destructuring(void *state, read_token_fn read_token,
+                                                write_local_destructuring_fn write_row, size_t count,
+                                                size_t after_keyword, uint8_t bare_full_form) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token, .write_local_destructuring = write_row};
+    return unpack_scan_result(kswiftk_lean_local_destructuring((size_t)&callbacks, count, after_keyword,
+                                                            bare_full_form, lean_io_mk_world()));
+}
+
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,
                                        size_t start, uint8_t operation, size_t argument) {
     if (!prepare_thread()) {
@@ -1460,6 +1735,19 @@ uint64_t kswiftk_lean_parser_declaration_prefix(void *state, read_token_fn read_
     };
     return unpack_scan_result(kswiftk_lean_genuine_declaration((size_t)&callbacks, count, start,
                                                              mode, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_block_dispatch(void *state, read_token_fn read_token,
+                                            record_cache_fn record_cache, report_budget_fn report_budget,
+                                            size_t count, size_t start, uint8_t flags, uint32_t work_limit) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {
+        .state = state, .read_token = read_token, .record_cache = record_cache, .report_budget = report_budget
+    };
+    return unpack_scan_result(kswiftk_lean_block_dispatch((size_t)&callbacks, count, start,
+                                                          flags, work_limit, lean_io_mk_world()));
 }
 
 uint64_t kswiftk_lean_parser_annotation_prefix(void *state, read_token_fn read_token,
@@ -1643,50 +1931,18 @@ uint64_t kswiftk_lean_parser_select_overload(size_t candidate_count, const void 
     return kswiftk_lean_overload_selection_compute((size_t)&callbacks, candidate_count);
 }
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} override_default_provider_io;
-
-uint64_t kswiftk_lean_override_default_provider_read_input(size_t context, uint64_t index) {
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return 0;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_override_default_provider_write_output(size_t context, uint64_t index,
-                                                                 uint64_t value, lean_object *world) {
-    (void)world;
-    override_default_provider_io *io = (override_default_provider_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-        return lean_io_result_mk_ok(lean_box(0));
-    }
-    io->output[index] = value;
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
+int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,
+                                                     uint64_t *output, size_t capacity, size_t *written_count) {
+    return run_lean_batch(version, input, input_count, output, capacity, written_count,
+                          kswiftk_lean_override_default_provider_compute);
 }
 
 uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, size_t input_count,
                                                        uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    override_default_provider_io io = {.input = input, .input_count = input_count, .output = output,
-                                       .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_override_default_provider_compute((size_t)&io, input_count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
-        return UINT64_MAX;
-    }
-    return encoded;
+    size_t written_count;
+    int32_t status = kswiftk_lean_batch_override_default_provider(
+        LEAN_BATCH_VERSION, input, input_count, output, capacity, &written_count);
+    return status == LEAN_BATCH_OK ? written_count : UINT64_MAX;
 }
 
 typedef struct {
