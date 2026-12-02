@@ -67,6 +67,7 @@ extension BuildASTPhase {
         let typeParams = applyWhereClauses(rawTypeParams, whereClauses: whereClauses)
         let modifiers = declarationModifiers(from: nodeID, in: arena)
         let annotations = declarationAnnotations(from: nodeID, in: arena, interner: interner)
+        let constructorHeader = primaryConstructorHeader(from: nodeID, in: arena, interner: interner)
         let initBlocks = declarationInitBlocks(from: nodeID, in: arena, interner: interner, astArena: astArena)
         return ClassDecl(
             range: node.range,
@@ -76,10 +77,8 @@ extension BuildASTPhase {
             isInner: modifiers.contains(.inner),
             typeParams: typeParams,
             primaryConstructorParams: primaryConstructorParams,
-            primaryConstructorModifiers: declarationPrimaryConstructorModifiers(
-                from: nodeID, in: arena, interner: interner
-            ),
-            primaryConstructorAnnotations: declarationPrimaryConstructorAnnotations(from: nodeID, in: arena, interner: interner),
+            primaryConstructorModifiers: constructorHeader.modifiers,
+            primaryConstructorAnnotations: constructorHeader.annotations,
             hasPrimaryConstructorSyntax: declarationHasPrimaryConstructorSyntax(
                 from: nodeID, in: arena, interner: interner
             ),
@@ -106,79 +105,25 @@ extension BuildASTPhase {
         )
     }
 
-    private struct PrimaryConstructorHeaderScan {
-        var annotations: [AnnotationNode] = []
-        var modifiers: Modifiers = []
-        var sawConstructorKeyword = false
-    }
-
-    private func scanPrimaryConstructorHeader(
-        classIndex: Int, in tokens: [Token], interner: StringInterner
-    ) -> PrimaryConstructorHeaderScan {
-        var scan = PrimaryConstructorHeaderScan()
-        var index = classIndex + 1
-        var sawClassName = false
-        var depth = BracketDepth()
-        while index < tokens.count {
-            let token = tokens[index]
-            if !sawClassName {
-                if case .identifier = token.kind {
-                    sawClassName = true
-                } else if case .backtickedIdentifier = token.kind {
-                    sawClassName = true
-                }
-                index += 1
-                continue
-            }
-            if depth.isAtTopLevel {
-                switch token.kind {
-                case .keyword(.constructor), .softKeyword(.constructor):
-                    scan.sawConstructorKeyword = true
-                    return scan
-                case .symbol(.lParen), .symbol(.colon), .symbol(.lBrace):
-                    return scan
-                case .symbol(.at):
-                    if let parsed = AnnotationParsingSupport.parseAnnotation(
-                        from: tokens, start: index, interner: interner, allowUseSiteTarget: false
-                    ) {
-                        scan.annotations.append(parsed.annotation)
-                        index = parsed.nextIndex
-                    } else {
-                        index += 1
-                    }
-                    continue
-                default:
-                    break
-                }
-                if let modifier = modifier(from: token) {
-                    scan.modifiers.insert(modifier)
-                }
-            }
-            depth.track(token.kind)
-            index += 1
-        }
-        return scan
-    }
-
-    private func declarationPrimaryConstructorAnnotations(
+    private func primaryConstructorHeader(
         from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner
-    ) -> [AnnotationNode] {
+    ) -> (modifiers: Modifiers, annotations: [AnnotationNode]) {
         let tokens = collectTokens(from: nodeID, in: arena)
-        guard let classIndex = classDeclarationKeywordIndex(in: tokens) else {
-            return []
+        guard let classIndex = classDeclarationKeywordIndex(in: tokens),
+              let scan = LeanParser.scanPrimaryConstructorHeader(
+                  tokens, afterClassAt: classIndex, interner: interner, diagnostics: diagnostics
+              )
+        else {
+            return ([], [])
         }
-        return scanPrimaryConstructorHeader(classIndex: classIndex, in: tokens, interner: interner).annotations
-    }
-
-    private func declarationPrimaryConstructorModifiers(
-        from nodeID: NodeID, in arena: SyntaxArena, interner: StringInterner
-    ) -> Modifiers {
-        let tokens = collectTokens(from: nodeID, in: arena)
-        guard let classIndex = classDeclarationKeywordIndex(in: tokens) else {
-            return []
+        let annotations = scan.annotations.map {
+            AnnotationParsingSupport.makePrimaryConstructorAnnotation(from: tokens, range: $0, interner: interner)
         }
-        let scan = scanPrimaryConstructorHeader(classIndex: classIndex, in: tokens, interner: interner)
-        return scan.sawConstructorKeyword ? scan.modifiers : []
+        let stop = scan.stopIndex < tokens.count ? tokens[scan.stopIndex].kind : nil
+        let modifiers = stop == .keyword(.constructor) || stop == .softKeyword(.constructor)
+            ? Modifiers(scan.modifierIndices.compactMap { modifier(from: tokens[$0]) })
+            : []
+        return (modifiers, annotations)
     }
 
     private func declarationHasPrimaryConstructorSyntax(

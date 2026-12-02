@@ -69,28 +69,38 @@ package enum KlibChunkIO {
         guard count <= (limit - position) / (usesVarint ? 1 : 4) else {
             throw KlibFormatError.corruptChunk("element count exceeds table header size")
         }
-        var offsets = [Int](repeating: 0, count: count + 1)
-        for i in 0 ..< count {
-            let size: Int
-            if usesVarint {
-                let (value, next) = try readUVarint(bytes, at: position, end: limit)
-                size = Int(value)
-                position = next
-            } else {
-                size = try Int(readInt32(bytes, at: position))
-                position += 4
+        var sizes: [Int] = []
+        sizes.reserveCapacity(count)
+        var sizeReadError: (any Error)?
+        do {
+            for _ in 0 ..< count {
+                if usesVarint {
+                    let (value, next) = try readUVarint(bytes, at: position, end: limit)
+                    sizes.append(Int(value))
+                    position = next
+                } else {
+                    sizes.append(try Int(readInt32(bytes, at: position)))
+                    position += 4
+                }
             }
-            guard size >= 0, size <= limit - start - offsets[i] else {
-                throw KlibFormatError.corruptChunk("invalid element size \(size)")
-            }
-            offsets[i + 1] = offsets[i] + size
+        } catch {
+            // The decoded prefix can contain an invalid size that precedes this read error.
+            sizeReadError = error
         }
-        guard offsets[count] <= limit - position else {
+        switch LeanParser.klibIrIndexOffsets(
+            sizes: sizes, chunkSize: limit - start, headerSize: sizeReadError == nil ? position - start : nil
+        ) {
+        case let .offsets(offsets):
+            return offsets
+        case let .invalidSize(size):
+            throw KlibFormatError.corruptChunk("invalid element size \(size)")
+        case .incompleteSizeHeader:
+            throw sizeReadError ?? KlibFormatError.corruptChunk("incomplete size header")
+        case .truncatedPayload:
             throw KlibFormatError.corruptChunk("element data exceeds chunk size")
+        case nil:
+            throw KlibFormatError.corruptChunk("Lean IR table offset calculation unavailable")
         }
-        let headerSize = position - start
-        for i in offsets.indices { offsets[i] += headerSize }
-        return offsets
     }
 }
 
