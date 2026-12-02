@@ -165,10 +165,6 @@ import Testing
         #expect(!(bindings.isSuperCallExpr(expr)))
         bindings.markSuperCall(expr)
         #expect(bindings.isSuperCallExpr(expr))
-    }
-
-    @Test func testIsSuperCallExprReturnsFalseForUnmarked() {
-        let bindings = BindingTable()
         #expect(!(bindings.isSuperCallExpr(ExprID(rawValue: 999))))
     }
 }
