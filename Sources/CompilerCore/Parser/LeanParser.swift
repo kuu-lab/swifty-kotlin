@@ -6,99 +6,96 @@ import Glibc
 #endif
 
 enum LeanParser {
-    private typealias Initialize = @convention(c) () -> Int32
-    private typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias ReadStringToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias RecordCache = @convention(c) (UnsafeMutableRawPointer, Int, Int, UInt8) -> Void
-    private typealias ReportBudget = @convention(c) (UnsafeMutableRawPointer, Int) -> Void
-    private typealias ParseFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8) -> UInt64
-    private typealias EmitFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt) -> UInt
-    private typealias ParseFile = @convention(c) (
+    typealias Initialize = @convention(c) () -> Int32
+    typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    typealias ReadStringToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
+    typealias RecordCache = @convention(c) (UnsafeMutableRawPointer, Int, Int, UInt8) -> Void
+    typealias ReportBudget = @convention(c) (UnsafeMutableRawPointer, Int) -> Void
+    typealias ParseFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8) -> UInt64
+    typealias EmitFileItem = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt) -> UInt
+    typealias ParseFile = @convention(c) (
         UnsafeMutableRawPointer, UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         ParseFileItem, EmitFileItem, Int, Int, UInt32
     ) -> UInt64
-    private typealias CanStart = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8) -> Int32
-    private typealias FunctionParameterBoundary = @convention(c) (
+    typealias CanStart = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8) -> Int32
+    typealias FunctionParameterBoundary = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int, Int, Int
     ) -> UInt64
-    private typealias DefaultValueSeparatorScan = @convention(c) (
+    typealias DefaultValueSeparatorScan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, Int
     ) -> UInt64
-    private typealias ScanStringLiteral = @convention(c) (
+    typealias ScanStringLiteral = @convention(c) (
         UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
-    private typealias WriteLocalDestructuring = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void
-    private typealias ScanLocalDestructuring = @convention(c) (
+    typealias WriteLocalDestructuring = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void
+    typealias ScanLocalDestructuring = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, WriteLocalDestructuring, Int, Int, UInt8
     ) -> UInt64
-    private typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
-    private typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
-    private typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
-    private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
-    private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
-    private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
-    private typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
-    private typealias ScanTrivia = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt64
-    private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
-    private typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
-    private typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
-    private typealias EncodeModifiedUTF8 = @convention(c) (
+    typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
+    typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
+    typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
+    typealias ClassifyToken = @convention(c) (UInt8) -> Int32
+    typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
+    typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
+    typealias ScanTrivia = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt64
+    typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
+    typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
+    typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
+    typealias EncodeModifiedUTF8 = @convention(c) (
         UnsafePointer<UInt16>?, Int, UnsafeMutablePointer<UInt8>?, Int
     ) -> UInt64
-    private typealias DecodeModifiedUTF8 = @convention(c) (
+    typealias DecodeModifiedUTF8 = @convention(c) (
         UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
     ) -> UInt64
-    private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeConstructorDelegation = @convention(c) (
+    typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeConstructorDelegation = @convention(c) (
         UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
     ) -> Int32
-    private typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    private typealias PlaceJVMConstant = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
-    private typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias JVMNumericConversion = @convention(c) (UInt8, UInt8) -> UInt32
-    private typealias JVMNarrowingOpcode = @convention(c) (UInt8) -> UInt8
-    private typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
-    private typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    typealias PlaceJVMConstant = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
+    typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias JVMNumericConversion = @convention(c) (UInt8, UInt8) -> UInt32
+    typealias JVMNarrowingOpcode = @convention(c) (UInt8) -> UInt8
+    typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
+    typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
-    private typealias PropagateConstraintBounds = @convention(c) (
+    typealias PropagateConstraintBounds = @convention(c) (
         UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
     ) -> Int32
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
-    private typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
-    private typealias RouteAnnotationUseSite = @convention(c) (UInt8, UInt8) -> UInt8
-    private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
-    private typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    private typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
-    private typealias CompareMavenVersions = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int
-    ) -> UInt64
-    private typealias Scan = @convention(c) (
+    typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias RouteAnnotationUseSite = @convention(c) (UInt8, UInt8) -> UInt8
+    typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
+    typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
+    typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
+    typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
-    private typealias ScanAnnotationPrefix = @convention(c) (
+    typealias ScanAnnotationPrefix = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, ReportBudget, Int, Int, UInt32
     ) -> UInt64
-    private typealias FlaggedScan = @convention(c) (
+    typealias FlaggedScan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt8, UInt32
     ) -> UInt64
-    private typealias ScanGroup = @convention(c) (
+    typealias ScanGroup = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget,
         Int, Int, UInt8, UInt8, UInt8, UInt32
     ) -> UInt64
-    private typealias CoroutineLiveness = @convention(c) (
+    typealias CoroutineLiveness = @convention(c) (
         UnsafePointer<UInt>?, UnsafePointer<UInt>?,
         UnsafePointer<UInt>?, UnsafePointer<UInt>?,
         UnsafePointer<UInt>?, UnsafePointer<UInt>?,
@@ -116,39 +113,39 @@ enum LeanParser {
             }
         }
     }
-    private typealias GCRootFramePlan = @convention(c) (
+    typealias GCRootFramePlan = @convention(c) (
         UnsafePointer<UInt32>?, Int,
         UnsafePointer<UInt32>?, Int,
         UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
     ) -> UInt64
-    private typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias IntegerNarrowingPlan = @convention(c) (UInt8, UInt8) -> UInt16
-    private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
-    private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
-    private typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
-    private typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    private typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
-    private typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
-    private typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
-    private typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
+    typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
+    typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
+    typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
+    typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
+    typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
+    typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
+    typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
-    private typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
-    private typealias CalleePrimitiveAlias = @convention(c) (UInt64, UInt64) -> UInt64
+    typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
+    typealias CalleePrimitiveAlias = @convention(c) (UInt64, UInt64) -> UInt64
 
-    private typealias WasmBranchDepth = @convention(c) (
+    typealias WasmBranchDepth = @convention(c) (
         UnsafePointer<Int32>?, Int, UInt32, UnsafeMutablePointer<UInt64>?
     ) -> Int32
 
     private enum WasmBranchDepthFailure: Error {
         case runtimeUnavailable
     }
-    private typealias EmitLambdaParameterRange = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
-    private typealias ScanLambdaParameterRanges = @convention(c) (
+    typealias EmitLambdaParameterRange = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
+    typealias ScanLambdaParameterRanges = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, EmitLambdaParameterRange, Int, UInt8
     ) -> UInt64
 
@@ -160,9 +157,15 @@ enum LeanParser {
             self.tokens = tokens
         }
     }
-    private typealias CompareOverrideVisibility = @convention(c) (UInt8, UInt8) -> UInt8
+    typealias CompareOverrideVisibility = @convention(c) (UInt8, UInt8) -> UInt8
 
-    private struct Bindings: Sendable {
+    /// The opened bundle. Feature files resolve their own entry points with `featureSymbol(_:as:)`.
+    struct LibraryHandle: @unchecked Sendable {
+        let raw: UnsafeMutableRawPointer
+    }
+
+    struct Bindings: Sendable {
+        let library: LibraryHandle
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
@@ -228,7 +231,6 @@ enum LeanParser {
         let wasmControlFlowIntervals: ComputeWasmControlFlowIntervals
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
-        let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
         let integerNarrowingPlan: IntegerNarrowingPlan
@@ -514,7 +516,7 @@ enum LeanParser {
         }
     }
 
-    private static let bindings: Bindings? = {
+    static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
         #else
@@ -597,7 +599,6 @@ enum LeanParser {
                   let wasmControlFlowIntervals = dlsym(handle, "kswiftk_lean_parser_wasm_control_flow_intervals"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
-                  let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
@@ -619,6 +620,7 @@ enum LeanParser {
                 return nil
             }
             return Bindings(
+                library: LibraryHandle(raw: handle),
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
@@ -686,7 +688,6 @@ enum LeanParser {
                 wasmControlFlowIntervals: unsafeBitCast(wasmControlFlowIntervals, to: ComputeWasmControlFlowIntervals.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
-                compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
@@ -1518,21 +1519,12 @@ enum LeanParser {
         return output
     }
 
-    static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
-        guard let bindings else { preconditionFailure("Lean Maven version comparison is unavailable") }
-        let result = left.withUnsafeBufferPointer { leftBuffer in
-            right.withUnsafeBufferPointer { rightBuffer in
-                bindings.compareMavenVersions(
-                    leftBuffer.baseAddress, leftBuffer.count, rightBuffer.baseAddress, rightBuffer.count
-                )
-            }
-        }
-        switch result {
-        case 0: return .orderedAscending
-        case 1: return .orderedSame
-        case 2: return .orderedDescending
-        default: preconditionFailure("Lean returned an invalid Maven version comparison")
-        }
+    /// Resolves an entry point from the initialized bundle, or returns `nil` when the bundle or
+    /// the symbol is unavailable. Feature files under `Parser/LeanFeatures/` use this instead of
+    /// adding fields to `Bindings`, so concurrent features do not edit the same lines.
+    static func featureSymbol<Function>(_ name: String, as type: Function.Type) -> Function? {
+        guard let bindings, let symbol = dlsym(bindings.library.raw, name) else { return nil }
+        return unsafeBitCast(symbol, to: type)
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
@@ -1651,7 +1643,7 @@ enum LeanParser {
     }
 
 
-    private enum LookaheadOperation: UInt8 {
+    enum LookaheadOperation: UInt8 {
         case emptyLambdaParamTypeArrow = 48
         case angles = 0, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
         case primaryConstructorHeader, propertyTailAccessor, explicitBackingField
@@ -1875,7 +1867,7 @@ enum LeanParser {
         tokenArrayLookahead(tokens, from: offset, operation: .whereClauseBoundEnd, diagnostics: diagnostics)
     }
 
-    private static func tokenArrayLookahead(
+    static func tokenArrayLookahead(
         _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
     ) -> Int? {
         let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
@@ -2716,7 +2708,7 @@ enum LeanParser {
         return (consumed, result & 3 >= 2)
     }
 
-    private enum TokenCode: UInt32 {
+    enum TokenCode: UInt32 {
         case other = 0, openAngle, closeAngle, at, dot, colon
         case openParen, closeParen, openBracket, closeBracket, openBrace, closeBrace
         case templateStart, templateEnd, context, modifier, declaration, varianceIn, eof
@@ -2787,7 +2779,7 @@ enum LeanParser {
         }
     }
 
-    private static func encodeToken(
+    static func encodeToken(
         _ parser: KotlinParser, index: Int, includesReceiverTarget: Bool = false, forTypeArgumentRecovery: Bool = false
     ) -> UInt32 {
         let token = parser.stream.peek(index - parser.stream.index)
@@ -2849,7 +2841,7 @@ enum LeanParser {
         }
     }
 
-    private static func controlFlowTokenCode(_ kind: TokenKind) -> TokenCode {
+    static func controlFlowTokenCode(_ kind: TokenKind) -> TokenCode {
         switch kind {
         case .keyword(.if): .ifKeyword
         case .keyword(.for): .forKeyword
@@ -2886,7 +2878,7 @@ enum LeanParser {
         return code | (kind.isLabelName ? 512 : 0)
     }
 
-    private static func tokenCode(_ kind: TokenKind) -> TokenCode {
+    static func tokenCode(_ kind: TokenKind) -> TokenCode {
         switch kind {
         case .symbol(.lessThan): .openAngle
         case .symbol(.greaterThan): .closeAngle
