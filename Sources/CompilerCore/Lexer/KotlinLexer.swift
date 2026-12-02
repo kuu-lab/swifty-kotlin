@@ -2,26 +2,30 @@ import Foundation
 
 final class KotlinLexer {
     typealias SymbolRecognizer = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64?
+    typealias IdentifierRecognizer = (UnsafeBufferPointer<UInt8>) -> UInt64?
 
     let file: FileID
     let bytes: Data
     let interner: StringInterner
     let diagnostics: DiagnosticEngine
     let symbolRecognizer: SymbolRecognizer
+    let identifierRecognizer: IdentifierRecognizer
 
     var offset: Int = 0
     var templateExpressionNestingDepth: Int = 0
-    var identifierKinds: [String: TokenKind] = [:]
+    var identifierIDs: [StringInternerKey: InternedString] = [:]
 
     init(
         file: FileID, source: Data, interner: StringInterner, diagnostics: DiagnosticEngine,
-        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol
+        symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
+        identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier
     ) {
         self.file = file
         bytes = source
         self.interner = interner
         self.diagnostics = diagnostics
         self.symbolRecognizer = symbolRecognizer
+        self.identifierRecognizer = identifierRecognizer
     }
 
     func lexAll() -> [Token] {

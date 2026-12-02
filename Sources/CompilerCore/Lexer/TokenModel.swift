@@ -10,7 +10,7 @@ public struct InternedString: RawInt32ID {
     }
 }
 
-private struct StringInternerKey: Hashable {
+struct StringInternerKey: Hashable {
     let string: String
 
     init(_ string: String) {
