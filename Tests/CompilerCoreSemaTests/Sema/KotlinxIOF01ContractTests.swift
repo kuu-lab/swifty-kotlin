@@ -197,6 +197,8 @@ struct KotlinxIOF01ContractTests {
         import kotlinx.io.Sink
         import kotlinx.io.Source
         import kotlinx.io.files.Path
+        import kotlinx.io.files.sink
+        import kotlinx.io.files.source
 
         fun legacySource(path: Path): Source = path.source()
         fun legacySink(path: Path): Sink = path.sink()
