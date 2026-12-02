@@ -27,6 +27,7 @@ inductive Kind where
   | constructorDelegationKeyword | nonToken
   | ifKeyword | forKeyword | whileKeyword | doKeyword
   | backtickedIdentifier | thisKeyword | superKeyword | booleanLiteral | nullLiteral
+  | tryKeyword
   deriving DecidableEq
 
 structure LexToken where
