@@ -71,13 +71,27 @@ func methodUpperBoundsMatch(
 /// duplicate spellings, or redundant use-site variance.
 func methodUpperBoundSetsMatch(_ source: [[TypeID]], _ target: [[TypeID]], types: TypeSystem) -> Bool {
     guard source.count == target.count else { return false }
-    return zip(source, target).allSatisfy { left, right in
-        func equivalent(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
-            methodIdentityTypesMatch(lhs, rhs, types: types, allowTypeParameterWildcards: false)
-        }
-        return left.allSatisfy { bound in right.contains { equivalent(bound, $0) } }
-            && right.allSatisfy { bound in left.contains { equivalent(bound, $0) } }
+    func equivalent(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
+        methodIdentityTypesMatch(lhs, rhs, types: types, allowTypeParameterWildcards: false)
     }
+    var equivalentPairs: [(UInt64, UInt64)] = []
+    for (left, right) in zip(source, target) {
+        for lhs in left {
+            for rhs in right where equivalent(lhs, rhs) {
+                equivalentPairs.append((UInt64(bitPattern: Int64(lhs.rawValue)), UInt64(bitPattern: Int64(rhs.rawValue))))
+            }
+        }
+        for rhs in right {
+            for lhs in left where equivalent(rhs, lhs) {
+                equivalentPairs.append((UInt64(bitPattern: Int64(rhs.rawValue)), UInt64(bitPattern: Int64(lhs.rawValue))))
+            }
+        }
+    }
+    return LeanMethodUpperBoundSetPlanner.matchSets(
+        source.map { $0.map { UInt64(bitPattern: Int64($0.rawValue)) } },
+        target.map { $0.map { UInt64(bitPattern: Int64($0.rawValue)) } },
+        equivalentPairs: equivalentPairs
+    )
 }
 
 func alignedMethodParameterTypes(
