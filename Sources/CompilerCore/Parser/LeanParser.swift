@@ -5,6 +5,10 @@ import Darwin
 import Glibc
 #endif
 
+package func loadBundledLeanRuntime() -> Bool {
+    LeanParser.bindings != nil
+}
+
 enum LeanParser {
     typealias Initialize = @convention(c) () -> Int32
     typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
