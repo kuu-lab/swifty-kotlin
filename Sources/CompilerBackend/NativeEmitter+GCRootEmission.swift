@@ -177,28 +177,23 @@ extension NativeEmitter.FunctionEmissionContext {
     func computeFunctionLivenessAnalysis() -> FunctionLivenessAnalysis {
         let body = function.body
         let count = body.count
-        guard count > 0 else {
-            return FunctionLivenessAnalysis(
-                deadAfterInstruction: [],
-                deadOnFallthrough: [],
-                deadOnLabelEntry: []
-            )
+        let trackedByRawValue = copyTargetAllocas.keys
+            .map(KIRExprID.init(rawValue:))
+            .filter { hasGCRootSlot(for: $0) }
+            .sorted { $0.rawValue < $1.rawValue }
+        let maxTrackedRawValue = trackedByRawValue.last.map { Int($0.rawValue) } ?? -1
+        let shadowSlotBase = gcRootFrameSlotCount + function.params.count
+        let clearanceRootCount = shadowSlotBase + maxTrackedRawValue + 1
+        let clearanceSlots = trackedByRawValue.map { expression in
+            gcRootFrameSlotOrdinalByExpression[expression.rawValue]
+                ?? shadowSlotBase + Int(expression.rawValue)
         }
 
-        let tracked = Set(
-            copyTargetAllocas.keys
-                .map(KIRExprID.init(rawValue:))
-                .filter { hasGCRootSlot(for: $0) }
-        )
-        guard !tracked.isEmpty else {
-            return FunctionLivenessAnalysis(
-                deadAfterInstruction: Array(repeating: [], count: count),
-                deadOnFallthrough: Array(repeating: [], count: count),
-                deadOnLabelEntry: Array(repeating: [], count: count)
-            )
+        guard count > 0, !trackedByRawValue.isEmpty, Set(clearanceSlots).count == clearanceSlots.count else {
+            let empty = [[KIRExprID]](repeating: [], count: count)
+            return FunctionLivenessAnalysis(deadAfterInstruction: empty, deadOnFallthrough: empty, deadOnLabelEntry: empty)
         }
 
-        let trackedByRawValue = tracked.sorted { $0.rawValue < $1.rawValue }
         var bitIndexByRawValue: [Int32: Int] = [:]
         bitIndexByRawValue.reserveCapacity(trackedByRawValue.count)
         for (index, exprID) in trackedByRawValue.enumerated() {
@@ -261,15 +256,6 @@ extension NativeEmitter.FunctionEmissionContext {
         } else {
             leanLiveness = nil
         }
-
-        let maxTrackedRawValue = trackedByRawValue.map { Int($0.rawValue) }.max() ?? -1
-        let shadowSlotBase = gcRootFrameSlotCount + function.params.count
-        let clearanceRootCount = shadowSlotBase + maxTrackedRawValue + 1
-        let clearanceSlots = trackedByRawValue.map { expression in
-            gcRootFrameSlotOrdinalByExpression[expression.rawValue]
-                ?? shadowSlotBase + Int(expression.rawValue)
-        }
-        let hasSharedClearanceSlots = Set(clearanceSlots).count != clearanceSlots.count
 
         var blockOf = [Int](repeating: 0, count: count)
         var blockStart: [Int] = []
@@ -406,7 +392,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         func filterDeadExpressions(_ deadBits: [Int], isLive: (Int) -> Bool) -> [KIRExprID] {
-            guard !deadBits.isEmpty, !hasSharedClearanceSlots else { return [] }
+            guard !deadBits.isEmpty else { return [] }
             let dead = deadBits.map { trackedByRawValue[$0] }
             var candidates: [Int32] = []
             var live: [Int32] = []
