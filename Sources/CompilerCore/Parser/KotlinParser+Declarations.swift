@@ -405,19 +405,7 @@ extension KotlinParser {
         children.append(.node(nodeID))
         range.append(accessorNodeRange)
 
-        return accessorChildren.allSatisfy { child in
-            guard case let .token(tokenID) = child,
-                  let token = arena.token(tokenID)
-            else {
-                return false
-            }
-            switch token.kind {
-            case .softKeyword(.get), .softKeyword(.set), .symbol(.semicolon):
-                return true
-            default:
-                return false
-            }
-        }
+        return LeanParser.isBarePropertyAccessor(self, children: accessorChildren)
     }
 
     private func parseExplicitBackingField(into children: inout [SyntaxChild], range: inout RangeAccumulator) {
@@ -519,32 +507,26 @@ extension KotlinParser {
         // `init` in `A, B; init { ... }` was parsed as a third enum entry.
         var entryListEnded = false
         var closed = false
-        while !stream.atEOF() {
-            let token = stream.peek()
-            if case .symbol(.rBrace) = token.kind {
+        bodyLoop: while true {
+            let decision = LeanParser.enumBodyDispatch(self, entryListEnded: entryListEnded)
+            entryListEnded = decision.entryListEnded
+
+            switch decision.action {
+            case .close:
                 _ = consumeToken(into: &children, range: &range)
                 closed = true
-                break
-            }
-
-            if LeanParser.enumBodyStartsDeclaration(self) {
+                break bodyLoop
+            case .eof:
+                break bodyLoop
+            case .declaration:
                 children.append(.node(parseDeclaration()))
-                continue
-            }
-            if !entryListEnded,
-               isIdentifierLike(token.kind) || LeanParser.enumEntryStartsAfterLeadingAnnotations(self)
-            {
+            case .enumEntry:
                 children.append(.node(parseEnumEntryDeclaration()))
-                continue
-            }
-            if token.kind == .symbol(.comma) || token.kind == .symbol(.semicolon) {
-                if token.kind == .symbol(.semicolon) {
-                    entryListEnded = true
-                }
+            case .separator:
                 _ = consumeToken(into: &children, range: &range)
-                continue
+            case .statement:
+                children.append(.node(parseStatement(inBlock: true)))
             }
-            children.append(.node(parseStatement(inBlock: true)))
         }
 
         if !closed {
