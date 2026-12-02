@@ -69,7 +69,12 @@ def step (instr : Instr) (stack : VStack) (init : InitState) : StepResult :=
   | .dup, t :: rest =>
       if isCat1 t then .ok (t :: t :: rest) init else .typeFailure
   | .dup, [] => .typeFailure
-  | .initCall, .uninitializedThis :: rest => .ok rest .initialized
+  | .initCall, .uninitializedThis :: rest =>
+      -- Real JVM verification upgrades every remaining copy of `this`
+      -- (duped onto the stack or stored in locals) when <init> completes:
+      -- the object is the same instance, so all references to it become
+      -- the initialized class type at once.
+      .ok (rest.map fun t => if t == .uninitializedThis then .reference 0 else t) .initialized
   | .initCall, _ => .typeFailure
   | .useThis, .uninitializedThis :: _ => .typeFailure
   | .useThis, .reference r :: rest => .ok (.reference r :: rest) init
@@ -122,10 +127,32 @@ theorem dup_rejects_cat2 (rest : VStack) (init : InitState) :
 theorem useThis_rejects_uninitialized (rest : VStack) (init : InitState) :
     step .useThis (.uninitializedThis :: rest) init = .typeFailure := rfl
 
+/-- Copies of `this` left on the stack by `dup` are upgraded when the
+    initializing call completes — the verifier tracks objects, not slots. -/
+theorem init_upgrades_remaining_copies :
+    step .initCall [.uninitializedThis, .uninitializedThis] .uninitialized
+      = .ok [.reference 0] .initialized := rfl
+
+/-- The upgraded copy is then usable: `dup; init; use` verifies. -/
+theorem dup_init_use_verifies :
+    (match step .dup [.uninitializedThis] .uninitialized with
+     | .ok s i =>
+         match step .initCall s i with
+         | .ok s' i' => step .useThis s' i'
+         | r => r
+     | r => r) = .ok [.reference 0] .initialized := rfl
+
+/-- Uninitialized copies of newly allocated objects are not upgraded by
+    initializing `this` — only `uninitializedThis` is. -/
+theorem init_leaves_other_uninitialized (allocId : Nat) :
+    step .initCall [.uninitializedThis, .uninitialized allocId] .uninitialized
+      = .ok [.uninitialized allocId] .initialized := rfl
+
 /-- After `initCall` consumes uninitializedThis the frame is initialized. -/
 theorem initCall_initializes (rest : VStack) :
     step .initCall (.uninitializedThis :: rest) .uninitialized
-      = .ok rest .initialized := rfl
+      = .ok (rest.map fun t => if t == .uninitializedThis then .reference 0 else t)
+          .initialized := rfl
 
 /- Out-of-scope opcodes are distinguishable from verification failures: the
    core step function never produces `outOfScope` — the driver reserves that
