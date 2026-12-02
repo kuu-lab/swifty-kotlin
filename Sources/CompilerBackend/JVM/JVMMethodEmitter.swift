@@ -70,12 +70,38 @@ final class JVMMethodEmitter {
     func mask(_ bits: Int32) throws {
         assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.int(bits))); assembler.code.u1(0x7E)
     }
-    func narrow(_ type: JVMValueType) {
-        if [.byte, .ubyte].contains(type) { assembler.code.u1(0x91) }
-        else if [.short, .ushort].contains(type) { assembler.code.u1(0x93) }
-        else if type == .char { assembler.code.u1(0x92) }
+    func narrow(_ type: JVMValueType) throws {
+        guard let opcode = LeanJVMNumericConversion.narrowingOpcode(for: type) else {
+            throw JVMEmissionError.limit("Unable to load the Lean JVM narrowing opcode.")
+        }
+        if opcode != 0 { assembler.code.u1(opcode) }
+    }
+    private func numericConversion(_ from: JVMValueType, _ to: JVMValueType) throws {
+        guard let plan = LeanJVMNumericConversion.plan(from: from, to: to) else {
+            throw JVMEmissionError.limit("Unable to load the Lean JVM numeric conversion plan.")
+        }
+        for step in plan.steps {
+            switch step {
+            case let .opcode(opcode): assembler.code.u1(opcode)
+            case .mask8: try mask(255)
+            case .mask16: try mask(65535)
+            case .mask32:
+                assembler.code.u1(0x14)
+                assembler.code.u2(try pool.constant(.long(4294967295)))
+                assembler.code.u1(0x7F)
+            case .uintToDouble: try invoke("kotlin/UnsignedKt", "uintToDouble", "(I)D")
+            case .ulongToDouble: try invoke("kotlin/UnsignedKt", "ulongToDouble", "(J)D")
+            case .doubleToUInt: try invoke("kotlin/UnsignedKt", "doubleToUInt", "(D)I")
+            case .doubleToULong: try invoke("kotlin/UnsignedKt", "doubleToULong", "(D)J")
+            }
+        }
+        if !plan.supported { throw JVMEmissionError.limit("Unsupported JVM numeric conversion.") }
     }
     func conversion(_ from: JVMValueType, _ to: JVMValueType) throws {
+        if from.referenceName == nil, to.referenceName == nil {
+            try numericConversion(from, to)
+            return
+        }
         if from == to { return }
         let sourceArray: Bool = { if case .unsignedArray = from { return true }; return false }()
         let targetArray: Bool = { if case .unsignedArray = to { return true }; return false }()
@@ -113,35 +139,10 @@ final class JVMMethodEmitter {
             try invoke(name, method, "()" + to.descriptor, staticBody: false)
             return
         }
-        if sourceArray || targetArray {
-            if !to.isNullable && from.isNullable { try invoke("java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;"); assembler.code.u1(0xC0); assembler.code.u2(try pool.classInfo(to.descriptor)) }
-            return
+        if (sourceArray || targetArray) && !to.isNullable && from.isNullable {
+            try invoke("java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;")
+            assembler.code.u1(0xC0); assembler.code.u2(try pool.classInfo(to.descriptor))
         }
-        // UByte/UShort use signed JVM storage; zero-extend before arithmetic
-        // or widening, but retain signed bits at their B/S ABI boundary.
-        if from == .ubyte { try mask(255) }
-        if from == .ushort { try mask(65535) }
-        let f = from.stackType, t = to.stackType
-        if [.float, .double].contains(t), [.uint, .ulong].contains(from) {
-            try invoke("kotlin/UnsignedKt", from == .uint ? "uintToDouble" : "ulongToDouble", "(" + from.descriptor + ")D")
-            if t == .float { assembler.code.u1(0x90) }
-        } else if [.float, .double].contains(f), [.uint, .ulong].contains(to) {
-            if f == .float { assembler.code.u1(0x8D) }
-            try invoke("kotlin/UnsignedKt", to == .uint ? "doubleToUInt" : "doubleToULong", "(D)" + to.descriptor)
-        } else if f != t {
-            let opcodes: [JVMValueType: [JVMValueType: UInt8]] = [
-                .int: [.long: 0x85, .float: 0x86, .double: 0x87],
-                .long: [.int: 0x88, .float: 0x89, .double: 0x8A],
-                .float: [.int: 0x8B, .long: 0x8C, .double: 0x8D],
-                .double: [.int: 0x8E, .long: 0x8F, .float: 0x90],
-            ]
-            guard let opcode = opcodes[f]?[t] else { throw JVMEmissionError.limit("Unsupported JVM numeric conversion.") }
-            assembler.code.u1(opcode)
-            if from == .uint && t == .long {
-                assembler.code.u1(0x14); assembler.code.u2(try pool.constant(.long(4294967295))); assembler.code.u1(0x7F)
-            }
-        }
-        narrow(to)
     }
     func emit() throws -> JVMMethodCode {
         if function.isAbstract {
@@ -255,7 +256,7 @@ final class JVMMethodEmitter {
                 assembler.code.u1(result.type.width == 2 ? 0x14 : 0x13)
                 assembler.code.u2(try pool.constant(constant))
             }
-            if case .int = constant { narrow(result.type) }
+            if case .int = constant { try narrow(result.type) }
             store(result)
         case let .copy(source, result): load(source); try conversion(source.type, result.type); store(result)
         case let .unary(op, source, result):
@@ -265,7 +266,7 @@ final class JVMMethodEmitter {
                 let opcode: UInt8 = source.type.stackType == .int ? 0x74 : (source.type.stackType == .long ? 0x75 : (source.type == .float ? 0x76 : 0x77))
                 assembler.code.u1(opcode)
             }
-            narrow(result.type); store(result)
+            try narrow(result.type); store(result)
         case let .binary(op, left, right, result): try binary(op, left, right, result)
         case let .referenceCompare(op, left, right, result):
             load(left); load(right); try comparison(op == .equal ? 0xA5 : 0xA6, result)
@@ -447,7 +448,7 @@ final class JVMMethodEmitter {
         if [.uint, .ulong].contains(left.type), [.divide, .modulo].contains(op) {
             let name = left.type == .uint ? "java/lang/Integer" : "java/lang/Long"
             try invoke(name, op == .divide ? "divideUnsigned" : "remainderUnsigned", "(" + left.type.descriptor + right.type.descriptor + ")" + left.type.descriptor)
-            narrow(result.type); store(result); return
+            try narrow(result.type); store(result); return
         }
         if [.bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr].contains(op) {
             let wide: UInt8 = left.type.stackType == .long ? 1 : 0
@@ -460,7 +461,7 @@ final class JVMMethodEmitter {
             case .shr: base = left.type.unsignedName != nil ? 0x7C : 0x7A
             default: base = 0x7C
             }
-            assembler.code.u1(base + wide); narrow(result.type); store(result); return
+            assembler.code.u1(base + wide); try narrow(result.type); store(result); return
         }
         if [BinaryOp.add, .subtract, .multiply, .divide, .modulo].contains(op) {
             let base: UInt8
@@ -472,7 +473,7 @@ final class JVMMethodEmitter {
             default: base = 0x70
             }
             let offset: UInt8 = left.type.stackType == .int ? 0 : (left.type.stackType == .long ? 1 : (left.type == .float ? 2 : 3))
-            assembler.code.u1(base + offset); narrow(result.type); store(result); return
+            assembler.code.u1(base + offset); try narrow(result.type); store(result); return
         }
         if left.type.referenceName != nil {
             assembler.code.u1(0xB8)
