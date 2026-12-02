@@ -127,31 +127,19 @@ final class ConstraintSolver {
         }
     }
 
-    private enum LowerBoundMark: Equatable {
-        case declared
-        case literal(IntegerLiteralProvenance)
-    }
-
     private func solveInner(
         vars: [TypeVarID],
         constraints: [VariableConstraint],
         typeSystem: TypeSystem
     ) -> Solution {
-        var lowerBounds: [TypeVarID: [TypeID]] = [:]
-        var upperBounds: [TypeVarID: [TypeID]] = [:]
-        var lowerBoundMarks: [TypeVarID: [TypeID: LowerBoundMark]] = [:]
-        var varRelations: [(left: TypeVarID, right: TypeVarID, blame: SourceRange?)] = []
+        var bounds: [TypeVarID: ConstraintBounds] = [:]
+        var varRelations: [(left: TypeVarID, right: TypeVarID)] = []
         // A variable equated to a concrete type (only ever produced for an
         // explicit type argument, e.g. `mapOf<Any?, Number?>(...)`) is
         // authoritative: its value is that type, full stop. Recorded here so
         // the substitution loop below can bind it directly instead of folding
         // it into the same lub/glb computation as argument-derived bounds.
         var explicitBindings: [TypeVarID: TypeID] = [:]
-
-        for variable in vars {
-            lowerBounds[variable] = []
-            upperBounds[variable] = []
-        }
 
         for constraint in constraints {
             if constraint.kind == .equal {
@@ -180,7 +168,7 @@ final class ConstraintSolver {
                     }
 
                 case let (.variable(variable), .type(boundType)):
-                    appendUnique(boundType, to: &upperBounds[variable, default: []])
+                    appendUnique(boundType, to: &bounds[variable, default: ConstraintBounds()].upper)
 
                 case let (.type(boundType), .variable(variable)):
                     // Keep equivalent or weaker lower bounds out of the set.
@@ -189,9 +177,9 @@ final class ConstraintSolver {
                     // are mutually subtypes. Retaining both makes the LUB
                     // widen to `Any`, which can then conflict with the
                     // expected return-type upper bound.
-                    _ = appendNonRedundantLowerBound(
+                    appendNonRedundantLowerBound(
                         boundType,
-                        to: &lowerBounds[variable, default: []],
+                        to: &bounds[variable, default: ConstraintBounds()].lower,
                         typeSystem: typeSystem
                     )
                     let mark: LowerBoundMark = constraint.integerLiteral
@@ -199,51 +187,25 @@ final class ConstraintSolver {
                     // A declared contribution stays authoritative: deduplication
                     // can drop the literal constraint while the rigid one keeps
                     // the same TypeID in the bound pool.
-                    if lowerBoundMarks[variable]?[boundType] != .declared {
-                        lowerBoundMarks[variable, default: [:]][boundType] = mark
+                    if bounds[variable]?.lowerMarks[boundType] != .declared {
+                        bounds[variable, default: ConstraintBounds()].lowerMarks[boundType] = mark
                     }
 
                 case let (.variable(leftVar), .variable(rightVar)):
-                    varRelations.append((leftVar, rightVar, relation.blame))
+                    varRelations.append((leftVar, rightVar))
                 }
             }
         }
 
-        if !varRelations.isEmpty {
-            for _ in 0 ..< max(1, vars.count) {
-                var changed = false
-                for relation in varRelations {
-                    let leftVar = relation.left
-                    let rightVar = relation.right
-
-                    let rightUpper = upperBounds[rightVar, default: []]
-                    for bound in rightUpper where appendUnique(bound, to: &upperBounds[leftVar, default: []]) {
-                        changed = true
-                    }
-
-                    let leftLower = lowerBounds[leftVar, default: []]
-                    for bound in leftLower {
-                        let mark = lowerBoundMarks[leftVar]?[bound] ?? .declared
-                        if appendNonRedundantLowerBound(
-                            bound,
-                            to: &lowerBounds[rightVar, default: []],
-                            typeSystem: typeSystem
-                        ) {
-                            if lowerBoundMarks[rightVar]?[bound] != .declared {
-                                lowerBoundMarks[rightVar, default: [:]][bound] = mark
-                            }
-                            changed = true
-                        } else if mark == .declared,
-                                  lowerBoundMarks[rightVar]?[bound] != .declared {
-                            lowerBoundMarks[rightVar, default: [:]][bound] = .declared
-                            changed = true
-                        }
-                    }
-                }
-                if !changed {
-                    break
-                }
-            }
+        guard LeanConstraintBoundPropagation.propagate(
+            &bounds, along: varRelations, variableCount: vars.count, typeSystem: typeSystem
+        ) else {
+            return failureSolution(
+                vars: vars,
+                typeSystem: typeSystem,
+                blameRange: nil,
+                message: "Unable to run the bundled Lean constraint bound propagation."
+            )
         }
 
         var substitution: [TypeVarID: TypeID] = [:]
@@ -253,15 +215,16 @@ final class ConstraintSolver {
                 continue
             }
 
-            let lowers = lowerBounds[variable, default: []]
-            let uppers = upperBounds[variable, default: []]
+            let variableBounds = bounds[variable, default: ConstraintBounds()]
+            let lowers = variableBounds.lower
+            let uppers = variableBounds.upper
             if lowers.isEmpty, uppers.isEmpty {
                 substitution[variable] = typeSystem.errorType
                 continue
             }
 
             var integerLiterals: [TypeID: IntegerLiteralProvenance] = [:]
-            for (bound, mark) in lowerBoundMarks[variable, default: [:]] {
+            for (bound, mark) in variableBounds.lowerMarks {
                 if case let .literal(provenance) = mark {
                     integerLiterals[bound] = provenance
                 }
@@ -388,32 +351,22 @@ final class ConstraintSolver {
         }
     }
 
-    @discardableResult
-    private func appendUnique(_ value: TypeID, to array: inout [TypeID]) -> Bool {
-        if array.contains(value) {
-            return false
+    private func appendUnique(_ value: TypeID, to array: inout [TypeID]) {
+        if !array.contains(value) {
+            array.append(value)
         }
-        array.append(value)
-        return true
     }
 
     private func appendNonRedundantLowerBound(
         _ value: TypeID,
         to array: inout [TypeID],
         typeSystem: TypeSystem
-    ) -> Bool {
-        // Keep lower-bound sets minimal. Retaining a bound that is already a
-        // subtype of another lower bound can make the simplified LUB widen
-        // unnecessarily (for example, Base plus Child becoming Any).
+    ) {
         guard !array.contains(where: { typeSystem.isSubtype(value, $0) }) else {
-            return false
+            return
         }
-        let original = array
         array.removeAll { typeSystem.isSubtype($0, value) }
-        if !array.contains(value) {
-            array.append(value)
-        }
-        return array != original
+        appendUnique(value, to: &array)
     }
 
     private func firstRelevantBlameRange(

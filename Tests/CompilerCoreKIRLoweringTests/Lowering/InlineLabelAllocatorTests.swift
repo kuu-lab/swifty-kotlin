@@ -77,16 +77,59 @@ struct InlineLabelAllocatorTests {
     }
 
     @Test
-    func testRelocatedExpansionsNeverShareALabelWithEachOtherOrTheCaller() {
+    func testRelocateSharesTargetsAcrossLoopMarkersAndNonLocalReturnScopes() {
+        var allocator = InlineLabelAllocator(callerBody: [KIRInstruction.label(10000)])
+        var mapping: [Int32: Int32] = [:]
+        let value = KIRExprID(rawValue: 0)
+        let relocated = allocator.relocate([
+            .jump(KIRExternalLoopJump.marker(for: 9002)),
+            .beginNonLocalReturnScope(value: value, target: 9002),
+            .jump(9002),
+            .jump(KIRExternalLoopJump.marker(for: 8999)),
+            .label(9002),
+            .label(Int32.min),
+        ], labelMapping: &mapping)
+
+        #expect(mapping == [Int32.min: 10001, 9002: 10002])
+        #expect(relocated == [
+            .jump(KIRExternalLoopJump.marker(for: 10002)),
+            .beginNonLocalReturnScope(value: value, target: 10002),
+            .jump(10002),
+            .jump(KIRExternalLoopJump.marker(for: 8999)),
+            .label(10002),
+            .label(10001),
+        ])
+    }
+
+    @Test
+    func testRelocateAtEndOfCallerLabelRange() {
+        var allocator = InlineLabelAllocator(callerBody: [KIRInstruction.label(Int32.max - 2)])
+        var mapping: [Int32: Int32] = [:]
+        let instructions: [KIRInstruction] = [.jump(9000), .label(9000)]
+        #expect(allocator.relocate(instructions, labelMapping: &mapping) == [
+            .jump(Int32.max - 1), .label(Int32.max - 1),
+        ])
+        #expect(mapping == [9000: Int32.max - 1])
+        #expect(!allocator.hasOverflowed)
+
+        #expect(allocator.relocate(instructions, labelMapping: &mapping) == instructions)
+        #expect(mapping.isEmpty)
+        #expect(allocator.hasOverflowed)
+    }
+
+    @Test
+    func testRelocatedExpansionsNeverShareALabelWithEachOtherOrTheCaller() throws {
         let callerBody: [KIRInstruction] = [.label(10000), .jump(10001), .label(10001)]
         var allocator = InlineLabelAllocator(callerBody: callerBody)
 
         // Two expansions built from the same callee body, plus the exit label
         // a non-local return needs between them.
         let calleeBody: [KIRInstruction] = [.jump(9000), .label(9000)]
-        let first = allocator.relocate(calleeBody)
+        let firstRelocation = allocator.relocate(calleeBody)
+        let first = try #require(firstRelocation)
         let exitLabel = allocator.allocateCallerLabel()
-        let second = allocator.relocate(calleeBody)
+        let secondRelocation = allocator.relocate(calleeBody)
+        let second = try #require(secondRelocation)
 
         let all = labelIDs(of: callerBody) + labelIDs(of: first) + [exitLabel] + labelIDs(of: second)
         let defined = (callerBody + first + second).compactMap { instruction -> Int32? in

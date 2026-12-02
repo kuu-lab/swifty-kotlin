@@ -43,7 +43,13 @@ extension BuildASTPhase.ExpressionParser {
         // with no type before `->` is rejected by kotlinc. Without this the
         // brace falls through to statement parsing and reports a misleading
         // unresolved-name error for the body instead.
-        reportEmptyLambdaParamType(in: bodyTokens)
+        if let arrowIndex = LeanParser.emptyLambdaParamTypeArrowIndex(in: bodyTokens, diagnostics: diagnostics) {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0020",
+                "Expected type after ':'.",
+                range: bodyTokens[arrowIndex].range
+            )
+        }
 
         let bodyExpr = parseLambdaBody(bodySlice: bodyTokens[...], fallbackStart: openBrace.range.end)
         let range = SourceRange(start: start ?? openBrace.range.start, end: end)
@@ -272,27 +278,14 @@ extension BuildASTPhase.ExpressionParser {
             return []
         }
 
-        var segments: [[Token]] = []
-        var currentSegment: [Token] = []
-        var depth = BuildASTPhase.BracketDepth()
-        for token in tokens {
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                if !currentSegment.isEmpty {
-                    segments.append(currentSegment)
-                    currentSegment = []
-                }
-                continue
-            }
-            depth.track(token.kind)
-            currentSegment.append(token)
-        }
-        if !currentSegment.isEmpty {
-            segments.append(currentSegment)
-        }
+        guard let segments = LeanParser.lambdaParameterRanges(
+            in: tokens, preservingEmptyRanges: false, diagnostics: diagnostics
+        ) else { return [] }
 
         var params: [LambdaParam] = []
         var usedNames = avoidingNames.union(tokens.compactMap { tokenText($0) })
-        for (index, segment) in segments.enumerated() {
+        for (index, range) in segments.enumerated() {
+            let segment = Array(tokens[range])
             if let closeIndex = lambdaDestructuringCloseIndex(in: segment[...]),
                let destructuring = extractDestructuringParameter(from: Array(segment[...closeIndex]))
             {
@@ -475,18 +468,15 @@ extension BuildASTPhase.ExpressionParser {
         if tokens.isEmpty { return true }
         let params = Array(tokens)
         if extractDestructuringParameter(from: params) != nil { return true }
-        var depth = BuildASTPhase.BracketDepth()
-        var segmentStart = params.startIndex
-        for idx in params.indices {
-            if params[idx].kind == .symbol(.comma), depth.isAtTopLevel {
-                guard isWellFormedLambdaParamSegment(params[segmentStart ..< idx]) else {
-                    return false
-                }
-                segmentStart = idx + 1
+        guard let segments = LeanParser.lambdaParameterRanges(
+            in: params, preservingEmptyRanges: true, diagnostics: diagnostics
+        ) else { return false }
+        for range in segments {
+            guard isWellFormedLambdaParamSegment(params[range]) else {
+                return false
             }
-            depth.track(params[idx].kind)
         }
-        return isWellFormedLambdaParamSegment(params[segmentStart...])
+        return true
     }
 
     private func isWellFormedLambdaParamSegment(_ segment: ArraySlice<Token>) -> Bool {
@@ -530,26 +520,6 @@ extension BuildASTPhase.ExpressionParser {
             return false
         }
         return parsed.consumed == typeTokens.count
-    }
-
-    private func reportEmptyLambdaParamType(in tokens: [Token]) {
-        var depth = BuildASTPhase.BracketDepth()
-        var previous: Token?
-        for token in tokens {
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.arrow),
-               previous?.kind == .symbol(.colon)
-            {
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0020",
-                    "Expected type after ':'.",
-                    range: token.range
-                )
-                return
-            }
-            depth.track(token.kind)
-            previous = token
-        }
     }
 
     private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {
