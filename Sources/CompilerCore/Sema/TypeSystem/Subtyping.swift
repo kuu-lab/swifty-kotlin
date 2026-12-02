@@ -980,11 +980,34 @@ extension TypeSystem {
         }
         let (lhsKind, lhsInner) = kindAndInner(of: lhs)
         let (rhsKind, rhsInner) = kindAndInner(of: rhs)
+        // Evaluate only the directions the polarity pair needs — matching the
+        // original lazy structure. Computing both unconditionally would
+        // recurse into the comparison itself for self-referential types.
+        let needsForward: Bool
+        let needsBackward: Bool
+        switch (lhsKind, rhsKind) {
+        case (.invariant, .invariant):
+            needsForward = true
+            needsBackward = true
+        case (.invariant, .out), (.out, .out):
+            needsForward = true
+            needsBackward = false
+        case (.invariant, .in), (.in, .in):
+            needsForward = false
+            needsBackward = true
+        default:
+            needsForward = false
+            needsBackward = false
+        }
         var forward = false
         var backward = false
         if let lhsInner, let rhsInner {
-            forward = isSubtype(lhsInner, rhsInner)
-            backward = isSubtype(rhsInner, lhsInner)
+            if needsForward { forward = isSubtype(lhsInner, rhsInner) }
+            // `invariant`/`invariant` short-circuits on a failed forward
+            // check, exactly like the original `&&` chain.
+            if needsBackward && (!needsForward || forward) {
+                backward = isSubtype(rhsInner, lhsInner)
+            }
         }
         return LeanProjectionSubtypePlanner.accepted(
             lhs: lhsKind, rhs: rhsKind, forward: forward, backward: backward
