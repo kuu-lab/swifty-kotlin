@@ -27,6 +27,7 @@ enum LeanParser {
     private typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -92,6 +93,7 @@ enum LeanParser {
     ) -> UInt64
     private typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     private typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -134,6 +136,7 @@ enum LeanParser {
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeSymbol: RecognizeSymbol
+        let recognizeIdentifier: RecognizeIdentifier
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
@@ -160,6 +163,7 @@ enum LeanParser {
         let decodeKotlinMetadata: DecodeKotlinMetadata
         let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
+        let inlineLabels: InlineLabels
         let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
@@ -402,6 +406,7 @@ enum LeanParser {
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
+                  let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
@@ -428,6 +433,7 @@ enum LeanParser {
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
+                  let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
@@ -462,6 +468,7 @@ enum LeanParser {
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
+                recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
@@ -488,6 +495,7 @@ enum LeanParser {
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
+                inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
@@ -636,6 +644,11 @@ enum LeanParser {
     ) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
+    }
+
+    static func recognizeIdentifier(_ source: UnsafeBufferPointer<UInt8>) -> UInt64? {
+        guard let bindings, let base = source.baseAddress else { return nil }
+        return bindings.recognizeIdentifier(base, source.count)
     }
 
     static func gcRootFrameSlots(
@@ -1057,6 +1070,38 @@ enum LeanParser {
         return Array(output.prefix(Int(count)))
     }
 
+
+    enum InlineLabelPlan {
+        case allocation(mapping: [Int32: Int32], nextLabel: Int32)
+        case overflow
+    }
+
+    static func inlineLabelPlan(sources: Set<Int32>, first: Int32) -> InlineLabelPlan? {
+        guard let bindings else { return nil }
+        // Bias source IDs so Lean's Nat ordering matches Swift's Int32 ordering.
+        let signBit: UInt32 = 0x8000_0000
+        var input = [UInt64(first), UInt64(Int32.max)]
+        input.append(contentsOf: sources.lazy.map { UInt64(UInt32(bitPattern: $0) ^ signBit) })
+        var output = Array(repeating: UInt64.max, count: 1 + 2 * sources.count)
+        let written = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.inlineLabels(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        if written == 0 { return .overflow }
+        guard written == UInt64(output.count),
+              let nextLabel = Int32(exactly: output[0]), nextLabel >= first
+        else { return nil }
+        var mapping = Dictionary<Int32, Int32>(minimumCapacity: sources.count)
+        for index in stride(from: 1, to: output.count, by: 2) {
+            guard let encodedSource = UInt32(exactly: output[index]),
+                  let target = Int32(exactly: output[index + 1]), target >= first, target < nextLabel
+            else { return nil }
+            let source = Int32(bitPattern: encodedSource ^ signBit)
+            guard sources.contains(source), mapping.updateValue(target, forKey: source) == nil else { return nil }
+        }
+        return .allocation(mapping: mapping, nextLabel: nextLabel)
+    }
 
     static func physicalRepr(isStringStruct: Bool) -> UInt64? {
         guard let bindings else { return nil }
