@@ -318,74 +318,23 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        var gen = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var kill = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var seen = [UInt64](repeating: 0, count: wordCount)
-        for block in 0 ..< blockCount {
-            let base = block * wordCount
-            for word in 0 ..< wordCount {
-                seen[word] = 0
-            }
-            for index in blockStart[block] ... blockEnd[block] {
-                for bit in useBits[index] {
-                    let word = bit >> 6
-                    let mask = UInt64(1) << UInt64(bit & 63)
-                    if seen[word] & mask == 0 {
-                        gen[base + word] |= mask
-                    }
-                }
-                for bit in defBits[index] {
-                    let word = bit >> 6
-                    let mask = UInt64(1) << UInt64(bit & 63)
-                    seen[word] |= mask
-                    kill[base + word] |= mask
-                }
-            }
-        }
-
         var liveIn = [UInt64](repeating: 0, count: blockCount * wordCount)
         var liveOut = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var worklist: [Int] = []
-        worklist.reserveCapacity(blockCount)
-        var inWorklist = [Bool](repeating: false, count: blockCount)
-        for block in 0 ..< blockCount {
-            worklist.append(block)
-            inWorklist[block] = true
-        }
-        var newOut = [UInt64](repeating: 0, count: wordCount)
-        var newIn = [UInt64](repeating: 0, count: wordCount)
-        while let block = worklist.popLast() {
-            inWorklist[block] = false
-            let base = block * wordCount
-            for word in 0 ..< wordCount {
-                newOut[word] = 0
-            }
-            for succ in blockSuccs[block] {
-                let succBase = succ * wordCount
-                for word in 0 ..< wordCount {
-                    newOut[word] |= liveIn[succBase + word]
+        if let leanLiveness {
+            for block in 0 ..< blockCount {
+                let base = block * wordCount
+                for bit in leanLiveness.liveIn[blockStart[block]] {
+                    liveIn[base + (bit >> 6)] |= UInt64(1) << UInt64(bit & 63)
+                }
+                for bit in leanLiveness.liveOut[blockEnd[block]] {
+                    liveOut[base + (bit >> 6)] |= UInt64(1) << UInt64(bit & 63)
                 }
             }
-            for word in 0 ..< wordCount {
-                newIn[word] = gen[base + word] | (newOut[word] & ~kill[base + word])
-            }
-            var differs = false
-            for word in 0 ..< wordCount {
-                if newOut[word] != liveOut[base + word] || newIn[word] != liveIn[base + word] {
-                    differs = true
-                    break
-                }
-            }
-            if differs {
-                for word in 0 ..< wordCount {
-                    liveOut[base + word] = newOut[word]
-                    liveIn[base + word] = newIn[word]
-                }
-                for pred in blockPreds[block] where !inWorklist[pred] {
-                    worklist.append(pred)
-                    inWorklist[pred] = true
-                }
-            }
+        } else {
+            solvePackedBlockLiveness(
+                blockStart: blockStart, blockEnd: blockEnd, successors: blockSuccs, predecessors: blockPreds,
+                uses: useBits, defs: defBits, wordCount: wordCount, liveIn: &liveIn, liveOut: &liveOut
+            )
         }
 
         func bitIsSet(_ bits: [UInt64], _ bit: Int, base: Int = 0) -> Bool {
@@ -533,6 +482,80 @@ extension NativeEmitter.FunctionEmissionContext {
             deadOnFallthrough: deadOnFallthrough,
             deadOnLabelEntry: deadOnLabelEntry
         )
+    }
+
+    private func solvePackedBlockLiveness(
+        blockStart: [Int], blockEnd: [Int], successors: [[Int]], predecessors: [[Int]],
+        uses: [[Int]], defs: [[Int]], wordCount: Int, liveIn: inout [UInt64], liveOut: inout [UInt64]
+    ) {
+        let blockCount = blockStart.count
+        var gen = [UInt64](repeating: 0, count: blockCount * wordCount)
+        var kill = [UInt64](repeating: 0, count: blockCount * wordCount)
+        var seen = [UInt64](repeating: 0, count: wordCount)
+        for block in 0 ..< blockCount {
+            let base = block * wordCount
+            for word in 0 ..< wordCount {
+                seen[word] = 0
+            }
+            for index in blockStart[block] ... blockEnd[block] {
+                for bit in uses[index] {
+                    let word = bit >> 6
+                    let mask = UInt64(1) << UInt64(bit & 63)
+                    if seen[word] & mask == 0 {
+                        gen[base + word] |= mask
+                    }
+                }
+                for bit in defs[index] {
+                    let word = bit >> 6
+                    let mask = UInt64(1) << UInt64(bit & 63)
+                    seen[word] |= mask
+                    kill[base + word] |= mask
+                }
+            }
+        }
+
+        var worklist: [Int] = []
+        worklist.reserveCapacity(blockCount)
+        var inWorklist = [Bool](repeating: false, count: blockCount)
+        for block in 0 ..< blockCount {
+            worklist.append(block)
+            inWorklist[block] = true
+        }
+        var newOut = [UInt64](repeating: 0, count: wordCount)
+        var newIn = [UInt64](repeating: 0, count: wordCount)
+        while let block = worklist.popLast() {
+            inWorklist[block] = false
+            let base = block * wordCount
+            for word in 0 ..< wordCount {
+                newOut[word] = 0
+            }
+            for succ in successors[block] {
+                let succBase = succ * wordCount
+                for word in 0 ..< wordCount {
+                    newOut[word] |= liveIn[succBase + word]
+                }
+            }
+            for word in 0 ..< wordCount {
+                newIn[word] = gen[base + word] | (newOut[word] & ~kill[base + word])
+            }
+            var differs = false
+            for word in 0 ..< wordCount {
+                if newOut[word] != liveOut[base + word] || newIn[word] != liveIn[base + word] {
+                    differs = true
+                    break
+                }
+            }
+            if differs {
+                for word in 0 ..< wordCount {
+                    liveOut[base + word] = newOut[word]
+                    liveIn[base + word] = newIn[word]
+                }
+                for pred in predecessors[block] where !inWorklist[pred] {
+                    worklist.append(pred)
+                    inWorklist[pred] = true
+                }
+            }
+        }
     }
 
     private func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
