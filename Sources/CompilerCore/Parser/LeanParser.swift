@@ -141,6 +141,7 @@ enum LeanParser {
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let controlFlowBlocks: WordPlan
+        let coroutineReachability: WordPlan
         let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
@@ -412,6 +413,7 @@ enum LeanParser {
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
+                  let coroutineReachability = dlsym(handle, "kswiftk_lean_parser_coroutine_reachability"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
@@ -475,6 +477,7 @@ enum LeanParser {
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
+                coroutineReachability: unsafeBitCast(coroutineReachability, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
@@ -752,6 +755,40 @@ enum LeanParser {
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+    static func coroutineReachableBlockOrder(_ successors: [[Int]]) -> [Int]? {
+        guard let bindings else { return nil }
+        var input = [UInt64(successors.count)]
+        for row in successors {
+            input.append(UInt64(row.count))
+            for target in row {
+                guard let word = UInt64(exactly: target) else { return nil }
+                input.append(word)
+            }
+        }
+
+        var output = Array(repeating: UInt64.max, count: max(1, successors.count))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.coroutineReachability(
+                    inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count
+                )
+            }
+        }
+        guard count <= UInt64(successors.count) else { return nil }
+        if successors.isEmpty { return [] }
+        guard count > 0, output[0] == 0 else { return nil }
+
+        var order: [Int] = []
+        order.reserveCapacity(Int(count))
+        var previous = -1
+        for block in output.prefix(Int(count)) {
+            guard block < UInt64(successors.count), Int(block) > previous else { return nil }
+            previous = Int(block)
+            order.append(previous)
+        }
+        return order
     }
 
     static func kirReadPlan(_ input: [UInt64]) throws -> [UInt64] {
