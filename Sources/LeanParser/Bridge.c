@@ -228,11 +228,10 @@ typedef struct {
     size_t written;
     int invalid;
 } leb128_output;
-extern uint64_t kswiftk_lean_multi_dollar_interpolation(size_t required_width, size_t run_length,
-                                                        uint8_t following);
-
 extern lean_object *kswiftk_lean_lambda_parameter_ranges(size_t context, size_t count,
                                                         uint8_t preserve_empty, lean_object *world);
+extern uint64_t kswiftk_lean_multi_dollar_interpolation(size_t required_width, size_t run_length,
+                                                        uint8_t following);
 
 static pthread_key_t thread_key;
 
@@ -1417,19 +1416,19 @@ int32_t kswiftk_lean_parser_classify_statement_stop(uint8_t kind, uint8_t in_blo
     return kswiftk_lean_parser_should_stop_statement(kind, in_block, newline);
 }
 
+int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
+    if (!prepare_thread()) {
+        return -1;
+    }
+    return kswiftk_lean_dispatch_control_flow_body(kind);
+}
+
 uint64_t kswiftk_lean_parser_multi_dollar_interpolation(size_t required_width, size_t run_length,
                                                         uint8_t following) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
     return kswiftk_lean_multi_dollar_interpolation(required_width, run_length, following);
-}
-
-int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t kind) {
-    if (!prepare_thread()) {
-        return -1;
-    }
-    return kswiftk_lean_dispatch_control_flow_body(kind);
 }
 
 uint64_t kswiftk_lean_parser_scan(void *state, read_token_fn read_token,
