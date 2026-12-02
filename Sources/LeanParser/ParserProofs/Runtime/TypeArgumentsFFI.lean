@@ -6,6 +6,7 @@ import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.LambdaParameterRangesFFI
 import ParserProofs.Runtime.TypeParameterScans
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.LexerByteScans
 
 set_option warningAsError true
 
