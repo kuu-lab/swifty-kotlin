@@ -194,8 +194,8 @@ extension CoroutineLoweringPass {
     }
 
     func leanControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock]? {
-        guard let input = controlFlowInput(instructions),
-              let output = LeanControlFlowBlockPlanner.plan(input),
+        let input = controlFlowInput(instructions)
+        guard let output = LeanControlFlowBlockPlanner.plan(input),
               output.count >= 2 + instructions.count,
               let totalBlocks = Int(exactly: output[0]),
               let edgeCount = Int(exactly: output[1]),
@@ -235,7 +235,7 @@ extension CoroutineLoweringPass {
         }
     }
 
-    private func controlFlowInput(_ instructions: [KIRInstruction]) -> [UInt64]? {
+    private func controlFlowInput(_ instructions: [KIRInstruction]) -> [UInt64] {
         var input: [UInt64] = [UInt64(instructions.count)]
         input.reserveCapacity(1 + instructions.count * 2)
         for instruction in instructions {
@@ -261,9 +261,8 @@ extension CoroutineLoweringPass {
                 kind = 0
                 target = 0
             }
-            guard target >= 0 else { return nil }
             input.append(kind)
-            input.append(UInt64(bitPattern: Int64(target)))
+            input.append(UInt64(UInt32(bitPattern: target)))
         }
         return input
     }
