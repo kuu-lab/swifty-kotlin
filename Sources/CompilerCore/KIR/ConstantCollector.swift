@@ -412,26 +412,23 @@ struct ConstantCollector {
         return lhs == rhs
     }
 
-    private func integerBinaryOp(_ op: BinaryOp, _ lhs: Int64, _ rhs: Int64, width: Int = 64) -> Int64? {
-        let shift = rhs & Int64(width - 1)
-        let result: Int64? = switch op {
-        case .add: lhs &+ rhs
-        case .subtract: lhs &- rhs
-        case .multiply: lhs &* rhs
-        case .divide: rhs == 0 ? nil : (lhs == Int64.min && rhs == -1 ? lhs : lhs / rhs)
-        case .modulo: rhs == 0 ? nil : (lhs == Int64.min && rhs == -1 ? 0 : lhs % rhs)
-        case .bitwiseAnd: lhs & rhs
-        case .bitwiseOr: lhs | rhs
-        case .bitwiseXor: lhs ^ rhs
-        case .shl: lhs << shift
-        case .shr: lhs >> shift
-        case .ushr:
-            width == 32
-                ? Int64(UInt32(truncatingIfNeeded: lhs) >> shift)
-                : Int64(bitPattern: UInt64(bitPattern: lhs) >> shift)
+    private func integerBinaryOp(_ op: BinaryOp, _ lhs: Int64, _ rhs: Int64, width: UInt8 = 64) -> Int64? {
+        let code: UInt8? = switch op {
+        case .add: 0
+        case .subtract: 1
+        case .multiply: 2
+        case .divide: 3
+        case .modulo: 4
+        case .bitwiseAnd: 5
+        case .bitwiseOr: 6
+        case .bitwiseXor: 7
+        case .shl: 8
+        case .shr: 9
+        case .ushr: 10
         default: nil
         }
-        return result.map { width == 32 ? Int64(Int32(truncatingIfNeeded: $0)) : $0 }
+        guard let code else { return nil }
+        return LeanParser.evaluateConstantInteger(width: width, operation: code, lhs: lhs, rhs: rhs)
     }
 
     private func literalConstantMemberCall(
