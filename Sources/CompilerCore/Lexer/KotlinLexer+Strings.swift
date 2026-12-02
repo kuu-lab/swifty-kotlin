@@ -484,16 +484,26 @@ extension KotlinLexer {
         }
         let escaped = byte(at: offset + 1)
         if escaped == 0x75 {
-            if let unicode = scanUnicodeEscape(escapeStart: offset + 1) {
+            switch scanUnicodeEscape(escapeStart: offset + 1) {
+            case let .success(unicode):
                 offset += 1 + unicode.length
                 return true
-            } else {
+            case .invalidInput:
                 let missingEnd = min(offset + 12, byteCount())
                 diagnostics.error(
                     "KSWIFTK-LEX-0003",
                     "Invalid unicode escape sequence in string literal.",
                     range: makeRange(start: offset, end: missingEnd)
                 )
+                if offset + 6 <= byteCount() {
+                    offset += 6
+                } else {
+                    offset += 2
+                }
+                segmentStart = offset
+                return true
+            case .unavailable:
+                reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
                 if offset + 6 <= byteCount() {
                     offset += 6
                 } else {

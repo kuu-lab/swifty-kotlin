@@ -274,16 +274,21 @@ extension KotlinLexer {
             }
             let escape = byte(at: offset + 1)
             if escape == 0x75 {
-                if let unicode = scanUnicodeEscape(escapeStart: offset + 1) {
+                switch scanUnicodeEscape(escapeStart: offset + 1) {
+                case let .success(unicode):
                     value = unicode.scalar
                     offset += 1 + unicode.length
-                } else {
+                case .invalidInput:
                     let missingEnd = min(offset + 6, byteCount())
                     diagnostics.error(
                         "KSWIFTK-LEX-0003",
                         "Invalid unicode escape in character literal.",
                         range: makeRange(start: offset, end: missingEnd)
                     )
+                    offset += 2
+                    emittedContentError = true
+                case .unavailable:
+                    reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
                     offset += 2
                     emittedContentError = true
                 }
@@ -300,15 +305,20 @@ extension KotlinLexer {
                 emittedContentError = true
             }
         } else {
-            if let decoded = decodeUTF8Scalar(at: offset) {
+            switch decodeUTF8Scalar(at: offset) {
+            case let .success(decoded):
                 value = decoded.scalar
                 offset += decoded.length
-            } else {
+            case .invalidInput:
                 diagnostics.error(
                     "KSWIFTK-LEX-0003",
                     "Invalid UTF-8 sequence in character literal.",
                     range: makeRange(start: offset, end: min(offset + 1, byteCount()))
                 )
+                offset += 1
+                emittedContentError = true
+            case .unavailable:
+                reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 1, byteCount())))
                 offset += 1
                 emittedContentError = true
             }
@@ -381,56 +391,12 @@ extension KotlinLexer {
         return false
     }
 
-    private func decodeUTF8Scalar(at start: Int) -> (scalar: UInt32, length: Int)? {
-        guard start < byteCount() else {
-            return nil
+    func decodeUTF8Scalar(at start: Int) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
+        guard start >= 0, start < byteCount() else { return .invalidInput }
+        let first = byte(at: start)
+        if first < 0x80 {
+            return .success((scalar: UInt32(first), length: 1))
         }
-        let leading = byte(at: start)
-        if leading < 0x80 {
-            return (UInt32(leading), 1)
-        }
-
-        let length: Int
-        var scalar: UInt32
-        switch leading {
-        case 0xC2 ... 0xDF:
-            length = 2
-            scalar = UInt32(leading & 0x1F)
-        case 0xE0 ... 0xEF:
-            length = 3
-            scalar = UInt32(leading & 0x0F)
-        case 0xF0 ... 0xF4:
-            length = 4
-            scalar = UInt32(leading & 0x07)
-        default:
-            return nil
-        }
-
-        guard start + length <= byteCount() else {
-            return nil
-        }
-
-        for index in 1 ..< length {
-            let next = byte(at: start + index)
-            guard (next & 0xC0) == 0x80 else {
-                return nil
-            }
-            scalar = (scalar << 6) | UInt32(next & 0x3F)
-        }
-
-        if length == 2, scalar < 0x80 {
-            return nil
-        }
-        if length == 3, scalar < 0x800 {
-            return nil
-        }
-        if length == 4, scalar < 0x10000 {
-            return nil
-        }
-        if scalar > 0x10FFFF || (0xD800 ... 0xDFFF).contains(scalar) {
-            return nil
-        }
-
-        return (scalar, length)
+        return LeanParser.scanUTF8Scalar(smallByteSlice(at: start, maximumCount: 4))
     }
 }

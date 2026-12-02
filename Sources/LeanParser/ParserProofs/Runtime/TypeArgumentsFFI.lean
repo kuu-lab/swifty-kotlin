@@ -2,6 +2,7 @@ import ParserProofs.Runtime.ControlFlowBodyDispatch
 import ParserProofs.Runtime.BlockDispatch
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.LambdaParameterRangesFFI
+import ParserProofs.Runtime.LexerByteScans
 import ParserProofs.Runtime.WhereClauseScans
 import ParserProofs.MultiDollarInterpolation
 
