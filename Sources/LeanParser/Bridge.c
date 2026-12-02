@@ -61,11 +61,10 @@ extern void lean_finalize_thread(void);
 extern lean_object *initialize_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_branch_depth(size_t context, size_t count, uint32_t target);
+extern lean_object *initialize_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_PrimaryConstructorHeaderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_primary_constructor_header(size_t context, size_t count, size_t start,
                                                            lean_object *world);
-
-extern lean_object *initialize_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
@@ -268,16 +267,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *constructor_header_result = initialize_ParserProofs_Runtime_PrimaryConstructorHeaderFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(constructor_header_result);
-    lean_dec_ref(constructor_header_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *string_literal_scan_result = initialize_ParserProofs_Runtime_StringLiteralScanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(string_literal_scan_result);
     lean_dec_ref(string_literal_scan_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *constructor_header_result = initialize_ParserProofs_Runtime_PrimaryConstructorHeaderFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(constructor_header_result);
+    lean_dec_ref(constructor_header_result);
     if (!ok) {
         return 0;
     }
