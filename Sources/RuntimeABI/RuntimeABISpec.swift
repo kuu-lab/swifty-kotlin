@@ -1,4 +1,4 @@
-public enum RuntimeABICType: String, CaseIterable, Equatable, Sendable {
+public enum RuntimeABICType: String, CaseIterable, Codable, Sendable {
     case void
     case uint32 = "uint32_t"
     case uint64 = "uint64_t"
@@ -20,7 +20,7 @@ public enum RuntimeABICType: String, CaseIterable, Equatable, Sendable {
     case noreturn = "_Noreturn void"
 }
 
-public struct RuntimeABIParameter: Equatable, Sendable {
+public struct RuntimeABIParameter: Codable, Equatable, Sendable {
     public let name: String
     public let type: RuntimeABICType
 
@@ -30,7 +30,7 @@ public struct RuntimeABIParameter: Equatable, Sendable {
     }
 }
 
-public struct RuntimeABIFunctionSpec: Equatable, Sendable {
+public struct RuntimeABIFunctionSpec: Codable, Equatable, Sendable {
     public let name: String
     public let parameters: [RuntimeABIParameter]
     public let returnType: RuntimeABICType
