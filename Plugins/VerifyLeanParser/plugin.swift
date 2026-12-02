@@ -8,11 +8,14 @@ struct VerifyLeanParser: BuildToolPlugin {
         let resources = root.appendingPathComponent("Sources/CompilerCore/LeanParserResources")
         let source = root.appendingPathComponent("Sources/LeanParser")
         let proofs = source.appendingPathComponent("ParserProofs")
+        let bridges = source.appendingPathComponent("Bridge")
         let buildScript = root.appendingPathComponent("Scripts/build_lean.sh")
-        let sources = ["Bridge.c", "lakefile.toml", "lake-manifest.json", "lean-toolchain"]
+        let sources = ["Bridge.c", "BridgeSupport.h", "lakefile.toml", "lake-manifest.json", "lean-toolchain"]
             .map { source.appendingPathComponent($0) }
         let proofFiles = FileManager.default.enumerator(at: proofs, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "lean" } ?? []
+        let bridgeFiles = FileManager.default.enumerator(at: bridges, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "c" } ?? []
         let outputDirectory = context.pluginWorkDirectoryURL
         let output = outputDirectory.appendingPathComponent("VerifiedLeanParser.swift")
         #if os(macOS)
@@ -37,7 +40,7 @@ struct VerifyLeanParser: BuildToolPlugin {
                     """,
                     "verify-lean-parser", buildScript.path, outputDirectory.path, output.path,
                 ],
-                inputFiles: [resources, proofs, buildScript] + sources + proofFiles + artifacts,
+                inputFiles: [resources, proofs, bridges, buildScript] + sources + proofFiles + bridgeFiles + artifacts,
                 outputFiles: [output]
             )
         ]
