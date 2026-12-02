@@ -49,69 +49,46 @@ package struct MavenCoordinate: Hashable, Sendable, CustomStringConvertible {
 /// version older (`1.0-alpha01` < `1.0`), a trailing number newer.
 package enum MavenVersion {
     package static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
-        let left = parts(lhs), right = parts(rhs)
-        for index in 0..<min(left.count, right.count) {
-            let result = compare(part: left[index], right[index])
-            if result != .orderedSame { return result }
-        }
-        if left.count == right.count { return .orderedSame }
-        let longerIsLeft = left.count > right.count
-        let extra = longerIsLeft ? left[right.count] : right[left.count]
-        let longerWins = Int(extra) != nil
-        return longerIsLeft == longerWins ? .orderedDescending : .orderedAscending
+        LeanParser.compareMavenVersions(encode(lhs), encode(rhs))
     }
 
     package static func isNewer(_ lhs: String, than rhs: String) -> Bool {
         compare(lhs, rhs) == .orderedDescending
     }
 
-    private static func parts(_ version: String) -> [String] {
-        var parts: [String] = []
+    private static func encode(_ version: String) -> [UInt64] {
+        var parts: [UInt64] = []
         var current = ""
         var currentIsDigit: Bool?
+
+        func flushPart() {
+            guard !current.isEmpty else { return }
+            // Preserve Swift's Int overflow behavior and canonical string ordering.
+            if let number = Int(current) {
+                parts.append(0)
+                parts.append(UInt64(number))
+            } else {
+                let key = current.lowercased().precomposedStringWithCanonicalMapping.utf8
+                parts.append(UInt64(key.count))
+                parts.append(contentsOf: key.lazy.map(UInt64.init))
+            }
+            current = ""
+        }
+
         for character in version {
             if ".-_+".contains(character) {
-                if !current.isEmpty { parts.append(current) }
-                current = ""
+                flushPart()
                 currentIsDigit = nil
                 continue
             }
             let isDigit = character.isASCII && character.isNumber
-            if let previous = currentIsDigit, previous != isDigit, !current.isEmpty {
-                parts.append(current)
-                current = ""
+            if let previous = currentIsDigit, previous != isDigit {
+                flushPart()
             }
             current.append(character)
             currentIsDigit = isDigit
         }
-        if !current.isEmpty { parts.append(current) }
+        flushPart()
         return parts
-    }
-
-    private static func compare(part lhs: String, _ rhs: String) -> ComparisonResult {
-        switch (Int(lhs), Int(rhs)) {
-        case let (left?, right?):
-            return left == right ? .orderedSame : (left < right ? .orderedAscending : .orderedDescending)
-        case (.some, nil): return .orderedDescending
-        case (nil, .some): return .orderedAscending
-        case (nil, nil):
-            let left = rank(lhs), right = rank(rhs)
-            if left != right { return left < right ? .orderedAscending : .orderedDescending }
-            let l = lhs.lowercased(), r = rhs.lowercased()
-            return l == r ? .orderedSame : (l < r ? .orderedAscending : .orderedDescending)
-        }
-    }
-
-    private static func rank(_ word: String) -> Int {
-        switch word.lowercased() {
-        case "dev": 0
-        case "rc": 2
-        case "snapshot": 3
-        case "final": 4
-        case "ga": 5
-        case "release": 6
-        case "sp": 7
-        default: 1
-        }
     }
 }
