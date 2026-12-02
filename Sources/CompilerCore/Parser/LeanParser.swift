@@ -47,6 +47,8 @@ enum LeanParser {
     private typealias PropagateConstraintBounds = @convention(c) (
         UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
     ) -> Int32
+    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
+    private typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     private typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -154,6 +156,7 @@ enum LeanParser {
         let defaultMaskLayout: ComputeDefaultMaskLayout
         let composeMaskPlan: ComputeComposeMaskPlan
         let propagateConstraintBounds: PropagateConstraintBounds
+        let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
@@ -424,6 +427,7 @@ enum LeanParser {
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
+                  let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
@@ -486,6 +490,7 @@ enum LeanParser {
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
+                selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
@@ -944,6 +949,30 @@ enum LeanParser {
             return bindings.propagateConstraintBounds(
                 words, buffer.count / 4, rowCount, variableCount, context, isSubtype, emit
             ) == 1
+        }
+    }
+
+    enum OverloadDecision {
+        case noCandidates
+        case winner(Int)
+        case ambiguous
+    }
+
+    static func selectOverload(
+        candidateCount: Int,
+        context: UnsafeRawPointer,
+        query: OverloadQuery
+    ) -> OverloadDecision? {
+        guard let bindings else { return nil }
+        switch bindings.selectOverload(candidateCount, context, query) {
+        case 0 where candidateCount == 0:
+            return .noCandidates
+        case 1 where candidateCount > 1:
+            return .ambiguous
+        case let result where result >= 2 && result - 2 < UInt64(candidateCount):
+            return .winner(Int(result - 2))
+        default:
+            return nil
         }
     }
 
