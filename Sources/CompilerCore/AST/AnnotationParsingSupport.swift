@@ -65,39 +65,7 @@ enum AnnotationParsingSupport {
         if index < tokens.count, tokens[index].kind == .symbol(.lParen),
            consumesArgumentList(in: tokens, at: index, typeContext: typeContext)
         {
-            index += 1
-            var depth = BuildASTPhase.BracketDepth()
-            depth.paren = 1
-            var currentArg = ""
-            var currentArgTokens: [Token] = []
-            while index < tokens.count, depth.paren > 0 {
-                let argToken = tokens[index]
-                if argToken.kind == .symbol(.comma), depth.paren == 1,
-                   depth.bracket == 0, depth.brace == 0
-                {
-                    let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
-                    }
-                    currentArg = ""
-                    currentArgTokens = []
-                } else {
-                    depth.track(argToken.kind)
-                    if argToken.kind == .symbol(.rParen), depth.paren == 0 {
-                        let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
-                        if !trimmed.isEmpty {
-                            arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
-                        }
-                    } else if let text = tokenText(argToken, interner: interner) {
-                        currentArgTokens.append(argToken)
-                        currentArg += text
-                    } else {
-                        currentArgTokens.append(argToken)
-                        currentArg += tokenRawText(argToken, interner: interner)
-                    }
-                }
-                index += 1
-            }
+            (arguments, index) = parseArguments(in: tokens, at: index, end: tokens.count, interner: interner)
         }
 
         return ParsedAnnotation(
@@ -110,6 +78,55 @@ enum AnnotationParsingSupport {
             nextIndex: index,
             invalidUseSiteTargetRange: invalidUseSiteTargetRange
         )
+    }
+
+    static func makePrimaryConstructorAnnotation(
+        from tokens: [Token], range: LeanParser.PrimaryConstructorHeaderScan.AnnotationRange, interner: StringInterner
+    ) -> AnnotationNode {
+        let name = stride(from: range.name.lowerBound, to: range.name.upperBound, by: 2)
+            .compactMap { tokenText(tokens[$0], interner: interner) }.joined(separator: ".")
+        let arguments = range.argumentsStart < range.end
+            ? parseArguments(in: tokens, at: range.argumentsStart, end: range.end, interner: interner).arguments
+            : []
+        return AnnotationNode(
+            name: name, arguments: arguments, useSiteTarget: nil,
+            constructionTokens: Array(tokens[range.name.lowerBound ..< range.end])
+        )
+    }
+
+    private static func parseArguments(
+        in tokens: [Token], at start: Int, end: Int, interner: StringInterner
+    ) -> (arguments: [String], nextIndex: Int) {
+        var index = start + 1
+        var depth = BuildASTPhase.BracketDepth()
+        depth.paren = 1
+        var arguments: [String] = []
+        var currentArg = ""
+        var currentArgTokens: [Token] = []
+        while index < end, depth.paren > 0 {
+            let argToken = tokens[index]
+            if argToken.kind == .symbol(.comma), depth.paren == 1, depth.bracket == 0, depth.brace == 0 {
+                let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty {
+                    arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
+                }
+                currentArg = ""
+                currentArgTokens = []
+            } else {
+                depth.track(argToken.kind)
+                if argToken.kind == .symbol(.rParen), depth.paren == 0 {
+                    let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
+                    if !trimmed.isEmpty {
+                        arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
+                    }
+                } else {
+                    currentArgTokens.append(argToken)
+                    currentArg += tokenText(argToken, interner: interner) ?? tokenRawText(argToken, interner: interner)
+                }
+            }
+            index += 1
+        }
+        return (arguments, index)
     }
 
     static func endOfTypeArguments(in tokens: [Token], at start: Int) -> Int? {
@@ -272,7 +289,7 @@ enum AnnotationParsingSupport {
         return argumentPrefix + "\"" + escaped + "\""
     }
 
-    private static func tokenText(_ token: Token, interner: StringInterner) -> String? {
+    static func tokenText(_ token: Token, interner: StringInterner) -> String? {
         switch token.kind {
         case let .identifier(interned):
             interner.resolve(interned)

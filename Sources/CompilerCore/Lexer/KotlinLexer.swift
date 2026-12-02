@@ -3,6 +3,7 @@ import Foundation
 final class KotlinLexer {
     typealias SymbolRecognizer = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64?
     typealias IdentifierRecognizer = (UnsafeBufferPointer<UInt8>) -> UInt64?
+    typealias BacktickedIdentifierScanner = (Data, Int) -> (end: Int, needsDiagnostic: Bool)?
 
     let file: FileID
     let bytes: Data
@@ -10,6 +11,7 @@ final class KotlinLexer {
     let diagnostics: DiagnosticEngine
     let symbolRecognizer: SymbolRecognizer
     let identifierRecognizer: IdentifierRecognizer
+    let backtickedIdentifierScanner: BacktickedIdentifierScanner
     private let useLeanTriviaScanner: Bool
 
     var offset: Int = 0
@@ -20,6 +22,7 @@ final class KotlinLexer {
         file: FileID, source: Data, interner: StringInterner, diagnostics: DiagnosticEngine,
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
+        backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
         useLeanTriviaScanner: Bool = true
     ) {
         self.file = file
@@ -28,6 +31,7 @@ final class KotlinLexer {
         self.diagnostics = diagnostics
         self.symbolRecognizer = symbolRecognizer
         self.identifierRecognizer = identifierRecognizer
+        self.backtickedIdentifierScanner = backtickedIdentifierScanner
         self.useLeanTriviaScanner = useLeanTriviaScanner
     }
 

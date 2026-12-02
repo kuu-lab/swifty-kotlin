@@ -598,33 +598,52 @@ extension OverloadResolver {
            !rigidSupertypeTypeParameters.contains(typeParam.symbol),
            let variable = typeVarBySymbol[typeParam.symbol]
         {
+            let subtypeShape: LeanSubtypeDecompositionPlanner.SubtypeShape
+            var subVariable: TypeVarID?
             if case let .typeParam(subParameter) = typeSystem.kind(of: subtype),
                subParameter.capture == nil,
                !rigidSubtypeTypeParameters.contains(subParameter.symbol),
-               let subVariable = typeVarBySymbol[subParameter.symbol],
-               subParameter.nullability == .nonNull,
-               typeParam.nullability == .nonNull
+               let variable = typeVarBySymbol[subParameter.symbol],
+               subParameter.nullability == .nonNull
             {
+                subtypeShape = .typeParamNonNull
+                subVariable = variable
+            } else if case .nothing(.nullable) = typeSystem.kind(of: subtype) {
+                subtypeShape = .nothingNullable
+            } else {
+                subtypeShape = .other
+            }
+            switch LeanSubtypeDecompositionPlanner.decide(
+                rightIsNullable: typeParam.nullability != .nonNull,
+                shape: subtypeShape
+            ) {
+            case .varToVar:
+                guard let subVariable else {
+                    return [VariableConstraint(
+                        kind: .subtype,
+                        left: .type(subtype),
+                        right: .variable(variable),
+                        blameRange: blameRange
+                    )]
+                }
                 return [VariableConstraint(
                     kind: .subtype,
                     left: .variable(subVariable),
                     right: .variable(variable),
                     blameRange: blameRange
                 )]
-            }
-            if typeParam.nullability != .nonNull {
-                if case .nothing(.nullable) = typeSystem.kind(of: subtype) {
-                    // `null` has type `Nothing?`. Although it is compatible
-                    // with every nullable `T?`, it still provides the bottom
-                    // type as the lower bound, so unconstrained calls such as
-                    // `requireNotNull(null)` infer T = Nothing.
-                    return [VariableConstraint(
-                        kind: .subtype,
-                        left: .type(typeSystem.nothingType),
-                        right: .variable(variable),
-                        blameRange: blameRange
-                    )]
-                }
+            case .nothingToVar:
+                // `null` has type `Nothing?`. Although it is compatible
+                // with every nullable `T?`, it still provides the bottom
+                // type as the lower bound, so unconstrained calls such as
+                // `requireNotNull(null)` infer T = Nothing.
+                return [VariableConstraint(
+                    kind: .subtype,
+                    left: .type(typeSystem.nothingType),
+                    right: .variable(variable),
+                    blameRange: blameRange
+                )]
+            case .nonNullSubtypeToVar:
                 let nonNullSubtype = typeSystem.makeNonNullable(subtype)
                 return [VariableConstraint(
                     kind: .subtype,
@@ -632,13 +651,14 @@ extension OverloadResolver {
                     right: .variable(variable),
                     blameRange: blameRange
                 )]
+            case .subtypeToVar:
+                return [VariableConstraint(
+                    kind: .subtype,
+                    left: .type(subtype),
+                    right: .variable(variable),
+                    blameRange: blameRange
+                )]
             }
-            return [VariableConstraint(
-                kind: .subtype,
-                left: .type(subtype),
-                right: .variable(variable),
-                blameRange: blameRange
-            )]
         }
 
         // KClass is invariant. A projected receiver determines an existential

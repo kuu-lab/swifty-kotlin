@@ -1,104 +1,77 @@
-/// `Helpers+TypeAliasExpansion.expandTypeAlias` already detects cycles, but only when an
-/// alias is *expanded* at a use site; a cyclic alias that is never referenced compiles
-/// silently. Kotlin rejects `typealias A = B; typealias B = A` at the declaration
-/// regardless of usage, so each alias's underlying type is walked here once. Every alias
-/// participating in a cycle reports its own diagnostic, matching kotlinc, which flags
-/// every declaration whose expansion recurs.
 extension DataFlowSemaPhase {
     func validateTypeAliasCycles(
         symbols: SymbolTable,
         types: TypeSystem,
         diagnostics: DiagnosticEngine
     ) {
-        for aliasID in symbols.symbols(ofKind: .typeAlias) {
-            guard let underlying = symbols.typeAliasUnderlyingType(for: aliasID) else {
-                continue
-            }
-            if typeAliasExpansionCycles(
-                from: underlying,
-                visited: [aliasID],
-                depth: 0,
-                symbols: symbols,
-                types: types
-            ) {
-                diagnostics.error(
-                    "KSWIFTK-SEMA-ALIAS-CYCLE",
-                    "Cyclic typealias definition detected.",
-                    range: symbols.symbol(aliasID)?.declSite
-                )
-            }
+        let aliases = symbols.symbols(ofKind: .typeAlias).compactMap { alias in
+            symbols.typeAliasUnderlyingType(for: alias).map { (id: alias, underlying: $0) }
         }
-    }
-
-    private func typeAliasExpansionCycles(
-        from typeID: TypeID,
-        visited: Set<SymbolID>,
-        depth: Int,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> Bool {
-        guard depth < TypeCheckHelpers.maxAliasExpansionDepth else {
-            return false
+        let indexByAlias = Dictionary(uniqueKeysWithValues: aliases.enumerated().map { ($0.element.id, $0.offset) })
+        let graph = aliases.map {
+            referencedTypeAliases(in: $0.underlying, indexByAlias: indexByAlias, types: types)
         }
-        switch types.kind(of: typeID) {
-        case let .classType(classType):
-            if symbols.symbol(classType.classSymbol)?.kind == .typeAlias {
-                if visited.contains(classType.classSymbol) {
-                    return true
-                }
-                var nestedVisited = visited
-                nestedVisited.insert(classType.classSymbol)
-                if let underlying = symbols.typeAliasUnderlyingType(for: classType.classSymbol),
-                   typeAliasExpansionCycles(
-                       from: underlying,
-                       visited: nestedVisited,
-                       depth: depth + 1,
-                       symbols: symbols,
-                       types: types
-                   )
-                {
-                    return true
-                }
-            }
-            return classType.args.contains { arg in
-                typeAliasArgCycles(arg, visited: visited, depth: depth + 1, symbols: symbols, types: types)
-            }
-        case let .functionType(functionType):
-            let parts = functionType.contextReceivers
-                + (functionType.receiver.map { [$0] } ?? [])
-                + functionType.params
-                + [functionType.returnType]
-            return parts.contains { part in
-                typeAliasExpansionCycles(
-                    from: part, visited: visited, depth: depth + 1, symbols: symbols, types: types
-                )
-            }
-        case let .intersection(parts):
-            return parts.contains { part in
-                typeAliasExpansionCycles(
-                    from: part, visited: visited, depth: depth + 1, symbols: symbols, types: types
-                )
-            }
-        default:
-            return false
-        }
-    }
-
-    private func typeAliasArgCycles(
-        _ arg: TypeArg,
-        visited: Set<SymbolID>,
-        depth: Int,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> Bool {
-        switch arg {
-        case let .invariant(inner), let .out(inner), let .in(inner):
-            return typeAliasExpansionCycles(
-                from: inner, visited: visited, depth: depth, symbols: symbols, types: types
+        guard graph.contains(where: { !$0.isEmpty }) else { return }
+        guard let cyclic = LeanParser.typeAliasCycles(in: graph) else {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0498",
+                "Lean typealias cycle validation is unavailable.",
+                range: nil
             )
-        case .star:
-            return false
+            return
         }
+        for index in cyclic {
+            diagnostics.error(
+                "KSWIFTK-SEMA-ALIAS-CYCLE",
+                "Cyclic typealias definition detected.",
+                range: symbols.symbol(aliases[index].id)?.declSite
+            )
+        }
+    }
+
+    private func referencedTypeAliases(
+        in underlying: TypeID,
+        indexByAlias: [SymbolID: Int],
+        types: TypeSystem
+    ) -> [Int] {
+        var references: Set<Int> = []
+        var scannedTypes: Set<TypeID> = []
+        var pending = [underlying]
+
+        func appendProjectedTypes(_ arguments: [TypeArg]) {
+            for argument in arguments {
+                switch argument {
+                case let .invariant(type), let .out(type), let .in(type):
+                    pending.append(type)
+                case .star:
+                    break
+                }
+            }
+        }
+
+        while let current = pending.popLast() {
+            guard scannedTypes.insert(current).inserted else { continue }
+            switch types.kind(of: current) {
+            case let .classType(type):
+                if let index = indexByAlias[type.classSymbol] {
+                    references.insert(index)
+                }
+                appendProjectedTypes(type.args)
+                appendProjectedTypes(type.enclosingTypeArgs)
+            case let .functionType(type):
+                pending.append(contentsOf: type.contextReceivers)
+                if let receiver = type.receiver { pending.append(receiver) }
+                pending.append(contentsOf: type.params)
+                pending.append(type.returnType)
+            case let .intersection(parts):
+                pending.append(contentsOf: parts)
+            case let .kClassType(type):
+                pending.append(type.argument)
+            default:
+                break
+            }
+        }
+        return references.sorted()
     }
 }
 

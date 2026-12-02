@@ -104,9 +104,11 @@ public enum DiffStdlibCache {
     }
 
     static func currentFingerprint() -> String? {
+        // The first compilation lazily loads Lean, which would change the dependency snapshot.
         guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath().path,
               let sources = try? BundledStdlib.sourceFingerprint(),
               let llvm = LLVMCAPIBindings.loadUsable(),
+              loadBundledLeanRuntime(),
               let loadedLibraries = DiffLoadedLibraries.current(excluding: executable)
         else { return nil }
         let fm = FileManager.default
