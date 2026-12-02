@@ -377,6 +377,11 @@ extension KotlinLexer {
     }
 
     private func consumeUntilCharacterLiteralClosingQuote() -> Bool {
+        if let recovery = LeanParser.recoverCharacterLiteral(bytes, at: offset) {
+            offset = recovery.end
+            return recovery.closed
+        }
+
         while offset < byteCount() {
             let current = byte(at: offset)
             if current == 0x27 {
