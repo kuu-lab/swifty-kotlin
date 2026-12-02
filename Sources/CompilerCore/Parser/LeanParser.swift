@@ -82,9 +82,6 @@ enum LeanParser {
     private typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     private typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
-    private typealias CompareMavenVersions = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt64>?, Int
-    ) -> UInt64
     private typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -162,7 +159,13 @@ enum LeanParser {
     }
     private typealias CompareOverrideVisibility = @convention(c) (UInt8, UInt8) -> UInt8
 
+    /// The opened bundle. Feature files resolve their own entry points with `featureSymbol(_:as:)`.
+    private struct LibraryHandle: @unchecked Sendable {
+        let raw: UnsafeMutableRawPointer
+    }
+
     private struct Bindings: Sendable {
+        let library: LibraryHandle
         let parseFile: ParseFile
         let canStart: CanStart
         let functionParameterBoundary: FunctionParameterBoundary
@@ -227,7 +230,6 @@ enum LeanParser {
         let wasmControlFlowIntervals: ComputeWasmControlFlowIntervals
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
-        let compareMavenVersions: CompareMavenVersions
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
         let integerNarrowingPlan: IntegerNarrowingPlan
@@ -595,7 +597,6 @@ enum LeanParser {
                   let wasmControlFlowIntervals = dlsym(handle, "kswiftk_lean_parser_wasm_control_flow_intervals"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
-                  let compareMavenVersions = dlsym(handle, "kswiftk_lean_parser_compare_maven_versions"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
@@ -617,6 +618,7 @@ enum LeanParser {
                 return nil
             }
             return Bindings(
+                library: LibraryHandle(raw: handle),
                 parseFile: unsafeBitCast(parseFile, to: ParseFile.self),
                 canStart: unsafeBitCast(canStart, to: CanStart.self),
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
@@ -683,7 +685,6 @@ enum LeanParser {
                 wasmControlFlowIntervals: unsafeBitCast(wasmControlFlowIntervals, to: ComputeWasmControlFlowIntervals.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
-                compareMavenVersions: unsafeBitCast(compareMavenVersions, to: CompareMavenVersions.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
@@ -1496,21 +1497,12 @@ enum LeanParser {
         return output
     }
 
-    static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
-        guard let bindings else { preconditionFailure("Lean Maven version comparison is unavailable") }
-        let result = left.withUnsafeBufferPointer { leftBuffer in
-            right.withUnsafeBufferPointer { rightBuffer in
-                bindings.compareMavenVersions(
-                    leftBuffer.baseAddress, leftBuffer.count, rightBuffer.baseAddress, rightBuffer.count
-                )
-            }
-        }
-        switch result {
-        case 0: return .orderedAscending
-        case 1: return .orderedSame
-        case 2: return .orderedDescending
-        default: preconditionFailure("Lean returned an invalid Maven version comparison")
-        }
+    /// Resolves an entry point from the initialized bundle, or returns `nil` when the bundle or
+    /// the symbol is unavailable. Feature files under `Parser/LeanFeatures/` use this instead of
+    /// adding fields to `Bindings`, so concurrent features do not edit the same lines.
+    static func featureSymbol<Function>(_ name: String, as type: Function.Type) -> Function? {
+        guard let bindings, let symbol = dlsym(bindings.library.raw, name) else { return nil }
+        return unsafeBitCast(symbol, to: type)
     }
 
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
