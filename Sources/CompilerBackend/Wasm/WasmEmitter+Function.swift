@@ -46,6 +46,8 @@ final class WasmFunctionEmission {
                 let programCounterLocal = nextLocal
                 nextLocal += 1
                 try emitDispatcherBody(programCounterLocal: programCounterLocal)
+            case .leanBranchDepthUnavailable:
+                throw error
             }
         } catch {
             throw error
@@ -508,12 +510,20 @@ final class WasmFunctionEmission {
     }
 
     private func branchDepth(to label: Int32) throws -> Int {
-        guard let position = activeStack.lastIndex(of: label) else {
+        let depth: Int?
+        do {
+            depth = try LeanWasmBranchDepth.depth(for: label, in: activeStack)
+        } catch {
+            throw WasmEmitterError.leanBranchDepthUnavailable(
+                ctx.interner.resolve(function.name)
+            )
+        }
+        guard let depth else {
             throw WasmEmitterError.nonLaminarControlFlow(
                 ctx.interner.resolve(function.name)
             )
         }
-        return activeStack.count - 1 - position
+        return depth
     }
 
     func resolveValue(_ id: KIRExprID) {
@@ -667,12 +677,8 @@ final class WasmFunctionEmission {
 
     private func stringOffset(for literal: InternedString) -> Int64 {
         if let existing = ctx.stringOffsetByLiteral[literal] { return existing }
-        let string = ctx.interner.resolve(literal)
-        let bytes = Array(string.utf8)
-        let offset = ctx.dataCursor
-        ctx.dataCursor += Int64(bytes.count)
+        let offset = ctx.dataOffset(for: Array(ctx.interner.resolve(literal).utf8))
         ctx.stringOffsetByLiteral[literal] = offset
-        ctx.module.addDataSegment(offset: offset, bytes: bytes)
         return offset
     }
 
