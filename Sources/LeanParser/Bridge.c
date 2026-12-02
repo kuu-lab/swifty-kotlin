@@ -95,15 +95,14 @@ extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
+extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
 extern lean_object *initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
                                                size_t capacity, lean_object *world);
 extern lean_object *kswiftk_lean_jvm_mutf8_decode(size_t input, size_t count, size_t output,
                                                size_t capacity, lean_object *world);
-
-extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
-extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
-extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
 extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
                                                      uint8_t has_anchor);
 extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
@@ -343,16 +342,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *mutf8_result = initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(mutf8_result);
-    lean_dec_ref(mutf8_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *wasm_data_result = initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(wasm_data_result);
     lean_dec_ref(wasm_data_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *mutf8_result = initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(mutf8_result);
+    lean_dec_ref(mutf8_result);
     if (!ok) {
         return 0;
     }
@@ -954,6 +952,14 @@ size_t kswiftk_lean_parser_leb128_signed(uint64_t bits, uint8_t *bytes, size_t c
     return finish_leb128(result, &output);
 }
 
+uint64_t kswiftk_lean_parser_wasm_static_data_place(uint64_t cursor, uint64_t length) {
+    return prepare_thread() ? kswiftk_lean_wasm_static_data_place(cursor, length) : UINT64_MAX;
+}
+
+uint64_t kswiftk_lean_parser_wasm_static_data_finish(uint64_t cursor) {
+    return prepare_thread() ? kswiftk_lean_wasm_static_data_finish(cursor) : UINT64_MAX;
+}
+
 uint8_t kswiftk_lean_jvm_mutf8_read_byte(size_t input, size_t index) {
     return ((const uint8_t *)input)[index];
 }
@@ -992,14 +998,6 @@ uint64_t kswiftk_lean_parser_jvm_mutf8_decode(const uint8_t *input, size_t count
     }
     return unpack_scan_result(kswiftk_lean_jvm_mutf8_decode(
         (size_t)input, count, (size_t)output, capacity, lean_io_mk_world()));
-}
-
-uint64_t kswiftk_lean_parser_wasm_static_data_place(uint64_t cursor, uint64_t length) {
-    return prepare_thread() ? kswiftk_lean_wasm_static_data_place(cursor, length) : UINT64_MAX;
-}
-
-uint64_t kswiftk_lean_parser_wasm_static_data_finish(uint64_t cursor) {
-    return prepare_thread() ? kswiftk_lean_wasm_static_data_finish(cursor) : UINT64_MAX;
 }
 
 
