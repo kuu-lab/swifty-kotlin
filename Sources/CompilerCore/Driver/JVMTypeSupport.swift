@@ -179,14 +179,19 @@ extension JVMProgramBuilder {
                     } else {
                         argumentSuppresses = suppress
                     }
+                    let varianceCode = variances.indices.contains(i)
+                        ? (variances[i] == .out ? 2 : (variances[i] == .in ? 1 : 0)) : 0
+                    func prefix(_ kind: Int) -> String {
+                        LeanSignatureVariancePlanner.authoritativePrefix(
+                            kind: kind, declVariance: varianceCode,
+                            parameterPosition: parameterPosition, suppressed: argumentSuppresses
+                        )
+                    }
                     switch arg {
-                    case let .invariant(t):
-                        let variance = parameterPosition && !argumentSuppresses && variances.indices.contains(i)
-                            ? variances[i] : .invariant
-                        return (variance == .out ? "+" : (variance == .in ? "-" : "")) + (try argument(t, source: source))
-                    case let .in(t): return "-" + (try argument(t, source: source))
-                    case let .out(t): return "+" + (try argument(t, source: source))
-                    case .star: return "*"
+                    case let .invariant(t): return prefix(0) + (try argument(t, source: source))
+                    case let .in(t): return prefix(1) + (try argument(t, source: source))
+                    case let .out(t): return prefix(2) + (try argument(t, source: source))
+                    case .star: return prefix(3)
                     }
                 }.joined()
             }

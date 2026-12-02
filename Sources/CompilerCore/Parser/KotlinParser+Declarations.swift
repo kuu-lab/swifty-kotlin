@@ -405,19 +405,7 @@ extension KotlinParser {
         children.append(.node(nodeID))
         range.append(accessorNodeRange)
 
-        return accessorChildren.allSatisfy { child in
-            guard case let .token(tokenID) = child,
-                  let token = arena.token(tokenID)
-            else {
-                return false
-            }
-            switch token.kind {
-            case .softKeyword(.get), .softKeyword(.set), .symbol(.semicolon):
-                return true
-            default:
-                return false
-            }
-        }
+        return LeanParser.isBarePropertyAccessor(self, children: accessorChildren)
     }
 
     private func parseExplicitBackingField(into children: inout [SyntaxChild], range: inout RangeAccumulator) {
