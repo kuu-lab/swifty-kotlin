@@ -130,10 +130,9 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
 extern uint64_t kswiftk_lean_symbol_recognition_from_bytes(uint8_t first, uint8_t second,
                                                            uint8_t third, uint8_t fourth,
                                                            uint8_t fifth, uint8_t count);
-extern uint64_t kswiftk_lean_lexer_trivia_scan(size_t base, size_t count, size_t start);
-
 extern lean_object *initialize_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_identifier_recognition_from_bytes(size_t source, size_t count);
+extern uint64_t kswiftk_lean_lexer_trivia_scan(size_t base, size_t count, size_t start);
 extern lean_object *kswiftk_lean_stackmap_frames_compute(size_t context, uint64_t count,
                                                         lean_object *world);
 
@@ -276,13 +275,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *trivia_result = initialize_ParserProofs_Runtime_LexerTriviaFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(trivia_result);
-    lean_dec_ref(trivia_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *identifier_recognition_result = initialize_ParserProofs_Runtime_IdentifierRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(identifier_recognition_result);
     lean_dec_ref(identifier_recognition_result);
@@ -293,6 +285,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *wasm_branch_depth_result = initialize_ParserProofs_Runtime_WasmBranchDepth(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(wasm_branch_depth_result);
     lean_dec_ref(wasm_branch_depth_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *trivia_result = initialize_ParserProofs_Runtime_LexerTriviaFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(trivia_result);
+    lean_dec_ref(trivia_result);
     if (!ok) {
         return 0;
     }
@@ -706,17 +704,6 @@ uint64_t kswiftk_lean_parser_symbol_recognition(uint8_t first, uint8_t second,
     return kswiftk_lean_symbol_recognition_from_bytes(first, second, third, fourth, fifth, count);
 }
 
-uint8_t kswiftk_lean_lexer_trivia_byte(size_t base, size_t count, size_t index) {
-    return index < count ? ((const uint8_t *)base)[index] : 0;
-}
-
-uint64_t kswiftk_lean_parser_lexer_trivia(const uint8_t *bytes, size_t count, size_t start) {
-    if (bytes == NULL || start >= count || count > (UINT64_MAX >> 3) || !prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return kswiftk_lean_lexer_trivia_scan((size_t)bytes, count, start);
-}
-
 uint8_t kswiftk_lean_identifier_byte_at(size_t source, size_t index) {
     return ((const uint8_t *)source)[index];
 }
@@ -730,6 +717,17 @@ uint64_t kswiftk_lean_parser_identifier_recognition(const uint8_t *source, size_
         return 0;
     }
     return kswiftk_lean_identifier_recognition_from_bytes((size_t)source, count);
+}
+
+uint8_t kswiftk_lean_lexer_trivia_byte(size_t base, size_t count, size_t index) {
+    return index < count ? ((const uint8_t *)base)[index] : 0;
+}
+
+uint64_t kswiftk_lean_parser_lexer_trivia(const uint8_t *bytes, size_t count, size_t start) {
+    if (bytes == NULL || start >= count || count > (UINT64_MAX >> 3) || !prepare_thread()) {
+        return UINT64_MAX;
+    }
+    return kswiftk_lean_lexer_trivia_scan((size_t)bytes, count, start);
 }
 
 uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {

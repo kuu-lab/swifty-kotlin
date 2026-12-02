@@ -41,17 +41,9 @@ KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE="$function_parameters_oracle" \
 KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
     bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
-<<<<<<< HEAD
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerTriviaLeanParityTests/'
-||||||| 682ef15d7f
-=======
 bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
-<<<<<<< HEAD
->>>>>>> origin/master
-||||||| a51213c973
-=======
 bash Scripts/swift_test.sh "$@" --no-parallel \
     --filter '^CompilerCoreTests\.MavenVersionLeanParityTests/'
->>>>>>> origin/master
+bash Scripts/swift_test.sh "$@" --no-parallel \
+    --filter '^CompilerCoreFrontendTests\.LexerTriviaLeanParityTests/'
