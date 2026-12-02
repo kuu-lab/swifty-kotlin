@@ -2,8 +2,10 @@ import ParserProofs.Runtime.ControlFlowBodyDispatch
 import ParserProofs.Runtime.BlockDispatch
 import ParserProofs.Runtime.FileLoop
 import ParserProofs.Runtime.LambdaParameterRangesFFI
-import ParserProofs.Runtime.LexerByteScans
+import ParserProofs.Runtime.SupertypeHeaderScans
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.MultiDollarInterpolation
+import ParserProofs.Runtime.LexerByteScans
 
 set_option warningAsError true
 
@@ -201,6 +203,26 @@ def runWhenSubjectPrefixAt (context : USize) (input : Input) (index workLimit : 
     reportBudget context position.toUSize
     return none
 
+def followingByteFromCode (code : UInt8) : ParserProofs.MultiDollarInterpolation.FollowingByte :=
+  match code with
+  | 0 => .braced
+  | 1 => .backticked
+  | 2 => .identifierStart
+  | _ => .other
+
+def interpolationKindCode : ParserProofs.MultiDollarInterpolation.InterpolationKind → Nat
+  | .literal => 0
+  | .expression => 1
+  | .simpleName => 2
+
+def encodeInterpolationDecision (decision : ParserProofs.MultiDollarInterpolation.Decision) : UInt64 :=
+  (decision.literalDollars * 4 + interpolationKindCode decision.kind).toUInt64
+
+@[export kswiftk_lean_multi_dollar_interpolation]
+def multiDollarInterpolationFrom (requiredWidth runLength : USize) (following : UInt8) : UInt64 :=
+  encodeInterpolationDecision <| ParserProofs.MultiDollarInterpolation.decideInterpolation
+    requiredWidth.toNat runLength.toNat (followingByteFromCode following)
+
 @[export kswiftk_lean_balanced_group]
 def scanGroupFrom (context count start : USize) (opening closing options : UInt8)
     (workLimit : UInt32) : IO UInt64 := do
@@ -213,5 +235,28 @@ def scanGroupFrom (context count start : USize) (opening closing options : UInt8
   let result ← scanBalancedGroup input queries start.toNat
     (decodeKind opening) (decodeKind closing) (options &&& 1 != 0) (options &&& 2 != 0)
   return ((result.endIndex - start.toNat) * 4 + groupStopCode result.stop).toUInt64
+
+def supertypeHeaderStopCode : SupertypeHeaderStop → UInt64
+  | .body => 0 | .comma => 1 | .semicolon => 2 | .whereClause => 3
+  | .closeParen => 4 | .closeBrace => 5 | .eof => 6
+
+def encodeSupertypeHeaderResult (result : SupertypeHeaderResult) : UInt64 :=
+  result.endIndex.toUInt64 * 8 + supertypeHeaderStopCode result.stop
+
+def decodeSupertypeHeaderMode : UInt8 → SupertypeHeaderMode
+  | 1 => .anonymousObject
+  | _ => .classDeclaration
+
+@[export kswiftk_lean_supertype_header]
+def supertypeHeaderScanFFI (context count start limit : USize) (mode operation : UInt8) : IO UInt64 := do
+  let input := callbackInput context count
+  let mode := decodeSupertypeHeaderMode mode
+  if start > limit || limit > count then return UInt64.ofNat 18446744073709551615
+  if operation == 0 then
+    return encodeSupertypeHeaderResult (scanSupertypeHeaderEntry input mode start.toNat limit.toNat)
+  else
+    match findSupertypeDelegateIndex input mode start.toNat limit.toNat with
+    | none => return 0
+    | some index => return index.toUInt64 * 2 + 1
 
 end TypeArguments.FFI

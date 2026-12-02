@@ -185,14 +185,19 @@ extension NativeEmitter.FunctionEmissionContext {
                 return false
             }
             let storedValue: LLVMCAPIBindings.LLVMValueRef
-            if stringAggregateBridge.isStringAggregateType(module.arena.exprType(result)) {
+            let resultIsAggregate = stringAggregateBridge.isStringAggregateType(module.arena.exprType(result))
+            switch LeanFlatStringReturnPlanner.decide(resultIsAggregate: resultIsAggregate, bridgeable: !resultIsAggregate) {
+            case .aggregate:
                 storedValue = aggregate
-            } else if let raw = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                aggregate,
-                suffix: "\(spec.flatName)_result_\(instructionIndex)"
-            ) {
+            case .bridged:
+                guard let raw = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                    aggregate,
+                    suffix: "\(spec.flatName)_result_\(instructionIndex)"
+                ) else {
+                    return false
+                }
                 storedValue = raw
-            } else {
+            case .failure:
                 return false
             }
             storeResult(result, storedValue)

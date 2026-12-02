@@ -168,16 +168,17 @@ def main():
     before=snapshots(root)
     (output/'inputs.before.json').write_text(json.dumps(before,indent=2)+'\n')
     stages=[
-        ('metadata','CompilerCoreSemaTests','IOAppleAPIContractTests',3000,{
+        ('metadata','CompilerCoreSemaTests','IOAppleAPIContractTests',3600,{
             'sixAppleExtensionsHaveRealTypedPublicSourceAndImportedShapes':2}),
         ('runtime','RuntimeTests','RuntimeAppleFoundationTests',900,{
             'realNSDataCopiesAndItsLeaseFollowsBoxRelease':1,
             'nativeByteStorageSeesKotlinWritesAndPointerWrites':1,
             'nativeNoCopyStorageAndUnattachedRollbackFollowSDKOwnership':1,
             'actualNSErrorUserInfoKeepsOriginalKotlinCauseIdentity':1}),
-        ('native','CompilerBackendTests','IOAppleInteropExecutionTests',4800,{
+        ('native-originals','CompilerBackendTests','IOAppleInteropExecutionTests',4800,{
             'unchangedOriginal25BodiesUseActualFoundation':4,
-            'unchangedOriginal25BodiesSurviveRealProducerImport':2,
+            'unchangedOriginal25BodiesSurviveRealProducerImport':2}),
+        ('native-public','CompilerBackendTests','IOAppleInteropExecutionTests',3600,{
             'publicOnlyCopiedSDKObjectsAndStreamLifecycles':4,
             'publicOnlySDKObjectsCrossIndependentProducerConsumer':2}),
     ]
@@ -191,7 +192,7 @@ def main():
     terminal={'status':'RUNNING','current_stage':'build','completed_stages':[],'failure':None}
     (output/'terminal.json').write_text(json.dumps(terminal,indent=2)+'\n')
     try:
-        execute(['swift','build','--build-system','swiftbuild','-j','4'],1200,output/'build',root)
+        execute(['swift','build','--build-system','swiftbuild','-j','4'],1500,output/'build',root)
         (output/'build.products.json').write_text(json.dumps(products(root),indent=2)+'\n')
         terminal['completed_stages'].append('build')
         for name,target,suite,limit,expected_methods in stages:

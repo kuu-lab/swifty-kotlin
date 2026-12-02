@@ -93,16 +93,17 @@ extension NativeEmitter.FunctionEmissionContext {
             return nil
         }
         let stringPositions = Set(stringArgumentPositions)
+        guard let plan = LeanFlatStringArgumentPlanner.expansionPlan(isString: (0 ..< argumentCount).map { stringPositions.contains($0) }) else {
+            return nil
+        }
         var parameterTypes: [LLVMCAPIBindings.LLVMTypeRef?] = []
-        for index in 0..<argumentCount {
-            if stringPositions.contains(index) {
-                parameterTypes.append(contentsOf: [
-                    typeLowering.dataPointerType,
-                    int64Type,
-                    int64Type,
-                    int64Type,
-                ])
-            } else {
+        for slot in plan {
+            switch slot {
+            case .single:
+                parameterTypes.append(int64Type)
+            case .field(_, 0):
+                parameterTypes.append(typeLowering.dataPointerType)
+            case .field:
                 parameterTypes.append(int64Type)
             }
         }
