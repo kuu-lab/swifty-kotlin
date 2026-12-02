@@ -201,18 +201,62 @@ theorem skipToSynchronizationPointDoesNotConsumeEOF
     exact nonEOFTokenSuccessorWithinEOF lower terminal (by simp [exception.2.2])
   · exact scanToSynchronizationPointDoesNotConsumeEOF lower terminal
 
-structure TopLevelRecoveryPlan where
+structure StatementRecoveryPlan where
   skippedEnd : Nat
   forceAdvance : Bool
 
-def TopLevelRecoveryPlan.endIndex (plan : TopLevelRecoveryPlan) : Nat :=
+def StatementRecoveryPlan.endIndex (plan : StatementRecoveryPlan) : Nat :=
   plan.skippedEnd + if plan.forceAdvance then 1 else 0
 
-def topLevelRecoveryAt (input : Input) (start : Nat) : TopLevelRecoveryPlan :=
+def blockRecoveryAt (input : Input) (start : Nat) : StatementRecoveryPlan :=
+  let skippedEnd := skipToSynchronizationPoint input true start
+  let kind := (input.get start).kind
+  ⟨skippedEnd, decide (skippedEnd = start ∧ start < input.count ∧ kind ≠ .eof ∧ kind ≠ .closeBrace)⟩
+
+theorem blockRecoveryMakesProgress (available : start < input.count)
+    (notEOF : (input.get start).kind ≠ .eof) (notBrace : (input.get start).kind ≠ .closeBrace) :
+    start < (blockRecoveryAt input start).endIndex := by
+  have lower : start ≤ skipToSynchronizationPoint input true start := by
+    simpa [skipToSynchronizationPoint, scanToSynchronizationPoint] using
+      (scanToStopSpec (synchronizationPointAt input true) start (input.count - start)).1
+  by_cases stalled : skipToSynchronizationPoint input true start = start
+  · simp [blockRecoveryAt, StatementRecoveryPlan.endIndex, stalled, available, notEOF, notBrace]
+  · have advanced := Nat.lt_of_le_of_ne lower (Ne.symm stalled)
+    simpa [blockRecoveryAt, StatementRecoveryPlan.endIndex, stalled] using advanced
+
+theorem blockRecoveryDoesNotConsumeBoundary (lower : start ≤ boundary)
+    (terminal : (input.get boundary).kind = .eof ∨ (input.get boundary).kind = .closeBrace) :
+    (blockRecoveryAt input start).endIndex ≤ boundary := by
+  have sync : synchronizationPointAt input true boundary = true := by
+    rcases terminal with h | h <;> simp [synchronizationPointAt, isSynchronizationPoint, h]
+  obtain ⟨_, _, skipped, _⟩ :=
+    scanToStopSpec (synchronizationPointAt input true) start (input.count - start)
+  have upper : skipToSynchronizationPoint input true start ≤ boundary := by
+    apply Nat.le_of_not_gt
+    intro past
+    have := skipped boundary lower
+      (by simpa [skipToSynchronizationPoint, scanToSynchronizationPoint] using past)
+    rw [sync] at this
+    contradiction
+  unfold StatementRecoveryPlan.endIndex
+  change skipToSynchronizationPoint input true start +
+    (if (blockRecoveryAt input start).forceAdvance = true then 1 else 0) ≤ boundary
+  split
+  · rename_i force
+    simp only [blockRecoveryAt, decide_eq_true_eq] at force
+    obtain ⟨stalled, _, notEOF, notBrace⟩ := force
+    have different : start ≠ boundary := by
+      intro same
+      subst boundary
+      exact terminal.elim notEOF notBrace
+    omega
+  · simpa using upper
+
+def topLevelRecoveryAt (input : Input) (start : Nat) : StatementRecoveryPlan :=
   let skippedEnd := skipToSynchronizationPoint input false start
   ⟨skippedEnd, decide (skippedEnd = start ∧ start < input.count ∧ (input.get start).kind ≠ .eof)⟩
 
-def topLevelStatementRecovery (input : Input) (before after : Nat) : Option TopLevelRecoveryPlan :=
+def topLevelStatementRecovery (input : Input) (before after : Nat) : Option StatementRecoveryPlan :=
   if before = after then some (topLevelRecoveryAt input after) else none
 
 theorem topLevelRecoveryOnlyWhenNoProgress :
@@ -220,7 +264,7 @@ theorem topLevelRecoveryOnlyWhenNoProgress :
   by_cases same : before = after <;> simp [topLevelStatementRecovery, same]
 
 theorem topLevelRecoveryUsesSynchronization (same : before = after) :
-    (topLevelStatementRecovery input before after).map TopLevelRecoveryPlan.skippedEnd =
+    (topLevelStatementRecovery input before after).map StatementRecoveryPlan.skippedEnd =
       some (skipToSynchronizationPoint input false after) := by
   simp [topLevelStatementRecovery, same, topLevelRecoveryAt]
 
@@ -234,12 +278,12 @@ theorem topLevelRecoveryForcesExactlyOne
     (stalled : skipToSynchronizationPoint input false start = start)
     (available : start < input.count) (notEOF : (input.get start).kind ≠ .eof) :
     (topLevelRecoveryAt input start).endIndex = start + 1 := by
-  simp [TopLevelRecoveryPlan.endIndex, topLevelRecoveryAt, stalled, available, notEOF]
+  simp [StatementRecoveryPlan.endIndex, topLevelRecoveryAt, stalled, available, notEOF]
 
 theorem topLevelRecoveryDoesNotConsumeEOF
     (lower : start ≤ eof) (terminal : (input.get eof).kind = .eof) :
     (topLevelRecoveryAt input start).endIndex ≤ eof := by
-  unfold TopLevelRecoveryPlan.endIndex
+  unfold StatementRecoveryPlan.endIndex
   change skipToSynchronizationPoint input false start +
     (if (topLevelRecoveryAt input start).forceAdvance = true then 1 else 0) ≤ eof
   split
