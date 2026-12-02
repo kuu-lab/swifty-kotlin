@@ -936,7 +936,7 @@ extension TypeSystem {
         return nil
     }
 
-    enum Projection {
+    enum Projection: Equatable {
         case invariant(TypeID)
         case out(TypeID)
         case `in`(TypeID)
@@ -953,43 +953,6 @@ extension TypeSystem {
             return Array(repeating: .invariant, count: arity)
         }
         return stored + Array(repeating: .invariant, count: arity - stored.count)
-    }
-
-    func composedProjection(
-        declarationVariance: TypeVariance,
-        useSite: TypeArg
-    ) -> Projection {
-        switch declarationVariance {
-        case .invariant:
-            projection(from: useSite)
-        case .out:
-            outProjection(useSite: useSite)
-        case .in:
-            inProjection(useSite: useSite)
-        }
-    }
-
-    private func outProjection(useSite: TypeArg) -> Projection {
-        switch useSite {
-        case let .invariant(type): .out(type)
-        case let .out(type): .out(type)
-        case .star: .star
-        case .in: .invalid
-        }
-    }
-
-    private func inProjection(useSite: TypeArg) -> Projection {
-        switch useSite {
-        case let .invariant(type): .in(type)
-        case let .in(type):
-            // A use-site `in` projection on an `in`-declared parameter is
-            // redundant: `Sink<in X>` behaves like `Sink<X>` and admits
-            // `Sink<S>` whenever `X <: S` (KUU-1381). Composing to `.out`
-            // flipped the bound and rejected every argument.
-            .in(type)
-        case .star: .star
-        case .out: .invalid
-        }
     }
 
     func projection(from arg: TypeArg) -> Projection {

@@ -8,11 +8,8 @@ extension NativeEmitter.FunctionEmissionContext {
         argumentCount: Int,
         appendThrownChannel: Bool
     ) -> NativeEmitter.LLVMFunction? {
-        let effectiveName: String = if NativeEmitter.isStringLengthAggregateAccessorName(calleeName),
-                                       argumentCount == 1,
-                                       !appendThrownChannel
-        {
-            "__kk_string_struct_get_length"
+        let effectiveName: String = if !appendThrownChannel {
+            NativeEmitter.effectiveExternalCalleeNameForArity(calleeName, argumentCount: argumentCount)
         } else {
             calleeName
         }
@@ -279,9 +276,7 @@ extension NativeEmitter.FunctionEmissionContext {
             "kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double",
         ].contains(externalLinkName)
         let spec = NativeEmitter.runtimeABIFunctionByName[externalLinkName]
-        let abiValueParameters = spec?.parameters.filter { parameter in
-            !(parameter.name == "outThrown" && parameter.type == .nullableIntptrPointer)
-        } ?? []
+        let abiValueParameters = spec?.parameters.filter { !$0.isThrownResult } ?? []
         let abiParameterCountMatches = spec != nil && abiValueParameters.count == parameters.count
         let fallbackReturnType = symbols.functionABIReturnType(for: symbol) ?? signature.returnType
         let leanInput = LeanExternalPhysicalSignaturePlanner.Input(
