@@ -642,6 +642,10 @@ public final class TypeSystem {
         }
     }
 
+    func nominalOwner(ofTypeParameter parameter: SymbolID) -> SymbolID? {
+        nominalTypeParameterOwnerMap[parameter]?.owner
+    }
+
     public func nominalTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
         ensureImportedNominalMetadataLoaded(for: nominal)
         return nominalTypeParameterSymbolsMap[nominal] ?? []

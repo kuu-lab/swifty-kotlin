@@ -17,3 +17,6 @@ jobs:
       - name: Build Lean proof modules
         working-directory: Sources/LeanParser
         run: lake build
+      - uses: ./.github/actions/setup-swift
+      - name: Check Runtime ABI snapshots and link fixture
+        run: bash Scripts/check_runtime_abi_snapshot.sh
