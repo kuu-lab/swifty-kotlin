@@ -195,10 +195,9 @@ extern lean_object *kswiftk_lean_adapted_reference_routing_compute(size_t contex
 extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
                                                            size_t variable_count, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(uint8_t builtin, lean_object *world);
-
 extern lean_object *initialize_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count);
+extern lean_object *initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, uint64_t input_count,
                                                                    lean_object *world);
@@ -456,16 +455,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *annotation_use_site_result = initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(annotation_use_site_result);
-    lean_dec_ref(annotation_use_site_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *overload_selection_result = initialize_ParserProofs_Runtime_OverloadSelectionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(overload_selection_result);
     lean_dec_ref(overload_selection_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *annotation_use_site_result = initialize_ParserProofs_Runtime_AnnotationUseSiteTargetFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(annotation_use_site_result);
+    lean_dec_ref(annotation_use_site_result);
     if (!ok) {
         return 0;
     }
