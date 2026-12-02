@@ -145,6 +145,122 @@ extension KotlinLexer {
         return true
     }
 
+    /// Replays the Lean template-scan event stream: gaps between events are
+    /// lexed with the original trivia/`scanNextTokens` loop, brace events emit
+    /// brace tokens, and pause events delegate to the recursive string/char/
+    /// template scans before the Lean scan is resumed.  Returns nil when the
+    /// Lean runtime is unavailable or the input window exceeds the scan cap.
+    private func leanScanTemplateExpression(expressionStart: Int) -> (tokens: [Token], closeRange: SourceRange)? {
+        let scanCap = 65536
+        var scanPos = offset
+        var depth = 1
+        var tokens: [Token] = []
+
+        while true {
+            guard byteCount() - scanPos <= scanCap else { return nil }
+            var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
+            input.reserveCapacity(3 + (byteCount() - scanPos))
+            for index in scanPos ..< byteCount() {
+                input.append(UInt64(byte(at: index)))
+            }
+            guard let outcome = LeanParser.templateScan(input) else { return nil }
+            guard !outcome.events.isEmpty else { return nil }
+
+            var completed: (tokens: [Token], closeRange: SourceRange)?
+            var resume = false
+            var eventIndex = 0
+            for event in outcome.events {
+                eventIndex += 1
+                let isLast = eventIndex == outcome.events.count
+                // Gap processing: lex opaque content between the current offset
+                // and the event position exactly like the original loop.
+                var pendingTrivia: [TriviaPiece] = []
+                while offset < event.start {
+                    let trivia = consumeTrivia()
+                    if offset >= event.start {
+                        pendingTrivia = trivia
+                        break
+                    }
+                    let scanned = scanNextTokens(leadingTrivia: trivia)
+                    if scanned.isEmpty {
+                        diagnostics.error(
+                            "KSWIFTK-LEX-0001",
+                            "Invalid character in template expression.",
+                            range: makeRange(start: offset, end: min(offset + 1, byteCount()))
+                        )
+                        offset += 1
+                        continue
+                    }
+                    tokens.append(contentsOf: scanned)
+                }
+                guard offset == event.start else { return nil }
+
+                switch event.type {
+                case 1:
+                    tokens.append(Token(kind: .symbol(.lBrace), range: makeRange(start: event.start, end: event.end), leadingTrivia: pendingTrivia))
+                    offset = event.end
+                case 2:
+                    tokens.append(Token(kind: .symbol(.rBrace), range: makeRange(start: event.start, end: event.end), leadingTrivia: pendingTrivia))
+                    offset = event.end
+                case 3:
+                    guard isLast, outcome.terminal else { return nil }
+                    offset = event.end
+                    completed = (tokens, makeRange(start: event.start, end: event.end))
+                case 4:
+                    guard isLast, outcome.terminal else { return nil }
+                    diagnostics.error(
+                        "KSWIFTK-LEX-0002",
+                        "Unterminated template expression.",
+                        range: SourceRange(
+                            start: SourceLocation(file: file, offset: expressionStart),
+                            end: SourceLocation(file: file, offset: byteCount())
+                        )
+                    )
+                    completed = (tokens, SourceRange(
+                        start: SourceLocation(file: file, offset: expressionStart),
+                        end: SourceLocation(file: file, offset: byteCount())
+                    ))
+                case 5, 6:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    if event.type == 6 {
+                        tokens.append(contentsOf: scanRawString(leadingTrivia: pendingTrivia, start: event.start))
+                    } else {
+                        tokens.append(contentsOf: scanString(leadingTrivia: pendingTrivia, start: event.start))
+                    }
+                    resume = true
+                case 7:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    tokens.append(scanCharLiteral(leadingTrivia: pendingTrivia, start: event.start))
+                    resume = true
+                case 8:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    let templateRange = makeRange(start: event.start, end: event.end)
+                    offset = event.end
+                    var nestedTokens: [Token] = []
+                    nestedTokens.append(Token(kind: .templateExprStart, range: templateRange, leadingTrivia: pendingTrivia))
+                    let nested = scanTemplateExpression()
+                    nestedTokens.append(contentsOf: nested.tokens)
+                    nestedTokens.append(Token(kind: .templateExprEnd, range: nested.closeRange, leadingTrivia: []))
+                    tokens.append(contentsOf: nestedTokens)
+                    resume = true
+                default:
+                    return nil
+                }
+                if completed != nil || resume { break }
+            }
+
+            if let completed {
+                return completed
+            }
+            guard resume else { return nil }
+            scanPos = offset
+            depth = outcome.depthAtStop
+        }
+    }
+
     func scanTemplateExpression() -> (tokens: [Token], closeRange: SourceRange) {
         let expressionStart = offset
         guard templateExpressionNestingDepth < Self.maximumTemplateExpressionNestingDepth else {
@@ -158,6 +274,10 @@ extension KotlinLexer {
 
         templateExpressionNestingDepth += 1
         defer { templateExpressionNestingDepth -= 1 }
+
+        if let lean = leanScanTemplateExpression(expressionStart: expressionStart) {
+            return lean
+        }
 
         var depth = 1
         var tokens: [Token] = []
