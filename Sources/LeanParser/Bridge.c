@@ -205,12 +205,11 @@ extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t conte
                                                                     lean_object *world);
 extern lean_object *initialize_ParserProofs_MethodDescriptor(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_method_descriptor_ends(lean_obj_arg bytes);
+extern lean_object *initialize_ParserProofs_Runtime_DeflateHuffmanFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_deflate_huffman_compute(lean_object *lengths);
 extern lean_object *initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_wasm_control_flow_intervals_compute(size_t context, uint64_t input_count,
                                                                     lean_object *world);
-
-extern lean_object *initialize_ParserProofs_Runtime_DeflateHuffmanFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_deflate_huffman_compute(lean_object *lengths);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_KotlinMetadataFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kotlin_metadata_compute(size_t input, size_t count,
@@ -486,16 +485,15 @@ int kswiftk_lean_parser_init(void) {
     ok = lean_io_result_is_ok(descriptor_result);
     lean_dec_ref(descriptor_result);
     if (!ok) return 0;
-    lean_object *wasm_intervals_result = initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(wasm_intervals_result);
-    lean_dec_ref(wasm_intervals_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *deflate_huffman_result = initialize_ParserProofs_Runtime_DeflateHuffmanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(deflate_huffman_result);
     lean_dec_ref(deflate_huffman_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *wasm_intervals_result = initialize_ParserProofs_Runtime_WasmControlFlowIntervalsFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(wasm_intervals_result);
+    lean_dec_ref(wasm_intervals_result);
     if (!ok) {
         return 0;
     }
