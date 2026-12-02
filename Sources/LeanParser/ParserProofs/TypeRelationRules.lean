@@ -14,51 +14,78 @@ inductive Ty where
   | fn (params : List Ty) (ret : Ty) (nullable : Bool)
   | errorTy
 
-/-- Fueled structural equality. -/
-def tyEq : Nat → Ty → Ty → Bool
-  | 0, _, _ => false
-  | fuel + 1, .nominal a aa na, .nominal b ab nb =>
-      a == b && na == nb && aa.length == ab.length &&
-        (aa.zip ab).all fun p => tyEq fuel p.1 p.2
-  | _ + 1, .var a na, .var b nb => a == b && na == nb
-  | fuel + 1, .fn pa ra na, .fn pb rb nb =>
-      na == nb && tyEq fuel ra rb && pa.length == pb.length &&
-        (pa.zip pb).all fun p => tyEq fuel p.1 p.2
-  | _ + 1, .errorTy, .errorTy => true
-  | _, _, _ => false
-
-/-- Declared nominal edges. -/
-structure NominalEnv where
-  edges : List (Nat × Nat)
-
-/-- Nominal reachability through declared edges, bounded. -/
-def reachable (env : NominalEnv) : Nat → Nat → Nat → Bool
-  | 0, _, _ => false
-  | fuel + 1, sub, sup =>
-      if sub == sup then true
-      else env.edges.any fun e =>
-        e.1 == sub && reachable env fuel e.2 sup
-
 /-- The undecided contract. -/
 inductive Verdict where
   | yes | no | undecided
   deriving DecidableEq
 
+/-- Conjunction of tri-state verdicts for equality-style comparisons:
+    negative dominates undecided (a definite mismatch is decisive). -/
+def andVerdict : Verdict → Verdict → Verdict
+  | .no, _ => .no
+  | _, .no => .no
+  | .undecided, _ => .undecided
+  | _, .undecided => .undecided
+  | _, _ => .yes
+
+/-- Fueled structural equality as a verdict: fuel exhaustion is undecided,
+    never a negative. -/
+def tyEqV : Nat → Ty → Ty → Verdict
+  | 0, _, _ => .undecided
+  | fuel + 1, .nominal a aa na, .nominal b ab nb =>
+      if a != b || na != nb || aa.length != ab.length then .no
+      else (aa.zip ab).foldl (fun acc p => andVerdict acc (tyEqV fuel p.1 p.2)) .yes
+  | _ + 1, .var a na, .var b nb => if a == b && na == nb then .yes else .no
+  | fuel + 1, .fn pa ra na, .fn pb rb nb =>
+      if na != nb || pa.length != pb.length then .no
+      else
+        andVerdict (tyEqV fuel ra rb)
+          ((pa.zip pb).foldl (fun acc p => andVerdict acc (tyEqV fuel p.1 p.2)) .yes)
+  | _ + 1, .errorTy, .errorTy => .yes
+  | _ + 1, _, _ => .no
+
+/-- Declared nominal edges. -/
+structure NominalEnv where
+  edges : List (Nat × Nat)
+
+/-- Tri-state combination: a positive witness wins; undecided dominates a
+    definite negative, so truncation is never laundered into `no`. -/
+def combineVerdict : Verdict → Verdict → Verdict
+  | .yes, _ => .yes
+  | _, .yes => .yes
+  | .undecided, _ => .undecided
+  | _, .undecided => .undecided
+  | _, _ => .no
+
+/-- Nominal reachability through declared edges, bounded — undecided on
+    exhaustion rather than negative. -/
+def reachableV (env : NominalEnv) : Nat → Nat → Nat → Verdict
+  | 0, sub, sup => if sub == sup then .yes else .undecided
+  | fuel + 1, sub, sup =>
+      if sub == sup then .yes
+      else
+        (env.edges.filter fun e => e.1 == sub).foldl
+          (fun acc e => combineVerdict acc (reachableV env fuel e.2 sup)) .no
+
 /-- Subtyping over the model. Error types are never related to anything —
-    including themselves. -/
+    including themselves. Fuel exhaustion is undecided end-to-end: the
+    structural comparisons are verdict-valued, so truncation cannot be
+    laundered into a negative answer at any depth. -/
 def subtype (env : NominalEnv) (fuel : Nat) : Ty → Ty → Verdict
   | .errorTy, _ => .no
   | _, .errorTy => .no
   | .nominal a argsA nA, .nominal b argsB nB =>
       if nA && !nB then .no
       else
-        if a == b && argsA.length == argsB.length &&
-           (argsA.zip argsB).all (fun p => tyEq fuel p.1 p.2) then .yes
+        if a == b then
+          -- Same nominal id: only the arguments decide. Reachability is
+          -- reflexive, so falling through would accept mismatched arguments.
+          if argsA.length != argsB.length then .no
+          else (argsA.zip argsB).foldl (fun acc p => andVerdict acc (tyEqV fuel p.1 p.2)) .yes
         else
           match fuel with
           | 0 => .undecided
-          | fuel' + 1 =>
-              if reachable env fuel' a b then .yes else .no
+          | fuel' + 1 => reachableV env fuel' a b
   | .var a nA, .var b nB =>
       if a == b then
         if nA && !nB then .no else .yes
@@ -66,8 +93,10 @@ def subtype (env : NominalEnv) (fuel : Nat) : Ty → Ty → Verdict
   | .fn pA rA nA, .fn pB rB nB =>
       if nA && !nB then .no
       else
-        if tyEq fuel rA rB && pA.length == pB.length &&
-           (pA.zip pB).all (fun p => tyEq fuel p.1 p.2) then .yes else .no
+        if pA.length != pB.length then .no
+        else
+          andVerdict (tyEqV fuel rA rB)
+            ((pA.zip pB).foldl (fun acc p => andVerdict acc (tyEqV fuel p.1 p.2)) .yes)
   | _, _ => .no
 
 /-- Reflexivity for non-null nominals. -/
@@ -101,14 +130,29 @@ theorem undecided_ne_no : Verdict.undecided ≠ Verdict.no := by simp
 /-- Declared edges give reachability subtyping. -/
 theorem nominal_edge_reachable :
     subtype ⟨[(1, 2)]⟩ 10 (.nominal 1 [] false) (.nominal 2 [] false) = .yes := by
-  simp [subtype, reachable]
+  simp [subtype, reachableV, combineVerdict]
 
 /-- Function types: identical shape relates. -/
 theorem fn_shape_refl :
     subtype ⟨[]⟩ 10
       (.fn [.nominal 1 [] false] (.nominal 2 [] false) false)
       (.fn [.nominal 1 [] false] (.nominal 2 [] false) false) = .yes := by
-  simp [subtype, tyEq]
+  simp [subtype, tyEqV, andVerdict]
+
+/-- Regression: the same nominal id with DIFFERENT arguments is rejected —
+    reflexive reachability must not accept mismatched arguments. -/
+theorem same_nominal_mismatched_args_rejected :
+    subtype ⟨[]⟩ 10
+      (.nominal 1 [.nominal 2 [] false] false)
+      (.nominal 1 [.nominal 3 [] false] false) = .no := by
+  simp [subtype, tyEqV, andVerdict]
+
+/-- Regression: exhausted fuel is undecided, not negative — deep in the
+    comparison as well as at the top. -/
+theorem deep_fuel_exhaustion_undecided :
+    subtype ⟨[(1, 2)]⟩ 1
+      (.nominal 1 [] false) (.nominal 2 [] false) ≠ Verdict.no := by
+  simp [subtype, reachableV]
 
 /-- Type variables relate only to themselves with compatible nullability. -/
 theorem var_refl_and_mismatch :
