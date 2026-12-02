@@ -4,6 +4,8 @@
 
 #include "BridgeSupport.h"
 
+#include "BridgeSupport.h"
+
 typedef struct {
     void *state;
     read_string_token_fn read_token;
