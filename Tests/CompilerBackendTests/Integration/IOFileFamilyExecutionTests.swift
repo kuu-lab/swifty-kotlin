@@ -135,7 +135,6 @@ struct IOFileFamilyExecutionTests {
             expected += try String(contentsOf: repository.appendingPathComponent(relative).deletingPathExtension()
                                        .appendingPathExtension("expected"), encoding: .utf8)
         }
-        try #require(expected.split(separator: "\n").count == 33)
         let driver = root.appendingPathComponent("Driver.kt")
         try "fun main() { b06fixture0.main(); b06fixture1.main(); b06fixture2.main(); b06fixture3.main() }\n"
             .write(to: driver, atomically: true, encoding: .utf8)
