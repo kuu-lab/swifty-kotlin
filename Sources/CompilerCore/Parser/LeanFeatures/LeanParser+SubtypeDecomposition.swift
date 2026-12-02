@@ -4,7 +4,7 @@ extension LeanParser {
     private typealias SubtypeDecompositionDecide = @convention(c) (UInt64) -> UInt64
 
     private static let subtypeDecompositionDecideEntry = featureSymbol(
-        "kswiftk_lean_subtype_decomposition_decide", as: SubtypeDecompositionDecide.self
+        "kswiftk_lean_parser_subtype_decomposition_decide", as: SubtypeDecompositionDecide.self
     )
 
     static func subtypeDecompositionDecision(flags: UInt64) -> UInt64? {
