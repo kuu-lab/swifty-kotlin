@@ -5,7 +5,7 @@
 | Script | CI | Purpose |
 |---|---|---|
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
-| `check_lean.sh` | ✓ | Check Lean proofs and compare the Swift parser with the 791-case type-argument and function-parameter oracles |
+| `check_lean.sh` | ✓ | Check Lean proofs and run feature registrations from `lean_checks/` |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Coordinate focused local `swift build` invocations with test builds across worktrees |
 | `summarize_stdlib_timings.py` | – | Summarize opt-in stdlib artifact build durations and overlap across processes |
@@ -30,6 +30,27 @@
 | `check_atomicfu_api_reference.py` | – | Verify the pinned kotlinx.atomicfu 0.33.0 KLIB/JVM snapshots, target-aware declaration index, and unsupported API names |
 | `generate_atomicfu_api_index.py` | – | Build the deterministic per-declaration common/native API ledger with source provenance, visibility, overloads, and annotations (`--output PATH` writes it for inspection) |
 | `lib/common.sh` | (sourced) | Shared helpers: worker detection, interleaved sharding, filter chunking, case-name sanitizing, diff-tooling preflight, case-directive parsing, artifact-collision avoidance |
+
+## Lean regression checks
+
+Add a feature-named `.sh` file under `Scripts/lean_checks/`. The runner loads
+each file in filename order from the repository root. Use the feature's
+anchored Swift Testing filter and forward `"$@"` to preserve caller options.
+
+```bash
+run_lean_check '^CompilerCoreFrontendTests\.ExampleLeanParityTests/' "$@"
+```
+
+Set feature-specific environment variables on the helper invocation. For a
+test that consumes an oracle, pass the filename under `Tests/Formal/` and the
+environment variable the Swift test reads. The helper generates each oracle
+once per run and shares it across registrations that use the same Lean file.
+
+```bash
+KSWIFTK_KIR_VERIFY=1 run_lean_check '^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels' "$@"
+run_lean_oracle_check TypeArguments.lean KSWIFTK_TYPE_ARGUMENTS_ORACLE \
+    '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/' "$@"
+```
 
 ## swift_test.sh
 
