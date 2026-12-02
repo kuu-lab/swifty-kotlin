@@ -63,6 +63,19 @@ struct PrimaryConstructorHeaderLeanTests {
         #expect(parserDiagnostics.map(\.code) == (expectedDiagnostic.map { [$0] } ?? []))
     }
 
+    @Test
+    func annotationArgumentsSplitAtTopLevelAndFoldStringConcatenation() throws {
+        let (ast, context) = try buildASTModule(from: #"""
+        class C @Ctor("a" + "b", xs = [1, 2], nested = Call(3, 4)) private constructor()
+        """#, includeStdlib: false)
+        let decl = try #require(firstClassDecl(named: "C", in: ast, interner: context.interner))
+
+        #expect(context.diagnostics.diagnostics.isEmpty)
+        #expect(decl.primaryConstructorAnnotations.map(\.arguments) == [
+            [#""\u0061\u0062""#, "xs=[1,2]", "nested=Call(3,4)"],
+        ])
+    }
+
     private struct LegacyScan {
         var stop = 0
         var modifiers: [Int] = []
@@ -87,7 +100,6 @@ struct PrimaryConstructorHeaderLeanTests {
         return legacy
     }
 
-    // The previous Swift header walk, with the cursor and token indices retained for comparison.
     private func legacyScan(tokens: [Token], classIndex: Int, interner: StringInterner) -> LegacyScan {
         let builder = BuildASTPhase()
         var scan = LegacyScan(stop: classIndex + 1)
