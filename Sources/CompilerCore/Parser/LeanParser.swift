@@ -38,6 +38,9 @@ enum LeanParser {
     private typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     private typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
+    private typealias DecodeIntegerLiteral = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>
+    ) -> UInt64
     private typealias ScanTrivia = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt64
     private typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     private typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
@@ -190,6 +193,7 @@ enum LeanParser {
         let recognizeIdentifier: RecognizeIdentifier
         let scanTrivia: ScanTrivia
         let gcRootFramePlan: GCRootFramePlan
+        let decodeIntegerLiteral: DecodeIntegerLiteral
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
         let placeWasmStaticData: PlaceWasmStaticData
@@ -559,6 +563,7 @@ enum LeanParser {
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
                   let scanTrivia = dlsym(handle, "kswiftk_lean_parser_lexer_trivia"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
+                  let decodeIntegerLiteral = dlsym(handle, "kswiftk_lean_parser_integer_literal"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
@@ -644,6 +649,7 @@ enum LeanParser {
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
                 scanTrivia: unsafeBitCast(scanTrivia, to: ScanTrivia.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
+                decodeIntegerLiteral: unsafeBitCast(decodeIntegerLiteral, to: DecodeIntegerLiteral.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
@@ -960,6 +966,44 @@ enum LeanParser {
         }
         guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
+    }
+
+    enum IntegerLiteralKind: UInt8 {
+        case int = 0
+        case long = 1
+        case uint = 2
+        case ulong = 3
+        case intMinOperand = 4
+    }
+
+    enum IntegerLiteralResult {
+        case int(Int64)
+        case long(Int64)
+        case uint(UInt64)
+        case ulong(UInt64)
+        case invalidMagnitude
+        case signedOverflow
+        case intMinOperand(Bool)
+    }
+
+    static func decodeIntegerLiteral(_ text: String, as kind: IntegerLiteralKind) -> IntegerLiteralResult? {
+        guard let bindings else { return nil }
+        var text = text
+        var bits: UInt64 = 0
+        let tag = text.withUTF8 {
+            bindings.decodeIntegerLiteral($0.baseAddress, $0.count, kind.rawValue, &bits)
+        }
+        switch tag {
+        case 0: return .int(Int64(bitPattern: bits))
+        case 1: return .long(Int64(bitPattern: bits))
+        case 2: return .uint(bits)
+        case 3: return .ulong(bits)
+        case 4: return .invalidMagnitude
+        case 5: return .signedOverflow
+        case 6: return .intMinOperand(true)
+        case 7: return .intMinOperand(false)
+        default: return nil
+        }
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {

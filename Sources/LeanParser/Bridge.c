@@ -104,6 +104,9 @@ extern uint32_t kswiftk_lean_jvm_constant_pool_place(uint16_t occupied, uint16_t
 
 extern lean_object *initialize_ParserProofs_Runtime_VirtualCallPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_vcall_plan_compute(size_t context, uint64_t input_count, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_IntegerLiteralFFI(uint8_t builtin, lean_object *world);
+extern lean_object *kswiftk_lean_integer_literal_compute(size_t context, uint8_t kind,
+                                                         lean_object *bytes, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_LEB128FFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
@@ -439,6 +442,12 @@ int kswiftk_lean_parser_init(void) {
     lean_object *vcall_result = initialize_ParserProofs_Runtime_VirtualCallPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(vcall_result);
     lean_dec_ref(vcall_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *integer_literal_result = initialize_ParserProofs_Runtime_IntegerLiteralFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(integer_literal_result);
+    lean_dec_ref(integer_literal_result);
     if (!ok) {
         return 0;
     }
@@ -1099,6 +1108,25 @@ uint64_t kswiftk_lean_parser_vcall_plan(const uint64_t *input, size_t input_coun
         return UINT64_MAX;
     }
     return encoded;
+}
+
+lean_object *kswiftk_lean_integer_literal_write_bits(size_t context, uint64_t bits, lean_object *world) {
+    (void)world;
+    *(uint64_t *)context = bits;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_integer_literal(const uint8_t *bytes, size_t count, uint8_t kind, uint64_t *bits) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    lean_object *spelling = lean_alloc_sarray(1, count, count);
+    if (count != 0) {
+        memcpy(lean_sarray_cptr(spelling), bytes, count);
+    }
+    // The exported Lean function consumes the ByteArray.
+    lean_object *result = kswiftk_lean_integer_literal_compute((size_t)bits, kind, spelling, lean_io_mk_world());
+    return unpack_scan_result(result);
 }
 
 lean_object *kswiftk_lean_leb128_write_bytes(
