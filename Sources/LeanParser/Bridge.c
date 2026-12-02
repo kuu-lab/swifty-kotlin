@@ -496,16 +496,15 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *ast_modifiers_result = initialize_ParserProofs_Runtime_ASTModifiersFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(ast_modifiers_result);
-    lean_dec_ref(ast_modifiers_result);
-    if (!ok) {
-        return 0;
-    }
-
     lean_object *maven_version_result = initialize_ParserProofs_Runtime_MavenVersionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(maven_version_result);
     lean_dec_ref(maven_version_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *ast_modifiers_result = initialize_ParserProofs_Runtime_ASTModifiersFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(ast_modifiers_result);
+    lean_dec_ref(ast_modifiers_result);
     if (!ok) {
         return 0;
     }
