@@ -258,13 +258,41 @@ enum LeanParser {
             return TokenCode.eof.rawValue
         }
         let token = reader.tokens[reader.tokens.startIndex + index]
+        let isConfirmedDelegate = reader.delegateIndex == index
+        let isInfixByWithLambda = isInfixByWithLambda(at: index, reader: reader)
         if reader.disambiguatesDelegateMarkers,
            token.kind == .softKeyword(.by),
-           reader.delegateIndex != index
+           !isConfirmedDelegate,
+           !isInfixByWithLambda
         {
             return TokenCode.identifier.rawValue
         }
         return supertypeHeaderTokenCode(token.kind).rawValue
+    }
+
+    private static func isInfixByWithLambda(at index: Int, reader: SupertypeHeaderTokenReader) -> Bool {
+        guard let delegateIndex = reader.delegateIndex,
+              index > delegateIndex + 1,
+              index + 1 < reader.tokens.count,
+              reader.tokens[reader.tokens.startIndex + index + 1].kind == .symbol(.lBrace),
+              index > 0
+        else {
+            return false
+        }
+        let previous = reader.tokens[reader.tokens.startIndex + index - 1].kind
+        if previous.isLabelName {
+            return true
+        }
+        switch previous {
+        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral, .charLiteral,
+             .stringSegment,
+             .keyword(.true), .keyword(.false), .keyword(.null), .keyword(.this), .keyword(.super),
+             .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .symbol(.dot), .symbol(.questionDot),
+             .symbol(.plusPlus), .symbol(.minusMinus), .symbol(.bangBang):
+            return true
+        default:
+            return false
+        }
     }
 
     private static let readStatementBoundaryToken: ReadToken = { state, index in
