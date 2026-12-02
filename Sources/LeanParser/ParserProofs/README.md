@@ -32,6 +32,40 @@ bash Scripts/check_lean.sh
 The script builds the bundled library, checks the proofs, and sets both
 oracle paths for the Swift parity suites.
 
+## Add a feature without editing shared files
+
+Put each new Lean-backed feature in its own files so that concurrent pull
+requests do not edit the same lines of `Bridge.c` or `LeanParser.swift`.
+The Maven version comparison is the reference example.
+
+| Layer | File | Notes |
+| --- | --- | --- |
+| Proof | `ParserProofs/<Feature>.lean` | Definitions and theorems. |
+| Lean export | `ParserProofs/Runtime/<Feature>FFI.lean` | `@[export]` entry points and `@[extern]` callbacks. Use an alphanumeric file name. |
+| C bridge | `Bridge/<Feature>.c` | Include `../BridgeSupport.h`. Call `kswiftk_lean_bridge_prepare_thread()` before Lean code, and use `kswiftk_lean_bridge_unpack_uint64` or `kswiftk_lean_bridge_run_batch` for results. |
+| Swift | `Sources/CompilerCore/Parser/LeanFeatures/LeanParser+<Feature>.swift` | Declare the `@convention(c)` type and resolve it once with `LeanParser.featureSymbol(_:as:)`. |
+| Test | A Swift test suite for the feature | Register it in `Scripts/check_lean.sh` when CI must run it with the Lean runner. |
+
+Do not add an initialization block to `kswiftk_lean_parser_init`.
+`Scripts/build_lean.sh` generates a call to the initializer of every module in
+`ParserProofs/Runtime/` and compiles every file in `Bridge/`. Lean module
+initializers return early after their first run, so modules that `Bridge.c`
+already initializes are unaffected.
+
+Feature files can use the shared token helpers directly. In Swift, `ReadToken`,
+`TokenCode`, `tokenCode(_:)`, `LookaheadOperation`, the other `@convention(c)`
+type aliases, and `bindings` are internal for this reason. To use an existing
+binding such as `lookahead` with a new operation, keep the operation code in the
+feature file instead of adding a case to `LookaheadOperation`. In C,
+`BridgeSupport.h` declares the callback types, `parser_callbacks`, and
+`kswiftk_lean_bridge_run_word_plan`. Put a feature's extra callbacks in its own
+struct and point `parser_callbacks.feature` at it instead of adding fields to
+`parser_callbacks`.
+
+`featureSymbol` returns `nil` when the bundle or the symbol is missing, so an
+unavailable feature does not disable the rest of the bundle. Existing features
+stay in `Bridge.c` and `LeanParser.swift` until someone touches them.
+
 ## Batch ABI for Sema, KIR, and code generation
 
 Use `LeanBatchCall` in Swift and `ParserProofs.Runtime.LeanBatch` in Lean.
