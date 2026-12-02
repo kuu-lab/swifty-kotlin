@@ -2445,7 +2445,25 @@ extension OverloadResolver {
         candidateFailures: [Diagnostic],
         preserveMemberExtensionAmbiguity: Bool
     ) -> ResolvedCall {
-        if viable.isEmpty {
+        let context = OverloadSelectionContext(
+            resolver: self,
+            candidates: viable,
+            call: call,
+            typeSystem: typeSystem,
+            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity
+        )
+        let decision = withUnsafePointer(to: context) { context in
+            LeanParser.selectOverload(
+                candidateCount: viable.count,
+                context: context,
+                query: { context, kind, left, right in
+                    context.assumingMemoryBound(to: OverloadSelectionContext.self).pointee
+                        .query(kind, left: left, right: right)
+                }
+            )
+        }
+        switch decision {
+        case .noCandidates:
             if let diagnostic = candidateFailures.first {
                 return ResolvedCall(
                     chosenCallee: nil,
@@ -2459,31 +2477,18 @@ extension OverloadResolver {
                 message: "No viable overload found for call.",
                 range: call.range
             )
+        case .ambiguous:
+            return errorResult(
+                code: "KSWIFTK-SEMA-0003",
+                message: "Ambiguous overload resolution.",
+                range: call.range,
+                secondaryRanges: candidateDeclSites(viable, typeSystem: typeSystem)
+            )
+        case let .winner(index):
+            return viable[index].toResolvedCall()
+        case nil:
+            fatalError("Lean overload selection failed")
         }
-        // Low-priority overloads participate only when no applicable
-        // regular-priority candidate exists. Apply this after viability so an
-        // inapplicable regular overload cannot suppress the low-priority set.
-        let regularPriorityCandidates = viable.filter { candidate in
-            !candidate.isLowPriorityInOverloadResolution
-        }
-        let priorityFiltered = regularPriorityCandidates.isEmpty ? viable : regularPriorityCandidates
-        if priorityFiltered.count == 1 {
-            return priorityFiltered[0].toResolvedCall()
-        }
-        if let chosen = pickMostSpecific(
-            priorityFiltered,
-            call: call,
-            typeSystem: typeSystem,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity
-        ) {
-            return chosen.toResolvedCall()
-        }
-        return errorResult(
-            code: "KSWIFTK-SEMA-0003",
-            message: "Ambiguous overload resolution.",
-            range: call.range,
-            secondaryRanges: candidateDeclSites(viable, typeSystem: typeSystem)
-        )
     }
 
     /// ARCH-031: declaration sites of the ambiguous overload candidates,
@@ -2557,105 +2562,67 @@ extension OverloadResolver {
         case rejected
     }
 
-    private func pickMostSpecific(
-        _ candidates: [ViableCandidate],
-        call: CallExpr,
-        typeSystem: TypeSystem,
-        preserveMemberExtensionAmbiguity: Bool
-    ) -> ViableCandidate? {
-        let winners = candidates.filter { candidate in
-            for other in candidates where other.symbol != candidate.symbol {
-                if !isMoreSpecificCandidate(candidate, than: other, call: call, typeSystem: typeSystem) {
-                    return false
-                }
-            }
-            return true
+    private struct OverloadSelectionContext {
+        private enum Query: UInt8 {
+            case candidate = 0
+            case atLeastAsSpecific = 1
+            case naturallySatisfied = 2
+            case collapsibleMember = 3
+            case equivalentParameters = 4
         }
-        if winners.count == 1 {
-            return winners[0]
-        }
-        // Candidates that tied on every specificity criterion (empty `winners`
-        // means no candidate was more specific than all the others). When they
-        // are all member functions with pairwise-equivalent instantiated
-        // signatures, the same Kotlin member was reached through multiple
-        // supertype paths — e.g. `IntRange` inherits `ClosedRange.contains` and
-        // `OpenEndRange.contains` — so collapse them to one deterministic
-        // winner instead of reporting the call as ambiguous. Scope extensions
-        // and mismatched-signature members stay genuinely ambiguous. Imported
-        // singleton members are independently bound callables, not duplicate
-        // supertype paths, even when their value parameter types are equal.
-        let tied = winners.isEmpty ? candidates : winners
-        // An argument re-inferred under a candidate's expected type can make
-        // that candidate viable even though the argument's own first-pass
-        // type does not satisfy the parameter — `identity(5)` reaches
-        // `println(Long)` only because `Long` steers the literal. kotlinc
-        // still admits the steered candidate (it can even win by parameter
-        // specificity alone, as `println(Any?)` loses to `println(Long)`),
-        // but a specificity *tie* is broken in favour of candidates the
-        // argument satisfies without steering: `println(identity(5))` among
-        // `Int`/`Long`/`Any?` picks `println(Int)` (KUU-4449).
-        if tied.count > 1 {
-            let naturallySatisfied = tied.filter { candidate in
-                call.args.indices.allSatisfy { argIndex in
-                    guard let parameterIndex = candidate.parameterMapping[argIndex],
-                          candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
-                          candidate.signature.valueParameterIsVararg.indices.contains(parameterIndex),
-                          !candidate.signature.valueParameterIsVararg[parameterIndex]
-                    else {
-                        return true
-                    }
-                    let argumentType = call.args[argIndex].type
-                    guard argumentType != typeSystem.errorType else {
-                        return true
-                    }
-                    return typeSystem.isSubtype(
-                        argumentType,
-                        candidate.instantiatedParameterTypes[parameterIndex]
-                    )
-                }
+
+        let resolver: OverloadResolver
+        let candidates: [ViableCandidate]
+        let call: CallExpr
+        let typeSystem: TypeSystem
+        let preserveMemberExtensionAmbiguity: Bool
+
+        func query(_ kind: UInt8, left: Int, right: Int) -> UInt64 {
+            guard let kind = Query(rawValue: kind) else {
+                preconditionFailure("Invalid Lean overload-selection query")
             }
-            if !naturallySatisfied.isEmpty, naturallySatisfied.count < tied.count {
-                let naturalWinners = naturallySatisfied.filter { candidate in
-                    for other in naturallySatisfied where other.symbol != candidate.symbol {
-                        if !isMoreSpecificCandidate(
-                            candidate, than: other, call: call, typeSystem: typeSystem
-                        ) {
-                            return false
-                        }
-                    }
+            let candidate = candidates[left]
+            switch kind {
+            case .candidate:
+                // Flip the sign bit to preserve signed SymbolID order in Lean's unsigned key.
+                let symbol = UInt32(bitPattern: candidate.symbol.rawValue ^ Int32.min)
+                let lowPriority: UInt64 = candidate.isLowPriorityInOverloadResolution ? 1 : 0
+                let synthetic: UInt64 = typeSystem.symbolTable?.symbol(candidate.symbol)?.flags.contains(.synthetic) == true ? 2 : 0
+                return (UInt64(symbol) << 2) | lowPriority | synthetic
+            case .atLeastAsSpecific:
+                return resolver.isMoreSpecificCandidate(candidate, than: candidates[right], call: call, typeSystem: typeSystem) ? 1 : 0
+            case .naturallySatisfied:
+                return isNaturallySatisfied(candidate) ? 1 : 0
+            case .collapsibleMember:
+                // Imported singleton members are independently bound callables.
+                let symbol = candidate.symbol
+                return !call.boundObjectDispatchReceiverCandidates.contains(symbol)
+                    && (!preserveMemberExtensionAmbiguity || typeSystem.symbolTable?.memberExtensionOwnerSymbol(for: symbol) == nil)
+                    && resolver.isNominalMemberFunction(symbol, typeSystem: typeSystem) ? 1 : 0
+            case .equivalentParameters:
+                let lhsTypes = candidate.instantiatedParameterTypes
+                let rhsTypes = candidates[right].instantiatedParameterTypes
+                return lhsTypes.count == rhsTypes.count && zip(lhsTypes, rhsTypes).allSatisfy {
+                    typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0)
+                } ? 1 : 0
+            }
+        }
+
+        // The original argument type may need candidate-specific reinference to fit.
+        private func isNaturallySatisfied(_ candidate: ViableCandidate) -> Bool {
+            call.args.indices.allSatisfy { argIndex in
+                guard let parameterIndex = candidate.parameterMapping[argIndex],
+                      candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                      candidate.signature.valueParameterIsVararg.indices.contains(parameterIndex),
+                      !candidate.signature.valueParameterIsVararg[parameterIndex]
+                else {
                     return true
                 }
-                if naturalWinners.count == 1 {
-                    return naturalWinners[0]
-                }
+                let argumentType = call.args[argIndex].type
+                return argumentType == typeSystem.errorType
+                    || typeSystem.isSubtype(argumentType, candidate.instantiatedParameterTypes[parameterIndex])
             }
         }
-        if tied.count > 1,
-           tied.allSatisfy({ !call.boundObjectDispatchReceiverCandidates.contains($0.symbol) }),
-           (!preserveMemberExtensionAmbiguity || tied.allSatisfy({
-               typeSystem.symbolTable?.memberExtensionOwnerSymbol(for: $0.symbol) == nil
-           })),
-           tied.allSatisfy({ isNominalMemberFunction($0.symbol, typeSystem: typeSystem) }),
-           tied.allSatisfy({ lhs in
-               tied.allSatisfy { rhs in
-                   lhs.symbol == rhs.symbol
-                       || (lhs.instantiatedParameterTypes.count == rhs.instantiatedParameterTypes.count
-                           && zip(lhs.instantiatedParameterTypes, rhs.instantiatedParameterTypes).allSatisfy {
-                               typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0)
-                           })
-               }
-           })
-        {
-            return tied.min { lhs, rhs in
-                let lhsSynthetic = typeSystem.symbolTable?.symbol(lhs.symbol)?.flags.contains(.synthetic) ?? false
-                let rhsSynthetic = typeSystem.symbolTable?.symbol(rhs.symbol)?.flags.contains(.synthetic) ?? false
-                if lhsSynthetic != rhsSynthetic {
-                    return !lhsSynthetic
-                }
-                return lhs.symbol.rawValue < rhs.symbol.rawValue
-            }
-        }
-        return nil
     }
 
     /// True when `symbol` is a function declared directly inside a nominal
