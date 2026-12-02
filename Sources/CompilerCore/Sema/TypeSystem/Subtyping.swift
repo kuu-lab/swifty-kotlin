@@ -296,26 +296,25 @@ extension TypeSystem {
             return true
 
         case let (.functionType(leftFunction), .functionType(rightFunction)):
-            if rightFunction.isCallableReference && !leftFunction.isCallableReference {
-                return false
-            }
             let leftParams = leftFunction.contextReceivers
                 + (leftFunction.receiver.map { [$0] } ?? []) + leftFunction.params
             let rightParams = rightFunction.contextReceivers
                 + (rightFunction.receiver.map { [$0] } ?? []) + rightFunction.params
-            guard leftParams.count == rightParams.count else {
-                return false
+            let countsEqual = leftParams.count == rightParams.count
+            let paramContravariant: [Bool]
+            if countsEqual {
+                paramContravariant = zip(leftParams, rightParams).map { pair in isSubtype(pair.1, pair.0) }
+            } else {
+                paramContravariant = []
             }
-            guard leftFunction.isSuspend == rightFunction.isSuspend else {
-                return false
-            }
-            guard nullabilitySubtype(leftFunction.nullability, rightFunction.nullability) else {
-                return false
-            }
-            for (leftParam, rightParam) in zip(leftParams, rightParams) where !isSubtype(rightParam, leftParam) {
-                return false
-            }
-            return isSubtype(leftFunction.returnType, rightFunction.returnType)
+            return LeanFunctionSubtypePlanner.accepted(
+                callableReferenceMismatch: rightFunction.isCallableReference && !leftFunction.isCallableReference,
+                countsEqual: countsEqual,
+                suspendEqual: leftFunction.isSuspend == rightFunction.isSuspend,
+                nullabilityOk: nullabilitySubtype(leftFunction.nullability, rightFunction.nullability),
+                paramContravariant: paramContravariant,
+                returnCovariant: isSubtype(leftFunction.returnType, rightFunction.returnType)
+            )
 
         case let (.functionType(leftFunction), .classType(rightClass)):
             if leftFunction.isCallableReference, let kFunctionSymbol = kFunctionInterfaceSymbol {
