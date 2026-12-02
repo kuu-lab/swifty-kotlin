@@ -2968,9 +2968,12 @@ extension DataFlowSemaPhase {
             // without becoming Kotlin supertype members for override syntax.
             let isEnhancedMutableListEnd = ownerFQName == "kotlin.collections.MutableList"
                 && ["addFirst", "addLast", "removeFirst", "removeLast"].contains(ctx.interner.resolve(parentSym.name))
+            let isEnhancedMutableMapRemove = ownerFQName == "kotlin.collections.MutableMap"
+                && name == "remove"
+                && ctx.symbols.functionSignature(for: parent.memberID)?.parameterTypes.count == 2
             return parentSym.visibility != .private
                 && !parentSym.flags.contains(.extensionMemberAlias)
-                && !isEnhancedMutableListEnd
+                && !isEnhancedMutableListEnd && !isEnhancedMutableMapRemove
         }
 
         guard !hideableParents.isEmpty else { return }

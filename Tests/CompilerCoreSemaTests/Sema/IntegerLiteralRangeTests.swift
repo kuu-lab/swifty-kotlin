@@ -260,7 +260,7 @@ struct IntegerLiteralRangeTests {
         let (ctx, _, _) = try buildFrontend(source)
         try SemaPhase().run(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" },
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" },
                 "Non-literal Int expressions must not be widened to Long: \(errors)")
     }
 }

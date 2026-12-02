@@ -68,6 +68,10 @@ fun main() {
     println(named.remove(value = "a", key = 1))
     println(named)
 
+    val projected: MutableMap<out Int, out String> = mutableMapOf(2 to "b")
+    println(projected.remove(2, "b"))
+    println(projected)
+
     val superRemoving = SuperRemovingMap()
     println(superRemoving.remove(1, "a"))
     println(superRemoving.size)

@@ -242,6 +242,14 @@ extension ExprLowerer {
                 if capture.capturedSymbol == savedReceiverSymbol {
                     driver.ctx.setImplicitReceiver(symbol: capture.param.symbol, exprID: captureExpr)
                 }
+                if let declaration = SyntheticSymbolScheme.receiverParameterOwner(for: capture.capturedSymbol),
+                   let owner = sema.symbols.parentSymbol(for: declaration),
+                   case let .classType(receiverType) = sema.types.kind(of: capture.param.type),
+                   receiverType.classSymbol == owner,
+                   sema.symbols.memberExtensionOwnerSymbol(for: declaration) == nil
+                {
+                    driver.ctx.setCapturedOuterReceiver(captureExpr, for: owner)
+                }
             }
 
             for param in localFunValueParamList {

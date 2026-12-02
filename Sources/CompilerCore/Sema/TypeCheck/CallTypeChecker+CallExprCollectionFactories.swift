@@ -17,17 +17,9 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
         func sourceBackedCollectionFactoryType(
-            name: String
+            name: String,
+            arity: Int
         ) -> (type: TypeID, typeArgs: [TypeID])? {
-            let factoryTypeArity: Int? = switch name {
-            case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
-                 "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf":
-                1
-            case "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf":
-                2
-            default:
-                nil
-            }
             func typeArgs(from type: TypeID) -> [TypeID] {
                 guard case let .classType(classType) = sema.types.kind(of: type) else {
                     return []
@@ -146,8 +138,7 @@ extension CallTypeChecker {
 
             if ctx.collectionFactoryInferenceRequiredForEqualityOperand == id,
                args.isEmpty, explicitTypeArgs.isEmpty,
-               let factoryTypeArity,
-               expectedCollectionType(withArity: factoryTypeArity) == nil
+               expectedCollectionType(withArity: arity) == nil
             {
                 return nil
             }
@@ -192,7 +183,6 @@ extension CallTypeChecker {
                 }
             }()
             if args.isEmpty, explicitTypeArgs.isEmpty,
-               let arity = factoryTypeArity,
                !expectedTypeProvidesConcreteElementTypes(arity: arity),
                !suppressesUninferredArgument,
                let callRange = ctx.ast.arena.exprRange(id)
@@ -478,6 +468,15 @@ extension CallTypeChecker {
 
         if let calleeName {
             let resolvedName = interner.resolve(calleeName)
+            let factoryTypeArity: Int? = switch resolvedName {
+            case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
+                 "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf":
+                1
+            case "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf":
+                2
+            default:
+                nil
+            }
             // listOf must use the declaration's argument and result constraints,
             // including explicit type arguments and spread arrays. Assigning the
             // expected result directly would accept List<String> = listOf(1).
@@ -485,7 +484,7 @@ extension CallTypeChecker {
             // overloads for non-empty calls.
             // JVM factories retain their declared overload, vararg, and type constraints.
             if !sema.requiresResolvedLibraryCalls, !(resolvedName == "listOf" && !args.isEmpty), !(resolvedName == "mapOf" && !args.isEmpty),
-               let sourceBackedFactory = sourceBackedCollectionFactoryType(name: resolvedName),
+               let factoryTypeArity,
                !hasNonStdlibCollectionFactoryShadow(calleeName, locals: locals, ctx: ctx),
                let chosen = candidates.first(where: { candidate in
                    guard let symbol = ctx.cachedSymbol(candidate),
@@ -499,7 +498,8 @@ extension CallTypeChecker {
                        return isVararg == (args.count != 1 || args.contains(where: \.isSpread))
                    }
                    return args.isEmpty || (sema.symbols.functionSignature(for: candidate)?.parameterTypes.isEmpty == false)
-               })
+               }),
+               let sourceBackedFactory = sourceBackedCollectionFactoryType(name: resolvedName, arity: factoryTypeArity)
             {
                 // A superclass hint can contextualize listOf(1) as List<String>.
                 // Check actual inputs before the fast path adopts that type;
