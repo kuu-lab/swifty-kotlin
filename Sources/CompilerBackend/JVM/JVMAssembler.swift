@@ -1,11 +1,12 @@
+import CompilerCore
 import Foundation
 
 struct JVMAssembler {
     var code = JVMBytes()
     var labels: [Int: Int] = [:]
     var frames: Set<Int> = []
-    var fixups: [(offset: Int, target: Int)] = []
-    var shortFixups: [(offset: Int, target: Int)] = []
+    private var fixups: [(offset: Int, target: Int)] = []
+    private var shortFixups: [(offset: Int, target: Int)] = []
     private var nextInternalLabel = -1
 
     mutating func freshLabel() -> Int { defer { nextInternalLabel -= 1 }; return nextInternalLabel }
@@ -32,16 +33,33 @@ struct JVMAssembler {
     mutating func finish() throws -> Data {
         guard code.data.count <= 65_535 else { throw JVMEmissionError.limit("JVM method bytecode exceeds 65535 bytes.") }
         for fixup in fixups {
-            guard let target = labels[fixup.target], target < code.data.count else { throw JVMEmissionError.limit("JVM branch target is missing or outside method code.") }
-            let delta = UInt32(bitPattern: Int32(target - fixup.offset))
-            for index in 0..<4 { code.data[fixup.offset + 1 + index] = UInt8(truncatingIfNeeded: delta >> (24 - 8 * index)) }
+            let operand = try plannedOperand(at: fixup.offset, label: fixup.target, wide: true)
+            writeOperand(operand, after: fixup.offset)
         }
         for fixup in shortFixups {
-            guard let target = labels[fixup.target], let delta = Int16(exactly: target - fixup.offset) else { throw JVMEmissionError.limit("JVM inline default expression exceeds the branch limit.") }
-            let bits = UInt16(bitPattern: delta)
-            code.data[fixup.offset + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-            code.data[fixup.offset + 2] = UInt8(truncatingIfNeeded: bits)
+            let operand = try plannedOperand(at: fixup.offset, label: fixup.target, wide: false)
+            writeOperand(UInt16(operand), after: fixup.offset)
         }
         return code.data
+    }
+
+    private func plannedOperand(at offset: Int, label: Int, wide: Bool) throws -> UInt32 {
+        switch LeanJVMBranchPlanner.operand(codeSize: code.data.count, opcodePC: offset, targetPC: labels[label], wide: wide) {
+        case let .success(operand):
+            return operand
+        case .failure(.invalidBranch):
+            throw JVMEmissionError.limit(wide ? "JVM branch target is missing or outside method code."
+                : "JVM inline default expression exceeds the branch limit.")
+        case .failure(.unavailable):
+            throw JVMEmissionError.limit("Lean JVM branch patch planner is unavailable.")
+        }
+    }
+
+    private mutating func writeOperand<T: FixedWidthInteger>(_ operand: T, after offset: Int) {
+        withUnsafeBytes(of: operand.bigEndian) { bytes in
+            for (index, byte) in bytes.enumerated() {
+                code.data[offset + 1 + index] = byte
+            }
+        }
     }
 }

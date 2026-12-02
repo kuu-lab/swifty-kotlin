@@ -102,4 +102,27 @@ struct GCRootClearanceCodegenTests {
 
         #expect(storeCount(toRoot: source, in: ir) == 2)
     }
+
+    @Test
+    func largeStraightLineFunctionClearsDeadCopiesAndKeepsReturnedRoot() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let parameter = SymbolID(rawValue: 7130)
+        let source = arena.appendTemporary(type: types.anyType)
+        let copies = (0 ..< 1_100).map { _ in arena.appendTemporary(type: types.anyType) }
+        var body: [KIRInstruction] = [.constValue(result: source, value: .symbolRef(parameter))]
+        body.append(contentsOf: copies.map { .copy(from: source, to: $0) })
+        body.append(.returnValue(source))
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7131), name: interner.intern("largeStraightLineRootLiveness"),
+            params: [KIRParameter(symbol: parameter, type: types.anyType)],
+            returnType: types.anyType, body: body, isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+        let lastCopy = try #require(copies.last)
+
+        #expect(storeCount(toRoot: source, in: ir) == 2)
+        #expect(storeCount(toRoot: lastCopy, in: ir) == 3)
+    }
 }
