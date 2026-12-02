@@ -4,10 +4,10 @@ namespace ParserProofs.Runtime.WasmControlFlowIntervalsFFI
 
 open ParserProofs.WasmControlFlowIntervals
 
-@[extern "kswiftk_lean_control_flow_read_input"]
+@[extern "kswiftk_lean_word_plan_read_input"]
 opaque readInput (context : USize) (index : UInt64) : UInt64
 
-@[extern "kswiftk_lean_control_flow_write_output"]
+@[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 -- Input: label count, (label, position) rows, then (target, source) rows.
