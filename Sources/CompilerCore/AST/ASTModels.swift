@@ -85,15 +85,7 @@ public enum Decl: Codable {
 
 public extension Visibility {
     init(modifiers: Modifiers) {
-        if modifiers.contains(.private) {
-            self = .private
-        } else if modifiers.contains(.internal) {
-            self = .internal
-        } else if modifiers.contains(.protected) {
-            self = .protected
-        } else {
-            self = .public
-        }
+        self = LeanDeclarationVisibility.modifierPlan(modifiers).effectiveVisibility
     }
 }
 
