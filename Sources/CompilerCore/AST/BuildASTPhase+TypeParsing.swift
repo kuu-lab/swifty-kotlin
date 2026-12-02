@@ -1,16 +1,12 @@
 
 extension BuildASTPhase {
     func splitDefaultValue(_ tokens: [Token]) -> (withoutDefault: [Token], defaultTokens: [Token]?) {
-        var depth = BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            if token.kind == .symbol(.assign), depth.isAtTopLevel {
-                let defaultStart = tokens.index(after: index)
-                let trailing = defaultStart < tokens.endIndex ? Array(tokens[defaultStart...]) : []
-                return (Array(tokens[..<index]), trailing)
-            }
-            depth.track(token.kind)
+        guard let separator = LeanParser.firstDefaultValueSeparator(in: tokens) else {
+            return (tokens, nil)
         }
-        return (tokens, nil)
+        let defaultStart = tokens.index(after: separator)
+        let trailing = defaultStart < tokens.endIndex ? Array(tokens[defaultStart...]) : []
+        return (Array(tokens[..<separator]), trailing)
     }
 
     func declarationFunctionName(

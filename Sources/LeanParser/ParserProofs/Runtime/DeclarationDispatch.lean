@@ -1,6 +1,9 @@
+import ParserProofs.Runtime.BarePropertyAccessors
 import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FunctionTypeHeaders
 import ParserProofs.Runtime.FileHeaders
+import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
 import ParserProofs.Runtime.BraceBody
@@ -448,6 +451,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 15 => some (recoverFromNestingLimit input (argument != 0) position)
     | 16 => some (qualifiedPathEnd input (argument &&& 1 != 0) (argument &&& 2 != 0) position)
     | 17 => some ((scanHeaderDeclaration input (argument != 0) position).encode position)
+    | 41 =>
+      let scanned := scanCallArgumentPrefix input position
+      some ((scanned.expressionStart - position) * 4 +
+        (if scanned.isSpread then 2 else 0) + (if scanned.label.isSome then 1 else 0))
     | 19 =>
       match topLevelStatementRecovery input argument.toNat position with
       | none => some 0
@@ -467,6 +474,8 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 29 => some (if stopsDeclarationHeaderAtNewline (argument &&& 1 != 0) (argument &&& 2 != 0)
         (argument &&& 4 != 0) (input.get position) then 1 else 0)
     | 30 => some (if scanWhenSubjectBackwards input position 0 input.count then 1 else 0)
+    | 48 =>
+      findEmptyLambdaParamTypeArrow input position {} false (input.count - position + 1)
     | 31 => parenthesizedReceiverEnd input position (if argument == 0 then none else some (argument.toNat - 1))
     | 32 => some (if endsWithContextClause input position then 1 else 0)
     | 33 => some (if endsWithControlFlowCondition input (argument != 0) then 1 else 0)
@@ -475,7 +484,8 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 36 =>
       let result := scanPendingInfixOperator input
       some (result.stop * 2 + if result.accepted then 1 else 0)
-    | 37 =>
+    | 37 => some (if isBarePropertyAccessor input then 1 else 0)
+    | 52 =>
       let scanned := scanSupertypeEntry input position {} (input.count - position + 1)
       let boundary := (scanned.endIndex - position) * 2 + if scanned.hasSeparator then 1 else 0
       let byOffset := (scanned.firstBy.map fun index => index - position + 1).getD 0
@@ -492,10 +502,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let plan := planBraceBody input position (argument != 0)
       some (plan.bodyEnd * 4 + if plan.balanced then 1 else if plan.cursor == position then 2 else 0)
     | 47 => some (topLevelSemicolonSpanEnd input position 0 (input.count - position))
-    | 48 => some (encodeFunctionTypePrefix input position)
-    | 49 => some (encodeFunctionTypeParenHeader input position)
-    | 50 => some (skipFunctionTypeNullableSuffix input position (input.count - position + 1))
-    | 51 => some (encodeReceiverFunctionTypeDelimiter input position)
+    | 53 => some (encodeFunctionTypePrefix input position)
+    | 54 => some (encodeFunctionTypeParenHeader input position)
+    | 55 => some (skipFunctionTypeNullableSuffix input position (input.count - position + 1))
+    | 56 => some (encodeReceiverFunctionTypeDelimiter input position)
     | _ => none
   match result with
   | some index => index.toUSize + 1
