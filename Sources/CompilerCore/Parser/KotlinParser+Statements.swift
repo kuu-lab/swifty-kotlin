@@ -367,29 +367,19 @@ extension KotlinParser {
         stopBeforeCatchFinally: Bool,
         stopBeforeTopLevelComma: Bool
     ) {
-        let token = stream.peek()
-        switch token.kind {
-        case .symbol(.lBrace):
-            let block = parseBlock()
-            children.append(.node(block))
-            range.append(arena.node(block).range)
-        case .keyword(.if):
-            let node = parseIfStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.when):
-            let node = parseWhenStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.try):
-            let node = parseTryStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        case .keyword(.for), .keyword(.while), .keyword(.do):
-            let node = parseLoopStatement(inBlock: inBlock)
-            children.append(.node(node))
-            range.append(arena.node(node).range)
-        default:
+        let node: NodeID
+        switch LeanParser.controlFlowBodyDispatch(stream.peek(), diagnostics: diagnostics) {
+        case .block:
+            node = parseBlock()
+        case .ifStatement:
+            node = parseIfStatement(inBlock: inBlock)
+        case .whenStatement:
+            node = parseWhenStatement(inBlock: inBlock)
+        case .tryStatement:
+            node = parseTryStatement(inBlock: inBlock)
+        case .loop:
+            node = parseLoopStatement(inBlock: inBlock)
+        case .inlineBody:
             consumeInlineBody(
                 inBlock: inBlock,
                 into: &children,
@@ -398,7 +388,10 @@ extension KotlinParser {
                 stopBeforeCatchFinally: stopBeforeCatchFinally,
                 stopBeforeTopLevelComma: stopBeforeTopLevelComma
             )
+            return
         }
+        children.append(.node(node))
+        range.append(arena.node(node).range)
     }
 
     func consumeInlineBody(
