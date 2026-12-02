@@ -6,6 +6,7 @@ typedef uint32_t (*read_token_fn)(void *, size_t);
 typedef uint64_t (*read_string_token_fn)(void *, size_t);
 typedef void (*record_cache_fn)(void *, size_t, size_t, uint8_t);
 typedef void (*report_budget_fn)(void *, size_t);
+typedef void (*emit_lambda_parameter_range_fn)(void *, size_t, size_t);
 typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
 typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
@@ -17,6 +18,7 @@ typedef struct {
     read_token_fn read_token;
     record_cache_fn record_cache;
     report_budget_fn report_budget;
+    emit_lambda_parameter_range_fn emit_lambda_parameter_range;
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
@@ -221,6 +223,8 @@ typedef struct {
     size_t written;
     int invalid;
 } leb128_output;
+extern lean_object *kswiftk_lean_lambda_parameter_ranges(size_t context, size_t count,
+                                                        uint8_t preserve_empty, lean_object *world);
 
 static pthread_key_t thread_key;
 
@@ -1232,6 +1236,14 @@ lean_object *kswiftk_lean_report_budget(size_t context, size_t index, lean_objec
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+lean_object *kswiftk_lean_emit_lambda_parameter_range(size_t context, size_t start, size_t finish,
+                                                      lean_object *world) {
+    (void)world;
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    callbacks->emit_lambda_parameter_range(callbacks->state, start, finish);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
 static uint64_t unpack_scan_result(lean_object *result) {
     uint64_t packed = lean_io_result_is_ok(result)
         ? lean_unbox_uint64(lean_io_result_get_value(result))
@@ -1278,6 +1290,19 @@ uint64_t kswiftk_lean_parser_scan_group(void *state, read_token_fn read_token,
     };
     return unpack_scan_result(kswiftk_lean_balanced_group((size_t)&callbacks, count, start,
                                                          opening, closing, options, work_limit, lean_io_mk_world()));
+}
+
+uint64_t kswiftk_lean_parser_lambda_parameter_ranges(void *state, read_token_fn read_token,
+                                                     emit_lambda_parameter_range_fn emit_range,
+                                                     size_t count, uint8_t preserve_empty) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {
+        .state = state, .read_token = read_token, .emit_lambda_parameter_range = emit_range
+    };
+    return unpack_scan_result(kswiftk_lean_lambda_parameter_ranges((size_t)&callbacks, count,
+                                                                   preserve_empty, lean_io_mk_world()));
 }
 
 int kswiftk_lean_parser_can_start_type_arguments(void *state, read_token_fn read_token,
