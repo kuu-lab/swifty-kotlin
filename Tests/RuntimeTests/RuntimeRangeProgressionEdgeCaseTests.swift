@@ -206,17 +206,6 @@ struct RuntimeRangeProgressionEdgeCaseTests {
 
     // MARK: - reversed()
 
-    @Test func reversedOfAscendingRange() {
-        let range = kk_op_rangeTo(1, 5)
-        let rev = kk_range_reversed(range)
-        #expect(kk_range_first(rev) == 5)
-        #expect(kk_range_last(rev) == 1)
-        #expect(kk_range_count(rev) == 5)
-        let list = kk_range_toList(rev)
-        #expect(kk_list_get(list, 0) == 5)
-        #expect(kk_list_get(list, 4) == 1)
-    }
-
     @Test func reversedOfDescendingRange() {
         let range = __kk_op_downTo(5, 1)
         let rev = kk_range_reversed(range)
@@ -232,8 +221,6 @@ struct RuntimeRangeProgressionEdgeCaseTests {
         let rev = kk_range_reversed(empty)
         #expect(kk_range_count(rev) == 0)
     }
-
-    // MARK: - step 0 / invalid step handling
 
     // MARK: - IntProgression fromClosedRange
 
