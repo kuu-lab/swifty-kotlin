@@ -1,7 +1,7 @@
 import ParserProofs.Runtime.ControlFlowBodyDispatch
 import ParserProofs.Runtime.FileLoop
-import ParserProofs.Runtime.LexerByteScans
 import ParserProofs.Runtime.LambdaParameterRangesFFI
+import ParserProofs.Runtime.LexerByteScans
 import ParserProofs.Runtime.WhereClauseScans
 
 set_option warningAsError true
