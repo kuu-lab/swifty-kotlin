@@ -1,6 +1,7 @@
 #include <lean/lean.h>
 #include <pthread.h>
 #include <string.h>
+#include <string.h>
 
 typedef uint32_t (*read_token_fn)(void *, size_t);
 typedef uint64_t (*read_string_token_fn)(void *, size_t);
