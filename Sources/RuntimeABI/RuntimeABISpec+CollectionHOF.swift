@@ -5,14 +5,6 @@ public extension RuntimeABISpec {
 
     static let listZipTransformSpec = abi.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
 
-    static let listTakeWhileSpec = abi.th("kk_list_takeWhile", "listRaw fnPtr closureRaw outThrown")
-
-    static let listTakeLastWhileSpec = abi.th("kk_list_takeLastWhile", "listRaw fnPtr closureRaw outThrown")
-
-    static let listDropWhileSpec = abi.th("kk_list_dropWhile", "listRaw fnPtr closureRaw outThrown")
-
-    static let listDropLastWhileSpec = abi.th("kk_list_dropLastWhile", "listRaw fnPtr closureRaw outThrown")
-
     static let listMaxOrNullSpec: RuntimeABIFunctionSpec = abi.th("kk_list_maxOrNull", "listRaw")
     static let listMinOrNullSpec: RuntimeABIFunctionSpec = abi.th("kk_list_minOrNull", "listRaw")
     static let listMaxSpec: RuntimeABIFunctionSpec = abi.th("kk_list_max", "listRaw outThrown")
@@ -65,10 +57,6 @@ public extension RuntimeABISpec {
         listSortedSpec,
         listSortedPrimitiveSpec,
         listShuffledSpec, listShuffledRandomSpec, abi.th("kk_list_random", "listRaw outThrown"), abi.nt("kk_list_randomOrNull", "listRaw"),
-        listTakeWhileSpec,
-        listTakeLastWhileSpec,
-        listDropWhileSpec,
-        listDropLastWhileSpec,
         listSortedDescendingSpec,
         listSortedDescendingPrimitiveSpec,
         listSortedByDescendingSpec,
