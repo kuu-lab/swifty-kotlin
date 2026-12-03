@@ -79,6 +79,15 @@ enum JVMJarArchive {
     }
 
     private static func crc32(_ contents: Data) -> UInt32 {
+        if contents.count <= 1 << 20,
+           let leanCRC = LeanCRC32.checksum(of: contents)
+        {
+            return leanCRC
+        }
+        return bitwiseCRC32(contents)
+    }
+
+    private static func bitwiseCRC32(_ contents: Data) -> UInt32 {
         var crc: UInt32 = 0xFFFFFFFF
         for byte in contents {
             crc ^= UInt32(byte)
