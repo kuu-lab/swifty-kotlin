@@ -1,11 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private static let thrownSlotPlanEntry = featureSymbol("kswiftk_lean_parser_thrown_slot_plan", as: ThrownSlotPlan.self)
-
-    private typealias ThrownSlotPlan = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
+    private static let thrownChannelPlanScalarBinding: ThrownChannelPlanScalar? = {
+        ThrownChannelPlanScalar(resolve: resolveFeatureSymbol)
+    }()
 
     static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> UInt8? {
-        thrownSlotPlanEntry?(hasSlot ? 1 : 0, hasResult ? 1 : 0, hasCopyTarget ? 1 : 0)
+        thrownChannelPlanScalarBinding?.call(ThrownChannelPlanInput(
+            hasSlot: hasSlot ? 1 : 0, hasResult: hasResult ? 1 : 0, hasCopyTarget: hasCopyTarget ? 1 : 0
+        ))?.planCode
     }
 }

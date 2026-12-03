@@ -3,9 +3,7 @@ private let abi = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let mapForEachSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("forEach", arity: 1, fallback: "kk_map_forEach"), "mapRaw fnPtr closureRaw outThrown")
     static let mapMapSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("map", arity: 1, fallback: "kk_map_map"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapMapNotNullSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("mapNotNull", arity: 1, fallback: "kk_map_mapNotNull"), "mapRaw fnPtr closureRaw outThrown")
     static let mapFilterSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("filter", arity: 1, fallback: "kk_map_filter"), "mapRaw fnPtr closureRaw outThrown")
-    static let mapFilterNotSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("filterNot", arity: 1, fallback: "kk_map_filterNot"), "mapRaw fnPtr closureRaw outThrown")
     static let mapFilterKeysSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("filterKeys", arity: 1, fallback: "kk_map_filterKeys"), "mapRaw fnPtr closureRaw outThrown")
     static let mapFilterValuesSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("filterValues", arity: 1, fallback: "kk_map_filterValues"), "mapRaw fnPtr closureRaw outThrown")
     static let mapMapValuesSpec: RuntimeABIFunctionSpec = abi.th(stdlibMapHOFName("mapValues", arity: 1, fallback: "kk_map_mapValues"), "mapRaw fnPtr closureRaw outThrown")
@@ -48,9 +46,7 @@ public extension RuntimeABISpec {
         abi.nt("__kk_map_is_empty", "mapRaw", raw: true),
         mapForEachSpec,
         mapMapSpec,
-        mapMapNotNullSpec,
         mapFilterSpec,
-        mapFilterNotSpec,
         abi.nt("__kk_map_withDefault", "mapRaw fnPtr closureRaw"),
         abi.th("__kk_map_implicit_default", "mapRaw key outThrown"),
         abi.nt("__kk_map_has_default", "mapRaw"),

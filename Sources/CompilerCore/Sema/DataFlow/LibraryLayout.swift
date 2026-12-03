@@ -4,6 +4,14 @@ let maximumImportedNominalLayoutValue = 1_000_000
 
 func canonicalizeMangledTypeParameterIDs(_ signature: String) -> String {
     let bytes = Array(signature.utf8)
+    if let canonicalBytes = LeanParser.canonicalizeMangledTypeParameterIDs(bytes) {
+        return String(decoding: canonicalBytes, as: UTF8.self)
+    }
+    return legacyCanonicalizeMangledTypeParameterIDs(bytes)
+}
+
+/// Compatibility fallback when the bundled Lean runtime is unavailable.
+private func legacyCanonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> String {
     var canonicalIndices: [String: Int] = [:]
     var output: [UInt8] = []
     output.reserveCapacity(bytes.count)
@@ -212,6 +220,54 @@ extension DataFlowSemaPhase {
         ownerFQName: [InternedString],
         interner: StringInterner,
         separator: Character = ","
+    ) -> [(String, Int)] {
+        let bytes = Array(token.utf8)
+        let separatorBytes = Array(String(separator).utf8)
+        guard separatorBytes.count == 1,
+              let plan = LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0])
+        else {
+            return legacyParseImportedKeySlotPairs(
+                token: token,
+                diagnostics: diagnostics,
+                metadataPath: metadataPath,
+                ownerFQName: ownerFQName,
+                interner: interner,
+                separator: separator
+            )
+        }
+        func slice(_ start: Int, _ end: Int) -> String {
+            String(decoding: bytes[start ..< end], as: UTF8.self)
+        }
+        for warning in plan.warnings {
+            let entry = slice(warning.entryStart, warning.entryEnd)
+            switch warning.reason {
+            case .emptyKey:
+                diagnostics.warning(
+                    "KSWIFTK-LIB-0003",
+                    "Malformed metadata slot entry at \(metadataPath): \(entry)",
+                    range: nil
+                )
+            case .missingAt, .trailingAt, .integerConversion:
+                diagnostics.warning(
+                    "KSWIFTK-LIB-0003",
+                    "Malformed metadata slot entry at \(metadataPath): \(entry) (\(renderFQName(ownerFQName, interner: interner)))",
+                    range: nil
+                )
+            }
+        }
+        return plan.pairs.map { pair in
+            (slice(pair.keyStart, pair.keyEnd), pair.slot)
+        }
+    }
+
+    /// Compatibility fallback when the bundled Lean runtime is unavailable.
+    private func legacyParseImportedKeySlotPairs(
+        token: String,
+        diagnostics: DiagnosticEngine,
+        metadataPath: String,
+        ownerFQName: [InternedString],
+        interner: StringInterner,
+        separator: Character
     ) -> [(String, Int)] {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {

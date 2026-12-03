@@ -56,7 +56,7 @@ package enum MavenVersion {
         compare(lhs, rhs) == .orderedDescending
     }
 
-    private static func encode(_ version: String) -> [UInt64] {
+    static func encode(_ version: String) -> [UInt64] {
         var parts: [UInt64] = []
         var current = ""
         var currentIsDigit: Bool?

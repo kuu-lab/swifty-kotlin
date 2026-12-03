@@ -485,5 +485,13 @@ struct IntegerNarrowingPassTests {
         let ctx = makeKIRContext(interner: interner, sema: nil)
         #expect(!IntegerNarrowingPass().shouldRun(module: module, ctx: ctx), "Pass requires sema type info")
     }
+
+    @Test("Generated scalar resolves directly through the typed dispatch")
+    func directGeneratedScalar() {
+        let result = LeanParser.integerNarrowingPlan?(1, 3)
+        #expect(result != nil)
+        #expect(LeanParser.jvmNumericConversion(source: 0, target: 1) != nil)
+        #expect(LeanParser.jvmNarrowingOpcode(kind: 0) != nil)
+    }
 }
 #endif
