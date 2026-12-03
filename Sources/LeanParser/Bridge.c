@@ -1151,13 +1151,6 @@ uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_c
     return run_word_plan(input, input_count, output, capacity, compute);
 }
 
-extern lean_object *kswiftk_typed_compute(size_t, uint64_t, lean_object *);
-
-uint64_t kswiftk_typed_word_batch(const uint64_t *input, size_t input_count,
-                                  uint64_t *output, size_t capacity) {
-    return run_word_plan(input, input_count, output, capacity, kswiftk_typed_compute);
-}
-
 uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
                                                  uint64_t *output, size_t capacity) {
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_control_flow_blocks_compute);

@@ -1,28 +1,18 @@
 import Foundation
 
-/// One fixed-width row of a generated word-ABI operation. The generated
-/// bindings conform each feature's input type to this protocol.
-protocol LeanWordRequest {
-    associatedtype WordResult
-    static var key: UInt64 { get }
-    static var inputWidth: Int { get }
-    static var outputWidth: Int { get }
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int)
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> WordResult
-}
 
 extension LeanParser {
     private typealias TypedWordBatch = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private static let typedWordBatchEntry = featureSymbol(
-        "kswiftk_typed_word_batch", as: TypedWordBatch.self
+        "kswiftk_typed_invoke", as: TypedWordBatch.self
     )
 
     /// Runs one batch of rows of a single word-ABI operation through the
     /// generated typed dispatch. Returns nil when the binding or the
     /// operation is unavailable; individual rows are otherwise decoded in
     /// order.
-    static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.WordResult]? {
+    static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.Result]? {
         guard let batch = typedWordBatchEntry, !rows.isEmpty else { return nil }
         let inputWordCount = 1 + rows.count * Row.inputWidth
         var input = [UInt64](repeating: 0, count: inputWordCount)
