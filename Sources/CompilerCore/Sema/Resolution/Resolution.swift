@@ -1661,11 +1661,11 @@ extension OverloadResolver {
                     verified = false
                     break
                 }
-                let satisfied = switch constraint.kind {
-                case .subtype: ctx.types.isSubtype(left, right)
-                case .equal: ctx.types.isSubtype(left, right) && ctx.types.isSubtype(right, left)
-                case .supertype: ctx.types.isSubtype(right, left)
-                }
+                let satisfied = constraint.kind.isSatisfied(
+                    left: left,
+                    right: right,
+                    typeSystem: ctx.types
+                )
                 if !satisfied {
                     verified = false
                     break

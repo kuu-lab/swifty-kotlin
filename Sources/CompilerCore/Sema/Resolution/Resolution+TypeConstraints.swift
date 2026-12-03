@@ -1520,13 +1520,6 @@ extension OverloadResolver {
         else {
             return false
         }
-        switch constraint.kind {
-        case .subtype:
-            return typeSystem.isSubtype(lhs, rhs)
-        case .equal:
-            return typeSystem.isSubtype(lhs, rhs) && typeSystem.isSubtype(rhs, lhs)
-        case .supertype:
-            return typeSystem.isSubtype(rhs, lhs)
-        }
+        return constraint.kind.isSatisfied(left: lhs, right: rhs, typeSystem: typeSystem)
     }
 }
