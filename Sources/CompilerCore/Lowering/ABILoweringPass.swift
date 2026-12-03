@@ -136,7 +136,6 @@ final class ABILoweringPass: LoweringPass {
         // the declared-`E` return boundary unboxes the box back to the scalar.
         let channelElementSendCallees: Set<InternedString> = [
             ctx.interner.intern("kk_channel_send"),
-            ctx.interner.intern("kk_channel_send_suspending"),
             ctx.interner.intern("__kk_channel_try_send"),
             ctx.interner.intern("__kk_channel_send_blocking"),
         ]
