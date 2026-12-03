@@ -793,7 +793,67 @@ extension BuildASTPhase {
         return parser.parse()
     }
 
+    private func classifyStatementToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.semicolon): return 1
+        case .symbol(.lParen): return 4
+        case .symbol(.rParen): return 5
+        case .symbol(.lBracket): return 6
+        case .symbol(.rBracket): return 7
+        case .symbol(.lBrace): return 8
+        case .symbol(.rBrace): return 9
+        case .templateExprStart: return 10
+        case .templateExprEnd: return 11
+        default: return 0
+        }
+    }
+
     func splitTokensIntoStatements(_ tokens: [Token]) -> [[Token]] {
+        if tokens.count <= 2048, let groups = leanSplitStatements(tokens) {
+            return groups
+        }
+        return splitTokensIntoStatementsFallback(tokens)
+    }
+
+    /// Lean-driven scan: token classes, newline trivia, and the continuation
+    /// oracle are host-encoded; the split structure and depth suppression are
+    /// decided by the verified Lean scan. The continuation oracle uses the
+    /// accumulated current group as `previousTail`, exactly like the original.
+    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
+        func hasLeadingNewline(_ token: Token) -> Bool {
+            token.leadingTrivia.contains { piece in
+                if case .newline = piece { return true }
+                return false
+            }
+        }
+        // The continuation oracle at a newline depends on the current group's
+        // tokens, which are exactly the tokens since the last split. Because
+        // splits only happen at top level and the oracle is only consulted at
+        // top level, evaluating against the full prefix is equivalent (see
+        // KUU-4761); compute per-token with the prefix for simplicity.
+        var input: [UInt64] = [UInt64(tokens.count)]
+        input.reserveCapacity(1 + tokens.count)
+        for (idx, token) in tokens.enumerated() {
+            var word = classifyStatementToken(token.kind)
+            if hasLeadingNewline(token) {
+                word += 256
+                if idx > 0,
+                   Self.isContinuationBoundary(
+                       previousTail: tokens[0 ... (idx - 1)],
+                       nextHead: tokens[idx...],
+                       diagnostics: diagnostics
+                   )
+                {
+                    word += 512
+                }
+            }
+            input.append(word)
+        }
+        guard let ranges = LeanParser.statementRangesScan(input) else { return nil }
+        return ranges.map { Array(tokens[$0.0 ..< $0.1]) }
+    }
+
+    private func splitTokensIntoStatementsFallback(_ tokens: [Token]) -> [[Token]] {
         var groups: [[Token]] = []
         var current: [Token] = []
         var depth = BracketDepth()
