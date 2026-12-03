@@ -39,6 +39,9 @@ import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
+import ParserProofs.Runtime.GCFrameExit
+import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.GCRootClearanceScan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -620,6 +623,51 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.routes.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.routes.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 9190388684566313210 =>
+    if size.toNat != 1 + 3 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.GCFrameExit.run {
+      rootFrameInstalled := (readWord ctx (1 + 0).toUInt64).toUInt8
+      handoffReturn := (readWord ctx (1 + 1).toUInt64).toUInt8
+      exceptional := (readWord ctx (1 + 2).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.exitCount
+    writeWord ctx (1 : UInt64) result.handoffPending.toUInt64
+    let outCount := result.events.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
+  | 4303118205301977077 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.CoroutineReachabilityScan.run {
+      values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.order.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.order.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 6526750172027351032 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.GCRootClearanceScan.run {
+      values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.plan.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.plan.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

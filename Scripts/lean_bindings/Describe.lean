@@ -68,6 +68,9 @@ import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
+import ParserProofs.Runtime.GCFrameExit
+import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -169,3 +172,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ValueClassCarrier.run
 #describe word ParserProofs.Runtime.SuspendArgumentReshape.run
 #describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
+#describe word ParserProofs.Runtime.GCFrameExit.run
+#describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
+#describe word ParserProofs.Runtime.GCRootClearanceScan.run

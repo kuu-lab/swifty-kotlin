@@ -64,7 +64,6 @@ extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
@@ -128,8 +127,6 @@ typedef struct {
 } stackmap_frames_io;
 
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineReachabilityFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_coroutine_reachability_compute(size_t context, uint64_t input_count,
-                                                               lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
                                                        lean_object *world);
@@ -149,8 +146,6 @@ extern lean_object *initialize_ParserProofs_Runtime_VerificationTypeTagFFI(uint8
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassCarrierFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_DefaultMaskLayoutFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_gcroot_clearance_compute(size_t context, uint64_t input_count,
-                                                          lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
@@ -420,9 +415,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *gcroot_clearance_result = initialize_ParserProofs_Runtime_GCRootClearanceFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(gcroot_clearance_result);
-    lean_dec_ref(gcroot_clearance_result);
     if (!ok) {
         return 0;
     }
@@ -519,9 +511,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *gcframe_exit_result = initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(gcframe_exit_result);
-    lean_dec_ref(gcframe_exit_result);
     if (!ok) {
         return 0;
     }
@@ -985,10 +974,6 @@ uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_c
     return run_word_plan(input, input_count, output, capacity, compute);
 }
 
-uint64_t kswiftk_lean_parser_coroutine_reachability(const uint64_t *input, size_t input_count,
-                                                   uint64_t *output, size_t capacity) {
-    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_coroutine_reachability_compute);
-}
 
 uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_count,
                                           uint64_t *output, size_t capacity) {
@@ -1000,51 +985,6 @@ uint64_t kswiftk_lean_parser_wasm_control_flow_intervals(const uint64_t *input, 
     return run_word_plan(input, input_count, output, capacity, kswiftk_lean_wasm_control_flow_intervals_compute);
 }
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} gcroot_clearance_io;
-
-uint64_t kswiftk_lean_gcroot_clearance_read_input(size_t context, uint64_t index) {
-    gcroot_clearance_io *io = (gcroot_clearance_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return UINT64_MAX;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_gcroot_clearance_write_output(size_t context, uint64_t index, uint64_t value,
-                                                        lean_object *world) {
-    (void)world;
-    gcroot_clearance_io *io = (gcroot_clearance_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-    } else {
-        io->output[index] = value;
-    }
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_gcroot_clearance(const uint64_t *input, size_t input_count,
-                                              uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    gcroot_clearance_io io = {.input = input, .input_count = input_count, .output = output,
-                              .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_gcroot_clearance_compute((size_t)&io, input_count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
-        return UINT64_MAX;
-    }
-    return encoded;
-}
 
 typedef struct {
     const uint64_t *input;
@@ -1482,51 +1422,6 @@ uint64_t kswiftk_lean_parser_property_accessor(void *state, read_token_fn read_t
                                                             allows_bodyless, work_limit, lean_io_mk_world()));
 }
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} gcframe_exit_io;
-
-uint64_t kswiftk_lean_gcframe_exit_read_input(size_t context, uint64_t index) {
-    gcframe_exit_io *io = (gcframe_exit_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return UINT64_MAX;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_gcframe_exit_write_output(size_t context, uint64_t index, uint64_t value,
-                                                    lean_object *world) {
-    (void)world;
-    gcframe_exit_io *io = (gcframe_exit_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-    } else {
-        io->output[index] = value;
-    }
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_gcframe_exit(const uint64_t *input, size_t input_count,
-                                          uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    gcframe_exit_io io = {.input = input, .input_count = input_count, .output = output,
-                          .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_gcframe_exit_compute((size_t)&io, input_count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
-        return UINT64_MAX;
-    }
-    return encoded;
-}
 
 
 typedef struct {

@@ -182,12 +182,10 @@ enum LeanParser {
         let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
         let decodeModifiedUTF8: DecodeModifiedUTF8
-        let coroutineReachability: WordPlan
         let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
         let computeConstructorDelegation: ComputeConstructorDelegation
-        let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
@@ -208,7 +206,6 @@ enum LeanParser {
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
-        let gcFrameExit: GCFrameExit
         let lambdaParameterRanges: ScanLambdaParameterRanges
     }
 
@@ -524,12 +521,10 @@ enum LeanParser {
                   let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
-                  let coroutineReachability = dlsym(handle, "kswiftk_lean_parser_coroutine_reachability"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
-                  let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
@@ -549,7 +544,6 @@ enum LeanParser {
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
-                  let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -583,12 +577,10 @@ enum LeanParser {
                 finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
-                coroutineReachability: unsafeBitCast(coroutineReachability, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
-                gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
@@ -611,7 +603,6 @@ enum LeanParser {
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
-                gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
@@ -838,15 +829,12 @@ enum LeanParser {
 
 
     static func gcRootClearancePlan(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
-        guard let bindings, candidateCount >= 0, candidateCount <= Int.max - 1 else { return nil }
-        var output = Array(repeating: UInt64.max, count: candidateCount + 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.gcRootClearance(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard candidateCount >= 0, candidateCount <= Int.max - 1,
+              let result = runScan(
+                  GCRootClearanceScanInput(values: input),
+                  capacityBoost: candidateCount + 1
+              ), result.valid != 0 else { return nil }
+        return [UInt64(result.plan.count)] + result.plan
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
@@ -923,14 +911,12 @@ enum LeanParser {
             }
         }
 
-        var output = Array(repeating: UInt64.max, count: max(1, successors.count))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.coroutineReachability(
-                    inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count
-                )
-            }
-        }
+        guard let scanResult = runScan(
+            CoroutineReachabilityScanInput(values: input),
+            capacityBoost: successors.count + 1
+        ), scanResult.valid != 0 else { return nil }
+        let output = scanResult.order
+        let count = UInt64(output.count)
         guard count <= UInt64(successors.count) else { return nil }
         if successors.isEmpty { return [] }
         guard count > 0, output[0] == 0 else { return nil }
@@ -1457,15 +1443,16 @@ enum LeanParser {
     }
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
-        guard let bindings, input.count == 3 else { return nil }
-        var output = Array(repeating: UInt64.max, count: 7)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.gcFrameExit(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard input.count == 3,
+              let result = runScan(
+                  GCFrameExitInput(
+                      rootFrameInstalled: input[0] == 0 ? 0 : 1,
+                      handoffReturn: input[1] == 0 ? 0 : 1,
+                      exceptional: input[2] == 0 ? 0 : 1
+                  ),
+                  capacityBoost: 8
+              ) else { return nil }
+        return [result.exitCount, UInt64(result.handoffPending), UInt64(result.events.count)] + result.events
     }
 
 

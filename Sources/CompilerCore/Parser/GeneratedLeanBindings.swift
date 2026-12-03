@@ -1158,6 +1158,71 @@ extension AdaptedReferenceRoutingInput: LeanScanRequest {
         AdaptedReferenceRoutingResult(valid: UInt8(words[start + 0]), routes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct GCFrameExitInput: Equatable {
+    let rootFrameInstalled: UInt8
+    let handoffReturn: UInt8
+    let exceptional: UInt8
+}
+struct GCFrameExitResult: Equatable {
+    let exitCount: UInt64
+    let handoffPending: UInt8
+    let events: [UInt64]
+}
+extension GCFrameExitInput: LeanScanRequest {
+    static let key: UInt64 = 9190388684566313210
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.rootFrameInstalled))
+        words.append(UInt64(self.handoffReturn))
+        words.append(UInt64(self.exceptional))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> GCFrameExitResult {
+        GCFrameExitResult(exitCount: words[start + 0], handoffPending: UInt8(words[start + 1]), events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
+struct CoroutineReachabilityScanInput: Equatable {
+    let values: [UInt64]
+}
+struct CoroutineReachabilityScanResult: Equatable {
+    let valid: UInt8
+    let order: [UInt64]
+}
+extension CoroutineReachabilityScanInput: LeanScanRequest {
+    static let key: UInt64 = 4303118205301977077
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CoroutineReachabilityScanResult {
+        CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct GCRootClearanceScanInput: Equatable {
+    let values: [UInt64]
+}
+struct GCRootClearanceScanResult: Equatable {
+    let valid: UInt8
+    let plan: [UInt64]
+}
+extension GCRootClearanceScanInput: LeanScanRequest {
+    static let key: UInt64 = 6526750172027351032
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> GCRootClearanceScanResult {
+        GCRootClearanceScanResult(valid: UInt8(words[start + 0]), plan: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
