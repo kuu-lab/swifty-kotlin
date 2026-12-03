@@ -1786,15 +1786,11 @@ final class DataFlowAnalyzer {
         }
         let candidateIDs = candidates.map(identifier(for:))
         let coveredIDs = covered.map(identifier(for:))
-        guard let result = LeanParser.whenCoverage(
+        return requireLeanResult(LeanParser.whenCoverage(
             candidates: candidateIDs,
             covered: coveredIDs,
             hasElse: hasElse
-        ) else {
-            assertionFailure("Lean when-coverage bridge is unavailable")
-            return false
-        }
-        return result
+        ))
     }
 
     private func isWhenBranchCovered(
