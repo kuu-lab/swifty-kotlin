@@ -592,6 +592,39 @@ extension OverloadResolver {
                 blameRange: blameRange
             )]
         }
+        func decomposeTypeArgumentConstraints(
+            _ subtypeArguments: [TypeArg],
+            _ supertypeArguments: [TypeArg],
+            classSymbol: SymbolID,
+            declarationVariances: [TypeVariance]
+        ) -> [VariableConstraint] {
+            var result: [VariableConstraint] = []
+            for (index, (subArg, superArg)) in zip(subtypeArguments, supertypeArguments).enumerated() {
+                let subStarUpperBound: TypeID? = if case .star = subArg {
+                    declaredStarProjectionUpperBound(
+                        classSymbol: classSymbol,
+                        argumentIndex: index,
+                        typeSystem: typeSystem
+                    )
+                } else {
+                    nil
+                }
+                result.append(contentsOf: decomposeTypeArgConstraintImpl(
+                    subArg: subArg,
+                    superArg: superArg,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: typeSystem,
+                    blameRange: blameRange,
+                    depth: depth + 1,
+                    declarationVariance: declarationVariances.indices.contains(index)
+                        ? declarationVariances[index] : .invariant,
+                    subStarUpperBound: subStarUpperBound,
+                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
+                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
+                ))
+            }
+            return result
+        }
         let supertypeKind = typeSystem.kind(of: supertype)
         if case let .typeParam(typeParam) = supertypeKind,
            typeParam.capture == nil,
@@ -938,33 +971,12 @@ extension OverloadResolver {
                         blameRange: blameRange
                     )]
                 }
-                var result: [VariableConstraint] = []
-                for (index, (subArg, superArg)) in zip(subArguments, superArguments).enumerated() {
-                    let subStarUpperBound: TypeID? = if case .star = subArg {
-                        declaredStarProjectionUpperBound(
-                            classSymbol: subClass.classSymbol,
-                            argumentIndex: index,
-                            typeSystem: typeSystem
-                        )
-                    } else {
-                        nil
-                    }
-                    let decomposed = decomposeTypeArgConstraintImpl(
-                        subArg: subArg,
-                        superArg: superArg,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        declarationVariance: declarationVariances.indices.contains(index)
-                            ? declarationVariances[index] : .invariant,
-                        subStarUpperBound: subStarUpperBound,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
-                    result.append(contentsOf: decomposed)
-                }
-                return result
+                return decomposeTypeArgumentConstraints(
+                    subArguments,
+                    superArguments,
+                    classSymbol: subClass.classSymbol,
+                    declarationVariances: declarationVariances
+                )
             }
             if case let .classType(subClass) = subtypeKind,
                let liftedSubtype = liftClassType(
@@ -1121,33 +1133,12 @@ extension OverloadResolver {
                 let subtypeArguments = typeSystem.allTypeArguments(for: subClass)
                 let supertypeArguments = typeSystem.allTypeArguments(for: superClass)
                 let declarationVariances = typeSystem.allTypeParameterVariances(for: superClass.classSymbol)
-                var result: [VariableConstraint] = []
-                for (index, (subArg, superArg)) in zip(subtypeArguments, supertypeArguments).enumerated() {
-                    let subStarUpperBound: TypeID? = if case .star = subArg {
-                        declaredStarProjectionUpperBound(
-                            classSymbol: subClass.classSymbol,
-                            argumentIndex: index,
-                            typeSystem: typeSystem
-                        )
-                    } else {
-                        nil
-                    }
-                    let decomposed = decomposeTypeArgConstraintImpl(
-                        subArg: subArg,
-                        superArg: superArg,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        declarationVariance: declarationVariances.indices.contains(index)
-                            ? declarationVariances[index] : .invariant,
-                        subStarUpperBound: subStarUpperBound,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
-                    result.append(contentsOf: decomposed)
-                }
-                return result
+                return decomposeTypeArgumentConstraints(
+                    subtypeArguments,
+                    supertypeArguments,
+                    classSymbol: subClass.classSymbol,
+                    declarationVariances: declarationVariances
+                )
             }
             if case let .classType(superClass) = supertypeKind,
                subClass.classSymbol != superClass.classSymbol,
