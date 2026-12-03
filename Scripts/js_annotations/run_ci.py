@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run JS annotation runner regressions and publish the complete native matrix."""
+"""Run JS annotation runner regressions and publish native matrix evidence."""
 
 from __future__ import annotations
 
@@ -24,10 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kswiftc", type=Path, default=ROOT / ".build/debug/kswiftc")
     parser.add_argument("--artifact-root", type=Path, default=ROOT / ".artifacts/js_annotations_ci")
+    parser.add_argument("--shard", type=run_matrix.parse_shard, default=(0, 1), metavar="INDEX/COUNT")
     parser.add_argument("--compile-timeout", type=candidate.positive_seconds, default=600)
     parser.add_argument("--run-timeout", type=candidate.positive_seconds, default=10)
     parser.add_argument("--stdlib-timeout", type=candidate.positive_seconds, default=1800)
     args = parser.parse_args(argv)
+    shard_index, shard_count = args.shard
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex[:8]
     directory = args.artifact_root.resolve() / run_id
     directory.mkdir(parents=True, exist_ok=False)
@@ -63,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     evidence = directory / "matrix-results.json"
     matrix_exit = run_matrix.main([
         "--kswiftc", str(args.kswiftc.resolve()),
+        "--shard", f"{shard_index}/{shard_count}",
         "--artifact-root", str(directory / "matrix"),
         "--record-summary", str(evidence),
         "--compile-timeout", str(args.compile_timeout),

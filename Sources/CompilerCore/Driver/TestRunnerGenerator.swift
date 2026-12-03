@@ -208,6 +208,69 @@ final class TestRunnerGenerator {
         }
     }
 
+    /// Lean-driven application step: interning tags to bits, the scan
+    /// returns overridden IDs to remove and the effective annotation set.
+    private func leanApplyInherited(result: [Method], method: Method) -> (kept: Bool, removeIDs: Set<Int>, tags: Set<String>)? {
+        var internerMap: [String: UInt64] = [:]
+        var nextBit: UInt64 = 1
+        func bit(for tag: String) -> UInt64? {
+            if let existing = internerMap[tag] { return existing }
+            guard nextBit != 0 else { return nil }
+            let assigned = nextBit
+            internerMap[tag] = assigned
+            nextBit <<= 1
+            return assigned
+        }
+        func mask(of tags: Set<String>) -> UInt64? {
+            var mask: UInt64 = 0
+            for tag in tags {
+                guard let bit = bit(for: tag) else { return nil }
+                mask |= bit
+            }
+            return mask
+        }
+        // Pre-intern the well-known tags so their bits are stable.
+        guard bit(for: "Test") != nil, bit(for: "Ignore") != nil else { return nil }
+        let testBit = internerMap["Test"]!
+        let ignoreBit = internerMap["Ignore"]!
+        var lifecycleMask: UInt64 = 0
+        for name in Self.lifecycleNames {
+            guard let bit = bit(for: name) else { return nil }
+            lifecycleMask |= bit
+        }
+        var input: [UInt64] = [UInt64(result.count)]
+        var nameIDs: [InternedString: UInt64] = [:]
+        func nameID(of name: InternedString) -> UInt64 {
+            if let existing = nameIDs[name] { return existing }
+            let assigned = UInt64(nameIDs.count + 1)
+            nameIDs[name] = assigned
+            return assigned
+        }
+        for inherited in result {
+            guard let tags = mask(of: inherited.tags) else { return nil }
+            input.append(UInt64(Int32(inherited.id.rawValue)))
+            input.append(nameID(of: inherited.declaration.name))
+            input.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
+            input.append(tags)
+        }
+        guard let declTags = mask(of: method.tags) else { return nil }
+        input.append(nameID(of: method.declaration.name))
+        input.append(method.declaration.modifiers.contains(.override) ? 1 : 0)
+        input.append(method.declaration.valueParams.isEmpty ? 1 : 0)
+        input.append(method.declaration.receiverType == nil ? 1 : 0)
+        input.append(method.declaration.contextReceivers.isEmpty ? 1 : 0)
+        input.append(declTags)
+        input.append(testBit)
+        input.append(ignoreBit)
+        input.append(lifecycleMask)
+        guard let outcome = LeanParser.testInheritance(input), let scanOutcome = outcome else { return nil }
+        var tags: Set<String> = []
+        for (tag, bit) in internerMap where scanOutcome.annotations & bit != 0 {
+            tags.insert(tag)
+        }
+        return (kept: scanOutcome.kept, removeIDs: Set(scanOutcome.removeIDs), tags: tags)
+    }
+
     private func inheritedMethods(_ suite: Suite, visited: Set<SymbolID>) -> [Method] {
         guard let sema = context.sema, !visited.contains(suite.symbol) else { return [] }
         var next = visited
@@ -218,6 +281,16 @@ final class TestRunnerGenerator {
         }
         for id in suite.methods {
             guard let method = methods[id] else { continue }
+            if result.count <= 256,
+               let outcome = leanApplyInherited(result: result, method: method)
+            {
+                if outcome.kept {
+                    result.removeAll { candidate in outcome.removeIDs.contains(Int(candidate.id.rawValue)) }
+                    validateMethod(method.declaration, symbol: method.symbol)
+                    result.append(Method(id: method.id, declaration: method.declaration, symbol: method.symbol, tags: outcome.tags))
+                }
+                continue
+            }
             let overridden = result.filter {
                 $0.declaration.name == method.declaration.name && !$0.declaration.modifiers.contains(.private)
                     && method.declaration.modifiers.contains(.override) && method.declaration.valueParams.isEmpty

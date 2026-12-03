@@ -11,6 +11,11 @@ public val LongArray.lastIndex: Int get() = size - 1
 
 public operator fun <T> Array<out T>.contains(element: T): Boolean = indexOf(element) >= 0
 
+public operator fun CharArray.contains(element: Char): Boolean {
+    for (candidate in this) if (candidate == element) return true
+    return false
+}
+
 public fun <T : Any> Array<out T?>.filterNotNull(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) if (element != null) result.add(element)

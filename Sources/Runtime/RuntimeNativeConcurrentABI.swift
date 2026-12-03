@@ -536,7 +536,6 @@ public func __kk_native_concurrent_worker_from_cpointer(_ pointerHandle: Int) ->
 //   UNSAFE = 1  — skip freeze; caller takes responsibility for thread safety
 
 @discardableResult
-@_cdecl("kk_transfer_object")
 public func kk_transfer_object(_ objectRaw: Int, _ modeRaw: Int) -> Int {
     guard objectRaw != 0 else {
         return 0

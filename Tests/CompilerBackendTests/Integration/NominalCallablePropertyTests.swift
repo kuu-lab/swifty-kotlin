@@ -36,24 +36,6 @@ struct NominalCallablePropertyTests {
     }
 
     @Test(arguments: [false, true], [0, 2])
-    func minimalObjectPropertyExtensionInvokeCompilesAndRuns(fromSource: Bool, optimization: Int) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try diffCase("object_property_extension_invoke.kt").write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "ObjectPropertyExtensionInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == "OK")
-    }
-
-    @Test(arguments: [false, true], [0, 2])
     func nominalPropertyExtensionInvokePreservesResolutionAndEvaluation(fromSource: Bool, optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

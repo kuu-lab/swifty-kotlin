@@ -1,6 +1,15 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    private func comparatorType(for element: TypeID, symbol: SymbolID?, sema: SemaModule) -> TypeID {
+        guard let symbol else { return sema.types.anyType }
+        return sema.types.make(.classType(ClassType(
+            classSymbol: symbol,
+            args: [.invariant(element)],
+            nullability: .nonNull
+        )))
+    }
+
     func prepareCompareByExpectedTypeOverrides(
         args: [CallArgument],
         callRange: SourceRange,
@@ -410,15 +419,7 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionHOFLambdaExpr(arg.expr)
                 _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
             }
-            let resultType: TypeID = if let comparatorSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.invariant(elementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let resultType = comparatorType(for: elementType, symbol: comparatorSymbol, sema: sema)
             let comparisonsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("comparisons")]
             let funcFQName = comparisonsPkg + [calleeName]
             if let chosen = sema.symbols.lookupAll(fqName: funcFQName).first(where: { candidate in
@@ -493,15 +494,7 @@ extension CallTypeChecker {
             } else {
                 sema.types.anyType
             }
-            let keyComparatorType: TypeID = if let comparatorSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.invariant(keyType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let keyComparatorType = comparatorType(for: keyType, symbol: comparatorSymbol, sema: sema)
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: keyComparatorType)
 
             let selectorExpectedType = sema.types.make(.functionType(FunctionType(
@@ -515,15 +508,7 @@ extension CallTypeChecker {
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
 
-            let resultType: TypeID = if let comparatorSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.invariant(elementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let resultType = comparatorType(for: elementType, symbol: comparatorSymbol, sema: sema)
             let comparisonsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("comparisons")]
             let funcFQName = comparisonsPkg + [calleeName]
             if let chosen = sema.symbols.lookupAll(fqName: funcFQName).first(where: { candidate in
@@ -597,15 +582,7 @@ extension CallTypeChecker {
 
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-            let resultType: TypeID = if let comparatorSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.invariant(elementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
+            let resultType = comparatorType(for: elementType, symbol: comparatorSymbol, sema: sema)
 
             let comparisonsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("comparisons")]
             let funcFQName = comparisonsPkg + [calleeName]
@@ -686,15 +663,7 @@ extension CallTypeChecker {
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
                 let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-                let resultType: TypeID = if let comparatorSymbol {
-                    sema.types.make(.classType(ClassType(
-                        classSymbol: comparatorSymbol,
-                        args: [.invariant(elementType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    sema.types.anyType
-                }
+                let resultType = comparatorType(for: elementType, symbol: comparatorSymbol, sema: sema)
 
                 let comparisonsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("comparisons")]
                 let funcFQName = comparisonsPkg + [calleeName]
@@ -760,15 +729,7 @@ extension CallTypeChecker {
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
                 let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-                let resultType: TypeID = if let comparatorSymbol {
-                    sema.types.make(.classType(ClassType(
-                        classSymbol: comparatorSymbol,
-                        args: [.invariant(elementType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    sema.types.anyType
-                }
+                let resultType = comparatorType(for: elementType, symbol: comparatorSymbol, sema: sema)
 
                 let comparisonsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("comparisons")]
                 let funcFQName = comparisonsPkg + [calleeName]

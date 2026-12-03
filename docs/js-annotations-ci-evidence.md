@@ -21,7 +21,9 @@ JVM 用の `diff_kotlinc.sh` に原ケースを再投入する方式は採らな
 |---|---|---|
 | ローカル `python3 Scripts/js_annotations/run_ci.py --kswiftc <compiler>` | runner 回帰3本、native 27 fixture × source/artifact × O0/O2 (108 セル) | 一意の run directory の `evidence.md/json`、`matrix-results.json`、全 command/process/stdout/stderr |
 | PR/merge queue: `ci.yml` → Repository checks | `test_run_candidate.py` / `test_run_matrix.py` / `test_summarize_evidence.py` | fake compiler による adapter と失敗検出の回帰。製品 matrix の PASS ではない |
-| 日次/手動: `nightly-full.yml` → `verify-js-annotations` | 上記と同一の `run_ci.py`。当該 revision の release compiler から fresh `.kklib` を生成 | job summary と `js-annotations-evidence-<run id>` artifact。失敗時もアップロード |
+| 日次/手動: `nightly-full.yml` → `verify-js-annotations` | `run_ci.py --shard <0–3>/4` で fixture を分割。各 shard が同じ revision の release compiler から fresh `.kklib` を生成し、fixture ごとに四経路を照合 | job summary と `js-annotations-evidence-<run id>-shard-<0–3>` artifact。失敗時もアップロード |
+
+日次の全件確認は 4 shard すべての成功で判定する。`skipRemovalReady` は全件を単一実行した際の証拠に記録する。
 
 Swift Testing の既存 annotation/metadata/view/reflection テストは日次の CompilerCore/Backend
 shard が引き続き選択する。専用 runner の fixture 実行を、そのテストの成功で代替しない。

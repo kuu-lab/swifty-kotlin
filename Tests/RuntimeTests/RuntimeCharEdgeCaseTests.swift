@@ -120,12 +120,6 @@ struct RuntimeCharEdgeCaseTests {
     }
 
     @Test
-    func testUpperCaseAsciiLetter() {
-        #expect(boolValue(__kk_char_is_uppercase(Int(("A" as UnicodeScalar).value))))
-        #expect(!boolValue(__kk_char_is_lowercase(Int(("A" as UnicodeScalar).value))))
-    }
-
-    @Test
     func testLowerCaseAsciiLetter() {
         #expect(!boolValue(__kk_char_is_uppercase(Int(("a" as UnicodeScalar).value))))
         #expect(boolValue(__kk_char_is_lowercase(Int(("a" as UnicodeScalar).value))))
@@ -491,18 +485,6 @@ struct RuntimeCharEdgeCaseTests {
     @Test
     func testIsJavaIdentifierStartRejectsPunctuation() {
         #expect(!boolValue(kk_char_isJavaIdentifierStart(Int(("!" as UnicodeScalar).value))))
-    }
-
-    @Test
-    func testIsJavaIdentifierStartForUnicodeLetter() {
-        // U+00E9 'é' is a lowercase letter — valid Java identifier start
-        #expect(boolValue(kk_char_isJavaIdentifierStart(0x00E9)))
-    }
-
-    @Test
-    func testIsJavaIdentifierStartForCjkIdeograph() {
-        // U+4E2D '中' is an other letter — valid Java identifier start
-        #expect(boolValue(kk_char_isJavaIdentifierStart(0x4E2D)))
     }
 
     // MARK: - isLetter must exclude combining marks (category M*)

@@ -101,17 +101,13 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let result,
                   argumentValues.count >= requiredArgumentCount,
                   spec.stringArgumentPositions.count == spec.stringArgumentCount,
-                  let flattenedArgs = flattenedRuntimeArguments(
+                  let flattened = flattenedRuntimeArguments(
                       values: argumentValues,
                       types: argumentTypes,
                       ids: arguments.map(Optional.some),
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
-                  ),
-                  var parameterTypes = flattenedRuntimeParameterTypes(
-                      argumentCount: requiredArgumentCount,
-                      stringArgumentPositions: spec.stringArgumentPositions
                   ),
                   let lengthSlot = allocateI64Slot(name: "\(spec.flatName)_length_\(instructionIndex)"),
                   let byteCountSlot = allocateI64Slot(name: "\(spec.flatName)_bytes_\(instructionIndex)"),
@@ -120,6 +116,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 return false
             }
 
+            var parameterTypes = flattened.types
             parameterTypes.append(contentsOf: [
                 outThrownPointerType,
                 outThrownPointerType,
@@ -142,7 +139,7 @@ extension NativeEmitter.FunctionEmissionContext {
             }
 
             let thrownPointer = thrownSlot ?? nullThrownPointer
-            let callArguments = flattenedArgs
+            let callArguments = flattened.values
                 + [lengthSlot, byteCountSlot, hashSlot]
                 + (spec.canThrow ? [thrownPointer] : [])
             guard let data = bindings.buildCall(
@@ -222,7 +219,7 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             guard effectiveArgumentValues.count >= requiredArgumentCount,
                   spec.stringArgumentPositions.count == spec.stringArgumentCount,
-                  let flattenedArgs = flattenedRuntimeArguments(
+                  let flattened = flattenedRuntimeArguments(
                       values: effectiveArgumentValues,
                       types: effectiveArgumentTypes,
                       ids: Array(arguments.map(Optional.some).prefix(effectiveArgumentValues.count))
@@ -233,15 +230,12 @@ extension NativeEmitter.FunctionEmissionContext {
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
-                  ),
-                  var parameterTypes = flattenedRuntimeParameterTypes(
-                      argumentCount: requiredArgumentCount,
-                      stringArgumentPositions: spec.stringArgumentPositions
                   )
             else {
                 return false
             }
 
+            var parameterTypes = flattened.types
             let thrownSlot = spec.canThrow && usesThrownChannel
                 ? allocateI64Slot(name: "\(spec.flatName)_thrown_\(instructionIndex)")
                 : nil
@@ -261,7 +255,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 builder,
                 functionType: runtimeFunction.type,
                 callee: runtimeFunction.value,
-                arguments: flattenedArgs
+                arguments: flattened.values
                     + (spec.canThrow ? [thrownSlot ?? nullThrownPointer] : []),
                 name: "\(spec.flatName)_value_\(instructionIndex)"
             )

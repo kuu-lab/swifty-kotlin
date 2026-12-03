@@ -491,7 +491,11 @@ extension JVMProgramBuilder {
             guard let info = values[output.classes[i].name] else { continue }
             for p in output.classes[i].properties.indices where output.classes[i].properties[p].name == info.field.name {
                 output.classes[i].properties[p].field = info.field
-                if info.sourceField.type != info.field.type { output.classes[i].properties[p].genericSignature = valueSignatures[info.name]!.underlying }
+                if info.sourceField.type != info.field.type {
+                    let signature = valueSignatures[info.name]!.underlying
+                    output.classes[i].properties[p].genericSignature = signature
+                    output.classes[i].properties[p].fieldGenericSignature = signature
+                }
             }
         }
         output.functions = try output.functions.map(calls)

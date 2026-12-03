@@ -64,7 +64,6 @@ fun main() {
     }
     println(fltOk)             // true
     println(r.nextBoolean() is Boolean)
-    println(r.nextBoolean() is Boolean)
     val bytes = ByteArray(32)
     r.nextBytes(bytes)
     println(bytes.size)        // 32

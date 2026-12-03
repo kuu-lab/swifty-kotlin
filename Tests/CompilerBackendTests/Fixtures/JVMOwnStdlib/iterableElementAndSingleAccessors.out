@@ -26,3 +26,6 @@ no-match-single-error
 multiple-match-single-error
 true
 true
+true
+exit-single
+exit-single-or-null
