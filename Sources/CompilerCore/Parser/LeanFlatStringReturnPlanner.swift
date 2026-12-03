@@ -8,7 +8,7 @@ public enum LeanFlatStringReturnPlanner {
     }
 
     public static func decide(resultIsAggregate: Bool, bridgeable: Bool) -> Decision {
-        if let raw = LeanParser.flatStringReturnMode(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable) {
+        if let raw = LeanParser.flatStringReturnMode(resultIsAggregate: resultIsAggregate ? 1 : 0, bridgeable: bridgeable ? 1 : 0) {
             switch raw {
             case 0: return .aggregate
             case 1: return .bridged

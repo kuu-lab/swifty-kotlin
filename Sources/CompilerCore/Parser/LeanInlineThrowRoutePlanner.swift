@@ -17,9 +17,10 @@ public enum LeanInlineThrowRoutePlanner {
     }
 
     public static func plan(kinds: [Kind]) -> [Action] {
-        if let raw = LeanParser.inlineThrowRoute(kinds: kinds.map(\.rawValue)),
-           raw.count == kinds.count {
-            return raw.map { Action(rawValue: $0) ?? .pass }
+        let words = [UInt64(kinds.count)] + kinds.map(\.rawValue)
+        if let result = LeanParser.runScan(InlineThrowRouteInput(words: words)),
+           result.valid != 0, result.actions.count == kinds.count {
+            return result.actions.map { Action(rawValue: $0) ?? .pass }
         }
         return fallback(kinds: kinds)
     }

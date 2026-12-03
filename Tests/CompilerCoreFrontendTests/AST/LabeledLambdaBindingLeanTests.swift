@@ -23,4 +23,15 @@ struct LabeledLambdaBindingLeanTests {
             return Token(kind: kind, range: SourceRange(start: start, end: SourceLocation(file: FileID(rawValue: 0), offset: index + 1)))
         }
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        // close-brace only token stream yields a verdict without crashing
+        let result = LeanParser.runScan(LabeledLambdaBindingInput(words: [1, 11]))
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        // malformed word count -> invalid
+        let malformed = LeanParser.runScan(LabeledLambdaBindingInput(words: [3, 10]))
+        #expect(malformed?.valid == 0)
+    }
+
 }
