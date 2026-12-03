@@ -53,4 +53,13 @@ struct InlineThrowRoutePlannerTests {
         #expect(LeanInlineThrowRoutePlanner.plan(kinds: nested) == [.pass, .pass, .pass, .pass, .pass, .routeCall])
         #expect(LeanInlineThrowRoutePlanner.plan(kinds: []).isEmpty)
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        // beginGuard, callUnprotected, endGuard -> call inside guard routes
+        let result = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 3, 2]))
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.actions == [0, 1, 0])
+    }
+
 }

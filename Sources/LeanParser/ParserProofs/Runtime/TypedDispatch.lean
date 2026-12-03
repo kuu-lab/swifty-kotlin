@@ -12,6 +12,9 @@ import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
 import ParserProofs.Runtime.ExceptionGuard
+import ParserProofs.Runtime.InlineThrowRoute
+import ParserProofs.Runtime.FlatStringArgument
+import ParserProofs.Runtime.LabeledLambdaBinding
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -214,5 +217,51 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 5893828295119246019 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InlineThrowRoute.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.actions.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.actions.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 11232821174509915809 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.FlatStringArgument.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 14403812676728744935 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LabeledLambdaBinding.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.binds.toUInt64
+    writeWord ctx (1 : UInt64) result.valid.toUInt64
+    return (2 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

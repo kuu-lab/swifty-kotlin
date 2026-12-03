@@ -486,6 +486,66 @@ extension ExceptionGuardInput: LeanScanRequest {
         ExceptionGuardResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct InlineThrowRouteInput: Equatable {
+    let words: [UInt64]
+}
+struct InlineThrowRouteResult: Equatable {
+    let valid: UInt8
+    let actions: [UInt64]
+}
+extension InlineThrowRouteInput: LeanScanRequest {
+    static let key: UInt64 = 5893828295119246019
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineThrowRouteResult {
+        InlineThrowRouteResult(valid: UInt8(words[start + 0]), actions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct FlatStringArgumentInput: Equatable {
+    let words: [UInt64]
+}
+struct FlatStringArgumentResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension FlatStringArgumentInput: LeanScanRequest {
+    static let key: UInt64 = 11232821174509915809
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FlatStringArgumentResult {
+        FlatStringArgumentResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct LabeledLambdaBindingInput: Equatable {
+    let words: [UInt64]
+}
+struct LabeledLambdaBindingResult: Equatable {
+    let binds: UInt8
+    let valid: UInt8
+}
+extension LabeledLambdaBindingInput: LeanScanRequest {
+    static let key: UInt64 = 14403812676728744935
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LabeledLambdaBindingResult {
+        LabeledLambdaBindingResult(binds: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
