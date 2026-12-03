@@ -5,7 +5,7 @@ import Testing
 @Suite("Override default provider planner")
 struct OverrideDefaultProviderPlannerTests {
     private func parity(
-        hasDefault: [Bool], isOverride: [Bool], candidates: [[Int]], roots: [Int], fileID: String = ""
+        hasDefault: [Bool], isOverride: [Bool], candidates: [[Int]], roots: [Int]
     ) {
         let graph = LeanOverrideDefaultProviderPlanner.Graph(
             hasDefault: hasDefault, isOverride: isOverride, candidates: candidates

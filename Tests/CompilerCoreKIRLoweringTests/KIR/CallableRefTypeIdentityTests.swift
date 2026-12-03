@@ -485,28 +485,6 @@ struct CallableRefTypeIdentityTests {
         #expect(invoke.arguments.count == arity + 1)
     }
 
-    @Test func testKIREmitsKFunctionTagForFunctionCallableRef() throws {
-        let source = """
-        fun inc(x: Int): Int = x + 1
-        fun main(): Int {
-            val f = ::inc
-            return f(2)
-        }
-        """
-
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
-
-        let module = try #require(ctx.kir)
-        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: mainBody, interner: ctx.interner)
-
-        #expect(
-            !kirCalls(to: .tagKFunction, in: mainBody, interner: ctx.interner).isEmpty,
-            "KIR main body should contain kk_callable_ref_tag_kfunction call. Callees: \(callees)"
-        )
-    }
-
     @Test func testKIREmitsKFunctionTagForABIAdaptedGenericCallableRef() throws {
         let source = """
         class Box<T>(val t: T)

@@ -4,7 +4,6 @@ import Testing
 
 @Suite("Adapted reference routing planner")
 struct AdaptedReferenceRoutingPlannerTests {
-    private typealias Kind = LeanAdaptedReferenceRoutingPlanner.RouteKind
 
     @Test("every input is routed and parameter order is preserved")
     func exhaustiveSmallRoutingParity() {
