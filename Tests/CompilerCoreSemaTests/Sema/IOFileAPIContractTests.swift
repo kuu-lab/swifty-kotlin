@@ -174,8 +174,6 @@ struct IOFileAPIContractTests {
             }
         }
         #expect(matched.count == 32)
-        // Root explicitly retains these three pre-existing non-upstream APIs.
-        // They cannot substitute for any of the 32 expected declarations.
         var retained = Set<SymbolID>()
         for extra in index.allowedExistingExtras {
             let found = symbols.lookupAll(fqName: extra.fqName.split(separator: ".").map { ctx.interner.intern(String($0)) })
