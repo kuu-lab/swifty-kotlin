@@ -456,23 +456,43 @@ extension BuildASTPhase {
 
         let typeEndIndex = max(parsed.consumed - 1, 0)
         let range = SourceRange(start: tokens[0].range.start, end: tokens[typeEndIndex].range.end)
-        let remainingStart = parsed.consumed
-        guard remainingStart < tokens.count else {
+        let tail = tokens[parsed.consumed...]
+        guard let scan = LeanParser.scanSupertypeConstructorTail(tail, diagnostics: diagnostics)
+            ?? scanSupertypeConstructorTailInSwift(tail)
+        else {
+            return nil
+        }
+        switch scan {
+        case .typeOnly:
             return ParsedSuperType(
                 ref: parsed.ref,
                 constructorArgs: [],
                 hasConstructorCallSyntax: false,
                 range: range
             )
+        case let .call(arguments):
+            let args = parseSuperTypeConstructorArgs(
+                tokens[arguments],
+                interner: interner,
+                astArena: astArena
+            )
+            return ParsedSuperType(
+                ref: parsed.ref,
+                constructorArgs: args,
+                hasConstructorCallSyntax: true,
+                range: range
+            )
         }
+    }
 
-        guard tokens[remainingStart].kind == .symbol(.lParen) else {
-            return nil
-        }
-
+    private func scanSupertypeConstructorTailInSwift(
+        _ tokens: ArraySlice<Token>
+    ) -> LeanParser.SupertypeConstructorTail? {
+        guard let first = tokens.first else { return .typeOnly }
+        guard first.kind == .symbol(.lParen) else { return nil }
         var parenDepth = 0
-        var index = remainingStart
-        while index < tokens.count {
+        var index = tokens.startIndex
+        while index < tokens.endIndex {
             let kind = tokens[index].kind
             if kind == .symbol(.lParen) {
                 parenDepth += 1
@@ -485,36 +505,62 @@ extension BuildASTPhase {
             }
             index += 1
         }
-
         guard parenDepth == 0 else { return nil }
-        let trailing = tokens[index...]
-        guard trailing.allSatisfy({ $0.kind == .symbol(.semicolon) }) else { return nil }
+        guard tokens[index...].allSatisfy({ $0.kind == .symbol(.semicolon) }) else { return nil }
+        return .call(arguments: (tokens.startIndex + 1)..<(index - 1))
+    }
 
-        let args = parseSuperTypeConstructorArgs(
-            Array(tokens[(remainingStart + 1) ..< (index - 1)]),
-            interner: interner,
-            astArena: astArena
-        )
-        return ParsedSuperType(
-            ref: parsed.ref,
-            constructorArgs: args,
-            hasConstructorCallSyntax: true,
-            range: range
-        )
+    private func splitSupertypeConstructorArgsInSwift(
+        _ tokens: ArraySlice<Token>
+    ) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var currentStart = tokens.startIndex
+        var depth = BracketDepth()
+        var isParsingObjectLiteralHeader = false
+        for index in tokens.indices {
+            let token = tokens[index]
+            if depth.isAtTopLevel, token.kind == .keyword(.object) {
+                isParsingObjectLiteralHeader = true
+            }
+            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
+                ranges.append(currentStart..<index)
+                currentStart = index + 1
+                continue
+            }
+            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
+                isParsingObjectLiteralHeader = false
+            }
+            depth.track(token.kind)
+        }
+        ranges.append(currentStart..<tokens.endIndex)
+        return ranges
     }
 
     private func parseSuperTypeConstructorArgs(
-        _ tokens: [Token],
+        _ tokens: ArraySlice<Token>,
         interner: StringInterner,
         astArena: ASTArena
     ) -> [CallArgument] {
         var args: [CallArgument] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var isParsingObjectLiteralHeader = false
-
-        func flush() {
-            guard !current.isEmpty else { return }
+        var ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
+        if ranges.isEmpty, !tokens.isEmpty {
+            ranges = splitSupertypeConstructorArgsInSwift(tokens)
+        }
+        for range in ranges {
+            if range.isEmpty {
+                let diagnosticRange = range.lowerBound < tokens.endIndex
+                    ? tokens[range.lowerBound].range
+                    : tokens.last?.range
+                if let diagnosticRange {
+                    diagnostics?.error(
+                        "KSWIFTK-PARSE-0022",
+                        "Expected an argument.",
+                        range: diagnosticRange
+                    )
+                }
+                continue
+            }
+            let current = Array(tokens[range])
             let parser = ExpressionParser(
                 tokens: current, interner: interner, astArena: astArena, diagnostics: diagnostics
             )
@@ -537,32 +583,7 @@ extension BuildASTPhase {
                     range: current.last?.range
                 )
             }
-            current.removeAll(keepingCapacity: true)
         }
-
-        for token in tokens {
-            if depth.isAtTopLevel, token.kind == .keyword(.object) {
-                isParsingObjectLiteralHeader = true
-            }
-            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
-                if current.isEmpty {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0022",
-                        "Expected an argument.",
-                        range: token.range
-                    )
-                } else {
-                    flush()
-                }
-                continue
-            }
-            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
-                isParsingObjectLiteralHeader = false
-            }
-            depth.track(token.kind)
-            current.append(token)
-        }
-        flush()
         return args
     }
 

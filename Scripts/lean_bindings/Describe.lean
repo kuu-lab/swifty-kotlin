@@ -82,6 +82,7 @@ import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.MangledTypeParameterIDs
 
 open Lean Meta Elab Command
 
@@ -193,3 +194,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
 #describe word ParserProofs.Runtime.NamedTypeScan.run
 #describe word ParserProofs.Runtime.InlineAccessorScan.run
+||||||| 2db7f009ef
+#describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
