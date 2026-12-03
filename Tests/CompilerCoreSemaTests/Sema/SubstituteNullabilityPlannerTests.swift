@@ -3,7 +3,6 @@ import Testing
 
 @Suite("Substitute nullability planner")
 struct SubstituteNullabilityPlannerTests {
-    private typealias Outcome = LeanSubstituteNullabilityPlanner.Outcome
     private typealias Nullability = LeanSubstituteNullabilityPlanner.ParamNullability
 
     @Test("Authoritative decision matches fallback on the full input product")
