@@ -136,7 +136,6 @@ final class ABILoweringPass: LoweringPass {
         // the declared-`E` return boundary unboxes the box back to the scalar.
         let channelElementSendCallees: Set<InternedString> = [
             ctx.interner.intern("kk_channel_send"),
-            ctx.interner.intern("kk_channel_send_suspending"),
             ctx.interner.intern("__kk_channel_try_send"),
             ctx.interner.intern("__kk_channel_send_blocking"),
         ]
@@ -705,9 +704,9 @@ final class ABILoweringPass: LoweringPass {
                     return sym.flags.contains(.throwingFunction)
                 }()
                 // Source-backed bridge calls keep the Kotlin declaration name in
-                // KIR (for example, `__kk_duration_parseOrNull`) while the ABI
+                // KIR (for example, `__kk_instant_epoch_seconds`) while the ABI
                 // throwing contract is keyed by the external runtime link name
-                // (`kk_duration_parseOrNull`). Consult both names so a
+                // (`kk_instant_epoch_seconds`). Consult both names so a
                 // non-throwing bridge does not acquire an outThrown parameter
                 // merely because its source name is absent from the runtime set.
                 let isNonThrowingExternalLink: Bool = {

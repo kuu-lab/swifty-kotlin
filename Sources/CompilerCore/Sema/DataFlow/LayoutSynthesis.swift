@@ -538,14 +538,13 @@ extension DataFlowSemaPhase {
         return methods.sorted(by: { $0.id.rawValue < $1.id.rawValue })
     }
 
-    @discardableResult
     static func assignPropertyAccessorVtableSlots(
         for nominalSymbol: SemanticSymbol,
         symbols: SymbolTable,
         inheritedVtable: [SymbolID: Int],
         vtableSlots: inout [SymbolID: Int],
         nextVtableSlot: inout Int
-    ) -> Bool {
+    ) {
         let ownAccessorProperties = orderedOwnAccessorProperties(
             for: nominalSymbol,
             symbols: symbols
@@ -574,60 +573,16 @@ extension DataFlowSemaPhase {
             ))
         }
 
-        var plannedSlots: [SymbolID: Int] = [:]
-        var plannedNextSlot = nextVtableSlot
-        var planIsValid = false
-        if let plan = LeanPropertyAccessorSlotPlanner.plan(properties: inputs, startSlot: nextVtableSlot),
-           plan.assignments.count == entries.count,
-           plan.nextSlot >= nextVtableSlot {
-            planIsValid = true
-            plannedNextSlot = plan.nextSlot
-            for (entry, assignment) in zip(entries, plan.assignments) {
-                if entry.setterAccessor == nil, assignment.setterSlot != nil {
-                    planIsValid = false
-                    break
-                }
-                if entry.setterAccessor != nil, assignment.setterSlot == nil {
-                    planIsValid = false
-                    break
-                }
-                plannedSlots[entry.getterAccessor] = assignment.getterSlot
-                if let setterAccessor = entry.setterAccessor, let setterSlot = assignment.setterSlot {
-                    plannedSlots[setterAccessor] = setterSlot
-                }
+        let plan = requireLeanResult(LeanPropertyAccessorSlotPlanner.plan(properties: inputs, startSlot: nextVtableSlot))
+        precondition(plan.assignments.count == entries.count && plan.nextSlot >= nextVtableSlot)
+        for (entry, assignment) in zip(entries, plan.assignments) {
+            precondition((entry.setterAccessor == nil) == (assignment.setterSlot == nil))
+            vtableSlots[entry.getterAccessor] = assignment.getterSlot
+            if let accessor = entry.setterAccessor, let slot = assignment.setterSlot {
+                vtableSlots[accessor] = slot
             }
         }
-        if planIsValid {
-            vtableSlots.merge(plannedSlots) { _, new in new }
-            nextVtableSlot = plannedNextSlot
-            return true
-        }
-
-        for (property, entry) in zip(ownAccessorProperties, entries) {
-            let inheritedProperty = property.flags.contains(.overrideMember)
-                ? Self.findInheritedClassProperty(named: property.name, startingAt: nominalSymbol.id, symbols: symbols)
-                : nil
-
-            if let inheritedProperty,
-               let matchedSlot = inheritedVtable[SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: inheritedProperty)]
-            {
-                vtableSlots[entry.getterAccessor] = matchedSlot
-            } else {
-                vtableSlots[entry.getterAccessor] = nextVtableSlot
-                nextVtableSlot += 1
-            }
-
-            guard let setterAccessor = entry.setterAccessor else { continue }
-            if let inheritedProperty,
-               let matchedSlot = inheritedVtable[SyntheticSymbolScheme.propertySetterAccessorSymbol(for: inheritedProperty)]
-            {
-                vtableSlots[setterAccessor] = matchedSlot
-            } else {
-                vtableSlots[setterAccessor] = nextVtableSlot
-                nextVtableSlot += 1
-            }
-        }
-        return false
+        nextVtableSlot = plan.nextSlot
     }
 
     private static func orderedOwnAccessorProperties(

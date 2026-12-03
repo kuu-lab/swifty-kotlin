@@ -34,14 +34,13 @@ public enum LeanBoxingDecisionPlanner {
         targetIsPrimitiveNullable: Bool,
         targetIsNonNullStringStruct: Bool
     ) -> (unbox: Bool, boxForCopy: Bool) {
-        let input: [UInt64] = [
-            UInt64(sourceCategory), UInt64(sourcePrimitive),
-            targetIsPrimitiveNonNull ? 1 : 0, UInt64(targetPrimitive),
-            targetIsPrimitiveNullable ? 1 : 0,
-            targetIsNonNullStringStruct ? 1 : 0,
-        ]
-        if let verdicts = LeanParser.boxingDecision(input: input) {
-            return (verdicts.unbox == 1, verdicts.boxForCopy == 1)
+        let input = BoxingDecisionInput(
+            sourceCategory: UInt64(sourceCategory), sourcePrimitive: UInt64(sourcePrimitive),
+            targetIsPrimitiveNonNull: targetIsPrimitiveNonNull, targetPrimitive: UInt64(targetPrimitive),
+            targetIsPrimitiveNullable: targetIsPrimitiveNullable, targetIsNonNullStringStruct: targetIsNonNullStringStruct
+        )
+        if let verdicts = try? LeanParser.wordTransport?.call(input) {
+            return (verdicts.unbox, verdicts.boxForCopy)
         }
         return fallback(
             sourceCategory: sourceCategory, sourcePrimitive: sourcePrimitive,

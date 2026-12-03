@@ -31,10 +31,38 @@ struct KlibManifestTests {
     }
 
     @Test
-    func propertiesDuplicateKeysKeepLast() throws {
+    func propertiesDuplicateKeysKeepLastAndOccurrenceOrder() throws {
         let pairs = try JavaProperties.parse("a=1\na=2\n")
+        #expect(pairs.map { $0.key } == ["a", "a"])
+        #expect(pairs.map { $0.value } == ["1", "2"])
         let dict = Dictionary(pairs, uniquingKeysWith: { _, last in last })
         #expect(dict["a"] == "2")
+    }
+
+    @Test
+    func propertiesContinuationKeepsCommentMarkersAsData() throws {
+        let pairs = try JavaProperties.parse("key=one\\\n  #continued\nnext=ok")
+        let dict = Dictionary(pairs, uniquingKeysWith: { _, last in last })
+        #expect(dict["key"] == "one#continued")
+        #expect(dict["next"] == "ok")
+    }
+
+    @Test
+    func propertiesParseCRLFAndLoneCRPhysicalLines() throws {
+        let pairs = try JavaProperties.parse("a=one\r\nb:two\rc three\r")
+        let dict = Dictionary(pairs, uniquingKeysWith: { _, last in last })
+        #expect(dict["a"] == "one")
+        #expect(dict["b"] == "two")
+        #expect(dict["c"] == "three")
+    }
+
+    @Test
+    func propertiesEscapedDelimitersRemainInKeys() throws {
+        let pairs = try JavaProperties.parse(#"a\=b=c"# + "\n" + #"x\:y=z"# + "\n" + #"p\ q=r"#)
+        let dict = Dictionary(pairs, uniquingKeysWith: { _, last in last })
+        #expect(dict["a=b"] == "c")
+        #expect(dict["x:y"] == "z")
+        #expect(dict["p q"] == "r")
     }
 
     @Test
@@ -155,7 +183,7 @@ struct KlibManifestTests {
         #expect(pairs.first?.value == "😀")
     }
 
-    @Test(arguments: [#"name=\u12"#, #"name=\uZZZZ"#])
+    @Test(arguments: [#"name=\u"#, #"name=\u1"#, #"name=\u12"#, #"name=\u123"#, #"name=\uZZZZ"#])
     func propertiesRejectMalformedUnicodeEscapes(text: String) {
         #expect(throws: KlibFormatError.self) { _ = try JavaProperties.parse(text) }
     }

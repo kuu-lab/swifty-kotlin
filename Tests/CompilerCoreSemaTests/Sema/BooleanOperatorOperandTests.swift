@@ -45,19 +45,9 @@ struct BooleanOperatorOperandTests {
         }
     }
 
-    @Test
-    func booleanRangeOperatorsAreRejected() throws {
-        // `true..true` is legal: kotlinc accepts it via the generic
-        // `T.rangeTo(that: T)` because Boolean is Comparable<Boolean>.
-        for expr in ["true..1", "true downTo false"] {
-            let source = """
-            fun probe() = \(expr)
-            """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
-            #expect(ctx.diagnostics.hasError, "\(expr) should be rejected")
-        }
+    @Test(arguments: [("true..1", "KSWIFTK-SEMA-BOUND"), ("true downTo false", "KSWIFTK-SEMA-0002")])
+    func booleanRangeOperatorsAreRejected(expression: String, diagnostic: String) throws {
+        _ = try semaContext(from: "fun probe() = \(expression)", expecting: [.error(diagnostic)])
     }
 
     @Test

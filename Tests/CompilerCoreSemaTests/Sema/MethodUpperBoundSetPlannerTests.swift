@@ -47,4 +47,39 @@ struct MethodUpperBoundSetPlannerTests {
         #expect(LeanMethodUpperBoundSetPlanner.matchSets([[9, 2]], [[1, 2]], equivalentPairs: cross))
         #expect(!LeanMethodUpperBoundSetPlanner.matchSets([[1]], [[1]], equivalentPairs: []))
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        // symmetric oracle (5,7),(7,5), one binder [5] vs [7] -> match
+        let input = MethodUpperBoundSetsInput(words: [2, 5, 7, 7, 5, 1, 1, 5, 1, 7])
+        let result = LeanParser.runScan(input)
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.matched == 1)
+        // mismatched sets -> no match
+        let noMatch = MethodUpperBoundSetsInput(words: [2, 5, 7, 7, 5, 1, 1, 5, 1, 9])
+        #expect(LeanParser.runScan(noMatch)?.matched == 0)
+        // malformed trailing cursor -> invalid
+        let malformed = MethodUpperBoundSetsInput(words: [0, 2, 1, 5, 1, 5])
+        #expect(LeanParser.runScan(malformed)?.valid == 0)
+    }
+
+}
+
+private extension LeanMethodUpperBoundSetPlanner {
+    static func fallback(
+        _ source: [[UInt64]],
+        _ target: [[UInt64]],
+        equivalentPairs: [(UInt64, UInt64)]
+    ) -> Bool {
+        guard source.count == target.count else { return false }
+        func eq(_ a: UInt64, _ b: UInt64) -> Bool {
+            equivalentPairs.contains { $0.0 == a && $0.1 == b }
+        }
+        func containment(_ l: [UInt64], _ r: [UInt64]) -> Bool {
+            l.allSatisfy { b in r.contains { eq(b, $0) } }
+        }
+        return zip(source, target).allSatisfy { l, r in
+            containment(l, r) && containment(r, l)
+        }
+    }
 }

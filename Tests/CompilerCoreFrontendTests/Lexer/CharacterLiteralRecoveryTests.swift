@@ -93,4 +93,15 @@ struct CharacterLiteralRecoveryTests {
             end: SourceLocation(file: file, offset: offsets.upperBound)
         )
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(CharacterLiteralRecoveryInput(bytes: [0x61, 0x62, 0x27, 0x63]))
+        #expect(result != nil)
+        #expect(result?.consumed == 3)
+        #expect(result?.closed == 1)
+        let unclosed = LeanParser.runScan(CharacterLiteralRecoveryInput(bytes: [0x61, 0x0A, 0x27]))
+        #expect(unclosed?.consumed == 1)
+        #expect(unclosed?.closed == 0)
+    }
+
 }

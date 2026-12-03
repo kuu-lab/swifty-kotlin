@@ -16,35 +16,12 @@ public enum LeanGlbPlanner {
         containsNullableNothing: Bool,
         nullableNothingSubsumesAll: Bool
     ) -> Result {
-        var flags: UInt64 = 0
-        if isEmpty { flags += 1 }
-        if allEqual { flags += 2 }
-        if containsNothing { flags += 4 }
-        if containsNullableNothing { flags += 8 }
-        if nullableNothingSubsumesAll { flags += 16 }
-        if let raw = LeanParser.glbSelection(flags: flags),
-           let result = Result(rawValue: raw) {
+        if let tag = LeanParser.glbSelection(
+            isEmpty: isEmpty ? 1 : 0, allEqual: allEqual ? 1 : 0, containsNothing: containsNothing ? 1 : 0,
+            containsNullableNothing: containsNullableNothing ? 1 : 0, nullableNothingSubsumesAll: nullableNothingSubsumesAll ? 1 : 0
+        ), let result = Result(rawValue: UInt64(tag)) {
             return result
         }
-        return fallback(
-            isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
-            containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll
-        )
-    }
-
-    private static func fallback(
-        isEmpty: Bool,
-        allEqual: Bool,
-        containsNothing: Bool,
-        containsNullableNothing: Bool,
-        nullableNothingSubsumesAll: Bool
-    ) -> Result {
-        if isEmpty { return .errorType }
-        if allEqual { return .singleType }
-        if containsNothing {
-            if containsNullableNothing && nullableNothingSubsumesAll { return .nullableNothing }
-            return .nothing
-        }
-        return .intersection
+        preconditionFailure("LeanGlbPlanner did not return a valid result")
     }
 }

@@ -15,18 +15,15 @@ import os
 from pathlib import Path
 import platform
 import re
-import signal
-import subprocess
 import sys
 import time
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.scriptkit import run_process, sha256_file as sha256  # noqa: E402
+
 
 HERE = Path(__file__).resolve().parent
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def verify_file(path: Path, record: dict) -> None:
@@ -43,32 +40,24 @@ def execute(command: list[str], output: Path, stage: str, timeout: float, enviro
             working_directory: Path | None = None) -> int:
     (output / f"{stage}.command.json").write_text(json.dumps(command, indent=2) + "\n")
     started = time.monotonic()
-    timed_out = False
     overrides = environment or {}
     if working_directory is not None:
         (output / f"{stage}.cwd.json").write_text(json.dumps(str(working_directory.resolve())) + "\n")
     (output / f"{stage}.env.json").write_text(json.dumps(overrides, indent=2) + "\n")
-    with (output / f"{stage}.stdout").open("wb") as stdout, (output / f"{stage}.stderr").open("wb") as stderr:
-        child = subprocess.Popen(command, stdout=stdout, stderr=stderr, start_new_session=True,
-            env={**os.environ, **overrides}, cwd=working_directory)
-        try:
-            code = child.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            os.killpg(child.pid, signal.SIGTERM)
-            try:
-                child.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                pass
-            # A descendant can remain even if the direct child has exited.
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            child.wait()
-            code = 124
+    result = run_process(
+        command,
+        timeout=timeout,
+        cwd=working_directory,
+        env={**os.environ, **overrides},
+        stdout_path=output / f"{stage}.stdout",
+        stderr_path=output / f"{stage}.stderr",
+        term_grace_seconds=2.0,
+    )
+    if "spawnError" in result:
+        raise OSError(result["spawnError"])
+    code = 124 if result["timedOut"] else result["exitCode"]
     (output / f"{stage}.result.json").write_text(json.dumps({
-        "exitcode": code, "timeout": timed_out, "seconds": round(time.monotonic() - started, 3),
+        "exitcode": code, "timeout": result["timedOut"], "seconds": round(time.monotonic() - started, 3),
     }, indent=2) + "\n")
     return code
 

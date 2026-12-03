@@ -482,7 +482,166 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func findWhenBranchBodyEnd(startIndex: Int) -> Int {
+    func findWhenBranchBodyEnd(startIndex: Int) -> Int {
+        guard startIndex < tokens.endIndex else { return startIndex }
+        let suffix = Array(tokens[startIndex ..< tokens.endIndex])
+        var input: [UInt64] = [UInt64(suffix.count)]
+        input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
+        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
+            return startIndex + Int(endOffset)
+        }
+        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+    }
+
+    private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
+        if value { bits |= UInt64(1) << UInt64(bit) }
+    }
+
+    private func whenBranchBodyEndTokenWord(_ token: Token) -> UInt64 {
+        var bits: UInt64 = 0
+        func set(_ bit: Int, _ value: Bool) {
+            whenBranchBodyEndSetBit(bit, when: value, into: &bits)
+        }
+
+        switch token.kind {
+        case .symbol(.lParen): set(0, true)
+        case .symbol(.rParen): set(1, true)
+        case .symbol(.lBracket): set(2, true)
+        case .symbol(.rBracket): set(3, true)
+        case .symbol(.lBrace): set(4, true)
+        case .symbol(.rBrace): set(5, true)
+        case .templateExprStart: set(6, true)
+        case .templateExprEnd: set(7, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.semicolon): set(8, true)
+        case .symbol(.arrow): set(9, true)
+        case .symbol(.comma): set(10, true)
+        case .symbol(.lessThan): set(11, true)
+        case .symbol(.greaterThan): set(12, true)
+        case .symbol(.dot): set(13, true)
+        case .symbol(.questionDot): set(14, true)
+        case .symbol(.doubleColon): set(15, true)
+        case .symbol(.bang): set(16, true)
+        case .symbol(.bangBang): set(17, true)
+        case .symbol(.question): set(18, true)
+        case .symbol(.questionQuestion): set(19, true)
+        case .symbol(.questionColon): set(20, true)
+        case .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
+             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign):
+            set(21, true)
+        case .symbol(.plus): set(22, true)
+        case .symbol(.minus): set(23, true)
+        case .symbol(.star): set(24, true)
+        case .symbol(.slash): set(25, true)
+        case .symbol(.percent): set(26, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
+             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
+             .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterThan),
+             .symbol(.greaterOrEqual), .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt):
+            set(27, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash), .symbol(.percent),
+             .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.equalEqual), .symbol(.bangEqual), .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterOrEqual),
+             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt),
+             .symbol(.dot), .symbol(.questionDot), .symbol(.bang), .symbol(.doubleColon),
+             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign), .symbol(.starAssign),
+             .symbol(.slashAssign), .symbol(.percentAssign),
+             .symbol(.comma), .symbol(.colon), .symbol(.arrow),
+             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace):
+            set(28, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .identifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
+            set(29, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .keyword(.else): set(30, true)
+        case .keyword(.if): set(31, true)
+        case .keyword(.is): set(32, true)
+        case .keyword(.in): set(33, true)
+        case .keyword(.as): set(34, true)
+        default: break
+        }
+
+        if case let .identifier(name) = token.kind {
+            set(35, true)
+            let resolved = interner.resolve(name)
+            set(36, resolved == "downTo" || resolved == "step")
+        }
+        set(38, hasLeadingNewline(token))
+
+
+        switch token.kind {
+        case .identifier, .backtickedIdentifier,
+             .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral,
+             .charLiteral, .stringQuote, .rawStringQuote, .multiDollarStringQuote,
+             .multiDollarRawStringQuote, .softKeyword:
+            set(44, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .keyword(.true), .keyword(.false), .keyword(.null),
+             .keyword(.if), .keyword(.when), .keyword(.try), .keyword(.throw), .keyword(.return),
+             .keyword(.for), .keyword(.while), .keyword(.do),
+             .keyword(.super), .keyword(.this), .keyword(.object):
+            set(45, true)
+        case let .keyword(keyword):
+            set(46, KotlinParser.isDeclarationModifierKeyword(keyword))
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plusPlus): set(39, true)
+        case .symbol(.minusMinus): set(40, true)
+        case .symbol(.at): set(41, true)
+        case .symbol(.hash): set(42, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.comma), .symbol(.arrow),
+             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace),
+             .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon),
+             .symbol(.bang), .symbol(.bangBang), .symbol(.question),
+             .symbol(.questionQuestion), .symbol(.questionColon),
+             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
+             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign),
+             .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
+             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
+             .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual),
+             .symbol(.greaterThan), .symbol(.greaterOrEqual),
+             .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.dotDot), .symbol(.dotDotLt),
+             .symbol(.colon), .symbol(.at), .symbol(.hash),
+             .keyword(.is), .keyword(.in), .keyword(.as), .keyword(.else):
+            set(43, true)
+        default: break
+        }
+
+        return bits
+    }
+
+    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
         var scan = startIndex
         var parenDepth = 0
         var bracketDepth = 0
@@ -654,7 +813,73 @@ extension BuildASTPhase.ExpressionParser {
         return false
     }
 
+    private func whenBranchHeaderTokenWord(_ token: Token) -> UInt64 {
+        var word: UInt64 = 0
+        func set(_ bit: Int) { word |= UInt64(1) << UInt64(bit) }
+        switch token.kind {
+        case .symbol(.lParen): set(0)
+        case .symbol(.rParen): set(1)
+        case .symbol(.lBracket): set(2)
+        case .symbol(.rBracket): set(3)
+        case .symbol(.lBrace): set(4)
+        case .symbol(.rBrace): set(5)
+        case .templateExprStart: set(6)
+        case .templateExprEnd: set(7)
+        case .symbol(.semicolon): set(8)
+        case .symbol(.arrow): set(9)
+        case .symbol(.comma): set(10)
+        case .symbol(.dot): set(11)
+        case .symbol(.questionDot): set(12)
+        case .symbol(.doubleColon): set(13)
+        case .symbol(.bang): set(14)
+        case .symbol(.bangBang): set(15)
+        case .symbol(.question): set(16)
+        case .symbol(.questionQuestion): set(17)
+        case .symbol(.questionColon): set(18)
+        case .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
+             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign):
+            set(19)
+        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash), .symbol(.percent):
+            set(20)
+        case .symbol(.equalEqual), .symbol(.bangEqual), .symbol(.tripleEqual), .symbol(.notTripleEqual):
+            set(21)
+        case .symbol(.lessThan): set(22)
+        case .symbol(.lessOrEqual): set(23)
+        case .symbol(.greaterThan): set(24)
+        case .symbol(.greaterOrEqual): set(25)
+        case .symbol(.ampAmp), .symbol(.barBar): set(26)
+        case .symbol(.dotDot), .symbol(.dotDotLt): set(27)
+        case .symbol(.colon): set(28)
+        case .symbol(.at): set(29)
+        case .symbol(.hash): set(30)
+        case .keyword(.is): set(31)
+        case .keyword(.in): set(32)
+        case .keyword(.as): set(33)
+        case .keyword(.else): set(34)
+        case .keyword(.if): set(35)
+        case let .identifier(name):
+            set(36)
+            let resolved = interner.resolve(name)
+            if resolved == "downTo" || resolved == "step" { set(37) }
+        default:
+            break
+        }
+        if canStartExpression(token) { set(38) }
+        if hasLeadingNewline(token) { set(39) }
+        return word
+    }
+
     private func startsWhenBranchHeader(at startIndex: Int) -> Bool {
+        let words = (startIndex..<tokens.endIndex).map { whenBranchHeaderTokenWord(tokens[$0]) }
+        var input = [UInt64(UInt64(words.count))]
+        input.append(contentsOf: words)
+        if let accepted = LeanParser.whenBranchHeader(input) {
+            return accepted
+        }
+        return legacyStartsWhenBranchHeader(at: startIndex)
+    }
+
+    private func legacyStartsWhenBranchHeader(at startIndex: Int) -> Bool {
         guard startIndex < tokens.endIndex else {
             return false
         }
@@ -1086,6 +1311,85 @@ extension BuildASTPhase.ExpressionParser {
         return parseForExpressionFallback(forToken: forToken, label: label, start: start)
     }
 
+    private func forHeaderTokenWord(_ token: Token) -> UInt64 {
+        switch token.kind {
+        case .keyword(.in): return 1 << 0
+        case .symbol(.lParen): return 1 << 1
+        case .symbol(.rParen): return 1 << 2
+        case .symbol(.lBracket): return 1 << 3
+        case .symbol(.rBracket): return 1 << 4
+        case .symbol(.lessThan): return 1 << 5
+        case .symbol(.greaterThan): return 1 << 6
+        case .symbol(.greaterOrEqual): return 1 << 7
+        case .symbol(.comma): return 1 << 8
+        default: return 0
+        }
+    }
+
+    private func scanForHeaderBoundaryFromCurrent() -> ForHeaderBoundaryScan? {
+        var words: [UInt64] = []
+        var cursor = index
+        while cursor < tokens.endIndex {
+            words.append(forHeaderTokenWord(tokens[cursor]))
+            cursor += 1
+        }
+        return LeanParser.forHeaderBoundary([UInt64(words.count)] + words)
+    }
+
+    private func consumeForHeaderTokens(count: Int) -> [Token] {
+        var consumedTokens: [Token] = []
+        for _ in 0..<max(0, count) {
+            guard let token = current() else { break }
+            consumedTokens.append(token)
+            _ = consume()
+        }
+        return consumedTokens
+    }
+
+    private func legacyConsumeForHeaderTypeTokens() -> [Token] {
+        var typeTokens: [Token] = []
+        var typeDepth = 0
+        while let typeToken = current() {
+            if typeToken.kind == .keyword(.in) { break }
+            if typeToken.kind == .symbol(.rParen), typeDepth == 0 { break }
+            if typeToken.kind == .symbol(.comma), typeDepth == 0 { break }
+            switch typeToken.kind {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
+                typeDepth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
+                typeDepth -= 1
+            default:
+                break
+            }
+            typeTokens.append(typeToken)
+            _ = consume()
+        }
+        return typeTokens
+    }
+
+    private func legacyConsumeForHeaderRemainder() {
+        var groupDepth = 0
+        while let token = current() {
+            if token.kind == .keyword(.in) { break }
+            if token.kind == .symbol(.rParen), groupDepth == 0 { break }
+            switch token.kind {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
+                groupDepth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
+                groupDepth -= 1
+            case .symbol(.comma) where groupDepth == 0:
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0004",
+                    "Unexpected ',' in 'for' loop header.",
+                    range: token.range
+                )
+            default:
+                break
+            }
+            _ = consume()
+        }
+    }
+
     private func parseForExpressionFallback(forToken: Token, label: InternedString? = nil, start: SourceLocation? = nil) -> ExprID? {
         var loopVariableAnnotations: [AnnotationNode] = []
         while let annotationToken = current(), annotationToken.kind == .symbol(.at) {
@@ -1129,22 +1433,12 @@ extension BuildASTPhase.ExpressionParser {
                         range: following.range
                     )
                 } else {
-                    var typeTokens: [Token] = []
-                    var typeDepth = 0
-                    while let typeToken = current() {
-                        if typeToken.kind == .keyword(.in) { break }
-                        if typeToken.kind == .symbol(.rParen), typeDepth == 0 { break }
-                        if typeToken.kind == .symbol(.comma), typeDepth == 0 { break }
-                        switch typeToken.kind {
-                        case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                            typeDepth += 1
-                        case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                            typeDepth -= 1
-                        default:
-                            break
-                        }
-                        typeTokens.append(typeToken)
-                        _ = consume()
+                    let typeTokens: [Token]
+                    if let scan = scanForHeaderBoundaryFromCurrent() {
+                        let firstComma = scan.commaOffsets.first ?? scan.stopOffset
+                        typeTokens = consumeForHeaderTokens(count: min(scan.stopOffset, firstComma))
+                    } else {
+                        typeTokens = legacyConsumeForHeaderTypeTokens()
                     }
                     if !typeTokens.isEmpty,
                        let parsed = TypeRefParserCore.parseTypeRefPrefix(
@@ -1162,25 +1456,19 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
 
-        var groupDepth = 0
-        while let token = current() {
-            if token.kind == .keyword(.in) { break }
-            if token.kind == .symbol(.rParen), groupDepth == 0 { break }
-            switch token.kind {
-            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                groupDepth += 1
-            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                groupDepth -= 1
-            case .symbol(.comma) where groupDepth == 0:
+        if let scan = scanForHeaderBoundaryFromCurrent() {
+            for commaOffset in scan.commaOffsets {
+                let commaIndex = index + commaOffset
+                guard commaIndex >= tokens.startIndex, commaIndex < tokens.endIndex else { continue }
                 diagnostics?.error(
                     "KSWIFTK-PARSE-0004",
                     "Unexpected ',' in 'for' loop header.",
-                    range: token.range
+                    range: tokens[commaIndex].range
                 )
-            default:
-                break
             }
-            _ = consume()
+            _ = consumeForHeaderTokens(count: scan.stopOffset)
+        } else {
+            legacyConsumeForHeaderRemainder()
         }
         if consumeIf(.keyword(.in)) == nil {
             diagnostics?.error(
@@ -1564,7 +1852,147 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.tryExpr(body: bodyExpr, catchClauses: catchClauses, finallyExpr: finallyExpr, range: range))
     }
 
+    private func classifyCatchParamToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.lParen): return 1
+        case .symbol(.rParen): return 2
+        case .symbol(.at): return 3
+        case .symbol(.colon): return 4
+        case .identifier: return 5
+        default: return 0
+        }
+    }
+
     func parseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?) {
+        if let lean = leanParseCatchParameter() {
+            return lean
+        }
+        return parseCatchParameterFallback()
+    }
+
+    /// Lean-driven implementation: the annotation loop and type parse run for
+    /// real (their results feed the oracle bits), while the boundary decisions
+    /// — which diagnostics fire and how far the closing-paren skip consumes —
+    /// come from the Lean scan.
+    private func leanParseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?)? {
+        let scanCap = 4096
+        let startIndex = index
+        guard matches(.symbol(.lParen)) else {
+            // Encode just the current token so the scan reproduces the
+            // missing-paren decision (or confirms there is nothing to do).
+            guard let outcome = runCatchParameterScan(startIndex: startIndex, annotationWidth: 0, typeWidth: 0) else {
+                return nil
+            }
+            if outcome.hasOpenParen {
+                // Unreachable when the Lean scan agrees with the host check.
+                return nil
+            }
+            let fallback = index > tokens.startIndex ? tokens[index - 1].range : tokens.first?.range
+            guard let range = current()?.range ?? fallback else {
+                return (nil, nil)
+            }
+            if outcome.diagDeclare {
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0028",
+                    "Expected exception variable declaration after 'catch'.",
+                    range: range
+                )
+            }
+            return (nil, nil)
+        }
+
+        let lParenToken = consume()!
+        var annotationWidth = 0
+        while matches(.symbol(.at)) {
+            let remaining = Array(tokens[index...])
+            guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                from: remaining, start: 0, interner: interner, allowUseSiteTarget: false
+            ), parsed.nextIndex > 0 else {
+                break
+            }
+            index += parsed.nextIndex
+            annotationWidth += parsed.nextIndex
+        }
+
+        var paramName: InternedString?
+        var paramType: TypeRefID?
+        var typeWidth = 0
+        var nameConsumed = false
+        var colonConsumed = false
+        if case let .identifier(name) = current()?.kind {
+            paramName = name
+            _ = consume()
+            nameConsumed = true
+            if matches(.symbol(.colon)) {
+                let colonToken = consume()!
+                colonConsumed = true
+                let typeStart = index
+                paramType = parseTypeReference(colonToken.range)
+                typeWidth = index - typeStart
+                _ = colonToken
+            }
+        }
+
+        guard let outcome = runCatchParameterScan(
+            startIndex: startIndex, annotationWidth: annotationWidth, typeWidth: typeWidth,
+            typeSuccess: paramType != nil
+        ) else {
+            return nil
+        }
+        // The scan's structural decisions must agree with what the host just
+        // consumed; a disagreement means the encoding is off — fall back.
+        guard outcome.namePresent == nameConsumed, outcome.colonPresent == colonConsumed else {
+            return nil
+        }
+
+        if outcome.diagDeclare {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected exception variable declaration.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        if outcome.diagExpectColon {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected ':' and exception type after catch parameter name.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        if outcome.diagExpectType {
+            let typeDiagRange = current()?.range ?? tokens[min(startIndex + 2, tokens.endIndex - 1)].range
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0020",
+                "Expected type after ':'.",
+                range: typeDiagRange
+            )
+        }
+        if outcome.diagExpectClose {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected ')' after catch parameter.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        index = startIndex + outcome.consumed
+        return (paramName, paramType)
+    }
+
+    private func runCatchParameterScan(
+        startIndex: Int, annotationWidth: Int, typeWidth: Int, typeSuccess: Bool = false
+    ) -> CatchParameterOutcome? {
+        let scanCap = 4096
+        let remaining = tokens.endIndex - startIndex
+        guard remaining >= 0, remaining <= scanCap else { return nil }
+        var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
+        input.reserveCapacity(3 + remaining)
+        for i in startIndex ..< tokens.endIndex {
+            input.append(classifyCatchParamToken(tokens[i].kind))
+        }
+        return LeanParser.catchParameterScan(input)
+    }
+
+    private func parseCatchParameterFallback() -> (paramName: InternedString?, paramType: TypeRefID?) {
         guard matches(.symbol(.lParen)) else {
             let fallback = index > tokens.startIndex ? tokens[index - 1].range : tokens.first?.range
             guard let range = current()?.range ?? fallback else {

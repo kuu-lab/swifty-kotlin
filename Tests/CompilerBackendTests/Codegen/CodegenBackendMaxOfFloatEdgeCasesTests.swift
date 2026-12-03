@@ -54,34 +54,13 @@ struct CodegenBackendMaxOfFloatEdgeCasesTests {
     }
 
     @Test
-    func testCodegenCompilesMaxOfFloatNaNAndSignedZero() throws {
+    func testCodegenCompilesMaxOfFloatingPointNaNAndSignedZero() throws {
         let source = """
         fun main() {
             println(maxOf(1.0f, Float.NaN))
             println(maxOf(Float.NaN, 1.0f))
             println(maxOf(0.0f, -0.0f))
             println(maxOf(-0.0f, 0.0f))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "MaxOfFloatNaNAndSignedZero",
-            expected:
-                """
-                NaN
-                NaN
-                0.0
-                0.0
-
-                """
-        )
-    }
-
-    @Test
-    func testCodegenCompilesMaxOfDoubleNaNAndSignedZero() throws {
-        let source = """
-        fun main() {
             println(maxOf(1.0, Double.NaN))
             println(maxOf(Double.NaN, 1.0))
             println(maxOf(0.0, -0.0))
@@ -91,9 +70,13 @@ struct CodegenBackendMaxOfFloatEdgeCasesTests {
 
         try assertKotlinOutput(
             source,
-            moduleName: "MaxOfDoubleNaNAndSignedZero",
+            moduleName: "MaxOfFloatingPointNaNAndSignedZero",
             expected:
                 """
+                NaN
+                NaN
+                0.0
+                0.0
                 NaN
                 NaN
                 0.0

@@ -47,4 +47,16 @@ struct LocalSlotPlannerTests {
         #expect(LeanLocalSlotPlanner.decide(nextSlot: 65_534, width: 2) == .rejected)
         #expect(LeanLocalSlotPlanner.decide(nextSlot: 65_535, width: 1) == .rejected)
     }
+    @Test("Generated word batch resolves directly through the typed dispatch")
+    func directGeneratedWordBatch() {
+        let rows = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 3, width: 2)])
+        #expect(rows?.first?.next == 5)
+        // zero width -> rejection sentinel
+        let rejected = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 3, width: 0)])
+        #expect(rejected?.first?.next == UInt64.max)
+        // overflow of the JVM local limit -> rejection sentinel
+        let overflow = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 65_535, width: 1)])
+        #expect(overflow?.first?.next == UInt64.max)
+    }
+
 }

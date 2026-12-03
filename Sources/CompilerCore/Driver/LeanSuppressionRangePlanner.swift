@@ -42,8 +42,8 @@ public enum LeanSuppressionRangePlanner {
             input.append(UInt64(bitPattern: Int64(entry.endOffset)))
             input.append(entry.severityConstraint)
         }
-        if let verdict = LeanParser.suppressionRange(input: input) {
-            return verdict == 1
+        if let result = LeanParser.runScan(SuppressionRangeInput(words: input)), result.valid != 0 {
+            return result.suppressed != 0
         }
         return fallback(entries: entries, queryFile: queryFile, queryStart: queryStart, queryEnd: queryEnd, querySeverity: querySeverity)
     }

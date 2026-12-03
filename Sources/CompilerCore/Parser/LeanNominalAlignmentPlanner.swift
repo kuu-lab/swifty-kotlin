@@ -8,21 +8,11 @@ public enum LeanNominalAlignmentPlanner {
     }
 
     public static func decide(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> Decision {
-        var flags: UInt64 = 0
-        if nullabilityOk { flags += 1 }
-        if sameSymbol { flags += 2 }
-        if reachable { flags += 4 }
-        if let raw = LeanParser.nominalAlignmentDecision(flags: flags),
-           let decision = Decision(rawValue: raw) {
+        if let tag = LeanParser.nominalAlignmentDecision(
+            nullabilityOk: nullabilityOk ? 1 : 0, sameSymbol: sameSymbol ? 1 : 0, reachable: reachable ? 1 : 0
+        ), let decision = Decision(rawValue: UInt64(tag)) {
             return decision
         }
-        return fallback(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable)
-    }
-
-    private static func fallback(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> Decision {
-        guard nullabilityOk else { return .reject }
-        if sameSymbol { return .direct }
-        if reachable { return .lifted }
-        return .reject
+        preconditionFailure("LeanNominalAlignmentPlanner did not return a valid result")
     }
 }

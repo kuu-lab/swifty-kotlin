@@ -16,23 +16,11 @@ public enum LeanSubtypeDecompositionPlanner {
     }
 
     public static func decide(rightIsNullable: Bool, shape: SubtypeShape) -> Decomposition {
-        var flags = shape.rawValue
-        if rightIsNullable { flags += 4 }
-        if let raw = LeanParser.subtypeDecompositionDecision(flags: flags),
-           let decomposition = Decomposition(rawValue: raw) {
+        if let tag = LeanParser.subtypeDecompositionDecision(
+            rightIsNullable: rightIsNullable ? 1 : 0, shape: UInt8(shape.rawValue)
+        ), let decomposition = Decomposition(rawValue: UInt64(tag)) {
             return decomposition
         }
-        return fallback(rightIsNullable: rightIsNullable, shape: shape)
-    }
-
-    private static func fallback(rightIsNullable: Bool, shape: SubtypeShape) -> Decomposition {
-        switch shape {
-        case .typeParamNonNull:
-            return rightIsNullable ? .subtypeToVar : .varToVar
-        case .nothingNullable:
-            return rightIsNullable ? .nothingToVar : .subtypeToVar
-        case .typeParamOther, .other:
-            return rightIsNullable ? .nonNullSubtypeToVar : .subtypeToVar
-        }
+        preconditionFailure("LeanSubtypeDecompositionPlanner did not return a valid result")
     }
 }

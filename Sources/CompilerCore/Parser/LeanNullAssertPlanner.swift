@@ -40,9 +40,12 @@ public enum LeanNullAssertPlanner {
     }
 
     public static func decision(_ input: Input) -> Decision? {
-        guard let encoded = LeanParser.nullAssertDecision(flags: input.flags),
-              let probe = ProbeRoute(rawValue: encoded % 4),
-              let result = ResultRoute(rawValue: (encoded / 4) % 4)
+        guard let encoded = LeanParser.nullAssertDecision(
+            probeCannotBeNull: input.probeCannotBeNull ? 1 : 0, hasMessage: input.hasMessage ? 1 : 0,
+            hasPrimitiveUnbox: input.hasPrimitiveUnbox ? 1 : 0, hasValueClassUnbox: input.hasValueClassUnbox ? 1 : 0
+        ),
+              let probe = ProbeRoute(rawValue: UInt64(encoded.probeRoute)),
+              let result = ResultRoute(rawValue: UInt64(encoded.resultRoute))
         else { return nil }
         return Decision(probeRoute: probe, resultRoute: result)
     }
