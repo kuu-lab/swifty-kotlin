@@ -19,4 +19,15 @@ struct SpillSlotLayoutPlannerTests {
         #expect(Set(slots).count == 7)
         #expect(slots == (0..<7).map { Int64($0) })
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(SpillSlotLayoutInput(words: [3, 1, 2, 3]))
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.slots == [0, 1, 2])
+        // malformed word count -> invalid
+        let malformed = LeanParser.runScan(SpillSlotLayoutInput(words: [4, 1, 2]))
+        #expect(malformed?.valid == 0)
+    }
+
 }

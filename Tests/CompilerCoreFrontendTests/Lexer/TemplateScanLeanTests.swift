@@ -17,10 +17,6 @@ struct TemplateScanLeanTests {
         SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
     }
 
-    private func kinds(_ tokens: [Token]) -> [String] {
-        tokens.map { "\($0.kind)" }
-    }
-
     @Test
     func simpleTemplateExpression() throws {
         let (tokens, diagnostics) = lex("\"a${x}b\"")

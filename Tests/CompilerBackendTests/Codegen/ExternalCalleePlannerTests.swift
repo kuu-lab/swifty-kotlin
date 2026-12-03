@@ -68,4 +68,23 @@ struct ExternalCalleePlannerTests {
         #expect(!ir.contains("declare i64 @length("))
     }
 
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = ExternalCalleeNamesScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = ExternalCalleeNamesScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(ExternalCalleeNamesInput(kind: 2, hasValidResolvedSymbol: 0))?.alias == 1)
+    }
+
 }

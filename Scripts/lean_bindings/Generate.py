@@ -7,8 +7,73 @@ from pathlib import Path
 from Scalar import generate_scalars
 
 
+def lean_scan_operation(function, inputs, outputs, key):
+    """Single-row word operation whose first input field is a variable-length
+    array (ByteArray or Array UInt64).
+
+    Layout: word 1 is the element count, then the data words (packed
+    little-endian for bytes, verbatim for UInt64), then each remaining fixed
+    field in one word."""
+    no = len(outputs)
+    fixed = inputs[1:]
+    nfixed = len(fixed)
+    byte_field, byte_type = inputs[0]
+    wordlist = byte_type == "Array UInt64"
+    if wordlist:
+        decode = ["    let mut arr : Array UInt64 := #[]",
+                  "    for j in [0:byteCount] do",
+                  "      arr := arr.push (readWord ctx (2 + j).toUInt64)",
+                  "    let byteArray := arr"]
+    else:
+        decode = ["    let mut arr : Array UInt8 := #[]",
+                  "    for j in [0:byteCount] do",
+                  "      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8",
+                  "    let byteArray := ByteArray.mk arr"]
+    packed = "byteCount" if wordlist else "(byteCount + 7) / 8"
+    lean = [f"  | {key} =>",
+            "    let byteCount := (readWord ctx 1).toNat",
+            f"    let packedWords := {packed}",
+            f"    if size.toNat != 2 + packedWords + {nfixed} then return 0xffffffffffffffff"] + decode + [
+            f"    let result := {function} {{",
+            f"      {byte_field} := byteArray"]
+    for index, (field, typ) in enumerate(fixed):
+        word = f"(readWord ctx (2 + packedWords + {index}).toUInt64)"
+        value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
+        lean.append(f"      {field} := {value}")
+    lean.append("    }")
+    array_out = [typ == "Array UInt64" for _, typ in outputs]
+    if any(array_out):
+        if sum(array_out) != 1 or not array_out[-1]:
+            raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
+    fixed_out = outputs[:-1] if any(array_out) else outputs
+    for index, (field, typ) in enumerate(fixed_out):
+        word = f"result.{field}"
+        if typ == "Bool":
+            word = f"(if {word} then 1 else 0)"
+        elif typ != "UInt64":
+            if typ == "Nat":
+                lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
+            word += ".toUInt64"
+        lean.append(f"    writeWord ctx ({index} : UInt64) {word}")
+    nfixedout = len(fixed_out)
+    if any(array_out):
+        afield = outputs[-1][0]
+        lean.append(f"    let outCount := result.{afield}.size")
+        lean.append("    for j in [0:outCount] do")
+        lean.append(f"      writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
+        lean.append(f"    return (({nfixedout} + outCount) : Nat).toUInt64")
+    else:
+        lean.append(f"    return ({no} : UInt64)")
+    return lean
+
+
 def lean_operation(function, inputs, outputs, key):
     ni, no = len(inputs), len(outputs)
+    if any(typ in ("ByteArray", "Array UInt64") for _, typ in inputs):
+        variable = [typ for _, typ in inputs if typ in ("ByteArray", "Array UInt64")]
+        if inputs[0][1] not in ("ByteArray", "Array UInt64") or len(variable) != 1:
+            raise ValueError(f"variable-length input must be the only such field and come first in {function}")
+        return lean_scan_operation(function, inputs, outputs, key)
     lean = [f"  | {key} =>", f"    if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
              f"    let count := (size.toNat - 1) / {ni}", "    for i in [0:count] do"]
     fields = []
@@ -33,8 +98,68 @@ def lean_operation(function, inputs, outputs, key):
     return lean
 
 
+def swift_scan_operation(name, inputs, outputs, key):
+    no = len(outputs)
+    fixed = inputs[1:]
+    swift = []
+    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
+        swift.append(f"struct {name}{suffix}: Equatable {{")
+        for field, typ in fields:
+            mapped = {"ByteArray": "[UInt8]", "Array UInt64": "[UInt64]"}.get(typ, "UInt64" if typ == "Nat" else typ)
+            swift.append(f"    let {field}: {mapped}")
+        swift.append("}")
+    if key is None:
+        return swift
+    wordlist = inputs[0][1] == "Array UInt64"
+    if wordlist:
+        encode = [f"        var words: [UInt64] = [UInt64({inputs[0][0]}.count)]",
+                  f"        words.append(contentsOf: self.{inputs[0][0]})"]
+    else:
+        encode = [f"        var words: [UInt64] = [UInt64({inputs[0][0]}.count)]",
+                  "        var index = 0",
+                  f"        while index < {inputs[0][0]}.count {{",
+                  "            var word: UInt64 = 0",
+                  "            var shift: UInt64 = 0",
+                  f"            while index < {inputs[0][0]}.count, shift < 64 {{",
+                  f"                word |= UInt64({inputs[0][0]}[index]) << shift",
+                  "                index += 1",
+                  "                shift += 8",
+                  "            }",
+                  "            words.append(word)",
+                  "        }"]
+    swift += [f"extension {name}Input: LeanScanRequest {{",
+              f"    static let key: UInt64 = {key}",
+              f"    static let outputWidth = {no}",
+              "    func encodeWords() -> [UInt64] {"] + encode
+    for field, typ in fixed:
+        val = f"self.{field}"
+        val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
+        swift.append(f"        words.append({val})")
+    array_out = [typ == "Array UInt64" for _, typ in outputs]
+    has_array = any(array_out)
+    fixed_no = len(outputs) - (1 if has_array else 0)
+    swift += ["        return words", "    }",
+              f"    static var fixedOutputWidth: Int {{ {fixed_no} }}",
+              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result {{"]
+    args = []
+    for index, (field, typ) in enumerate(outputs):
+        if typ == "Array UInt64":
+            val = f"(0 ..< max(0, written - {fixed_no})).map {{ words[start + {fixed_no} + $0] }}"
+        else:
+            val = f"words[start + {index}]"
+            if typ == "Bool":
+                val += " == 1"
+            elif typ not in ("UInt64", "Nat"):
+                val = f"{typ}({val})"
+        args.append(f"{field}: {val}")
+    swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+    return swift
+
+
 def swift_operation(name, inputs, outputs, key):
     ni, no = len(inputs), len(outputs)
+    if inputs and inputs[0][1] in ("ByteArray", "Array UInt64"):
+        return swift_scan_operation(name, inputs, outputs, key)
     swift = []
     for suffix, fields in [("Input", inputs), ("Result", outputs)]:
         swift.append(f"struct {name}{suffix}: Equatable {{")
@@ -66,6 +191,7 @@ def swift_operation(name, inputs, outputs, key):
 
 
 def generate(operations, out):
+    word_param = "size" if any(op["abi"] == "word" for op in operations) else "_size"
     generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
     lean = ["import " + op["function"].rsplit(".", 1)[0] for op in operations if op["abi"] == "word"]
     lean += ['namespace ParserProofs.Runtime.TypedDispatch',
@@ -74,7 +200,7 @@ def generate(operations, out):
          '@[extern "kswiftk_lean_word_plan_write_output"]',
          'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit',
          '@[export kswiftk_typed_compute]',
-         'def compute (ctx : USize) (size : UInt64) : IO UInt64 := do',
+         'def compute (ctx : USize) (' + word_param + ' : UInt64) : IO UInt64 := do',
          '  match readWord ctx 0 with']
     swift = []
     seen = set()

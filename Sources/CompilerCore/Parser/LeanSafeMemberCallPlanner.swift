@@ -15,14 +15,11 @@ public enum LeanSafeMemberCallPlanner {
         isConstCallee: Bool,
         receiverNonNullable: Bool
     ) -> Strategy {
-        var flags: UInt64 = 0
-        if isLateinitForm { flags += 1 }
-        if isScopeFunction { flags += 2 }
-        if hasNoArgs { flags += 4 }
-        if isConstCallee { flags += 8 }
-        if receiverNonNullable { flags += 16 }
-        if let raw = LeanParser.safeMemberCallStrategy(flags: flags),
-           let strategy = Strategy(rawValue: raw) {
+        if let tag = LeanParser.safeMemberCallStrategy(
+            lateinitForm: isLateinitForm ? 1 : 0, scopeFunction: isScopeFunction ? 1 : 0,
+            noArgs: hasNoArgs ? 1 : 0, constCallee: isConstCallee ? 1 : 0,
+            receiverNonNullable: receiverNonNullable ? 1 : 0
+        ), let strategy = Strategy(rawValue: UInt64(tag)) {
             return strategy
         }
         return fallback(

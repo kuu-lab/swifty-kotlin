@@ -22,10 +22,3 @@ extension LeanParser {
         return .some(output[1])
     }
 }
-
-/// Public facade: `LeanParser` is internal to CompilerCore.
-public enum LeanInnermostExpr {
-    public static func scan(_ input: [UInt64]) -> UInt64?? {
-        LeanParser.innermostExpr(input)
-    }
-}

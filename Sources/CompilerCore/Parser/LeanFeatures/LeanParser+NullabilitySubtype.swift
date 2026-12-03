@@ -1,16 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private typealias NullabilitySubtypeDecide = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let nullabilitySubtypeScalarBinding: NullabilitySubtypeScalar? = {
+        NullabilitySubtypeScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let nullabilitySubtypeDecideEntry = featureSymbol(
-        "kswiftk_lean_parser_nullability_subtype_decide", as: NullabilitySubtypeDecide.self
-    )
-
-    static func nullabilitySubtypeDecision(flags: UInt64) -> UInt64? {
-        guard let decide = nullabilitySubtypeDecideEntry else { return nil }
-        let result = decide(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func nullabilitySubtypeDecision(lhs: UInt8, rhs: UInt8) -> UInt8? {
+        nullabilitySubtypeScalarBinding?.call(NullabilitySubtypeInput(lhs: lhs, rhs: rhs))?.tag
     }
 }

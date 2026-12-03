@@ -16,8 +16,8 @@ public enum LeanFunctionSubtypePlanner {
         if nullabilityOk { flags += 8 }
         var input: [UInt64] = [flags, returnCovariant ? 1 : 0, UInt64(paramContravariant.count)]
         input.append(contentsOf: paramContravariant.map { $0 ? 1 : 0 })
-        if let result = LeanParser.functionSubtype(input: input) {
-            return result
+        if let result = LeanParser.runScan(FunctionSubtypeInput(words: input)), result.valid != 0 {
+            return result.accepted != 0
         }
         return fallback(
             callableReferenceMismatch: callableReferenceMismatch,

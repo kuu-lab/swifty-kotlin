@@ -1,16 +1,14 @@
 import Foundation
 
 extension LeanParser {
-    private typealias CaptureVarianceCompose = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: the
+    /// symbol is resolved once, and a missing symbol disables only this
+    /// feature without affecting others.
+    private static let captureVarianceScalarBinding: CaptureVarianceScalar? = {
+        CaptureVarianceScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let captureVarianceComposeEntry = featureSymbol(
-        "kswiftk_lean_parser_capture_variance_compose", as: CaptureVarianceCompose.self
-    )
-
-    static func captureVarianceComposition(flags: UInt64) -> UInt64? {
-        guard let compose = captureVarianceComposeEntry else { return nil }
-        let result = compose(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func captureVarianceComposition(outer: UInt8, inner: UInt8) -> UInt8? {
+        captureVarianceScalarBinding?.call(CaptureVarianceInput(outer: outer, inner: inner))?.tag
     }
 }

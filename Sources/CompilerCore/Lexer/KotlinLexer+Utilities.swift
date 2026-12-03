@@ -25,15 +25,6 @@ extension KotlinLexer {
         }
     }
 
-    func byteSlice(_ range: Range<Int>) -> [UInt8] {
-        bytes.withUnsafeBytes { buffer in
-            let start = max(0, min(range.lowerBound, buffer.count))
-            let end = max(start, min(range.upperBound, buffer.count))
-            guard start < end else { return [] }
-            return Array(buffer[start ..< end])
-        }
-    }
-
     func isIdentifierStart(_ ch: UInt8) -> Bool {
         ch == 0x5F || (0x41 ... 0x5A).contains(ch) || (0x61 ... 0x7A).contains(ch) || ch >= 0x80
     }
