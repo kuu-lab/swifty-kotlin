@@ -430,12 +430,12 @@ enum TypeRefParserCore {
     }
 
     private static func typeRefArgumentAction(
-        in tokens: [Token],
+        in tokens: TokenBuffer,
         at index: Int,
         phase: LeanParser.TypeRefArgumentPhase,
         diagnostics: DiagnosticEngine?
     ) -> LeanParser.TypeRefArgumentAction? {
-        let token = tokens.indices.contains(index) ? tokens[index] : nil
+        let token = index >= 0 && index < tokens.count ? tokens[index] : nil
         return LeanParser.typeRefArgumentAction(
             for: token?.kind ?? .eof,
             phase: phase,
