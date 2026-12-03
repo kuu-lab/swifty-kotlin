@@ -33,10 +33,6 @@ extension BuildASTPhase.ExpressionParser {
     ) -> ExprID? {
         let bodyTokens = Array(bodySlice)
         let ranges = splitBlockTokensIntoStatementRanges(bodyTokens)
-        guard !ranges.isEmpty else {
-            return nil
-        }
-
         let diagnosticsCheckpoint = diagnostics?.checkpoint()
         func rollbackSpeculativeDiagnostics() {
             if let diagnosticsCheckpoint {
@@ -45,11 +41,6 @@ extension BuildASTPhase.ExpressionParser {
         }
         let parsedStatements = parseLambdaBodyStatements(ranges: ranges, tokens: bodyTokens)
         var statements = parsedStatements.statements
-        guard !statements.isEmpty else {
-            rollbackSpeculativeDiagnostics()
-            return nil
-        }
-
         let hasStatementOnlyBody = statements.contains { statementID in
             if astArena.isCallResultCompoundAssignmentBlock(statementID) {
                 return true
@@ -64,27 +55,47 @@ extension BuildASTPhase.ExpressionParser {
                 return false
             }
         }
-        if ranges.count == 1, !hasStatementOnlyBody, ranges[0].0 == 0 {
+        let firstStatementPlain = statements.first.map { parsedStatements.plainExpressionParses.contains($0) } ?? false
+        guard let plan = LeanParser.lambdaBodyPlan(
+            rangesEmpty: ranges.isEmpty,
+            statementsEmpty: statements.isEmpty,
+            hasStatementOnlyBody: hasStatementOnlyBody,
+            singleRangeAtZero: ranges.count == 1 && ranges[0].0 == 0,
+            firstStatementPlain: firstStatementPlain
+        ) else {
+            rollbackSpeculativeDiagnostics()
+            LeanParser.reportUnavailable(diagnostics, at: bodySlice.first?.range)
+            return nil
+        }
+
+        switch plan {
+        case .rejectEmptyRanges:
+            return nil
+        case .rollbackAndRejectEmptyStatements, .rollbackAndRejectSingleExpression:
+            rollbackSpeculativeDiagnostics()
+            return nil
+        case .reuseSingleExpression:
             // The statement probe already ran the same ExpressionParser the
             // expression fallback in `parseLambdaBody` would run on these
             // tokens. Reuse that parse: reparsing the body doubled the work
             // at every lambda nesting level, so deeply nested lambda bodies
             // (e.g. arity-N `curried()` chains) compiled in exponential time.
-            if let statement = statements.first,
-               parsedStatements.plainExpressionParses.contains(statement)
-            {
-                return statement
+            guard let statement = statements.first,
+                  parsedStatements.plainExpressionParses.contains(statement)
+            else {
+                rollbackSpeculativeDiagnostics()
+                LeanParser.reportUnavailable(diagnostics, at: bodySlice.first?.range)
+                return nil
             }
-            rollbackSpeculativeDiagnostics()
-            return nil
+            return statement
+        case .emitBlock:
+            let trailingExpr = lambdaTrailingExpression(from: &statements)
+            return astArena.appendExpr(.blockExpr(
+                statements: statements,
+                trailingExpr: trailingExpr,
+                range: lambdaBodyRange(bodySlice: bodySlice, fallbackStart: fallbackStart)
+            ))
         }
-
-        let trailingExpr = lambdaTrailingExpression(from: &statements)
-        return astArena.appendExpr(.blockExpr(
-            statements: statements,
-            trailingExpr: trailingExpr,
-            range: lambdaBodyRange(bodySlice: bodySlice, fallbackStart: fallbackStart)
-        ))
     }
 
     private func parseLambdaBodyStatements(
@@ -123,70 +134,104 @@ extension BuildASTPhase.ExpressionParser {
         from group: ArraySlice<Token>
     ) -> (expr: ExprID, isPlainExpressionParse: Bool)? {
         let phase = BuildASTPhase(diagnostics: diagnostics)
-        // Every probe is speculative, matching parseStatementGroup and
-        // parseBlockExpression: a failing attempt can emit diagnostics for a
-        // parse the group is then reparsed without — e.g. the assignment
-        // probe splits `fun(): Int = it * it` at `=` and parses the LHS as a
-        // bodiless anonymous function, leaking 'must have a body'. Roll those
-        // back; only the winning parse keeps its diagnostics.
+        // Every probe is speculative. Lean chooses the probe order, the winner,
+        // and whether a failed probe rolls diagnostics back; Swift only runs
+        // the requested parse and stores its result.
         let speculationCheckpoint = diagnostics?.checkpoint()
-        func undoFailedSpeculation() {
-            if let speculationCheckpoint {
-                diagnostics?.rollback(to: speculationCheckpoint)
-            }
-        }
-        if let localFun = phase.parseLocalFunDeclExpr(
-            from: Array(group),
-            interner: interner, astArena: astArena
-        ) {
-            return (localFun, false)
-        }
-        undoFailedSpeculation()
-        if let localDecl = parseLocalDeclFromSlice(group) {
-            return (localDecl, false)
-        }
-        if let first = group.first,
-           first.kind == .keyword(.val) || first.kind == .keyword(.var),
-           diagnostics?.checkpoint() != speculationCheckpoint
-        {
-            guard let nameToken = group.dropFirst().first(where: {
-                TypeRefParserCore.isDeclarationNameToken($0.kind)
-            }),
-               let name = tokenText(nameToken)
-            else {
-                undoFailedSpeculation()
+        let first = group.first
+        let leadingValVar = first?.kind == .keyword(.val) || first?.kind == .keyword(.var)
+        let recoveryNameToken = leadingValVar ? group.dropFirst().first(where: {
+            TypeRefParserCore.isDeclarationNameToken($0.kind)
+        }) : nil
+        let recoveryName = recoveryNameToken.flatMap(tokenText)
+        var localDeclDiagnosticsChanged = false
+        var stage = LeanLambdaBodyStatementStage.start
+        var attemptSucceeded = false
+        var localFun: ExprID?
+        var localDecl: ExprID?
+        var localAssign: ExprID?
+        var nominalDecl: ExprID?
+        var expression: ExprID?
+
+        while stage != .done {
+            guard let (action, nextStage) = LeanParser.lambdaBodyStatementStep(
+                stage: stage,
+                attemptSucceeded: attemptSucceeded,
+                leadingValVar: leadingValVar,
+                recoveryNameAvailable: recoveryName != nil,
+                localDeclDiagnosticsChanged: localDeclDiagnosticsChanged
+            ) else {
+                LeanParser.reportUnavailable(diagnostics, at: group.first?.range)
                 return nil
             }
-            return (astArena.appendExpr(.localDecl(
-                name: name,
-                isMutable: first.kind == .keyword(.var),
-                typeAnnotation: nil,
-                initializer: nil,
-                isDelegated: false,
-                isLateinit: false,
-                range: SourceRange(start: first.range.start, end: group.last?.range.end ?? first.range.end)
-            )), false)
+            stage = nextStage
+
+            switch action {
+            case .invalid:
+                LeanParser.reportUnavailable(diagnostics, at: group.first?.range)
+                return nil
+            case .attemptLocalFun:
+                localFun = phase.parseLocalFunDeclExpr(
+                    from: Array(group),
+                    interner: interner, astArena: astArena
+                )
+                attemptSucceeded = localFun != nil
+            case .attemptLocalDecl:
+                localDecl = parseLocalDeclFromSlice(group)
+                attemptSucceeded = localDecl != nil
+                localDeclDiagnosticsChanged = diagnostics?.checkpoint() != speculationCheckpoint
+            case .attemptLocalAssign:
+                localAssign = parseLocalAssignFromSlice(group)
+                attemptSucceeded = localAssign != nil
+            case .attemptNominalDecl:
+                nominalDecl = BuildASTPhase.parseLocalNominalDeclExpr(
+                    from: Array(group), interner: interner, astArena: astArena, diagnostics: diagnostics
+                )
+                attemptSucceeded = nominalDecl != nil
+            case .attemptExpression:
+                expression = BuildASTPhase.ExpressionParser(
+                    tokens: group,
+                    interner: interner,
+                    astArena: astArena,
+                    diagnostics: diagnostics
+                ).parse()
+                attemptSucceeded = expression != nil
+            case .rollback:
+                if let speculationCheckpoint {
+                    diagnostics?.rollback(to: speculationCheckpoint)
+                }
+                attemptSucceeded = false
+            case .acceptLocalFun:
+                guard let localFun else { return nil }
+                return (localFun, false)
+            case .acceptLocalDecl:
+                guard let localDecl else { return nil }
+                return (localDecl, false)
+            case .acceptValVarRecovery:
+                guard let first, let recoveryName else { return nil }
+                return (astArena.appendExpr(.localDecl(
+                    name: recoveryName,
+                    isMutable: first.kind == .keyword(.var),
+                    typeAnnotation: nil,
+                    initializer: nil,
+                    isDelegated: false,
+                    isLateinit: false,
+                    range: SourceRange(start: first.range.start, end: group.last?.range.end ?? first.range.end)
+                )), false)
+            case .acceptLocalAssign:
+                guard let localAssign else { return nil }
+                return (localAssign, false)
+            case .acceptNominalDecl:
+                guard let nominalDecl else { return nil }
+                return (nominalDecl, false)
+            case .acceptExpression:
+                guard let expression else { return nil }
+                return (expression, true)
+            case .fail:
+                return nil
+            }
         }
-        undoFailedSpeculation()
-        if let localAssign = parseLocalAssignFromSlice(group) {
-            return (localAssign, false)
-        }
-        undoFailedSpeculation()
-        if let nominalDecl = BuildASTPhase.parseLocalNominalDeclExpr(
-            from: Array(group), interner: interner, astArena: astArena, diagnostics: diagnostics
-        ) {
-            return (nominalDecl, false)
-        }
-        undoFailedSpeculation()
-        guard let expression = BuildASTPhase.ExpressionParser(
-            tokens: group,
-            interner: interner,
-            astArena: astArena,
-            diagnostics: diagnostics
-        ).parse() else {
-            return nil
-        }
-        return (expression, true)
+        return nil
     }
 
     private func parseTrailingPrefixMutation(_ tokens: ArraySlice<Token>) -> ExprID? {
