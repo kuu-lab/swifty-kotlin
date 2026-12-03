@@ -11,7 +11,7 @@ struct IntegerLiteralGeneratedTests {
         #expect(result?.outcome == 0)
         #expect(result?.bits == 123)
         // oversized magnitude -> invalidMagnitude or overflow outcome (not success)
-        let huge = LeanParser.runScan(IntegerLiteralInput(bytes: [UInt8]("99999999999999999999999".utf8)], kind: 0))
+        let huge = LeanParser.runScan(IntegerLiteralInput(bytes: Array("99999999999999999999999".utf8)], kind: 0))
         #expect(huge != nil)
         #expect(huge?.outcome == 4 || huge?.outcome == 5)
     }
