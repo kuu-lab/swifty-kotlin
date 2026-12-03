@@ -3,7 +3,6 @@ import Foundation
 extension DataFlowSemaPhase {
     final class IndexedLibrarySource: IndexedLibraryEntryProvider {
         let importOrder: Int
-        let isStdlibArtifact: Bool
 
         private let indexedFile: IndexedMetadataFile
         private let interner: StringInterner
@@ -17,7 +16,6 @@ extension DataFlowSemaPhase {
             indexedFile: IndexedMetadataFile,
             interner: StringInterner,
             moduleFQN: InternedString?,
-            isStdlibArtifact: Bool,
             symbols: SymbolTable,
             rejectedEntryIndices: Set<Int> = [],
             registerEntry: @escaping (Int, (String) -> String?) -> SymbolID?
@@ -26,7 +24,6 @@ extension DataFlowSemaPhase {
             self.indexedFile = indexedFile
             self.interner = interner
             self.moduleFQN = moduleFQN
-            self.isStdlibArtifact = isStdlibArtifact
             self.symbols = symbols
             self.rejectedIndices = rejectedEntryIndices
             self.claimed = rejectedEntryIndices

@@ -74,7 +74,6 @@ extension LeanParser {
     struct SupertypeHeaderScan {
         let entries: [SupertypeHeaderEntry]
         let boundaryIndex: Int
-        let stop: SupertypeHeaderStop
     }
 
     private enum SupertypeHeaderOperation: UInt8 {
@@ -194,10 +193,10 @@ extension LeanParser {
                 stop: stop
             ))
             guard stop == .comma else {
-                return SupertypeHeaderScan(entries: entries, boundaryIndex: end, stop: stop)
+                return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
             }
             if stopAfterFirstEntry || delegateMarker != .automatic {
-                return SupertypeHeaderScan(entries: entries, boundaryIndex: end, stop: stop)
+                return SupertypeHeaderScan(entries: entries, boundaryIndex: end)
             }
             entryStart = end + 1
             guard entryStart <= tokens.count else {

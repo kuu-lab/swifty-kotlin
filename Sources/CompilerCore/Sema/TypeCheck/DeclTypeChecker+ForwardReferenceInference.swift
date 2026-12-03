@@ -1850,7 +1850,6 @@ extension DeclTypeChecker {
     private struct PrecheckApplicableCallCandidate {
         let symbol: SymbolID
         let signature: FunctionSignature
-        let boundArguments: PrecheckArgumentBindings
         let declaredParameterTypes: [TypeID]
         let argumentParameterTypes: [TypeID]
         let returnType: TypeID
@@ -1998,7 +1997,6 @@ extension DeclTypeChecker {
         return PrecheckApplicableCallCandidate(
             symbol: candidate,
             signature: signature,
-            boundArguments: boundArguments,
             declaredParameterTypes: declaredParameterTypes,
             argumentParameterTypes: argumentParameterTypes,
             returnType: returnType,

@@ -32,7 +32,6 @@ struct CompilerPluginSemaContext {
     let bindings: BindingTable
     let diagnostics: DiagnosticEngine
     let interner: StringInterner
-    let options: CompilerOptions
     let pluginConfig: CompilerPluginConfig
     let sema: SemaModule
 }
@@ -122,7 +121,6 @@ enum CompilerPluginRegistry {
             bindings: bindings,
             diagnostics: diagnostics,
             interner: interner,
-            options: options,
             pluginConfig: CompilerPluginConfig.parse(frontendFlags: options.frontendFlags),
             sema: sema
         )

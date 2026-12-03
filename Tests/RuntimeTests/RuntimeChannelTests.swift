@@ -1192,7 +1192,7 @@ struct RuntimeChannelTests {
 
         // Test that resume methods don't crash and handle nil resumeClosure gracefully
         let sender = SuspendedSender(semaphore: DispatchSemaphore(value: 0), continuation: 0, value: 42)
-        let receiver = SuspendedReceiver(semaphore: DispatchSemaphore(value: 0), continuation: 0)
+        let receiver = SuspendedReceiver(semaphore: DispatchSemaphore(value: 0))
 
         // These should not crash and should fall back to semaphore
         ch.resumeSender(sender)

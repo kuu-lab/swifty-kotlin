@@ -7,8 +7,6 @@ import Foundation
 /// manifest merger.
 package final class AndroidLibrarySet {
     package struct Library {
-        /// Human-readable origin for diagnostics (`group:artifact:version` or a path).
-        package let origin: String
         /// Manifest `package`: the namespace of the library's `R` class.
         package let package: String?
         package let manifest: AndroidXMLElement?
@@ -97,7 +95,6 @@ package final class AndroidLibrarySet {
             hasNative = hasNative || isNative
         }
         return Library(
-            origin: origin,
             package: manifest?[attribute: "package"],
             manifest: manifest,
             resources: hasResources ? directory.appendingPathComponent("res", isDirectory: true) : nil,
