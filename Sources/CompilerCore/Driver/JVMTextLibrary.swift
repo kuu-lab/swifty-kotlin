@@ -29,7 +29,9 @@ extension JVMProgramBuilder {
             func durationPhysical(_ type: JVMValueType) -> JVMValueType {
                 type.referenceName == "kotlin/time/Duration" && !type.isNullable ? .long : type
             }
-            let mapsDurationValues = owner == "kotlin/time/Duration" || owner == "kotlin/time/Duration$Companion"
+            let mapsDurationValues = owner == "kotlin/time/Duration"
+                || owner == "kotlin/time/Duration$Companion"
+                || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
             if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
@@ -302,7 +304,7 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if ["<kswiftk-jvm>/duration.kt", "<kswiftk-jvm>/instant.kt", "<kswiftk-jvm>/random.kt"].contains(path) {
+            if ["<kswiftk-jvm>/instant.kt", "<kswiftk-jvm>/random.kt"].contains(path) {
                 try visit(file.topLevelDecls.filter { id in
                     if case .classDecl = ast.arena.decl(id) { return true }
                     return false
