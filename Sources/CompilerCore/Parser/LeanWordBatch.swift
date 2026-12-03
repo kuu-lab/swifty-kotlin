@@ -64,7 +64,7 @@ extension LeanParser {
         // the fixed outputs and slack; an undersized buffer makes the Lean
         // side's writes exceed capacity, which the word-plan plumbing rejects
         // and the caller falls back — never a wrong answer.
-        let capacity = input.count + Row.fixedOutputWidth + 16
+        let capacity = input.count + Row.fixedOutputWidth + 64
         var output = [UInt64](repeating: 0, count: capacity)
         let inputWordCount = input.count
         let written = input.withUnsafeBufferPointer { inbuf in

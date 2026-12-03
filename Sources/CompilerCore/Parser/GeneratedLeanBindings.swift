@@ -649,6 +649,60 @@ extension IntegerLiteralInput: LeanScanRequest {
         IntegerLiteralResult(outcome: UInt8(words[start + 0]), bits: words[start + 1])
     }
 }
+struct LambdaBodyPlanStatementInput: Equatable {
+    let bytes: [UInt8]
+}
+struct LambdaBodyPlanStatementResult: Equatable {
+    let output: [UInt64]
+}
+extension LambdaBodyPlanStatementInput: LeanScanRequest {
+    static let key: UInt64 = 7287165317301730202
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaBodyPlanStatementResult {
+        LambdaBodyPlanStatementResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct LambdaBodyPlanBlockInput: Equatable {
+    let rangeCount: UInt64
+    let statementCount: UInt64
+    let hasStatementOnly: UInt8
+    let firstRangeAtZero: UInt8
+    let firstPlainExpression: UInt8
+}
+struct LambdaBodyPlanBlockResult: Equatable {
+    let action: UInt8
+}
+extension LambdaBodyPlanBlockInput: LeanWordRequest {
+    static let key: UInt64 = 1109888659837467762
+    static let inputWidth = 5
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.rangeCount)
+        words[start + 1] = UInt64(self.statementCount)
+        words[start + 2] = UInt64(self.hasStatementOnly)
+        words[start + 3] = UInt64(self.firstRangeAtZero)
+        words[start + 4] = UInt64(self.firstPlainExpression)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LambdaBodyPlanBlockResult {
+        LambdaBodyPlanBlockResult(action: UInt8(words[start + 0]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
