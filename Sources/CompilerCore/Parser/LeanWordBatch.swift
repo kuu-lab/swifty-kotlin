@@ -43,8 +43,13 @@ protocol LeanScanRequest {
     associatedtype WordResult
     static var key: UInt64 { get }
     static var outputWidth: Int { get }
+    static var fixedOutputWidth: Int { get }
     func encodeWords() -> [UInt64]
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> WordResult
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult
+}
+
+extension LeanScanRequest {
+    static var fixedOutputWidth: Int { outputWidth }
 }
 
 extension LeanParser {
@@ -55,7 +60,12 @@ extension LeanParser {
         guard let batch = typedWordBatchEntry else { return nil }
         var input: [UInt64] = [Row.key]
         input.append(contentsOf: row.encodeWords())
-        var output = [UInt64](repeating: 0, count: Row.outputWidth)
+        // Variable-length outputs are bounded by the input word count plus
+        // the fixed outputs and slack; an undersized buffer makes the Lean
+        // side's writes exceed capacity, which the word-plan plumbing rejects
+        // and the caller falls back — never a wrong answer.
+        let capacity = input.count + Row.fixedOutputWidth + 16
+        var output = [UInt64](repeating: 0, count: capacity)
         let inputWordCount = input.count
         let written = input.withUnsafeBufferPointer { inbuf in
             output.withUnsafeMutableBufferPointer { outbuf in
@@ -63,9 +73,13 @@ extension LeanParser {
                 return batch(inputBase, inputWordCount, outputBase, outbuf.count)
             }
         }
-        guard written != UInt64.max, written == UInt64(Row.outputWidth) else { return nil }
+        let fixedOnly = Row.fixedOutputWidth == Row.outputWidth
+        let valid = fixedOnly
+            ? written == UInt64(Row.outputWidth)
+            : written >= UInt64(Row.fixedOutputWidth) && written <= UInt64(capacity)
+        guard written != UInt64.max, valid else { return nil }
         return output.withUnsafeBufferPointer { buffer in
-            Row.decode(buffer, at: 0)
+            Row.decode(buffer, at: 0, written: Int(written))
         }
     }
 }

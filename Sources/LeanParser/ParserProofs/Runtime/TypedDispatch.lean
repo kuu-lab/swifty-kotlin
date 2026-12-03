@@ -9,6 +9,7 @@ import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
 import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
+import ParserProofs.Runtime.SpillSlotLayout
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -165,5 +166,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.requirement
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 16472874716453999839 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.SpillSlotLayout.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.slots.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.slots.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

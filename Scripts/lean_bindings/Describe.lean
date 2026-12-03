@@ -27,6 +27,7 @@ import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
 import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
+import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -87,3 +88,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
 #describe word ParserProofs.Runtime.FunctionSubtype.run
 #describe word ParserProofs.Runtime.MaxStackBound.run
+#describe word ParserProofs.Runtime.SpillSlotLayout.run

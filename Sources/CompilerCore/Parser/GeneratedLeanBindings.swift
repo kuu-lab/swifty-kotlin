@@ -203,7 +203,8 @@ extension CharacterLiteralRecoveryInput: LeanScanRequest {
         }
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CharacterLiteralRecoveryResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CharacterLiteralRecoveryResult {
         CharacterLiteralRecoveryResult(consumed: words[start + 0], closed: UInt8(words[start + 1]))
     }
 }
@@ -232,7 +233,8 @@ extension BacktickedIdentifierInput: LeanScanRequest {
         }
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> BacktickedIdentifierResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BacktickedIdentifierResult {
         BacktickedIdentifierResult(endOffset: words[start + 0], needsDiagnostic: UInt8(words[start + 1]))
     }
 }
@@ -263,7 +265,8 @@ extension LexerTriviaInput: LeanScanRequest {
         words.append(UInt64(self.start))
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LexerTriviaResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LexerTriviaResult {
         LexerTriviaResult(endOffset: words[start + 0], kind: UInt8(words[start + 1]))
     }
 }
@@ -319,7 +322,8 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
         words.append(contentsOf: self.words)
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> MethodUpperBoundSetsResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MethodUpperBoundSetsResult {
         MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
@@ -338,7 +342,8 @@ extension SuppressionRangeInput: LeanScanRequest {
         words.append(contentsOf: self.words)
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SuppressionRangeResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuppressionRangeResult {
         SuppressionRangeResult(suppressed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
@@ -376,7 +381,8 @@ extension ClosureWritesPreserveInput: LeanScanRequest {
         words.append(contentsOf: self.words)
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureWritesPreserveResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ClosureWritesPreserveResult {
         ClosureWritesPreserveResult(preserve: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
@@ -395,7 +401,8 @@ extension FunctionSubtypeInput: LeanScanRequest {
         words.append(contentsOf: self.words)
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FunctionSubtypeResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FunctionSubtypeResult {
         FunctionSubtypeResult(accepted: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
@@ -414,8 +421,29 @@ extension MaxStackBoundInput: LeanScanRequest {
         words.append(contentsOf: self.words)
         return words
     }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> MaxStackBoundResult {
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MaxStackBoundResult {
         MaxStackBoundResult(requirement: words[start + 0], valid: UInt8(words[start + 1]))
+    }
+}
+struct SpillSlotLayoutInput: Equatable {
+    let words: [UInt64]
+}
+struct SpillSlotLayoutResult: Equatable {
+    let valid: UInt8
+    let slots: [UInt64]
+}
+extension SpillSlotLayoutInput: LeanScanRequest {
+    static let key: UInt64 = 16472874716453999839
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SpillSlotLayoutResult {
+        SpillSlotLayoutResult(valid: UInt8(words[start + 0]), slots: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
 struct CaptureVarianceScalar: Sendable {

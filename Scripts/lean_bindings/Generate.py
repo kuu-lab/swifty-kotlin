@@ -41,7 +41,12 @@ def lean_scan_operation(function, inputs, outputs, key):
         value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
         lean.append(f"      {field} := {value}")
     lean.append("    }")
-    for index, (field, typ) in enumerate(outputs):
+    array_out = [typ == "Array UInt64" for _, typ in outputs]
+    if any(array_out):
+        if sum(array_out) != 1 or not array_out[-1]:
+            raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
+    fixed_out = outputs[:-1] if any(array_out) else outputs
+    for index, (field, typ) in enumerate(fixed_out):
         word = f"result.{field}"
         if typ == "Bool":
             word = f"(if {word} then 1 else 0)"
@@ -50,7 +55,15 @@ def lean_scan_operation(function, inputs, outputs, key):
                 lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
             word += ".toUInt64"
         lean.append(f"    writeWord ctx ({index} : UInt64) {word}")
-    lean.append(f"    return ({no} : UInt64)")
+    nfixedout = len(fixed_out)
+    if any(array_out):
+        afield = outputs[-1][0]
+        lean.append(f"    let outCount := result.{afield}.size")
+        lean.append("    for j in [0:outCount] do")
+        lean.append(f"      writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
+        lean.append(f"    return (({nfixedout} + outCount) : Nat).toUInt64")
+    else:
+        lean.append(f"    return ({no} : UInt64)")
     return lean
 
 
@@ -122,15 +135,22 @@ def swift_scan_operation(name, inputs, outputs, key):
         val = f"self.{field}"
         val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
         swift.append(f"        words.append({val})")
+    array_out = [typ == "Array UInt64" for _, typ in outputs]
+    has_array = any(array_out)
+    fixed_no = len(outputs) - (1 if has_array else 0)
     swift += ["        return words", "    }",
-              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> {name}Result {{"]
+              f"    static var fixedOutputWidth: Int {{ {fixed_no} }}",
+              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result {{"]
     args = []
     for index, (field, typ) in enumerate(outputs):
-        val = f"words[start + {index}]"
-        if typ == "Bool":
-            val += " == 1"
-        elif typ not in ("UInt64", "Nat"):
-            val = f"{typ}({val})"
+        if typ == "Array UInt64":
+            val = f"(0 ..< max(0, written - {fixed_no})).map {{ words[start + {fixed_no} + $0] }}"
+        else:
+            val = f"words[start + {index}]"
+            if typ == "Bool":
+                val += " == 1"
+            elif typ not in ("UInt64", "Nat"):
+                val = f"{typ}({val})"
         args.append(f"{field}: {val}")
     swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
     return swift
