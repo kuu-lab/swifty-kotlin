@@ -309,34 +309,8 @@ extension CallTypeChecker {
             }
         }
 
-        if let boundType = tryBindSyntheticStringSubstringFallback(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: lookupReceiverType,
-            args: request.args,
-            argTypes: argTypes,
-            range: request.range,
-            ctx: request.ctx,
-            expectedType: request.expectedType,
-            explicitTypeArgs: request.explicitTypeArgs,
-            safeCall: request.safeCall,
-            existingCandidates: allCandidates
-        ) {
-            return boundType
-        }
-
-        if let boundType = tryBindSyntheticStringRangeSubSequenceFallback(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: lookupReceiverType,
-            args: request.args,
-            argTypes: argTypes,
-            range: request.range,
-            ctx: request.ctx,
-            expectedType: request.expectedType,
-            explicitTypeArgs: request.explicitTypeArgs,
-            safeCall: request.safeCall,
-            existingCandidates: allCandidates
+        if let boundType = tryBindStringSliceFallback(
+            request, receiverType: lookupReceiverType, argTypes: argTypes, existingCandidates: allCandidates
         ) {
             return boundType
         }

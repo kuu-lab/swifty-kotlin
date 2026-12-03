@@ -59,14 +59,12 @@ struct RuntimeStringSplitJoinTests {
     @Test
     func testSplitToSequenceBasic() {
         let result = splitToSequence("a,b,c", delimiter: ",")
-        #expect((result as Int?) != nil)
-        // Should return a sequence
+        #expect(stringSequenceElements(from: result) == ["a", "b", "c"])
     }
 
     @Test
     func testSplitToSequenceEmptyDelimiter() {
         let result = splitToSequence("abc", delimiter: "")
-        #expect((result as Int?) != nil)
         #expect(stringSequenceElements(from: result) == ["", "a", "b", "c", ""])
     }
 

@@ -3526,27 +3526,23 @@ final class JVMClasspathIndex {
         return signatures.contains(signature)
     }
 
+    private func platformType(_ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false) -> TypeID {
+        switch types.kind(of: type) {
+        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
+            let arguments = nominal.args.map { argument in
+                argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
+            }
+            return types.make(.classType(ClassType(
+                classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
+            )))
+        case .classType, .stringStruct, .any, .typeParam:
+            return types.withNullability(.platformType, for: type)
+        default: return type
+        }
+    }
+
     private func bindMethod(_ symbol: SemanticSymbol, in ctx: CompilationContext, sema: SemaModule) throws {
         let array = sema.symbols.lookup(fqName: ["kotlin", "Array"].map(ctx.interner.intern))
-        func platform(_ type: TypeID, includingArrayElements: Bool = false) -> TypeID {
-            switch sema.types.kind(of: type) {
-            case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
-                let arguments = nominal.args.map { argument -> TypeArg in
-                    switch argument {
-                    case let .invariant(element): return .invariant(platform(element, includingArrayElements: true))
-                    case let .out(element): return .out(platform(element, includingArrayElements: true))
-                    case let .in(element): return .in(platform(element, includingArrayElements: true))
-                    case .star: return .star
-                    }
-                }
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
-                )))
-            case .classType, .stringStruct, .any, .typeParam:
-                return sema.types.withNullability(.platformType, for: type)
-            default: return type
-            }
-        }
         guard let site = symbol.declSite, symbol.kind == .function || symbol.kind == .constructor,
               let signature = sema.symbols.functionSignatureIfKnown(for: symbol.id) else { return }
         let name = symbol.kind == .constructor ? "<init>" : ctx.interner.resolve(symbol.name)
@@ -3804,13 +3800,13 @@ final class JVMClasspathIndex {
         // Keep the authored Kotlin types on the declaration of this JVM
         // stdlib base so imported methods can satisfy Kotlin List members.
         if ctx.sourceManager.path(of: site.start.file) != "<kswiftk-jvm>/abstractList.kt" {
-            let returnType = method.isConstructor ? signature.returnType : platform(signature.returnType, includingArrayElements: info.isKotlinFileFacade == nil)
+            let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
             sema.symbols.setFunctionSignature(FunctionSignature(
-                receiverType: signature.receiverType.map { platform($0) },
+                receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
                 contextParameterTypes: signature.contextParameterTypes, parameterTypes: signature.parameterTypes.map { type in
                     method.kotlinFunction != nil && sema.types.nullability(of: type) == .nullable
-                        ? type : platform(type, includingArrayElements: info.isKotlinFileFacade == nil)
+                        ? type : platformType(type, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
                 },
                 returnType: returnType, isSuspend: signature.isSuspend, canThrow: false,
                 valueParameterSymbols: signature.valueParameterSymbols,
@@ -3876,25 +3872,6 @@ final class JVMClasspathIndex {
             }
         }
         let array = sema.symbols.lookup(fqName: ["kotlin", "Array"].map(ctx.interner.intern))
-        func platform(_ type: TypeID, includingArrayElements: Bool = false) -> TypeID {
-            switch sema.types.kind(of: type) {
-            case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
-                let arguments = nominal.args.map { argument -> TypeArg in
-                    switch argument {
-                    case let .invariant(element): return .invariant(platform(element, includingArrayElements: true))
-                    case let .out(element): return .out(platform(element, includingArrayElements: true))
-                    case let .in(element): return .in(platform(element, includingArrayElements: true))
-                    case .star: return .star
-                    }
-                }
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
-                )))
-            case .classType, .stringStruct, .any, .typeParam:
-                return sema.types.withNullability(.platformType, for: type)
-            default: return type
-            }
-        }
         let collectionsPackage = ["kotlin", "collections"].map(ctx.interner.intern)
         for name in ["Iterable", "Iterator", "Collection", "List", "ListIterator", "Set", "Map"] {
             if let readOnly = sema.symbols.lookup(fqName: collectionsPackage + [ctx.interner.intern(name)]),
@@ -3927,7 +3904,7 @@ final class JVMClasspathIndex {
                 $0.result.referenceName.map(Self.boxedJavaPrimitives.contains) == true
             }
             let propertyType = boxedPrimitive ? sema.types.withNullability(.platformType, for: type)
-                : platform(type, includingArrayElements: true)
+                : platformType(type, array: array, types: sema.types, includingArrayElements: true)
             sema.symbols.setPropertyType(propertyType, for: symbol.id)
             if isBean && !isField { sema.symbols.markJVMJavaBeanProperty(symbol.id) }
             // A Java Map field can be read as MutableMap and assigned a

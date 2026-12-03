@@ -296,26 +296,41 @@ extension TypeSystem {
             return true
 
         case let (.functionType(leftFunction), .functionType(rightFunction)):
-            if rightFunction.isCallableReference && !leftFunction.isCallableReference {
-                return false
-            }
             let leftParams = leftFunction.contextReceivers
                 + (leftFunction.receiver.map { [$0] } ?? []) + leftFunction.params
             let rightParams = rightFunction.contextReceivers
                 + (rightFunction.receiver.map { [$0] } ?? []) + rightFunction.params
-            guard leftParams.count == rightParams.count else {
-                return false
+            let countsEqual = leftParams.count == rightParams.count
+            // Evaluate oracle comparisons lazily, mirroring the original
+            // `&&` chain: a structural mismatch or a failed parameter
+            // comparison decides the outcome without recursing into the
+            // remaining comparisons — eager evaluation recurses forever on
+            // self-referential function types.
+            var paramContravariant: [Bool] = []
+            var returnCovariant = false
+            let structuralOk = !(rightFunction.isCallableReference && !leftFunction.isCallableReference)
+                && countsEqual
+                && leftFunction.isSuspend == rightFunction.isSuspend
+                && nullabilitySubtype(leftFunction.nullability, rightFunction.nullability)
+            if structuralOk {
+                var paramsHold = true
+                for pair in zip(leftParams, rightParams) {
+                    let result = isSubtype(pair.1, pair.0)
+                    paramContravariant.append(result)
+                    if !result { paramsHold = false; break }
+                }
+                if paramsHold {
+                    returnCovariant = isSubtype(leftFunction.returnType, rightFunction.returnType)
+                }
             }
-            guard leftFunction.isSuspend == rightFunction.isSuspend else {
-                return false
-            }
-            guard nullabilitySubtype(leftFunction.nullability, rightFunction.nullability) else {
-                return false
-            }
-            for (leftParam, rightParam) in zip(leftParams, rightParams) where !isSubtype(rightParam, leftParam) {
-                return false
-            }
-            return isSubtype(leftFunction.returnType, rightFunction.returnType)
+            return LeanFunctionSubtypePlanner.accepted(
+                callableReferenceMismatch: rightFunction.isCallableReference && !leftFunction.isCallableReference,
+                countsEqual: countsEqual,
+                suspendEqual: leftFunction.isSuspend == rightFunction.isSuspend,
+                nullabilityOk: nullabilitySubtype(leftFunction.nullability, rightFunction.nullability),
+                paramContravariant: paramContravariant,
+                returnCovariant: returnCovariant
+            )
 
         case let (.functionType(leftFunction), .classType(rightClass)):
             if leftFunction.isCallableReference, let kFunctionSymbol = kFunctionInterfaceSymbol {

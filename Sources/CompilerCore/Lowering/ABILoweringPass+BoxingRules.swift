@@ -356,61 +356,73 @@ extension ABILoweringPass {
         return true
     }
 
+    /// The verified decision path (KUU-4859): source classification and the
+    /// target shape are encoded once and the Lean decision — with the proven
+    /// exceptions for nullable primitives, Any, the String aggregate, and the
+    /// double/float sentinel collision — drives both queries.
+    private func boxingInput(
+        sourceKind: TypeKind,
+        targetKind: TypeKind,
+        symbols: SymbolTable?
+    ) -> (category: Int, sourcePrimitive: Int, targetNonNullPrimitive: Bool, targetPrimitive: Int, targetNullablePrimitive: Bool, targetStringStruct: Bool) {
+        let category: Int
+        var sourcePrimitive = 15
+        if isAnyOrNullableAny(sourceKind) {
+            category = LeanBoxingDecisionPlanner.catAnyOrNullableAny
+        } else if case let .primitive(primitive, .nullable) = sourceKind {
+            category = LeanBoxingDecisionPlanner.catPrimitiveNullable
+            sourcePrimitive = LeanBoxingDecisionPlanner.primitiveEncoding(primitive)
+        } else if case let .primitive(primitive, .nonNull) = sourceKind {
+            category = LeanBoxingDecisionPlanner.catPrimitiveNonNull
+            sourcePrimitive = LeanBoxingDecisionPlanner.primitiveEncoding(primitive)
+        } else if case .typeParam = sourceKind {
+            category = LeanBoxingDecisionPlanner.catTypeParam
+        } else if isNonValueClassReference(sourceKind, symbols: symbols) {
+            category = LeanBoxingDecisionPlanner.catNonValueClassReference
+        } else {
+            category = LeanBoxingDecisionPlanner.catOther
+        }
+        var targetNonNullPrimitive = false
+        var targetNullablePrimitive = false
+        var targetPrimitive = 15
+        if case let .primitive(primitive, nullability) = targetKind {
+            targetPrimitive = LeanBoxingDecisionPlanner.primitiveEncoding(primitive)
+            targetNonNullPrimitive = nullability == .nonNull
+            targetNullablePrimitive = nullability == .nullable
+        }
+        return (category, sourcePrimitive, targetNonNullPrimitive, targetPrimitive, targetNullablePrimitive, isNonNullableStringStruct(targetKind))
+    }
+
     func needsUnboxing(
         sourceKind: TypeKind,
         targetKind: TypeKind,
         symbols: SymbolTable? = nil
     ) -> Bool {
-        if isAnyOrNullableAny(sourceKind) {
-            if case .primitive(_, .nonNull) = targetKind {
-                return true
-            }
-            if isNonNullableStringStruct(targetKind) {
-                return true
-            }
-            return false
-        }
-        if isNonValueClassReference(sourceKind, symbols: symbols) {
-            if case .primitive(_, .nonNull) = targetKind {
-                return true
-            }
-            return false
-        }
-        if case .typeParam = sourceKind,
-           case .primitive(_, .nonNull) = targetKind
-        {
-            return true
-        }
-
-        if case let .primitive(sourcePrimitive, .nullable) = sourceKind,
-           case let .primitive(targetPrimitive, .nonNull) = targetKind,
-           sourcePrimitive == targetPrimitive
-        {
-            return true
-        }
         // Non-null → non-null: skip unboxing only for Double and Float.
         // kk_unbox_double/kk_unbox_float treat the null sentinel (Int.min) as null
         // and return 0, which corrupts -0.0 whose bit pattern equals Int.min.
-        // Boolean, Int, Long, Char do not share a valid value with the null sentinel,
-        // so their non-null → non-null unboxing is still safe and necessary.
-        if case let .primitive(sourcePrimitive, .nonNull) = sourceKind,
-           case let .primitive(targetPrimitive, .nonNull) = targetKind,
-           sourcePrimitive == targetPrimitive,
-           sourcePrimitive != .double, sourcePrimitive != .float
-        {
-            return true
-        }
-        return false
+        // The exception is decided — and proven over the finite cases — in Lean.
+        let input = boxingInput(sourceKind: sourceKind, targetKind: targetKind, symbols: symbols)
+        return LeanBoxingDecisionPlanner.decisions(
+            sourceCategory: input.category,
+            sourcePrimitive: input.sourcePrimitive,
+            targetIsPrimitiveNonNull: input.targetNonNullPrimitive,
+            targetPrimitive: input.targetPrimitive,
+            targetIsPrimitiveNullable: input.targetNullablePrimitive,
+            targetIsNonNullStringStruct: input.targetStringStruct
+        ).unbox
     }
 
     func needsBoxingForCopy(sourceKind: TypeKind, targetKind: TypeKind) -> Bool {
-        if case let .primitive(sourcePrimitive, .nonNull) = sourceKind,
-           case let .primitive(targetPrimitive, .nullable) = targetKind,
-           sourcePrimitive == targetPrimitive
-        {
-            return true
-        }
-        return false
+        let input = boxingInput(sourceKind: sourceKind, targetKind: targetKind, symbols: nil)
+        return LeanBoxingDecisionPlanner.decisions(
+            sourceCategory: input.category,
+            sourcePrimitive: input.sourcePrimitive,
+            targetIsPrimitiveNonNull: input.targetNonNullPrimitive,
+            targetPrimitive: input.targetPrimitive,
+            targetIsPrimitiveNullable: input.targetNullablePrimitive,
+            targetIsNonNullStringStruct: input.targetStringStruct
+        ).boxForCopy
     }
 
     func unboxBinaryOperandIfNeeded(

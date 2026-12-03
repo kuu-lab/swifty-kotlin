@@ -56,6 +56,20 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(report["skipRemovalReady"])
         self.assertEqual(report["counts"]["not-run"], 4)
 
+    def test_shard_requires_its_entire_partition(self) -> None:
+        self.evidence["shard"] = {"index": 1, "count": 4}
+        cases = self.evidence["cases"]
+        self.evidence["cases"] = cases[1::4]
+        report = summary.aggregate(self.evidence, self.stages)
+        self.assertEqual(report["status"], "pass")
+        self.assertFalse(report["skipRemovalReady"])
+        self.assertIn("Shard 2 of 4", summary.render_markdown(report))
+
+        self.evidence["cases"] = cases[1::4][1:]
+        self.assertEqual(summary.aggregate(self.evidence, self.stages)["status"], "fail")
+        self.evidence["cases"] = cases[1::4] + [cases[0]]
+        self.assertEqual(summary.aggregate(self.evidence, self.stages)["status"], "fail")
+
     def test_failure_timeout_and_not_run_are_distinct(self) -> None:
         cells = self.evidence["cases"][0]["matrix"]
         cells[summary.CELLS[0]] = {"status": "fail", "compileExitCode": 1,

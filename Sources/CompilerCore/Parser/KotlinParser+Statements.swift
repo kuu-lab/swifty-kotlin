@@ -692,7 +692,46 @@ extension KotlinParser {
         }
     }
 
+    private func leanResolveStatementKind(_ candidate: SyntaxKind, children: [SyntaxChild]) -> SyntaxKind? {
+        guard children.count <= 4096 else { return nil }
+        let leadClass: UInt64
+        switch candidate {
+        case .ifExpr: leadClass = 1
+        case .whenExpr: leadClass = 2
+        case .tryExpr: leadClass = 3
+        case .callExpr: leadClass = 4
+        default: leadClass = 0
+        }
+        var input: [UInt64] = [leadClass, UInt64(children.count)]
+        input.reserveCapacity(children.count + 2)
+        for child in children {
+            var bits: UInt64 = 0
+            if case let .node(childID) = child, arena.node(childID).kind == .block {
+                bits |= 1
+            }
+            if case let .token(tokenID) = child,
+               let token = arena.token(tokenID),
+               token.kind == .symbol(.lParen)
+            {
+                bits |= 2
+            }
+            input.append(bits)
+        }
+        guard let encoded = LeanParser.statementKind(input) else { return nil }
+        switch encoded {
+        case 0: return .statement
+        case 1: return .ifExpr
+        case 2: return .whenExpr
+        case 3: return .tryExpr
+        case 4: return .callExpr
+        default: return nil
+        }
+    }
+
     func resolveStatementKind(_ candidate: SyntaxKind, children: [SyntaxChild]) -> SyntaxKind {
+        if let leanResult = leanResolveStatementKind(candidate, children: children) {
+            return leanResult
+        }
         switch candidate {
         case .ifExpr, .whenExpr, .tryExpr:
             return candidate
@@ -793,7 +832,12 @@ extension KotlinParser {
         var bodyRange = RangeAccumulator()
         var depth = BracketDepth()
 
-        while !stream.atEOF() {
+        if let consumed = leanDoBodyScanCount() {
+            for _ in 0 ..< consumed where !stream.atEOF() {
+                _ = consumeToken(into: &bodyChildren, range: &bodyRange)
+            }
+        } else {
+            while !stream.atEOF() {
             let token = stream.peek()
             let atTopLevel = depth.isTopLevel
             if atTopLevel, !bodyChildren.isEmpty,
@@ -818,6 +862,7 @@ extension KotlinParser {
             if token.kind == .symbol(.semicolon), atTopLevel {
                 break
             }
+            }
         }
 
         if bodyChildren.isEmpty {
@@ -838,6 +883,51 @@ extension KotlinParser {
         )
         children.append(.node(bodyNode))
         range.append(arena.node(bodyNode).range)
+    }
+
+    private func doBodyScanClassBits(of kind: TokenKind) -> Int {
+        switch kind {
+        case .keyword(.while): return 8
+        case .symbol(.semicolon): return 16
+        case .symbol(.lParen): return 1
+        case .symbol(.rParen): return 2
+        case .symbol(.lBracket): return 3
+        case .symbol(.rBracket): return 4
+        case .symbol(.lBrace): return 5
+        case .symbol(.rBrace): return 6
+        default: return 0
+        }
+    }
+
+    /// Precomputes the oracle bits for the brace-less do-body window and
+    /// asks Lean how many tokens the body consumes. Returns `nil` when the
+    /// scan is unavailable or the window exceeds the cap, in which case the
+    /// caller falls back to the inline loop.
+    private func leanDoBodyScanCount() -> Int? {
+        let cap = 4096
+        var input: [UInt64] = [0]
+        var count = 0
+        while count < cap {
+            let token = stream.peek(count)
+            if token.kind == .eof { break }
+            var word = doBodyScanClassBits(of: token.kind)
+            let labelStart = LeanParser.isLabelStart(self, atOffset: count)
+            let stops = !labelStart && LeanParser.shouldStopStatementBefore(
+                token,
+                inBlock: true,
+                hasLeadingNewline: hasLeadingNewline(token),
+                diagnostics: diagnostics
+            )
+            if stops { word |= 32 }
+            if hasLeadingNewline(token) { word |= 64 }
+            if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) { word |= 128 }
+            input.append(UInt64(word))
+            count += 1
+        }
+        if count >= cap { return nil }
+        input[0] = UInt64(count)
+        guard let consumed = LeanParser.doBodyScan(input), consumed <= UInt64(count) else { return nil }
+        return Int(consumed)
     }
 
     func isAnonymousFunctionExpressionStart(at offset: Int = 0) -> Bool {

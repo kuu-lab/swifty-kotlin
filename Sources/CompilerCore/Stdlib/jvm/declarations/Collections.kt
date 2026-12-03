@@ -122,5 +122,7 @@ interface MutableMap<K, V>: Map<K, V> {
 public inline fun <@kotlin.internal.OnlyInputTypes K, V> MutableMap<out K, V>.remove(key: K): V? =
     @Suppress("UNCHECKED_CAST") (this as MutableMap<K, V>).remove(key)
 
+public external fun <@kotlin.internal.OnlyInputTypes K, @kotlin.internal.OnlyInputTypes V> MutableMap<out K, out V>.remove(key: K, value: V): Boolean
+
 external operator fun <K, V> Map.Entry<K, V>.component1(): K
 external operator fun <K, V> Map.Entry<K, V>.component2(): V

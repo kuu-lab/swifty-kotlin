@@ -79,9 +79,28 @@ public final class DiagnosticEngine: @unchecked Sendable {
     public func isSuppressed(code: String, range: SourceRange, severity: DiagnosticSeverity? = nil) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return suppressions[code]?.contains {
-            $0.range.contains(range) && ($0.severity == nil || $0.severity == severity)
-        } == true
+        guard let entries = suppressions[code] else { return false }
+        return suppressionMatches(entries: entries, diagnosticRange: range, severity: severity)
+    }
+
+    /// The suppression matching decision (KUU-4878): the verified Lean
+    /// decision through the planner, with the same logic as the fallback.
+    private func suppressionMatches(entries: [(range: SourceRange, severity: DiagnosticSeverity?)], diagnosticRange: SourceRange, severity: DiagnosticSeverity?) -> Bool {
+        let plannerEntries = entries.map { entry in
+            LeanSuppressionRangePlanner.Entry(
+                file: Int(entry.range.start.file.rawValue),
+                startOffset: entry.range.start.offset,
+                endOffset: entry.range.end.offset,
+                severityConstraint: entry.severity.map { LeanSuppressionRangePlanner.severityEncoding($0) } ?? 0
+            )
+        }
+        return LeanSuppressionRangePlanner.applies(
+            entries: plannerEntries,
+            queryFile: Int(diagnosticRange.start.file.rawValue),
+            queryStart: diagnosticRange.start.offset,
+            queryEnd: diagnosticRange.end.offset,
+            querySeverity: severity.map { LeanSuppressionRangePlanner.severityEncoding($0) } ?? 0
+        )
     }
 
     public func checkpoint() -> Int {
@@ -97,13 +116,10 @@ public final class DiagnosticEngine: @unchecked Sendable {
     public func emit(_ diagnostic: Diagnostic) {
         lock.lock()
         defer { lock.unlock() }
-        if let entries = suppressions[diagnostic.code], let diagRange = diagnostic.primaryRange {
-            for entry in entries
-            where entry.range.contains(diagRange)
-                && (entry.severity == nil || entry.severity == diagnostic.severity)
-            {
-                return
-            }
+        if let entries = suppressions[diagnostic.code], let diagRange = diagnostic.primaryRange,
+           suppressionMatches(entries: entries, diagnosticRange: diagRange, severity: diagnostic.severity)
+        {
+            return
         }
         guard _emittedDiagnostics.insert(diagnostic).inserted else {
             return

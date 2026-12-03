@@ -53,12 +53,10 @@ struct CastToAnySmartCastTests {
         fun unrelated(value: E?, number: Int?) = value == number
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        let errorLines = Set(errors.compactMap { diagnostic in
-            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
-        })
-        #expect(errors.count == 3, "\(errors)")
-        #expect(errorLines == [5, 9, 11], "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" })
+        let errors = ctx.errorDiagnostics
+        let codesByLine = Dictionary(grouping: errors) { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } ?? 0
+        }.mapValues { $0.map(\.code) }
+        #expect(codesByLine == [5: ["KSWIFTK-SEMA-0473"], 9: ["KSWIFTK-SEMA-0473"], 11: ["KSWIFTK-SEMA-0471"]])
     }
 }
