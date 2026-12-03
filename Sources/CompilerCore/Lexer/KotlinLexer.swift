@@ -12,8 +12,10 @@ final class KotlinLexer {
     let symbolRecognizer: SymbolRecognizer
     let identifierRecognizer: IdentifierRecognizer
     let backtickedIdentifierScanner: BacktickedIdentifierScanner
-    private let useLeanTriviaScanner: Bool
+    typealias TriviaScanner = (Data, Int) -> (kind: LeanParser.TriviaKind, end: Int)?
+    private let triviaScanner: TriviaScanner
 
+    private(set) var stoppedForUnavailableScanner = false
     var offset: Int = 0
     var templateExpressionNestingDepth: Int = 0
     var identifierIDs: [StringInternerKey: InternedString] = [:]
@@ -23,7 +25,7 @@ final class KotlinLexer {
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
         backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
-        useLeanTriviaScanner: Bool = true
+        triviaScanner: @escaping TriviaScanner = LeanParser.scanTrivia
     ) {
         self.file = file
         bytes = source
@@ -32,7 +34,7 @@ final class KotlinLexer {
         self.symbolRecognizer = symbolRecognizer
         self.identifierRecognizer = identifierRecognizer
         self.backtickedIdentifierScanner = backtickedIdentifierScanner
-        self.useLeanTriviaScanner = useLeanTriviaScanner
+        self.triviaScanner = triviaScanner
     }
 
     func lexAll() -> [Token] {
@@ -42,7 +44,9 @@ final class KotlinLexer {
             if offset >= byteCount() {
                 break
             }
-            tokens.append(contentsOf: scanNextTokens(leadingTrivia: leadingTrivia))
+            let scanned = scanNextTokens(leadingTrivia: leadingTrivia)
+            if stoppedForUnavailableScanner { break }
+            tokens.append(contentsOf: scanned)
         }
         let eofLocation = SourceLocation(file: file, offset: byteCount())
         tokens.append(Token(kind: .eof, range: SourceRange(start: eofLocation, end: eofLocation), leadingTrivia: []))
@@ -50,12 +54,11 @@ final class KotlinLexer {
     }
 
     func consumeTrivia() -> [TriviaPiece] {
-        guard useLeanTriviaScanner else { return consumeTriviaWithoutLean() }
         var trivia: [TriviaPiece] = []
         while offset < byteCount() {
             let start = offset
-            guard let scan = LeanParser.scanTrivia(bytes, at: start) else {
-                trivia.append(contentsOf: consumeTriviaWithoutLean())
+            guard let scan = triviaScanner(bytes, start) else {
+                stopForUnavailableScanner(at: start)
                 return trivia
             }
             offset = scan.end
@@ -81,104 +84,16 @@ final class KotlinLexer {
         return trivia
     }
 
-    private func consumeTriviaWithoutLean() -> [TriviaPiece] {
-        var trivia: [TriviaPiece] = []
-        while offset < byteCount() {
-            if let piece = consumeWhitespaceTrivia() {
-                trivia.append(piece)
-                continue
-            }
-
-            if let piece = consumeLineBreakTrivia() {
-                trivia.append(piece)
-                continue
-            }
-
-            if let piece = consumeShebangTrivia() {
-                trivia.append(piece)
-                continue
-            }
-
-            if let piece = consumeLineCommentTrivia() {
-                trivia.append(piece)
-                continue
-            }
-
-            if let blockComment = consumeBlockCommentTrivia() {
-                switch blockComment {
-                case let .consumed(piece):
-                    trivia.append(piece)
-                case .unterminated:
-                    return trivia
-                }
-                continue
-            }
-
-            break
-        }
-        return trivia
+    func stopForUnavailableScanner(at start: Int) {
+        guard !stoppedForUnavailableScanner else { return }
+        reportUnavailableLeanLexer(at: makeRange(start: start, end: min(start + 1, byteCount())))
+        stoppedForUnavailableScanner = true
+        offset = byteCount()
     }
 
-    private func consumeWhitespaceTrivia() -> TriviaPiece? {
-        guard offset < byteCount() else { return nil }
-        let ch = byte(at: offset)
-        if ch == 0x20 {
-            let start = offset
-            while offset < byteCount(), byte(at: offset) == 0x20 {
-                offset += 1
-            }
-            return .spaces(offset - start)
-        }
-        if ch == 0x09 {
-            let start = offset
-            while offset < byteCount(), byte(at: offset) == 0x09 {
-                offset += 1
-            }
-            return .tabs(offset - start)
-        }
-        return nil
-    }
-
-    private func consumeLineBreakTrivia() -> TriviaPiece? {
-        guard offset < byteCount() else { return nil }
-        let ch = byte(at: offset)
-        if ch == 0x0D {
-            if offset + 1 < byteCount(), byte(at: offset + 1) == 0x0A {
-                offset += 2
-                return .newline
-            }
-            offset += 1
-            return .newline
-        }
-        if ch == 0x0A {
-            offset += 1
-            return .newline
-        }
-        return nil
-    }
-
-    private func consumeShebangTrivia() -> TriviaPiece? {
-        guard offset < byteCount() else { return nil }
-        guard byte(at: offset) == 0x23, offset == 0, starts(with: "#!") else {
-            return nil
-        }
-        let start = offset
-        while offset < byteCount(), byte(at: offset) != 0x0A {
-            offset += 1
-        }
-        return .shebang(text(from: start ..< offset))
-    }
-
-    private func consumeLineCommentTrivia() -> TriviaPiece? {
-        guard starts(with: "//") else {
-            return nil
-        }
-        let start = offset
-        offset += 2
-        while offset < byteCount(), byte(at: offset) != 0x0A {
-            offset += 1
-        }
-        return .lineComment(text(from: start ..< offset))
+    func unavailableToken(start: Int, leadingTrivia: [TriviaPiece]) -> Token {
+        stopForUnavailableScanner(at: start)
+        return Token(kind: .eof, range: makeRange(start: offset, end: offset), leadingTrivia: leadingTrivia)
     }
 
     private enum BlockCommentTriviaResult {
@@ -194,23 +109,23 @@ final class KotlinLexer {
         let start = offset
         offset += 2
 
-        var leanTerminated: Bool?
+        // The Lean scan marshals every remaining byte, so large inputs keep
+        // the linear Swift scan.
+        let terminated: Bool
         if byteCount() - offset <= 1_048_576 {
             var input: [UInt64] = [UInt64(byteCount() - offset)]
             input.reserveCapacity(1 + (byteCount() - offset))
             for index in offset ..< byteCount() {
                 input.append(UInt64(byte(at: index)))
             }
-            if let outcome = LeanParser.blockCommentScan(input) {
-                offset += outcome.consumed
-                leanTerminated = outcome.terminated
+            guard let outcome = LeanParser.blockCommentScan(input) else {
+                stopForUnavailableScanner(at: start)
+                return nil
             }
-        }
-
-        var depth = 1
-        if let leanTerminated {
-            depth = leanTerminated ? 0 : 1
+            offset += outcome.consumed
+            terminated = outcome.terminated
         } else {
+            var depth = 1
             while offset < byteCount(), depth > 0 {
                 if starts(with: "/*") {
                     depth += 1
@@ -227,9 +142,10 @@ final class KotlinLexer {
                 }
                 offset += 1
             }
+            terminated = depth == 0
         }
 
-        if depth > 0 {
+        if !terminated {
             diagnostics.error(
                 "KSWIFTK-LEX-0002",
                 "Unterminated block comment.",
@@ -293,6 +209,7 @@ final class KotlinLexer {
             )]
         }
 
+        guard offset < byteCount() else { return [] }
         diagnostics.error(
             "KSWIFTK-LEX-0001",
             "Unknown character '\(text(from: start ..< (start + 1)))'",

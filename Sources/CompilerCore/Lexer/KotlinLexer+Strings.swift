@@ -28,6 +28,7 @@ extension KotlinLexer {
     private func leanScanStringBody(tokens: inout [Token], start: Int) -> Bool {
         var segmentStart = offset
         while true {
+            if stoppedForUnavailableScanner { return false }
             let windowStart = offset
             let end = byteCount()
             guard end - windowStart <= 65536 else { return false }
@@ -137,6 +138,7 @@ extension KotlinLexer {
         if let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start) {
             return leanTokens
         }
+        if stoppedForUnavailableScanner { return [] }
         offset = savedOffset
         let openStart = offset
         offset += 1
@@ -191,6 +193,7 @@ extension KotlinLexer {
             offset += 1
         }
 
+        if stoppedForUnavailableScanner { return [] }
         diagnostics.error(
             "KSWIFTK-LEX-0002",
             "Unterminated string literal.",
@@ -236,6 +239,7 @@ extension KotlinLexer {
             offset += 1
         }
 
+        if stoppedForUnavailableScanner { return [] }
         if offset + 2 >= byteCount() {
             diagnostics.error(
                 "KSWIFTK-LEX-0002",
@@ -286,6 +290,7 @@ extension KotlinLexer {
         var tokens: [Token] = []
 
         while true {
+            if stoppedForUnavailableScanner { return nil }
             guard byteCount() - scanPos <= scanCap else { return nil }
             var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
             input.reserveCapacity(3 + (byteCount() - scanPos))
@@ -312,6 +317,7 @@ extension KotlinLexer {
                     }
                     let scanned = scanNextTokens(leadingTrivia: trivia)
                     if scanned.isEmpty {
+                        if stoppedForUnavailableScanner { return nil }
                         diagnostics.error(
                             "KSWIFTK-LEX-0001",
                             "Invalid character in template expression.",
@@ -472,6 +478,7 @@ extension KotlinLexer {
             }
 
             let scanned = scanNextTokens(leadingTrivia: leadingTrivia)
+            if stoppedForUnavailableScanner { break }
             if scanned.isEmpty {
                 diagnostics.error(
                     "KSWIFTK-LEX-0001",
@@ -484,6 +491,7 @@ extension KotlinLexer {
             tokens.append(contentsOf: scanned)
         }
 
+        if stoppedForUnavailableScanner { return ([], makeRange(start: offset, end: offset)) }
         diagnostics.error(
             "KSWIFTK-LEX-0002",
             "Unterminated template expression.",
@@ -610,6 +618,7 @@ extension KotlinLexer {
             offset += 1
         }
 
+        if stoppedForUnavailableScanner { return [] }
         diagnostics.error(
             "KSWIFTK-LEX-0002",
             "Unterminated string literal.",
@@ -777,6 +786,7 @@ extension KotlinLexer {
             offset += 1
         }
 
+        if stoppedForUnavailableScanner { return [] }
         if offset + 2 >= byteCount() {
             diagnostics.error(
                 "KSWIFTK-LEX-0002",

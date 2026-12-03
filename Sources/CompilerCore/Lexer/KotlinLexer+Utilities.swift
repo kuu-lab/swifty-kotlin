@@ -25,15 +25,6 @@ extension KotlinLexer {
         }
     }
 
-    func byteSlice(_ range: Range<Int>) -> [UInt8] {
-        bytes.withUnsafeBytes { buffer in
-            let start = max(0, min(range.lowerBound, buffer.count))
-            let end = max(start, min(range.upperBound, buffer.count))
-            guard start < end else { return [] }
-            return Array(buffer[start ..< end])
-        }
-    }
-
     func isIdentifierStart(_ ch: UInt8) -> Bool {
         ch == 0x5F || (0x41 ... 0x5A).contains(ch) || (0x61 ... 0x7A).contains(ch) || ch >= 0x80
     }
@@ -48,14 +39,6 @@ extension KotlinLexer {
 
     func isHexDigit(_ ch: UInt8) -> Bool {
         (0x30 ... 0x39).contains(ch) || (0x41 ... 0x46).contains(ch) || (0x61 ... 0x66).contains(ch)
-    }
-
-    func isOctalDigit(_ ch: UInt8) -> Bool {
-        (0x30 ... 0x37).contains(ch)
-    }
-
-    func isBinaryDigit(_ ch: UInt8) -> Bool {
-        ch == 0x30 || ch == 0x31
     }
 
     func makeRange(start: Int, end: Int) -> SourceRange {

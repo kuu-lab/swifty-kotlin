@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct LexerIdentifierLeanParityTests {
     @Test
-    func leanMatchesSwiftForEveryKeywordAndIdentifierExtension() throws {
+    func recognizesEveryKeywordAndIdentifierExtension() throws {
         let keywords = Keyword.allCases.map(\.rawValue)
         let softKeywords = SoftKeyword.allCases.map(\.rawValue)
         let words = (keywords + softKeywords).flatMap { word in
@@ -21,7 +21,7 @@ struct LexerIdentifierLeanParityTests {
     }
 
     @Test
-    func leanMatchesSwiftThroughDiagnosticsAndUTF8ByteBoundaries() throws {
+    func preservesDiagnosticsAndUTF8ByteBoundaries() throws {
         var source = Data("when\u{0000}by\u{0024}猫😀9; café cafe\u{301}; \"\u{0024}when ${by}\"; val".utf8)
         source.append(contentsOf: [0xFF, 0x80])
         source.append(contentsOf: Data(" in!".utf8))
@@ -46,14 +46,8 @@ struct LexerIdentifierLeanParityTests {
         let encoded = try #require(probe)
         try #require(encoded >> 8 == 4)
         let lean = KotlinLexer(file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
-        let fallback = KotlinLexer(
-            file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine(),
-            identifierRecognizer: { _ in nil }
-        )
         let tokens = lean.lexAll()
         let diagnostics = lean.diagnostics.diagnostics
-        #expect(tokens == fallback.lexAll())
-        #expect(diagnostics == fallback.diagnostics.diagnostics)
 
         let uncached = KotlinLexer(
             file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine()
@@ -67,8 +61,6 @@ struct LexerIdentifierLeanParityTests {
         uncachedTokens.append(contentsOf: uncached.lexAll())
         #expect(tokens == uncachedTokens)
         #expect(diagnostics == uncached.diagnostics.diagnostics)
-        #expect(lean.interner.snapshotValues().map { Array($0.utf8) }
-            == fallback.interner.snapshotValues().map { Array($0.utf8) })
         #expect(lean.interner.snapshotValues().map { Array($0.utf8) }
             == uncached.interner.snapshotValues().map { Array($0.utf8) })
         return (tokens, lean.interner, diagnostics)

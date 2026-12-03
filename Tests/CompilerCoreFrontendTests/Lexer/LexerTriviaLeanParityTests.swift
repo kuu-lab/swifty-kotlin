@@ -73,10 +73,33 @@ struct LexerTriviaLeanParityTests {
     private func lex(_ source: Data, useLean: Bool) -> (tokens: [Token], names: [String], diagnostics: [Diagnostic]) {
         let interner = StringInterner()
         let diagnostics = DiagnosticEngine()
+        let scanner: KotlinLexer.TriviaScanner
+        if useLean {
+            scanner = LeanParser.scanTrivia
+        } else {
+            scanner = referenceTrivia
+        }
         let tokens = KotlinLexer(
             file: FileID(rawValue: 0), source: source, interner: interner, diagnostics: diagnostics,
-            useLeanTriviaScanner: useLean
+            triviaScanner: scanner
         ).lexAll()
         return (tokens, interner.snapshotValues(), diagnostics.diagnostics)
+    }
+}
+
+private func referenceTrivia(_ source: Data, at start: Int) -> (kind: LeanParser.TriviaKind, end: Int)? {
+    let suffix = source[start...]
+    switch source[start] {
+    case 32, 9:
+        return (source[start] == 32 ? .spaces : .tabs, suffix.drop(while: { $0 == source[start] }).startIndex)
+    case 13:
+        return (.newline, start + (suffix.starts(with: [13, 10]) ? 2 : 1))
+    case 10:
+        return (.newline, start + 1)
+    default:
+        if start == 0 && suffix.starts(with: [35, 33]) { return (.shebang, suffix.firstIndex(of: 10) ?? source.endIndex) }
+        if suffix.starts(with: [47, 47]) { return (.lineComment, suffix.firstIndex(of: 10) ?? source.endIndex) }
+        if suffix.starts(with: [47, 42]) { return (.blockComment, start) }
+        return (.stop, start)
     }
 }
