@@ -111,11 +111,86 @@ extension BuildASTPhase.ExpressionParser {
         return parsed.ref
     }
 
+    private func classifyExplicitTypeArgToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.lessThan): return 1
+        case .symbol(.greaterThan): return 2
+        case .symbol(.comma): return 3
+        default: return 0
+        }
+    }
+
+    /// Lean-driven scan path: comma boundaries and the close position come
+    /// from the verified scan; type widths are precomputed per position by
+    /// measuring a diagnostics-free parse, and the accepted positions are
+    /// re-parsed with real diagnostics to build the refs.
+    private func leanTryParseExplicitTypeArgs(
+        savedIndex: Int,
+        options: TypeRefParserCore.Options
+    ) -> [TypeRefID]?? {
+        let startOfLessThan = index
+        let window = min(tokens.count - startOfLessThan, 256)
+        guard window > 0 else { return nil }
+        var input: [UInt64] = [UInt64(window)]
+        input.reserveCapacity(1 + 2 * window)
+        for offset in 0 ..< window {
+            let pos = startOfLessThan + offset
+            input.append(classifyExplicitTypeArgToken(tokens[pos].kind))
+            var width: UInt64 = 0
+            if offset > 0 {
+                var measureOptions = options
+                measureOptions.allowFunctionType = true
+                if let measured = TypeRefParserCore.parseTypeRefPrefix(
+                    tokens[pos...],
+                    interner: interner,
+                    astArena: astArena,
+                    options: measureOptions,
+                    diagnostics: nil,
+                    recursionDepth: recursionDepth
+                ) {
+                    width = UInt64(measured.consumed)
+                }
+            }
+            input.append(width)
+        }
+        guard let scanOutcome = LeanParser.explicitTypeArgsScan(input) else { return nil }
+        guard let outcome = scanOutcome else {
+            return .some(nil)
+        }
+        var refs: [TypeRefID] = []
+        for relPos in outcome.typePositions {
+            let absPos = startOfLessThan + relPos
+            guard absPos < tokens.count,
+                  let parsed = TypeRefParserCore.parseTypeRefPrefix(
+                      tokens[absPos...],
+                      interner: interner,
+                      astArena: astArena,
+                      options: options,
+                      diagnostics: diagnostics,
+                      recursionDepth: recursionDepth
+                  )
+            else {
+                return .some(nil)
+            }
+            refs.append(parsed.ref)
+        }
+        index = startOfLessThan + outcome.consumed
+        return .some(refs)
+    }
+
     func tryParseExplicitTypeArgs() -> [TypeRefID]? {
         guard matches(.symbol(.lessThan)) else { return nil }
         let savedIndex = index
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = true
+        if tokens.count - index <= 256,
+           let leanResult = leanTryParseExplicitTypeArgs(savedIndex: savedIndex, options: options)
+        {
+            if leanResult == nil {
+                index = savedIndex
+            }
+            return leanResult
+        }
         _ = consume()
         var refs: [TypeRefID] = []
         while true {
