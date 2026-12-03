@@ -64,3 +64,28 @@ uint16_t kswiftk_scalar_f0f174bb538a2312(uint8_t resultIsAggregate, uint8_t brid
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_f0f174bb538a2312_compute(resultIsAggregate, bridgeable);
 }
+extern uint16_t kswiftk_scalar_650fa94cb614331c_compute(uint8_t isStringStruct);
+uint16_t kswiftk_scalar_650fa94cb614331c(uint8_t isStringStruct) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_650fa94cb614331c_compute(isStringStruct);
+}
+extern uint16_t kswiftk_scalar_2b70f69b6c02194e_compute(uint8_t field);
+uint16_t kswiftk_scalar_2b70f69b6c02194e(uint8_t field) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_2b70f69b6c02194e_compute(field);
+}
+extern uint32_t kswiftk_scalar_0efb9ed278b0d33f_compute(uint8_t executingConstructorThis, uint8_t valueClassReceiver, uint8_t nullableUnderlyingReceiver, uint8_t nullableUnderlyingRepresentation, uint8_t primitivePayloadUnbox, uint8_t nullableReferenceBackedReceiver, uint8_t nonNullValueClassReceiver, uint8_t receiverAlreadyRawPayload);
+uint32_t kswiftk_scalar_0efb9ed278b0d33f(uint8_t executingConstructorThis, uint8_t valueClassReceiver, uint8_t nullableUnderlyingReceiver, uint8_t nullableUnderlyingRepresentation, uint8_t primitivePayloadUnbox, uint8_t nullableReferenceBackedReceiver, uint8_t nonNullValueClassReceiver, uint8_t receiverAlreadyRawPayload) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_0efb9ed278b0d33f_compute(executingConstructorThis, valueClassReceiver, nullableUnderlyingReceiver, nullableUnderlyingRepresentation, primitivePayloadUnbox, nullableReferenceBackedReceiver, nonNullValueClassReceiver, receiverAlreadyRawPayload);
+}
+extern uint32_t kswiftk_scalar_4972c4aa81fceaa9_compute(uint8_t first, uint8_t second, uint8_t third, uint8_t fourth, uint8_t fifth, uint8_t count);
+uint32_t kswiftk_scalar_4972c4aa81fceaa9(uint8_t first, uint8_t second, uint8_t third, uint8_t fourth, uint8_t fifth, uint8_t count) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_4972c4aa81fceaa9_compute(first, second, third, fourth, fifth, count);
+}
+extern uint16_t kswiftk_scalar_ced5abede17e171a_compute(uint8_t kind, uint8_t hasValidResolvedSymbol);
+uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedSymbol) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
+}

@@ -132,6 +132,52 @@ struct FlatStringReturnInput: Equatable {
 struct FlatStringReturnResult: Equatable {
     let mode: UInt8
 }
+struct PhysicalReprInput: Equatable {
+    let isStringStruct: UInt8
+}
+struct PhysicalReprResult: Equatable {
+    let repr: UInt8
+}
+struct PhysicalFieldIndexInput: Equatable {
+    let field: UInt8
+}
+struct PhysicalFieldIndexResult: Equatable {
+    let index: UInt8
+}
+struct ValueClassReadPlanInput: Equatable {
+    let executingConstructorThis: UInt8
+    let valueClassReceiver: UInt8
+    let nullableUnderlyingReceiver: UInt8
+    let nullableUnderlyingRepresentation: UInt8
+    let primitivePayloadUnbox: UInt8
+    let nullableReferenceBackedReceiver: UInt8
+    let nonNullValueClassReceiver: UInt8
+    let receiverAlreadyRawPayload: UInt8
+}
+struct ValueClassReadPlanResult: Equatable {
+    let action: UInt8
+    let usesZeroClassID: UInt8
+}
+struct SymbolRecognitionInput: Equatable {
+    let first: UInt8
+    let second: UInt8
+    let third: UInt8
+    let fourth: UInt8
+    let fifth: UInt8
+    let count: UInt8
+}
+struct SymbolRecognitionResult: Equatable {
+    let matched: UInt8
+    let consumed: UInt8
+    let symbolCode: UInt8
+}
+struct ExternalCalleeNamesInput: Equatable {
+    let kind: UInt8
+    let hasValidResolvedSymbol: UInt8
+}
+struct ExternalCalleeNamesResult: Equatable {
+    let alias: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -301,6 +347,71 @@ struct FlatStringReturnScalar: Sendable {
         return FlatStringReturnResult(mode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PhysicalReprScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_650fa94cb614331c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PhysicalReprInput) -> PhysicalReprResult? {
+        let raw = entry(row.isStringStruct)
+        guard raw != .max else { return nil }
+        return PhysicalReprResult(repr: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct PhysicalFieldIndexScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2b70f69b6c02194e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PhysicalFieldIndexInput) -> PhysicalFieldIndexResult? {
+        let raw = entry(row.field)
+        guard raw != .max else { return nil }
+        return PhysicalFieldIndexResult(index: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct ValueClassReadPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0efb9ed278b0d33f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ValueClassReadPlanInput) -> ValueClassReadPlanResult? {
+        let raw = entry(row.executingConstructorThis, row.valueClassReceiver, row.nullableUnderlyingReceiver, row.nullableUnderlyingRepresentation, row.primitivePayloadUnbox, row.nullableReferenceBackedReceiver, row.nonNullValueClassReceiver, row.receiverAlreadyRawPayload)
+        guard raw != .max else { return nil }
+        return ValueClassReadPlanResult(action: UInt8(truncatingIfNeeded: raw), usesZeroClassID: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct SymbolRecognitionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4972c4aa81fceaa9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SymbolRecognitionInput) -> SymbolRecognitionResult? {
+        let raw = entry(row.first, row.second, row.third, row.fourth, row.fifth, row.count)
+        guard raw != .max else { return nil }
+        return SymbolRecognitionResult(matched: UInt8(truncatingIfNeeded: raw), consumed: UInt8(truncatingIfNeeded: raw >> 8), symbolCode: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
+struct ExternalCalleeNamesScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ced5abede17e171a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ExternalCalleeNamesInput) -> ExternalCalleeNamesResult? {
+        let raw = entry(row.kind, row.hasValidResolvedSymbol)
+        guard raw != .max else { return nil }
+        return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -316,6 +427,11 @@ struct LeanScalarBindings: Sendable {
     let subtypeDecomposition: SubtypeDecompositionScalar
     let suspendConversion: SuspendConversionScalar
     let flatStringReturn: FlatStringReturnScalar
+    let physicalRepr: PhysicalReprScalar
+    let physicalFieldIndex: PhysicalFieldIndexScalar
+    let valueClassReadPlan: ValueClassReadPlanScalar
+    let symbolRecognition: SymbolRecognitionScalar
+    let externalCalleeNames: ExternalCalleeNamesScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -343,5 +459,15 @@ struct LeanScalarBindings: Sendable {
         self.suspendConversion = suspendConversion
         guard let flatStringReturn = FlatStringReturnScalar(resolve: resolve) else { return nil }
         self.flatStringReturn = flatStringReturn
+        guard let physicalRepr = PhysicalReprScalar(resolve: resolve) else { return nil }
+        self.physicalRepr = physicalRepr
+        guard let physicalFieldIndex = PhysicalFieldIndexScalar(resolve: resolve) else { return nil }
+        self.physicalFieldIndex = physicalFieldIndex
+        guard let valueClassReadPlan = ValueClassReadPlanScalar(resolve: resolve) else { return nil }
+        self.valueClassReadPlan = valueClassReadPlan
+        guard let symbolRecognition = SymbolRecognitionScalar(resolve: resolve) else { return nil }
+        self.symbolRecognition = symbolRecognition
+        guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
+        self.externalCalleeNames = externalCalleeNames
     }
 }

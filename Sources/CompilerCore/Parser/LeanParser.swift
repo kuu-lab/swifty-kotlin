@@ -40,7 +40,6 @@ enum LeanParser {
     typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
     typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
-    typealias RecognizeSymbol = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     typealias ScanTrivia = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt64
     typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
@@ -126,17 +125,13 @@ enum LeanParser {
     typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias IntegerNarrowingPlan = @convention(c) (UInt8, UInt8) -> UInt16
-    typealias ValueClassReadPlan = @convention(c) (UInt64) -> UInt64
     typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
-    typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
     typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
-    typealias CalleePrimitiveAlias = @convention(c) (UInt64, UInt64) -> UInt64
 
     typealias WasmBranchDepth = @convention(c) (
         UnsafePointer<Int32>?, Int, UInt32, UnsafeMutablePointer<UInt64>?
@@ -187,10 +182,8 @@ enum LeanParser {
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
         let calleeEntryKey: CalleeEntryKey
-        let calleePrimitiveAlias: CalleePrimitiveAlias
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
-        let recognizeSymbol: RecognizeSymbol
         let recognizeIdentifier: RecognizeIdentifier
         let scanTrivia: ScanTrivia
         let gcRootFramePlan: GCRootFramePlan
@@ -234,12 +227,9 @@ enum LeanParser {
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
         let integerNarrowingPlan: IntegerNarrowingPlan
-        let valueClassReadPlan: ValueClassReadPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
-        let physicalRepr: PhysicalRepr
-        let physicalFieldIndex: PhysicalFieldIndex
         let gcFrameExit: GCFrameExit
         let projectionCompositionTable: ProjectionCompositionTable
         let lambdaParameterRanges: ScanLambdaParameterRanges
@@ -552,10 +542,8 @@ enum LeanParser {
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
                   let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
-                  let calleePrimitiveAlias = dlsym(handle, "kswiftk_lean_parser_callee_primitive_alias"),
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
-                  let recognizeSymbol = dlsym(handle, "kswiftk_lean_parser_symbol_recognition"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
                   let scanTrivia = dlsym(handle, "kswiftk_lean_parser_lexer_trivia"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
@@ -598,12 +586,9 @@ enum LeanParser {
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
-                  let valueClassReadPlan = dlsym(handle, "kswiftk_lean_parser_valueclass_read_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
-                  let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
-                  let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
@@ -634,10 +619,8 @@ enum LeanParser {
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
                 calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
-                calleePrimitiveAlias: unsafeBitCast(calleePrimitiveAlias, to: CalleePrimitiveAlias.self),
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
-                recognizeSymbol: unsafeBitCast(recognizeSymbol, to: RecognizeSymbol.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
                 scanTrivia: unsafeBitCast(scanTrivia, to: ScanTrivia.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
@@ -683,12 +666,9 @@ enum LeanParser {
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
-                valueClassReadPlan: unsafeBitCast(valueClassReadPlan, to: ValueClassReadPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
-                physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
-                physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self),
@@ -811,14 +791,6 @@ enum LeanParser {
 
     }
 
-    static func externalCalleePrimitiveAlias(kind: UInt64, hasValidResolvedSymbol: Bool) -> UInt64? {
-
-        guard let bindings else { return nil }
-
-        return bindings.calleePrimitiveAlias(kind, hasValidResolvedSymbol ? 1 : 0)
-
-    }
-
     static func wasmBranchDepth(for label: Int32, in activeStack: [Int32]) throws -> Int? {
         guard let bindings else { throw WasmBranchDepthFailure.runtimeUnavailable }
         var encoded: UInt64 = 0
@@ -836,14 +808,6 @@ enum LeanParser {
         default:
             throw WasmBranchDepthFailure.runtimeUnavailable
         }
-    }
-
-    static func recognizeSymbol(
-        _ first: UInt8, _ second: UInt8, _ third: UInt8, _ fourth: UInt8, _ fifth: UInt8,
-        count: UInt8
-    ) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.recognizeSymbol(first, second, third, fourth, fifth, count)
     }
 
     static func recognizeIdentifier(_ source: UnsafeBufferPointer<UInt8>) -> UInt64? {
@@ -1549,16 +1513,6 @@ enum LeanParser {
         return .allocation(mapping: mapping, nextLabel: nextLabel)
     }
 
-    static func physicalRepr(isStringStruct: Bool) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.physicalRepr(isStringStruct ? 1 : 0)
-    }
-
-    static func physicalFieldIndex(_ field: UInt64) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.physicalFieldIndex(field)
-    }
-
     static func externalPhysicalSignaturePlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings, outputCapacity >= 0 else { return nil }
         var output = Array(repeating: UInt64.max, count: outputCapacity)
@@ -1596,12 +1550,6 @@ enum LeanParser {
     static var integerNarrowingPlan: IntegerNarrowingPlan? {
         bindings?.integerNarrowingPlan
     }
-
-    static func valueClassReadPlan(flags: UInt64) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.valueClassReadPlan(flags)
-    }
-
 
     enum LookaheadOperation: UInt8 {
         case emptyLambdaParamTypeArrow = 48

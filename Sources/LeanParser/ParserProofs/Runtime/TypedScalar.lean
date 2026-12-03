@@ -1,3 +1,8 @@
+import ParserProofs.Runtime.ExternalCalleeNames
+import ParserProofs.Runtime.SymbolRecognition
+import ParserProofs.Runtime.ValueClassReadPlan
+import ParserProofs.Runtime.PhysicalFieldIndex
+import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.FlatStringReturn
 import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.SubtypeDecomposition
@@ -141,3 +146,53 @@ def scalar (resultIsAggregate : UInt8) (bridgeable : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.FlatStringReturn
+namespace ParserProofs.Runtime.PhysicalRepr
+@[inline] private def packScalar (result : ParserProofs.Runtime.PhysicalRepr.ReprResult) : UInt16 :=
+  result.repr.toUInt16
+@[export kswiftk_scalar_650fa94cb614331c_compute]
+def scalar (isStringStruct : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PhysicalRepr.run { isStringStruct := isStringStruct })} from by
+    unfold ParserProofs.Runtime.PhysicalRepr.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PhysicalRepr
+namespace ParserProofs.Runtime.PhysicalFieldIndex
+@[inline] private def packScalar (result : ParserProofs.Runtime.PhysicalFieldIndex.FieldIndexResult) : UInt16 :=
+  result.index.toUInt16
+@[export kswiftk_scalar_2b70f69b6c02194e_compute]
+def scalar (field : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PhysicalFieldIndex.run { field := field })} from by
+    unfold ParserProofs.Runtime.PhysicalFieldIndex.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PhysicalFieldIndex
+namespace ParserProofs.Runtime.ValueClassReadPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.ValueClassReadPlan.ReadPlanResult) : UInt32 :=
+  result.action.toUInt32 ||| (result.usesZeroClassID.toUInt32 <<< 8)
+@[export kswiftk_scalar_0efb9ed278b0d33f_compute]
+def scalar (executingConstructorThis : UInt8) (valueClassReceiver : UInt8) (nullableUnderlyingReceiver : UInt8) (nullableUnderlyingRepresentation : UInt8) (primitivePayloadUnbox : UInt8) (nullableReferenceBackedReceiver : UInt8) (nonNullValueClassReceiver : UInt8) (receiverAlreadyRawPayload : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.ValueClassReadPlan.run { executingConstructorThis := executingConstructorThis, valueClassReceiver := valueClassReceiver, nullableUnderlyingReceiver := nullableUnderlyingReceiver, nullableUnderlyingRepresentation := nullableUnderlyingRepresentation, primitivePayloadUnbox := primitivePayloadUnbox, nullableReferenceBackedReceiver := nullableReferenceBackedReceiver, nonNullValueClassReceiver := nonNullValueClassReceiver, receiverAlreadyRawPayload := receiverAlreadyRawPayload })} from by
+    unfold ParserProofs.Runtime.ValueClassReadPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ValueClassReadPlan
+namespace ParserProofs.Runtime.SymbolRecognition
+@[inline] private def packScalar (result : ParserProofs.Runtime.SymbolRecognition.RecognitionResult) : UInt32 :=
+  result.matched.toUInt32 ||| (result.consumed.toUInt32 <<< 8) ||| (result.symbolCode.toUInt32 <<< 16)
+@[export kswiftk_scalar_4972c4aa81fceaa9_compute]
+def scalar (first : UInt8) (second : UInt8) (third : UInt8) (fourth : UInt8) (fifth : UInt8) (count : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.SymbolRecognition.run { first := first, second := second, third := third, fourth := fourth, fifth := fifth, count := count })} from by
+    unfold ParserProofs.Runtime.SymbolRecognition.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SymbolRecognition
+namespace ParserProofs.Runtime.ExternalCalleeNames
+@[inline] private def packScalar (result : ParserProofs.Runtime.ExternalCalleeNames.AliasResult) : UInt16 :=
+  result.alias.toUInt16
+@[export kswiftk_scalar_ced5abede17e171a_compute]
+def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ExternalCalleeNames.run { kind := kind, hasValidResolvedSymbol := hasValidResolvedSymbol })} from by
+    unfold ParserProofs.Runtime.ExternalCalleeNames.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ExternalCalleeNames

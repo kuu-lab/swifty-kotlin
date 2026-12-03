@@ -107,4 +107,23 @@ struct ValueClassReadPlannerTests {
         let otherPlan = try #require(LeanValueClassReadPlanner.plan(input(nonNull: false)))
         #expect(!otherPlan.marksRawPayload)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = ValueClassReadPlanScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(ValueClassReadPlanScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = ValueClassReadPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(ValueClassReadPlanInput(executingConstructorThis: 1, valueClassReceiver: 0, nullableUnderlyingReceiver: 0, nullableUnderlyingRepresentation: 0, primitivePayloadUnbox: 0, nullableReferenceBackedReceiver: 0, nonNullValueClassReceiver: 0, receiverAlreadyRawPayload: 0))?.action == 0)
+    }
+
 }
