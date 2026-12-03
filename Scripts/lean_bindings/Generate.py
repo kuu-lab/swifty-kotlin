@@ -1,0 +1,104 @@
+"""Generate fixed-record bindings from Lean's elaborated function and field types."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from Scalar import generate_scalars
+
+
+def lean_operation(function, inputs, outputs, key):
+    ni, no = len(inputs), len(outputs)
+    lean = [f"  | {key} =>", f"    if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
+             f"    let count := (size.toNat - 1) / {ni}", "    for i in [0:count] do"]
+    fields = []
+    for index, (field, typ) in enumerate(inputs):
+        word = f"(readWord ctx (1 + i * {ni} + {index}).toUInt64)"
+        value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
+        fields.append(f"{field} := {value}")
+    lean.append(f"      let result := {function} {{")
+    lean.extend(f"        {field}" for field in fields)
+    lean.append("      }")
+    for index, (field, typ) in enumerate(outputs):
+        word = f"result.{field}"
+        if typ == "Bool":
+            word = f"(if {word} then 1 else 0)"
+        elif typ != "UInt64":
+            if typ == "Nat":
+                lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
+            word += ".toUInt64"
+        lean.append(f"      writeWord ctx (i * {no} + {index}).toUInt64 {word}")
+    lean.append(f"    return (count * {no}).toUInt64")
+
+    return lean
+
+
+def swift_operation(name, inputs, outputs, key):
+    ni, no = len(inputs), len(outputs)
+    swift = []
+    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
+        swift.append(f"struct {name}{suffix}: Equatable {{")
+        for field, typ in fields:
+            swift.append(f"    let {field}: {'UInt64' if typ == 'Nat' else typ}")
+        swift.append("}")
+    if key is None:
+        return swift
+    swift += [f"extension {name}Input: LeanWordRequest {{",
+              f"    static let key: UInt64 = {key}",
+              f"    static let inputWidth = {ni}",
+              f"    static let outputWidth = {no}",
+              "    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {"]
+    for index, (field, typ) in enumerate(inputs):
+        val = f"self.{field}"
+        val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
+        swift.append(f"        words[start + {index}] = {val}")
+    swift += ["    }", f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> {name}Result {{"]
+    args = []
+    for index, (field, typ) in enumerate(outputs):
+        val = f"words[start + {index}]"
+        if typ == "Bool":
+            val += " == 1"
+        elif typ not in ("UInt64", "Nat"):
+            val = f"{typ}({val})"
+        args.append(f"{field}: {val}")
+    swift += [f"        {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+    return swift
+
+
+def generate(operations, out):
+    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    lean = ["import " + op["function"].rsplit(".", 1)[0] for op in operations if op["abi"] == "word"]
+    lean += ['namespace ParserProofs.Runtime.TypedDispatch',
+         '@[extern "kswiftk_lean_word_plan_read_input"]',
+         'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
+         '@[extern "kswiftk_lean_word_plan_write_output"]',
+         'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit',
+         '@[export kswiftk_typed_compute]',
+         'def compute (ctx : USize) (size : UInt64) : IO UInt64 := do',
+         '  match readWord ctx 0 with']
+    swift = []
+    seen = set()
+    for op in operations:
+        signature = json.dumps([1, op], sort_keys=True, separators=(",", ":")).encode()
+        key = int.from_bytes(hashlib.sha256(signature).digest()[:8], "big")
+        if key in seen:
+            raise ValueError("operation identifier collision")
+        seen.add(key)
+        function = op["function"]
+        inputs = op["input"]["fields"]
+        outputs = op["output"]["fields"]
+        if op["abi"] == "word":
+            lean.extend(lean_operation(function, inputs, outputs, key))
+        elif op["abi"] == "scalar":
+            key = None
+        else:
+            raise ValueError(f"unknown ABI {op['abi']}")
+        swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
+
+    lean += ["  | _ => return 0xffffffffffffffff", "end ParserProofs.Runtime.TypedDispatch"]
+    (out / "TypedDispatch.lean").write_text("\n".join(lean) + "\n")
+    (out / "Generated.swift").write_text("\n".join(swift) + "\n")
+
+
+if __name__ == "__main__":
+    generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
