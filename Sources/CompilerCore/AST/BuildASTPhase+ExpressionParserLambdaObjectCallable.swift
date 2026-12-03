@@ -656,23 +656,11 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {
-        guard let openingKind = tokens.first?.kind else { return nil }
-        let closingKind: TokenKind
-        switch openingKind {
-        case .symbol(.lParen): closingKind = .symbol(.rParen)
-        case .symbol(.lBracket): closingKind = .symbol(.rBracket)
-        default: return nil
-        }
-        var depth = 0
-        for idx in tokens.indices {
-            if tokens[idx].kind == openingKind {
-                depth += 1
-            } else if tokens[idx].kind == closingKind {
-                depth -= 1
-                if depth == 0 { return idx }
-            }
-        }
-        return nil
+        guard let closeIndex = LeanParser.lambdaDestructuringCloseIndex(
+            in: Array(tokens),
+            diagnostics: diagnostics
+        ) else { return nil }
+        return tokens.startIndex + closeIndex
     }
 
     private func lambdaDestructuringSyntax(for openingKind: TokenKind) -> ForDestructuringSyntax? {
