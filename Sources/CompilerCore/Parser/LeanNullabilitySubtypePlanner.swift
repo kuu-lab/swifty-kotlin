@@ -8,17 +8,6 @@ public enum LeanNullabilitySubtypePlanner {
     }
 
     public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
-        if let tag = LeanParser.nullabilitySubtypeDecision(lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue)) {
-            return tag == 1
-        }
-        return fallback(lhs: lhs, rhs: rhs)
-    }
-
-    public static func fallback(lhs: Tag, rhs: Tag) -> Bool {
-        if lhs == rhs { return true }
-        if lhs == .nonNull, rhs == .nullable { return true }
-        if lhs == .platformType { return true }
-        if rhs == .platformType { return true }
-        return false
+        return requireLeanResult(LeanParser.nullabilitySubtypeDecision(lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue))) == 1
     }
 }

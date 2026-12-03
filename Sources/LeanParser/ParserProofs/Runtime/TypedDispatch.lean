@@ -21,6 +21,7 @@ import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.MetroQualifierKey
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -362,5 +363,8 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 181598225460661376 =>
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.MetroQualifierKey.run {
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
