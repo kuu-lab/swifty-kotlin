@@ -109,10 +109,20 @@ def failsWith (bytes : List Nat) (expected : DecodeError) : Bool :=
 theorem scan_consumes_input_monotonically (state : ScanState) (byte : Nat) (rest : List Nat) :
     scanWobbly (byte :: rest) state = scanWobbly rest (step state byte) := rfl
 
-/-- A successful scan reaches the end of the supplied input: the scan result is
-    the fold over exactly that input list, with no unread tail. -/
-theorem successful_scan_is_complete (bytes : List Nat) :
-    scanWobbly bytes (initialState bytes.length) = bytes.foldl step (initialState bytes.length) := rfl
+/-- Every transition consumes exactly one input byte. -/
+theorem step_consumes_one_byte (state : ScanState) (byte : Nat) :
+    (step state byte).position = state.position + 1 := rfl
+
+/-- A scan consumes the complete input list: its final position is the initial
+    position plus the input length. -/
+theorem scan_consumes_complete_input (bytes : List Nat) (state : ScanState) :
+    (scanWobbly bytes state).position = state.position + bytes.length := by
+  induction bytes generalizing state with
+  | nil => rfl
+  | cons byte rest ih =>
+      change (scanWobbly rest (step state byte)).position = state.position + (rest.length + 1)
+      rw [ih, step_consumes_one_byte]
+      omega
 
 @[simp] theorem encode_supplementary_units (scalar : Nat) (h : 0xFFFF < scalar) :
     encodeScalarUnits scalar =
