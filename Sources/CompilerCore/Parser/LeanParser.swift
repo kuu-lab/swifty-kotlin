@@ -41,7 +41,6 @@ enum LeanParser {
     typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
-    typealias ScanTrivia = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt64
     typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
     typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
@@ -185,7 +184,6 @@ enum LeanParser {
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeIdentifier: RecognizeIdentifier
-        let scanTrivia: ScanTrivia
         let gcRootFramePlan: GCRootFramePlan
         let encodeUnsignedLEB128: EncodeLEB128
         let encodeSignedLEB128: EncodeLEB128
@@ -545,7 +543,6 @@ enum LeanParser {
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
-                  let scanTrivia = dlsym(handle, "kswiftk_lean_parser_lexer_trivia"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
                   let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
@@ -622,7 +619,6 @@ enum LeanParser {
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
-                scanTrivia: unsafeBitCast(scanTrivia, to: ScanTrivia.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
                 encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
@@ -826,20 +822,18 @@ enum LeanParser {
     }
 
     static func scanTrivia(_ source: Data, at start: Int) -> (kind: TriviaKind, end: Int)? {
-        guard let bindings else { return nil }
-        return source.withUnsafeBytes { buffer in
-            guard let base = buffer.baseAddress else { return nil }
-            let result = bindings.scanTrivia(base, buffer.count, start)
-            guard let kind = TriviaKind(rawValue: UInt8(result & 7)) else { return nil }
-            let end = Int(result >> 3)
-            switch kind {
-            case .stop, .blockComment:
-                guard end == start else { return nil }
-            default:
-                guard start < end, end <= buffer.count else { return nil }
-            }
-            return (kind, end)
+        guard start >= 0, start <= source.count else { return nil }
+        let slice = [UInt8](source)
+        guard let result = runScan(LexerTriviaInput(bytes: slice, start: UInt64(start))),
+              let kind = TriviaKind(rawValue: result.kind) else { return nil }
+        let end = Int(result.endOffset)
+        switch kind {
+        case .stop, .blockComment:
+            guard end == start else { return nil }
+        default:
+            guard start < end, end <= source.count else { return nil }
         }
+        return (kind, end)
     }
 
     static func gcRootFrameSlots(

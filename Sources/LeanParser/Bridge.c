@@ -48,7 +48,6 @@ extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size
 extern lean_object *initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_declaration_visibility(uint8_t modifiers);
 extern uint8_t kswiftk_lean_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter);
-extern lean_object *initialize_ParserProofs_Runtime_LexerTriviaFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
@@ -120,7 +119,6 @@ extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, si
                                                uint32_t work_limit, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_identifier_recognition_from_bytes(size_t source, size_t count);
-extern uint64_t kswiftk_lean_lexer_trivia_scan(size_t base, size_t count, size_t start);
 extern lean_object *kswiftk_lean_stackmap_frames_compute(size_t context, uint64_t count,
                                                         lean_object *world);
 
@@ -363,12 +361,6 @@ int kswiftk_lean_parser_init(void) {
     lean_object *wasm_branch_depth_result = initialize_ParserProofs_Runtime_WasmBranchDepth(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(wasm_branch_depth_result);
     lean_dec_ref(wasm_branch_depth_result);
-    if (!ok) {
-        return 0;
-    }
-    lean_object *trivia_result = initialize_ParserProofs_Runtime_LexerTriviaFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(trivia_result);
-    lean_dec_ref(trivia_result);
     if (!ok) {
         return 0;
     }
@@ -807,17 +799,6 @@ uint64_t kswiftk_lean_parser_identifier_recognition(const uint8_t *source, size_
         return 0;
     }
     return kswiftk_lean_identifier_recognition_from_bytes((size_t)source, count);
-}
-
-uint8_t kswiftk_lean_lexer_trivia_byte(size_t base, size_t count, size_t index) {
-    return index < count ? ((const uint8_t *)base)[index] : 0;
-}
-
-uint64_t kswiftk_lean_parser_lexer_trivia(const uint8_t *bytes, size_t count, size_t start) {
-    if (bytes == NULL || start >= count || count > (UINT64_MAX >> 3) || !prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return kswiftk_lean_lexer_trivia_scan((size_t)bytes, count, start);
 }
 
 uint32_t kswiftk_lean_gc_root_parameter_at(size_t context, size_t ordinal) {

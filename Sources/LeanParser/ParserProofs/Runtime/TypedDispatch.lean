@@ -1,5 +1,7 @@
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
+import ParserProofs.Runtime.BacktickedIdentifier
+import ParserProofs.Runtime.LexerTrivia
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -31,6 +33,35 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     }
     writeWord ctx (0 : UInt64) result.consumed
     writeWord ctx (1 : UInt64) result.closed.toUInt64
+    return (2 : UInt64)
+  | 16870875517430478101 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.BacktickedIdentifier.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.endOffset
+    writeWord ctx (1 : UInt64) result.needsDiagnostic.toUInt64
+    return (2 : UInt64)
+  | 15709737217319429540 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.LexerTrivia.run {
+      bytes := byteArray
+      start := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.endOffset
+    writeWord ctx (1 : UInt64) result.kind.toUInt64
     return (2 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

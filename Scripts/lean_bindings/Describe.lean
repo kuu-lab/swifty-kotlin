@@ -19,6 +19,8 @@ import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
+import ParserProofs.Runtime.BacktickedIdentifier
+import ParserProofs.Runtime.LexerTrivia
 
 open Lean Meta Elab Command
 
@@ -62,3 +64,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
+#describe word ParserProofs.Runtime.BacktickedIdentifier.run
+#describe word ParserProofs.Runtime.LexerTrivia.run

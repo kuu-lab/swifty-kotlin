@@ -207,6 +207,66 @@ extension CharacterLiteralRecoveryInput: LeanScanRequest {
         CharacterLiteralRecoveryResult(consumed: words[start + 0], closed: UInt8(words[start + 1]))
     }
 }
+struct BacktickedIdentifierInput: Equatable {
+    let bytes: [UInt8]
+}
+struct BacktickedIdentifierResult: Equatable {
+    let endOffset: UInt64
+    let needsDiagnostic: UInt8
+}
+extension BacktickedIdentifierInput: LeanScanRequest {
+    static let key: UInt64 = 16870875517430478101
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> BacktickedIdentifierResult {
+        BacktickedIdentifierResult(endOffset: words[start + 0], needsDiagnostic: UInt8(words[start + 1]))
+    }
+}
+struct LexerTriviaInput: Equatable {
+    let bytes: [UInt8]
+    let start: UInt64
+}
+struct LexerTriviaResult: Equatable {
+    let endOffset: UInt64
+    let kind: UInt8
+}
+extension LexerTriviaInput: LeanScanRequest {
+    static let key: UInt64 = 15709737217319429540
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.start))
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LexerTriviaResult {
+        LexerTriviaResult(endOffset: words[start + 0], kind: UInt8(words[start + 1]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
