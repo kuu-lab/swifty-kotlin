@@ -115,7 +115,7 @@ struct FunctionValueSamConversionTests {
     @Test func suspendSamFunctionValuesPreserveReceiverAndContextShape() throws {
         let ctx = makeSamContext("""
         fun interface SuspendIntAction { suspend fun run(value: Int) }
-        fun interface ContextSuspendAction { context(String) suspend fun run() }
+        fun interface ContextSuspendAction { context(_: String) suspend fun run() }
         fun takeInt(action: SuspendIntAction) {}
         fun takeContext(action: ContextSuspendAction) {}
 
@@ -139,7 +139,7 @@ struct FunctionValueSamConversionTests {
         fun interface PlainAction { fun run() }
         fun interface SuspendAction { suspend fun run() }
         fun interface SuspendIntAction { suspend fun run(value: Int) }
-        fun interface ContextSuspendAction { context(String) suspend fun run() }
+        fun interface ContextSuspendAction { context(_: String) suspend fun run() }
         fun takePlain(action: PlainAction) {}
         fun takeSuspend(action: SuspendAction) {}
         fun takeInt(action: SuspendIntAction) {}
