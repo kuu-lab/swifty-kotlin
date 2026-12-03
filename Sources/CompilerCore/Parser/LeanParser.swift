@@ -68,8 +68,6 @@ enum LeanParser {
     typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias JVMNumericConversion = @convention(c) (UInt8, UInt8) -> UInt32
-    typealias JVMNarrowingOpcode = @convention(c) (UInt8) -> UInt8
     typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
     typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -129,7 +127,6 @@ enum LeanParser {
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineBudget = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias IntegerNarrowingPlan = @convention(c) (UInt8, UInt8) -> UInt16
     typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -209,8 +206,6 @@ enum LeanParser {
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let suspendArgumentReshape: ComputeSuspendArgumentReshape
         let verificationTypeTag: ComputeVerificationTypeTag
-        let jvmNumericConversion: JVMNumericConversion
-        let jvmNarrowingOpcode: JVMNarrowingOpcode
         let valueClassCarrier: ComputeValueClassCarrier
         let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
@@ -229,7 +224,6 @@ enum LeanParser {
         let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineBudget: InlineBudget
         let inlineLabels: InlineLabels
-        let integerNarrowingPlan: IntegerNarrowingPlan
         let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
@@ -567,8 +561,6 @@ enum LeanParser {
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let suspendArgumentReshape = dlsym(handle, "kswiftk_lean_parser_suspend_argument_reshape"),
                   let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
-                  let jvmNumericConversion = dlsym(handle, "kswiftk_lean_parser_jvm_numeric_conversion"),
-                  let jvmNarrowingOpcode = dlsym(handle, "kswiftk_lean_parser_jvm_narrowing_opcode"),
                   let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
                   let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
@@ -586,7 +578,6 @@ enum LeanParser {
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineBudget = dlsym(handle, "kswiftk_lean_parser_inline_budget"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
-                  let integerNarrowingPlan = dlsym(handle, "kswiftk_lean_parser_integer_narrowing_plan"),
                   let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
@@ -642,8 +633,6 @@ enum LeanParser {
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 suspendArgumentReshape: unsafeBitCast(suspendArgumentReshape, to: ComputeSuspendArgumentReshape.self),
                 verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
-                jvmNumericConversion: unsafeBitCast(jvmNumericConversion, to: JVMNumericConversion.self),
-                jvmNarrowingOpcode: unsafeBitCast(jvmNarrowingOpcode, to: JVMNarrowingOpcode.self),
                 valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
                 evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
@@ -664,7 +653,6 @@ enum LeanParser {
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineBudget: unsafeBitCast(inlineBudget, to: InlineBudget.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
-                integerNarrowingPlan: unsafeBitCast(integerNarrowingPlan, to: IntegerNarrowingPlan.self),
                 propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
@@ -1167,12 +1155,24 @@ enum LeanParser {
         return Array(output.prefix(Int(count))).map(Int.init)
     }
 
+    private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
+        JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = {
+        JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    private static let integerNarrowingScalarBinding: IntegerNarrowingScalar? = {
+        IntegerNarrowingScalar(resolve: resolveFeatureSymbol)
+    }()
+
     static func jvmNumericConversion(source: UInt8, target: UInt8) -> UInt32? {
-        bindings?.jvmNumericConversion(source, target)
+        jvmNumericConversionScalarBinding?.call(JVMNumericConversionInput(sourceTag: source, targetTag: target))?.plan
     }
 
     static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
-        bindings?.jvmNarrowingOpcode(kind)
+        jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
     // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
@@ -1532,8 +1532,11 @@ enum LeanParser {
     }
 
 
-    static var integerNarrowingPlan: IntegerNarrowingPlan? {
-        bindings?.integerNarrowingPlan
+    static var integerNarrowingPlan: ((UInt8, UInt8) -> UInt16)? {
+        guard let binding = integerNarrowingScalarBinding else { return nil }
+        return { operation, resultKind in
+            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))?.plan ?? 0
+        }
     }
 
     enum LookaheadOperation: UInt8 {

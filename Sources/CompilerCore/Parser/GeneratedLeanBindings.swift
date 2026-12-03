@@ -817,6 +817,26 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct IntegerNarrowingInput: Equatable {
+    let operation: UInt8
+    let resultKind: UInt8
+}
+struct IntegerNarrowingResult: Equatable {
+    let plan: UInt16
+}
+struct JVMNumericConversionInput: Equatable {
+    let sourceTag: UInt8
+    let targetTag: UInt8
+}
+struct JVMNumericConversionResult: Equatable {
+    let plan: UInt32
+}
+struct JVMNarrowingOpcodeInput: Equatable {
+    let tag: UInt8
+}
+struct JVMNarrowingOpcodeResult: Equatable {
+    let opcode: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -1064,6 +1084,45 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct IntegerNarrowingScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0d8662100e79fff0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: IntegerNarrowingInput) -> IntegerNarrowingResult? {
+        let raw = entry(row.operation, row.resultKind)
+        guard raw != .max else { return nil }
+        return IntegerNarrowingResult(plan: UInt16(truncatingIfNeeded: raw))
+    }
+}
+struct JVMNumericConversionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_058966ac12a1be76") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMNumericConversionInput) -> JVMNumericConversionResult? {
+        let raw = entry(row.sourceTag, row.targetTag)
+        guard raw != .max else { return nil }
+        return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
+    }
+}
+struct JVMNarrowingOpcodeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f420f4945be3ca8a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMNarrowingOpcodeInput) -> JVMNarrowingOpcodeResult? {
+        let raw = entry(row.tag)
+        guard raw != .max else { return nil }
+        return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -1085,6 +1144,9 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let integerNarrowing: IntegerNarrowingScalar
+    let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -1124,5 +1186,11 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
+        self.integerNarrowing = integerNarrowing
+        guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
+        self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
+        self.jVMNarrowingOpcode = jVMNarrowingOpcode
     }
 }

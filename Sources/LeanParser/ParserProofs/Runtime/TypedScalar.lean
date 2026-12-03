@@ -1,3 +1,6 @@
+import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
@@ -207,3 +210,33 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.IntegerNarrowing
+@[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
+  result.plan.toUInt32
+@[export kswiftk_scalar_0d8662100e79fff0_compute]
+def scalar (operation : UInt8) (resultKind : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.IntegerNarrowing.run { operation := operation, resultKind := resultKind })} from by
+    unfold ParserProofs.Runtime.IntegerNarrowing.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.IntegerNarrowing
+namespace ParserProofs.Runtime.JVMNumericConversion
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMNumericConversion.Result) : UInt64 :=
+  result.plan.toUInt64
+@[export kswiftk_scalar_058966ac12a1be76_compute]
+def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.JVMNumericConversion.run { sourceTag := sourceTag, targetTag := targetTag })} from by
+    unfold ParserProofs.Runtime.JVMNumericConversion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMNarrowingOpcode
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
+  result.opcode.toUInt16
+@[export kswiftk_scalar_f420f4945be3ca8a_compute]
+def scalar (tag : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMNarrowingOpcode.run { tag := tag })} from by
+    unfold ParserProofs.Runtime.JVMNarrowingOpcode.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMNarrowingOpcode

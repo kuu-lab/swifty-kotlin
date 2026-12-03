@@ -67,7 +67,6 @@ extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t 
 extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_IntegerNarrowingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_gcframe_exit_compute(size_t context, uint64_t input_count, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
@@ -160,9 +159,6 @@ extern lean_object *kswiftk_lean_suspend_argument_reshape_compute(size_t context
 extern lean_object *initialize_ParserProofs_Runtime_VerificationTypeTagFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_verification_type_tag_compute(size_t context, uint64_t input_count,
                                                                lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_JVMNumericConversionFFI(uint8_t builtin, lean_object *world);
-extern uint32_t kswiftk_lean_jvm_numeric_conversion(uint8_t source, uint8_t target);
-extern uint8_t kswiftk_lean_jvm_narrowing_opcode(uint8_t kind);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassCarrierFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_value_class_carrier_compute(size_t context, uint64_t input_count,
                                                              lean_object *world);
@@ -474,12 +470,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *numeric_conversion_result = initialize_ParserProofs_Runtime_JVMNumericConversionFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(numeric_conversion_result);
-    lean_dec_ref(numeric_conversion_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *value_class_carrier_result = initialize_ParserProofs_Runtime_ValueClassCarrierFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(value_class_carrier_result);
     lean_dec_ref(value_class_carrier_result);
@@ -618,23 +608,12 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *integer_narrowing_result = initialize_ParserProofs_Runtime_IntegerNarrowingFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(integer_narrowing_result);
-    lean_dec_ref(integer_narrowing_result);
     // Feature bridges in Bridge/*.c rely on this generated pass instead of a block above.
     if (ok) {
         ok = kswiftk_lean_bridge_initialize_runtime_modules();
     }
     lean_io_mark_end_initialization();
     return ok;
-}
-
-uint32_t kswiftk_lean_parser_jvm_numeric_conversion(uint8_t source, uint8_t target) {
-    return prepare_thread() ? kswiftk_lean_jvm_numeric_conversion(source, target) : UINT32_MAX;
-}
-
-uint8_t kswiftk_lean_parser_jvm_narrowing_opcode(uint8_t kind) {
-    return prepare_thread() ? kswiftk_lean_jvm_narrowing_opcode(kind) : UINT8_MAX;
 }
 
 // Status: 0 = no value, 1 = value written, 2 = Lean thread unavailable.

@@ -1,10 +1,18 @@
+/-
+Record-shaped integer narrowing plan for the generated scalar binding.
+-/
 import ParserProofs.IntegerNarrowing
 
-set_option warningAsError true
-
-namespace ParserProofs.Runtime.IntegerNarrowingFFI
+namespace ParserProofs.Runtime.IntegerNarrowing
 
 open ParserProofs.IntegerNarrowing
+
+structure Input where
+  operation : UInt8
+  resultKind : UInt8
+
+structure Result where
+  plan : UInt16
 
 private def decodeOperation : UInt8 → Operation
   | 1 => .add
@@ -45,10 +53,8 @@ private def wrapperTag : Option Wrapper → UInt16
   | some .intToUShort => 4
   | some .intToChar => 5
 
--- Low byte: shift replacement. High byte: result wrapper. Zero keeps the call.
-@[export kswiftk_lean_parser_integer_narrowing_plan]
-def packedPlan (operation resultKind : UInt8) : UInt16 :=
-  let plan := selectPlan (decodeOperation operation) (decodeResultKind resultKind)
-  shiftTag plan.shift ||| (wrapperTag plan.wrapper <<< 8)
+def run (input : Input) : Result :=
+  let plan := selectPlan (decodeOperation input.operation) (decodeResultKind input.resultKind)
+  ⟨shiftTag plan.shift ||| (wrapperTag plan.wrapper <<< 8)⟩
 
-end ParserProofs.Runtime.IntegerNarrowingFFI
+end ParserProofs.Runtime.IntegerNarrowing

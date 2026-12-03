@@ -1,8 +1,18 @@
+/-
+Record-shaped JVM numeric conversion plan for the generated scalar binding.
+-/
 import ParserProofs.JVMNumericConversion
 
-namespace ParserProofs.Runtime.JVMNumericConversionFFI
+namespace ParserProofs.Runtime.JVMNumericConversion
 
 open ParserProofs.JVMNumericConversion
+
+structure Input where
+  sourceTag : UInt8
+  targetTag : UInt8
+
+structure Result where
+  plan : UInt32
 
 def decodeKind : UInt8 → Option Kind
   | 0 => some .int
@@ -30,19 +40,13 @@ def stepByte : Step → UInt8
   | .doubleToUInt => 6
   | .doubleToULong => 7
 
-@[export kswiftk_lean_jvm_numeric_conversion]
-def encodePlan (sourceTag targetTag : UInt8) : UInt32 :=
-  match decodeKind sourceTag, decodeKind targetTag with
+def run (input : Input) : Result :=
+  match decodeKind input.sourceTag, decodeKind input.targetTag with
   | some source, some target =>
     let result := plan source target
-    -- The low byte is the success flag. Steps follow in emission order, with zero padding.
     let steps : UInt32 := result.steps.foldr
       (fun step (rest : UInt32) => (rest <<< (8 : UInt32)) ||| (stepByte step).toUInt32) 0
-    (steps <<< (8 : UInt32)) ||| (if result.supported then (1 : UInt32) else 0)
-  | _, _ => 0xFFFFFFFF
+    ⟨(steps <<< (8 : UInt32)) ||| (if result.supported then (1 : UInt32) else 0)⟩
+  | _, _ => ⟨0xFFFFFFFF⟩
 
-@[export kswiftk_lean_jvm_narrowing_opcode]
-def encodeNarrowing (tag : UInt8) : UInt8 :=
-  ((decodeKind tag).bind narrowing |>.map Opcode.byte).getD 0
-
-end ParserProofs.Runtime.JVMNumericConversionFFI
+end ParserProofs.Runtime.JVMNumericConversion
