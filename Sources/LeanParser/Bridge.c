@@ -135,9 +135,6 @@ extern lean_object *kswiftk_lean_leb128_unsigned_compute(size_t context, uint64_
                                                         lean_object *world);
 extern lean_object *kswiftk_lean_leb128_signed_compute(size_t context, uint64_t bits,
                                                       lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_control_flow_blocks_compute(size_t context, uint64_t input_count,
-                                                             lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineReachabilityFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_reachability_compute(size_t context, uint64_t input_count,
                                                                lean_object *world);
@@ -416,12 +413,6 @@ int kswiftk_lean_parser_init(void) {
     lean_object *mutf8_result = initialize_ParserProofs_Runtime_JVMModifiedUTF8FFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(mutf8_result);
     lean_dec_ref(mutf8_result);
-    if (!ok) {
-        return 0;
-    }
-    lean_object *control_flow_result = initialize_ParserProofs_Runtime_ControlFlowBlocksFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(control_flow_result);
-    lean_dec_ref(control_flow_result);
     if (!ok) {
         return 0;
     }
@@ -1149,11 +1140,6 @@ static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_
 uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
                                            size_t capacity, kswiftk_lean_word_plan_compute compute) {
     return run_word_plan(input, input_count, output, capacity, compute);
-}
-
-uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,
-                                                 uint64_t *output, size_t capacity) {
-    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_control_flow_blocks_compute);
 }
 
 uint64_t kswiftk_lean_parser_coroutine_reachability(const uint64_t *input, size_t input_count,

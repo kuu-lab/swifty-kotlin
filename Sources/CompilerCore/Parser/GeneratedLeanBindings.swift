@@ -779,6 +779,44 @@ extension LambdaParamSegmentInput: LeanScanRequest {
         LambdaParamSegmentResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ControlFlowBlocksInput: Equatable {
+    let words: [UInt64]
+}
+struct ControlFlowBlocksResult: Equatable {
+    let output: [UInt64]
+}
+extension ControlFlowBlocksInput: LeanScanRequest {
+    static let key: UInt64 = 12643035627050710322
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ControlFlowBlocksResult {
+        ControlFlowBlocksResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct KlibIrIndexInput: Equatable {
+    let words: [UInt64]
+}
+struct KlibIrIndexResult: Equatable {
+    let output: [UInt64]
+}
+extension KlibIrIndexInput: LeanScanRequest {
+    static let key: UInt64 = 8072820372479788234
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibIrIndexResult {
+        KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -197,7 +197,6 @@ enum LeanParser {
         let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
         let decodeModifiedUTF8: DecodeModifiedUTF8
-        let controlFlowBlocks: WordPlan
         let coroutineReachability: WordPlan
         let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
@@ -556,7 +555,6 @@ enum LeanParser {
                   let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
-                  let controlFlowBlocks = dlsym(handle, "kswiftk_lean_parser_control_flow_blocks"),
                   let coroutineReachability = dlsym(handle, "kswiftk_lean_parser_coroutine_reachability"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
@@ -632,7 +630,6 @@ enum LeanParser {
                 finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
-                controlFlowBlocks: unsafeBitCast(controlFlowBlocks, to: WordPlan.self),
                 coroutineReachability: unsafeBitCast(coroutineReachability, to: WordPlan.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
@@ -967,19 +964,11 @@ enum LeanParser {
     }
 
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
-        guard let bindings, let instructionWord = input.first,
+        guard let instructionWord = input.first,
               let instructionCount = Int(exactly: instructionWord),
-              instructionCount <= (Int.max - 2) / 5,
               input.count == 1 + instructionCount * 2
         else { return nil }
-        var output = Array(repeating: UInt64.max, count: 2 + instructionCount * 5)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.controlFlowBlocks(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        return runScan(ControlFlowBlocksInput(words: input))?.output
     }
 
     static func coroutineReachableBlockOrder(_ successors: [[Int]]) -> [Int]? {

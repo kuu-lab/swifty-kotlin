@@ -43,6 +43,8 @@ import ParserProofs.Runtime.LambdaBodyRanges
 import ParserProofs.Runtime.LambdaDestructuringClose
 import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
+import ParserProofs.Runtime.ControlFlowBlocks
+import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -119,3 +121,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LambdaDestructuringClose.run
 #describe word ParserProofs.Runtime.LambdaDestructuring.run
 #describe word ParserProofs.Runtime.LambdaParamSegment.run
+#describe word ParserProofs.Runtime.ControlFlowBlocks.run
+#describe word ParserProofs.Runtime.KlibIrIndex.run
