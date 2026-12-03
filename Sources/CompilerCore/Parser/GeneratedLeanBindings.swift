@@ -446,6 +446,46 @@ extension SpillSlotLayoutInput: LeanScanRequest {
         SpillSlotLayoutResult(valid: UInt8(words[start + 0]), slots: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct LoopExitInitializationInput: Equatable {
+    let words: [UInt64]
+}
+struct LoopExitInitializationResult: Equatable {
+    let confirmed: UInt8
+    let valid: UInt8
+}
+extension LoopExitInitializationInput: LeanScanRequest {
+    static let key: UInt64 = 8348370860810269784
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LoopExitInitializationResult {
+        LoopExitInitializationResult(confirmed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct ExceptionGuardInput: Equatable {
+    let words: [UInt64]
+}
+struct ExceptionGuardResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension ExceptionGuardInput: LeanScanRequest {
+    static let key: UInt64 = 10823673108182649471
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExceptionGuardResult {
+        ExceptionGuardResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -5,8 +5,9 @@ public enum LeanLoopExitInitializationPlanner {
     /// `exitEvidence` carries, per reachable exit, whether the variable is
     /// present with the same symbol and initialized on that exit.
     public static func confirmed(exitEvidence: [Bool]) -> Bool {
-        if let verdict = LeanParser.loopExitInitialization(flags: exitEvidence.map { $0 ? 1 : 0 }) {
-            return verdict == 1
+        let words = [UInt64(exitEvidence.count)] + exitEvidence.map { $0 ? 1 : UInt64(0) }
+        if let result = LeanParser.runScan(LoopExitInitializationInput(words: words)), result.valid != 0 {
+            return result.confirmed != 0
         }
         return fallback(exitEvidence: exitEvidence)
     }
