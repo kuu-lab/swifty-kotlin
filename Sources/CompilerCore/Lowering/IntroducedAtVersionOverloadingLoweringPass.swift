@@ -161,6 +161,32 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         }
         versions.sort()
 
+        let leanParameters = (0 ..< parameterCount).map { index in
+            (
+                versionRank: versionByIndex[index].flatMap { versions.firstIndex(of: $0) },
+                hasDefault: signature.valueParameterHasDefaultValues.indices.contains(index)
+                    && signature.valueParameterHasDefaultValues[index],
+                isVararg: signature.valueParameterIsVararg.indices.contains(index)
+                    && signature.valueParameterIsVararg[index]
+            )
+        }
+        let hasJvmOverloads = symbols.annotations(for: function.symbol).contains(where: {
+            KnownCompilerAnnotation.jvmOverloads.matches($0.annotationFQName)
+        })
+        if let leanPlans = LeanParser.introducedAtOverloadPlans(
+            parameters: leanParameters,
+            versionCount: versions.count,
+            hasJvmOverloads: hasJvmOverloads
+        ) {
+            let plans = leanPlans.map {
+                OverloadPlan(
+                    valueParameterIndices: $0.indices,
+                    preservesDefaultValues: $0.preservesDefaultValues
+                )
+            }
+            return plans.isEmpty ? nil : plans
+        }
+
         var thresholds: [ComparableVersion?] = [nil]
         thresholds.append(contentsOf: versions.dropLast().map(Optional.some))
 
@@ -185,9 +211,7 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
             plans.append(OverloadPlan(valueParameterIndices: retainedIndices, preservesDefaultValues: true))
         }
 
-        if symbols.annotations(for: function.symbol).contains(where: {
-            KnownCompilerAnnotation.jvmOverloads.matches($0.annotationFQName)
-        }) {
+        if hasJvmOverloads {
             plans.append(contentsOf: jvmOverloadPlans(for: signature))
         }
 

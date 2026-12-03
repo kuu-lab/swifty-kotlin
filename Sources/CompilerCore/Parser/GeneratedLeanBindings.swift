@@ -1502,6 +1502,37 @@ extension MangledTypeParameterIDsInput: LeanScanRequest {
         MangledTypeParameterIDsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JvmOverloadsPlanInput: Equatable {
+    let bytes: [UInt8]
+    let parameterCount: UInt64
+}
+struct JvmOverloadsPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension JvmOverloadsPlanInput: LeanScanRequest {
+    static let key: UInt64 = 10089655275913813761
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.parameterCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JvmOverloadsPlanResult {
+        JvmOverloadsPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct MetroQualifierKeyInput: Equatable {
     let bytes: [UInt8]
 }
@@ -1531,495 +1562,17 @@ extension MetroQualifierKeyInput: LeanScanRequest {
         MetroQualifierKeyResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
-struct BlockCommentScanInput: Equatable {
+struct IntroducedAtPlansInput: Equatable {
     let bytes: [UInt8]
-}
-struct BlockCommentScanResult: Equatable {
-    let terminated: Bool
-    let consumed: UInt64
-}
-extension BlockCommentScanInput: LeanScanRequest {
-    static let key: UInt64 = 2955394942127453546
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BlockCommentScanResult {
-        BlockCommentScanResult(terminated: words[start + 0] == 1, consumed: words[start + 1])
-    }
-}
-struct DoBodyScanInput: Equatable {
-    let tokens: [UInt64]
-}
-struct DoBodyScanResult: Equatable {
-    let consumed: UInt64
-}
-extension DoBodyScanInput: LeanScanRequest {
-    static let key: UInt64 = 10114066583875911189
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DoBodyScanResult {
-        DoBodyScanResult(consumed: words[start + 0])
-    }
-}
-struct StringBodyScanInput: Equatable {
-    let bytes: [UInt64]
-}
-struct StringBodyScanResult: Equatable {
-    let terminated: Bool
-    let consumed: UInt64
-    let events: [UInt64]
-}
-extension StringBodyScanInput: LeanScanRequest {
-    static let key: UInt64 = 16461947436670302454
-    static let outputWidth = 3
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        words.append(contentsOf: self.bytes)
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StringBodyScanResult {
-        StringBodyScanResult(terminated: words[start + 0] == 1, consumed: words[start + 1], events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
-    }
-}
-struct RawStringQuoteRunInput: Equatable {
-    let length: UInt64
-}
-struct RawStringQuoteRunResult: Equatable {
-    let bodyEnd: UInt64
-}
-extension RawStringQuoteRunInput: LeanWordRequest {
-    static let key: UInt64 = 8008259891665985044
-    static let inputWidth = 1
-    static let outputWidth = 1
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.length)
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> RawStringQuoteRunResult {
-        RawStringQuoteRunResult(bodyEnd: words[start + 0])
-    }
-}
-struct TailScanInput: Equatable {
-    let mode: UInt64
-    let tokenBits: UInt64
-    let nextTokenBits: UInt64
-    let stateBits: UInt64
-    let oracleBits: UInt64
-}
-struct TailScanResult: Equatable {
-    let encoded: UInt64
-}
-extension TailScanInput: LeanWordRequest {
-    static let key: UInt64 = 17182349986404703039
-    static let inputWidth = 5
-    static let outputWidth = 1
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.mode)
-        words[start + 1] = UInt64(self.tokenBits)
-        words[start + 2] = UInt64(self.nextTokenBits)
-        words[start + 3] = UInt64(self.stateBits)
-        words[start + 4] = UInt64(self.oracleBits)
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> TailScanResult {
-        TailScanResult(encoded: words[start + 0])
-    }
-}
-struct StatementRangesInput: Equatable {
-    let tokens: [UInt64]
-}
-struct StatementRangesResult: Equatable {
-    let ranges: [UInt64]
-}
-extension StatementRangesInput: LeanScanRequest {
-    static let key: UInt64 = 16044527581573763000
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 0 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StatementRangesResult {
-        StatementRangesResult(ranges: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
-    }
-}
-struct StatementKindInput: Equatable {
-    let children: [UInt64]
-    let leadClass: UInt64
-}
-struct StatementKindResult: Equatable {
-    let encoded: UInt64
-}
-extension StatementKindInput: LeanScanRequest {
-    static let key: UInt64 = 3599184528723130398
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(children.count)]
-        words.append(contentsOf: self.children)
-        words.append(UInt64(self.leadClass))
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StatementKindResult {
-        StatementKindResult(encoded: words[start + 0])
-    }
-}
-struct CRC32Input: Equatable {
-    let bytes: [UInt8]
-}
-struct CRC32Result: Equatable {
-    let checksum: UInt64
-}
-extension CRC32Input: LeanScanRequest {
-    static let key: UInt64 = 7839061364571434028
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CRC32Result {
-        CRC32Result(checksum: words[start + 0])
-    }
-}
-struct ManifestWrapInput: Equatable {
-    let bytes: [UInt64]
-    let hasMain: UInt64
-}
-struct ManifestWrapResult: Equatable {
-    let manifest: [UInt64]
-}
-extension ManifestWrapInput: LeanScanRequest {
-    static let key: UInt64 = 5040675871388700524
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        words.append(contentsOf: self.bytes)
-        words.append(UInt64(self.hasMain))
-        return words
-    }
-    static var fixedOutputWidth: Int { 0 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ManifestWrapResult {
-        ManifestWrapResult(manifest: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
-    }
-}
-struct InnermostExprInput: Equatable {
-    let entries: [UInt64]
-    let offset: UInt64
-}
-struct InnermostExprResult: Equatable {
-    let status: UInt64
-    let exprID: UInt64
-}
-extension InnermostExprInput: LeanScanRequest {
-    static let key: UInt64 = 1555798876263869849
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(entries.count)]
-        words.append(contentsOf: self.entries)
-        words.append(UInt64(self.offset))
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InnermostExprResult {
-        InnermostExprResult(status: words[start + 0], exprID: words[start + 1])
-    }
-}
-struct PostfixDispatchInput: Equatable {
-    let current: UInt64
-    let next: UInt64
-    let third: UInt64
-}
-struct PostfixDispatchResult: Equatable {
-    let action: UInt64
-    let suffixStart: UInt64
-}
-extension PostfixDispatchInput: LeanWordRequest {
-    static let key: UInt64 = 4525367945330180129
-    static let inputWidth = 3
-    static let outputWidth = 2
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.current)
-        words[start + 1] = UInt64(self.next)
-        words[start + 2] = UInt64(self.third)
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> PostfixDispatchResult {
-        PostfixDispatchResult(action: words[start + 0], suffixStart: words[start + 1])
-    }
-}
-struct PrefixUnaryDispatchInput: Equatable {
-    let current: UInt64
-    let next: UInt64
-}
-struct PrefixUnaryDispatchResult: Equatable {
-    let action: UInt64
-}
-extension PrefixUnaryDispatchInput: LeanWordRequest {
-    static let key: UInt64 = 12134759912211725400
-    static let inputWidth = 2
-    static let outputWidth = 1
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.current)
-        words[start + 1] = UInt64(self.next)
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> PrefixUnaryDispatchResult {
-        PrefixUnaryDispatchResult(action: words[start + 0])
-    }
-}
-struct AnonymousFunctionStartInput: Equatable {
-    let tokens: [UInt64]
-}
-struct AnonymousFunctionStartResult: Equatable {
-    let accepted: Bool
-}
-extension AnonymousFunctionStartInput: LeanScanRequest {
-    static let key: UInt64 = 1895075383454800444
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnonymousFunctionStartResult {
-        AnonymousFunctionStartResult(accepted: words[start + 0] == 1)
-    }
-}
-struct ForHeaderBoundaryInput: Equatable {
-    let tokens: [UInt64]
-}
-struct ForHeaderBoundaryResult: Equatable {
-    let stopCode: UInt64
-    let stopOffset: UInt64
-    let commas: [UInt64]
-}
-extension ForHeaderBoundaryInput: LeanScanRequest {
-    static let key: UInt64 = 4653884612121239021
-    static let outputWidth = 3
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ForHeaderBoundaryResult {
-        ForHeaderBoundaryResult(stopCode: words[start + 0], stopOffset: words[start + 1], commas: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
-    }
-}
-struct FunctionTypeCallableReceiverInput: Equatable {
-    let tokens: [UInt64]
-}
-struct FunctionTypeCallableReceiverResult: Equatable {
-    let matched: Bool
-    let closeIndex: UInt64
-}
-extension FunctionTypeCallableReceiverInput: LeanScanRequest {
-    static let key: UInt64 = 14177750914958309874
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FunctionTypeCallableReceiverResult {
-        FunctionTypeCallableReceiverResult(matched: words[start + 0] == 1, closeIndex: words[start + 1])
-    }
-}
-struct CatchParameterInput: Equatable {
-    let tokens: [UInt64]
-    let annotationWidth: UInt64
-    let typeWidth: UInt64
-    let typeSuccess: UInt64
-}
-struct CatchParameterResult: Equatable {
-    let hasOpenParen: Bool
-    let namePresent: Bool
-    let colonPresent: Bool
-    let diagDeclare: Bool
-    let diagExpectColon: Bool
-    let diagExpectType: Bool
-    let diagExpectClose: Bool
-    let consumed: UInt64
-}
-extension CatchParameterInput: LeanScanRequest {
-    static let key: UInt64 = 5884842517625818279
-    static let outputWidth = 8
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        words.append(UInt64(self.annotationWidth))
-        words.append(UInt64(self.typeWidth))
-        words.append(UInt64(self.typeSuccess))
-        return words
-    }
-    static var fixedOutputWidth: Int { 8 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CatchParameterResult {
-        CatchParameterResult(hasOpenParen: words[start + 0] == 1, namePresent: words[start + 1] == 1, colonPresent: words[start + 2] == 1, diagDeclare: words[start + 3] == 1, diagExpectColon: words[start + 4] == 1, diagExpectType: words[start + 5] == 1, diagExpectClose: words[start + 6] == 1, consumed: words[start + 7])
-    }
-}
-struct ExplicitTypeArgsScanInput: Equatable {
-    let tokens: [UInt64]
-}
-struct ExplicitTypeArgsScanResult: Equatable {
-    let status: UInt64
-    let consumed: UInt64
-    let positions: [UInt64]
-}
-extension ExplicitTypeArgsScanInput: LeanScanRequest {
-    static let key: UInt64 = 12242028661670786765
-    static let outputWidth = 3
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(tokens.count)]
-        words.append(contentsOf: self.tokens)
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExplicitTypeArgsScanResult {
-        ExplicitTypeArgsScanResult(status: words[start + 0], consumed: words[start + 1], positions: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
-    }
-}
-struct KlibFunctionTypeShapeInput: Equatable {
-    let units: [UInt64]
-}
-struct KlibFunctionTypeShapeResult: Equatable {
-    let status: UInt64
-    let arity: UInt64
-    let isSuspend: UInt64
-}
-extension KlibFunctionTypeShapeInput: LeanScanRequest {
-    static let key: UInt64 = 7954474842283596035
-    static let outputWidth = 3
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(units.count)]
-        words.append(contentsOf: self.units)
-        return words
-    }
-    static var fixedOutputWidth: Int { 3 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibFunctionTypeShapeResult {
-        KlibFunctionTypeShapeResult(status: words[start + 0], arity: words[start + 1], isSuspend: words[start + 2])
-    }
-}
-struct KlibWobblyTF8Input: Equatable {
-    let bytes: [UInt64]
-}
-struct KlibWobblyTF8Result: Equatable {
-    let status: UInt64
-    let units: [UInt64]
-}
-extension KlibWobblyTF8Input: LeanScanRequest {
-    static let key: UInt64 = 7495898853030068315
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        words.append(contentsOf: self.bytes)
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibWobblyTF8Result {
-        KlibWobblyTF8Result(status: words[start + 0], units: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
-    }
-}
-struct ContinuationBoundaryInput: Equatable {
-    let prevClasses: [UInt64]
-    let nextFirst: UInt64
-    let nextSecond: UInt64
-    let oracle: UInt64
-}
-struct ContinuationBoundaryResult: Equatable {
-    let decision: Bool
-}
-extension ContinuationBoundaryInput: LeanScanRequest {
-    static let key: UInt64 = 8027504259269846367
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(prevClasses.count)]
-        words.append(contentsOf: self.prevClasses)
-        words.append(UInt64(self.nextFirst))
-        words.append(UInt64(self.nextSecond))
-        words.append(UInt64(self.oracle))
-        return words
-    }
-    static var fixedOutputWidth: Int { 1 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ContinuationBoundaryResult {
-        ContinuationBoundaryResult(decision: words[start + 0] == 1)
-    }
-}
-struct JSONRPCFrameInput: Equatable {
-    let bytes: [UInt8]
-    let maxBody: UInt64
-    let maxHeader: UInt64
-}
-struct JSONRPCFrameResult: Equatable {
-    let action: UInt64
-    let first: UInt64
-    let second: UInt64
-    let third: UInt64
-}
-extension JSONRPCFrameInput: LeanScanRequest {
-    static let key: UInt64 = 17526751765135361781
-    static let outputWidth = 4
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        words.append(UInt64(self.maxBody))
-        words.append(UInt64(self.maxHeader))
-        return words
-    }
-    static var fixedOutputWidth: Int { 4 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JSONRPCFrameResult {
-        JSONRPCFrameResult(action: words[start + 0], first: words[start + 1], second: words[start + 2], third: words[start + 3])
-    }
-}
-struct LayoutKeySlotsInput: Equatable {
-    let bytes: [UInt8]
-    let separator: UInt64
-}
-struct LayoutKeySlotsResult: Equatable {
+    let parameterCount: UInt64
+    let versionCount: UInt64
+    let hasJvmOverloads: UInt64
+}
+struct IntroducedAtPlansResult: Equatable {
     let words: [UInt64]
 }
-extension LayoutKeySlotsInput: LeanScanRequest {
-    static let key: UInt64 = 341371741530639762
+extension IntroducedAtPlansInput: LeanScanRequest {
+    static let key: UInt64 = 17369894736282960507
     static let outputWidth = 1
     func encodeWords() -> [UInt64] {
         var words: [UInt64] = [UInt64(bytes.count)]
@@ -2034,12 +1587,14 @@ extension LayoutKeySlotsInput: LeanScanRequest {
             }
             words.append(word)
         }
-        words.append(UInt64(self.separator))
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.versionCount))
+        words.append(UInt64(self.hasJvmOverloads))
         return words
     }
     static var fixedOutputWidth: Int { 0 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LayoutKeySlotsResult {
-        LayoutKeySlotsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IntroducedAtPlansResult {
+        IntroducedAtPlansResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
 struct CaptureVarianceScalar: Sendable {

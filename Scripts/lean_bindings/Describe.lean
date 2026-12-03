@@ -86,29 +86,31 @@ import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.MangledTypeParameterIDs
+import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
-import ParserProofs.Runtime.BlockCommentScan
-import ParserProofs.Runtime.DoBodyScan
-import ParserProofs.Runtime.StringBodyScan
-import ParserProofs.Runtime.RawStringQuoteRun
-import ParserProofs.Runtime.TailScan
-import ParserProofs.Runtime.StatementRanges
-import ParserProofs.Runtime.StatementKind
-import ParserProofs.Runtime.CRC32
-import ParserProofs.Runtime.ManifestWrap
-import ParserProofs.Runtime.InnermostExpr
-import ParserProofs.Runtime.PostfixDispatch
-import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.AnonymousFunctionStart
+import ParserProofs.Runtime.BlockCommentScan
+import ParserProofs.Runtime.CRC32
+import ParserProofs.Runtime.CatchParameter
+import ParserProofs.Runtime.ContinuationBoundary
+import ParserProofs.Runtime.DoBodyScan
+import ParserProofs.Runtime.ExplicitTypeArgsScan
 import ParserProofs.Runtime.ForHeaderBoundary
 import ParserProofs.Runtime.FunctionTypeCallableReceiver
-import ParserProofs.Runtime.CatchParameter
-import ParserProofs.Runtime.ExplicitTypeArgsScan
+import ParserProofs.Runtime.InnermostExpr
+import ParserProofs.Runtime.JSONRPCFrame
 import ParserProofs.Runtime.KlibFunctionTypeShape
 import ParserProofs.Runtime.KlibWobblyTF8
-import ParserProofs.Runtime.ContinuationBoundary
-import ParserProofs.Runtime.JSONRPCFrame
 import ParserProofs.Runtime.LayoutKeySlots
+import ParserProofs.Runtime.ManifestWrap
+import ParserProofs.Runtime.PostfixDispatch
+import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.RawStringQuoteRun
+import ParserProofs.Runtime.StatementKind
+import ParserProofs.Runtime.StatementRanges
+import ParserProofs.Runtime.StringBodyScan
+import ParserProofs.Runtime.TailScan
 
 open Lean Meta Elab Command
 
@@ -224,27 +226,29 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineBodyScan.run
 #describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
+#describe word ParserProofs.Runtime.JvmOverloadsPlan.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
+#describe word ParserProofs.Runtime.IntroducedAtPlans.run
 
-#describe word ParserProofs.Runtime.BlockCommentScan.run
-#describe word ParserProofs.Runtime.DoBodyScan.run
-#describe word ParserProofs.Runtime.StringBodyScan.run
-#describe word ParserProofs.Runtime.RawStringQuoteRun.run
-#describe word ParserProofs.Runtime.TailScan.run
-#describe word ParserProofs.Runtime.StatementRanges.run
-#describe word ParserProofs.Runtime.StatementKind.run
-#describe word ParserProofs.Runtime.CRC32.run
-#describe word ParserProofs.Runtime.ManifestWrap.run
-#describe word ParserProofs.Runtime.InnermostExpr.run
-#describe word ParserProofs.Runtime.PostfixDispatch.run
-#describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
 #describe word ParserProofs.Runtime.AnonymousFunctionStart.run
+#describe word ParserProofs.Runtime.BlockCommentScan.run
+#describe word ParserProofs.Runtime.CRC32.run
+#describe word ParserProofs.Runtime.CatchParameter.run
+#describe word ParserProofs.Runtime.ContinuationBoundary.run
+#describe word ParserProofs.Runtime.DoBodyScan.run
+#describe word ParserProofs.Runtime.ExplicitTypeArgsScan.run
 #describe word ParserProofs.Runtime.ForHeaderBoundary.run
 #describe word ParserProofs.Runtime.FunctionTypeCallableReceiver.run
-#describe word ParserProofs.Runtime.CatchParameter.run
-#describe word ParserProofs.Runtime.ExplicitTypeArgsScan.run
+#describe word ParserProofs.Runtime.InnermostExpr.run
+#describe word ParserProofs.Runtime.JSONRPCFrame.run
 #describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
 #describe word ParserProofs.Runtime.KlibWobblyTF8.run
-#describe word ParserProofs.Runtime.ContinuationBoundary.run
-#describe word ParserProofs.Runtime.JSONRPCFrame.run
 #describe word ParserProofs.Runtime.LayoutKeySlots.run
+#describe word ParserProofs.Runtime.ManifestWrap.run
+#describe word ParserProofs.Runtime.PostfixDispatch.run
+#describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
+#describe word ParserProofs.Runtime.RawStringQuoteRun.run
+#describe word ParserProofs.Runtime.StatementKind.run
+#describe word ParserProofs.Runtime.StatementRanges.run
+#describe word ParserProofs.Runtime.StringBodyScan.run
+#describe word ParserProofs.Runtime.TailScan.run

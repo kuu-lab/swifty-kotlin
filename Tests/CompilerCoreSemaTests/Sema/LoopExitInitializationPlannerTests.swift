@@ -38,3 +38,9 @@ struct LoopExitInitializationPlannerTests {
     }
 
 }
+
+private extension LeanLoopExitInitializationPlanner {
+    static func fallback(exitEvidence: [Bool]) -> Bool {
+        exitEvidence.allSatisfy { $0 }
+    }
+}
