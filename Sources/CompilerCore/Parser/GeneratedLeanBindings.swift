@@ -586,6 +586,69 @@ extension KIRLabelVerificationInput: LeanScanRequest {
         KIRLabelVerificationResult(valid: UInt8(words[start + 0]), failures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct ProtoVarintInput: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoVarintResult: Equatable {
+    let outcome: UInt8
+    let consumed: UInt64
+    let value: UInt64
+}
+extension ProtoVarintInput: LeanScanRequest {
+    static let key: UInt64 = 4512014057383992475
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoVarintResult {
+        ProtoVarintResult(outcome: UInt8(words[start + 0]), consumed: words[start + 1], value: words[start + 2])
+    }
+}
+struct IntegerLiteralInput: Equatable {
+    let bytes: [UInt8]
+    let kind: UInt8
+}
+struct IntegerLiteralResult: Equatable {
+    let outcome: UInt8
+    let bits: UInt64
+}
+extension IntegerLiteralInput: LeanScanRequest {
+    static let key: UInt64 = 17311552618003623356
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.kind))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IntegerLiteralResult {
+        IntegerLiteralResult(outcome: UInt8(words[start + 0]), bits: words[start + 1])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

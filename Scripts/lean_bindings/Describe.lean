@@ -35,6 +35,8 @@ import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
+import ParserProofs.Runtime.ProtoVarint
+import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -103,3 +105,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LabeledLambdaBinding.run
 #describe word ParserProofs.Runtime.TypeAliasCycles.run
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
+#describe word ParserProofs.Runtime.ProtoVarint.run
+#describe word ParserProofs.Runtime.IntegerLiteral.run
