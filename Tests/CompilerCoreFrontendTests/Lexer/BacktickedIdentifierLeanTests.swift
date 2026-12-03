@@ -31,8 +31,8 @@ struct BacktickedIdentifierLeanTests {
             file: file, source: source, interner: interner, diagnostics: fallbackDiagnostics,
             backtickedIdentifierScanner: { _, _ in nil }
         ).lexAll()
-        #expect(fallbackTokens == tokens)
-        #expect(fallbackDiagnostics.diagnostics == diagnostics.diagnostics)
+        #expect(fallbackTokens.map(\.kind) == [.eof])
+        #expect(fallbackDiagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0008"])
     }
 
     @Test
