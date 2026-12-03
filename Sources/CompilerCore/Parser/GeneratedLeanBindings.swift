@@ -876,6 +876,123 @@ struct BinaryRightAssociativeInput: Equatable {
 struct BinaryRightAssociativeResult: Equatable {
     let rightAssociative: UInt8
 }
+struct JVMBranchPatchInput: Equatable {
+    let codeSize: UInt64
+    let opcodePC: UInt64
+    let targetPC: UInt64
+    let wide: UInt8
+}
+struct JVMBranchPatchResult: Equatable {
+    let operand: UInt64
+}
+extension JVMBranchPatchInput: LeanWordRequest {
+    static let key: UInt64 = 12930696519606037797
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.codeSize)
+        words[start + 1] = UInt64(self.opcodePC)
+        words[start + 2] = UInt64(self.targetPC)
+        words[start + 3] = UInt64(self.wide)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMBranchPatchResult {
+        JVMBranchPatchResult(operand: words[start + 0])
+    }
+}
+struct ThrownChannelPlanInput: Equatable {
+    let hasSlot: UInt8
+    let hasResult: UInt8
+    let hasCopyTarget: UInt8
+}
+struct ThrownChannelPlanResult: Equatable {
+    let planCode: UInt8
+}
+struct ProjectionCompositionInput: Equatable {
+    let unused: UInt8
+}
+struct ProjectionCompositionResult: Equatable {
+    let table: UInt64
+}
+extension ProjectionCompositionInput: LeanWordRequest {
+    static let key: UInt64 = 182606473874823794
+    static let inputWidth = 1
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.unused)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ProjectionCompositionResult {
+        ProjectionCompositionResult(table: words[start + 0])
+    }
+}
+struct IndexedAccessControlInput: Equatable {
+    let stage: UInt8
+    let atClose: UInt8
+    let atComma: UInt8
+    let parseSucceeded: UInt8
+    let hasIndices: UInt8
+}
+struct IndexedAccessControlResult: Equatable {
+    let packed: UInt64
+}
+extension IndexedAccessControlInput: LeanWordRequest {
+    static let key: UInt64 = 12334117907138675854
+    static let inputWidth = 5
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.stage)
+        words[start + 1] = UInt64(self.atClose)
+        words[start + 2] = UInt64(self.atComma)
+        words[start + 3] = UInt64(self.parseSucceeded)
+        words[start + 4] = UInt64(self.hasIndices)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> IndexedAccessControlResult {
+        IndexedAccessControlResult(packed: words[start + 0])
+    }
+}
+struct DeclarationVisibilityPlanInput: Equatable {
+    let mask: UInt8
+}
+struct DeclarationVisibilityPlanResult: Equatable {
+    let packed: UInt64
+}
+extension DeclarationVisibilityPlanInput: LeanWordRequest {
+    static let key: UInt64 = 17721492685737159837
+    static let inputWidth = 1
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.mask)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DeclarationVisibilityPlanResult {
+        DeclarationVisibilityPlanResult(packed: words[start + 0])
+    }
+}
+struct AccessorVisibilityInput: Equatable {
+    let property: UInt8
+    let getter: UInt8
+    let setter: UInt8
+}
+struct AccessorVisibilityResult: Equatable {
+    let violations: UInt8
+}
+struct TemplateScalarWidthInput: Equatable {
+    let scalar: UInt32
+    let isStart: UInt8
+}
+struct TemplateScalarWidthResult: Equatable {
+    let width: UInt64
+}
+extension TemplateScalarWidthInput: LeanWordRequest {
+    static let key: UInt64 = 15562696975092914348
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.scalar)
+        words[start + 1] = UInt64(self.isStart)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> TemplateScalarWidthResult {
+        TemplateScalarWidthResult(width: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -1240,6 +1357,32 @@ struct BinaryRightAssociativeScalar: Sendable {
         return BinaryRightAssociativeResult(rightAssociative: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ThrownChannelPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_61f91f42219adc76") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ThrownChannelPlanInput) -> ThrownChannelPlanResult? {
+        let raw = entry(row.hasSlot, row.hasResult, row.hasCopyTarget)
+        guard raw != .max else { return nil }
+        return ThrownChannelPlanResult(planCode: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct AccessorVisibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e5b213bf67313166") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: AccessorVisibilityInput) -> AccessorVisibilityResult? {
+        let raw = entry(row.property, row.getter, row.setter)
+        guard raw != .max else { return nil }
+        return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -1270,6 +1413,8 @@ struct LeanScalarBindings: Sendable {
     let binaryPrecedence: BinaryPrecedenceScalar
     let annotationUseSiteTarget: AnnotationUseSiteTargetScalar
     let binaryRightAssociative: BinaryRightAssociativeScalar
+    let thrownChannelPlan: ThrownChannelPlanScalar
+    let accessorVisibility: AccessorVisibilityScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -1327,5 +1472,9 @@ struct LeanScalarBindings: Sendable {
         self.annotationUseSiteTarget = annotationUseSiteTarget
         guard let binaryRightAssociative = BinaryRightAssociativeScalar(resolve: resolve) else { return nil }
         self.binaryRightAssociative = binaryRightAssociative
+        guard let thrownChannelPlan = ThrownChannelPlanScalar(resolve: resolve) else { return nil }
+        self.thrownChannelPlan = thrownChannelPlan
+        guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
+        self.accessorVisibility = accessorVisibility
     }
 }

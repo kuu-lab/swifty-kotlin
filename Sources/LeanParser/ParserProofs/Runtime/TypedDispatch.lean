@@ -27,6 +27,11 @@ import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.ProjectionComposition
+import ParserProofs.Runtime.IndexedAccessControl
+import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.TemplateScalarWidth
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -455,5 +460,58 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 12930696519606037797 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.JVMBranchPatch.run {
+        codeSize := (readWord ctx (1 + i * 4 + 0).toUInt64)
+        opcodePC := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        targetPC := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        wide := (readWord ctx (1 + i * 4 + 3).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.operand
+    return (count * 1).toUInt64
+  | 182606473874823794 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ProjectionComposition.run {
+        unused := (readWord ctx (1 + i * 1 + 0).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.table
+    return (count * 1).toUInt64
+  | 12334117907138675854 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.IndexedAccessControl.run {
+        stage := (readWord ctx (1 + i * 5 + 0).toUInt64).toUInt8
+        atClose := (readWord ctx (1 + i * 5 + 1).toUInt64).toUInt8
+        atComma := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
+        parseSucceeded := (readWord ctx (1 + i * 5 + 3).toUInt64).toUInt8
+        hasIndices := (readWord ctx (1 + i * 5 + 4).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.packed
+    return (count * 1).toUInt64
+  | 17721492685737159837 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DeclarationVisibilityPlan.run {
+        mask := (readWord ctx (1 + i * 1 + 0).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.packed
+    return (count * 1).toUInt64
+  | 15562696975092914348 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.TemplateScalarWidth.run {
+        scalar := (readWord ctx (1 + i * 2 + 0).toUInt64).toUInt32
+        isStart := (readWord ctx (1 + i * 2 + 1).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.width
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

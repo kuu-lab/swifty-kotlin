@@ -169,8 +169,6 @@ enum LeanParser {
         let scanStringLiteral: ScanStringLiteral
         let localDestructuring: ScanLocalDestructuring
         let lookahead: Lookahead
-        let declarationVisibilityPlan: DeclarationVisibilityPlan
-        let accessorVisibilityViolations: AccessorVisibilityViolations
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
         let classifyStatementStop: ClassifyBoundary
@@ -225,7 +223,6 @@ enum LeanParser {
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
         let gcFrameExit: GCFrameExit
-        let projectionCompositionTable: ProjectionCompositionTable
         let lambdaParameterRanges: ScanLambdaParameterRanges
     }
 
@@ -522,8 +519,6 @@ enum LeanParser {
                   let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
                   let localDestructuring = dlsym(handle, "kswiftk_lean_parser_local_destructuring"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
-                  let declarationVisibilityPlan = dlsym(handle, "kswiftk_lean_parser_declaration_visibility"),
-                  let accessorVisibilityViolations = dlsym(handle, "kswiftk_lean_parser_accessor_visibility"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
                   let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
@@ -577,7 +572,6 @@ enum LeanParser {
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
-                  let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -592,8 +586,6 @@ enum LeanParser {
                 scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
                 localDestructuring: unsafeBitCast(localDestructuring, to: ScanLocalDestructuring.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
-                declarationVisibilityPlan: unsafeBitCast(declarationVisibilityPlan, to: DeclarationVisibilityPlan.self),
-                accessorVisibilityViolations: unsafeBitCast(accessorVisibilityViolations, to: AccessorVisibilityViolations.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
                 classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
@@ -650,7 +642,6 @@ enum LeanParser {
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
-                projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
@@ -673,14 +664,17 @@ enum LeanParser {
     }
 
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
-        guard let output = bindings?.declarationVisibilityPlan(modifiers), output != UInt64.max else {
+        guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,
+              output != UInt64.max else {
             preconditionFailure("Lean declaration visibility is unavailable")
         }
         return output
     }
 
     static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
-        guard let output = bindings?.accessorVisibilityViolations(property, getter, setter), output <= 3 else {
+        guard let output = accessorVisibilityScalarBinding?.call(
+            AccessorVisibilityInput(property: property, getter: getter, setter: setter)
+        )?.violations, output <= 3 else {
             preconditionFailure("Lean accessor visibility is unavailable")
         }
         return output
@@ -1505,8 +1499,12 @@ enum LeanParser {
 
 
     static func projectionCompositionTable() -> UInt64? {
-        bindings?.projectionCompositionTable(0)
+        runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table
     }
+
+    private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
+        AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
+    }()
 
     private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = {
         OverrideVisibilityScalar(resolve: resolveFeatureSymbol)

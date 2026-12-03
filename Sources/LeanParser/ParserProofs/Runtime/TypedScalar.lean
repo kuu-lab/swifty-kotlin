@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.AccessorVisibility
+import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
@@ -306,3 +308,23 @@ def scalar (op : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.BinaryRightAssociative
+namespace ParserProofs.Runtime.ThrownChannelPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.ThrownChannelPlan.Result) : UInt16 :=
+  result.planCode.toUInt16
+@[export kswiftk_scalar_61f91f42219adc76_compute]
+def scalar (hasSlot : UInt8) (hasResult : UInt8) (hasCopyTarget : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ThrownChannelPlan.run { hasSlot := hasSlot, hasResult := hasResult, hasCopyTarget := hasCopyTarget })} from by
+    unfold ParserProofs.Runtime.ThrownChannelPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ThrownChannelPlan
+namespace ParserProofs.Runtime.AccessorVisibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.AccessorVisibility.Result) : UInt16 :=
+  result.violations.toUInt16
+@[export kswiftk_scalar_e5b213bf67313166_compute]
+def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.AccessorVisibility.run { property := property, getter := getter, setter := setter })} from by
+    unfold ParserProofs.Runtime.AccessorVisibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.AccessorVisibility

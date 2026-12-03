@@ -45,9 +45,6 @@ extern lean_object *kswiftk_lean_local_destructuring(size_t context, size_t coun
 extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(uint8_t builtin, lean_object *world);
-extern uint64_t kswiftk_lean_declaration_visibility(uint8_t modifiers);
-extern uint8_t kswiftk_lean_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter);
 extern lean_object *initialize_ParserProofs_Runtime_GCRootFramePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InlineExpansionBudgetFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalCalleeNamesFFI(uint8_t builtin, lean_object *world);
@@ -144,7 +141,6 @@ extern lean_object *initialize_ParserProofs_Runtime_ConstructorDelegationFFI(uin
 extern lean_object *kswiftk_lean_constructor_delegation_compute(size_t context, uint64_t count,
                                                                 uint8_t has_primary_syntax, uint8_t has_superclass,
                                                                 lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_ProjectionCompositionFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_FinallyCleanupPlanFFI(uint8_t builtin, lean_object *world);
@@ -334,12 +330,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *visibility_result = initialize_ParserProofs_Runtime_DeclarationVisibilityFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(visibility_result);
-    lean_dec_ref(visibility_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *identifier_recognition_result = initialize_ParserProofs_Runtime_IdentifierRecognitionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(identifier_recognition_result);
     lean_dec_ref(identifier_recognition_result);
@@ -430,12 +420,6 @@ int kswiftk_lean_parser_init(void) {
         return 0;
     }
 
-    lean_object *projection_composition_result = initialize_ParserProofs_Runtime_ProjectionCompositionFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(projection_composition_result);
-    lean_dec_ref(projection_composition_result);
-    if (!ok) {
-        return 0;
-    }
 
 
     lean_object *finally_cleanup_result = initialize_ParserProofs_Runtime_FinallyCleanupPlanFFI(1, lean_io_mk_world());
@@ -715,16 +699,6 @@ uint64_t kswiftk_lean_coroutine_liveness(
     };
     return unpack_liveness_result(kswiftk_lean_coroutine_liveness_compute(
         (size_t)&callbacks, instruction_count, variable_count, lean_io_mk_world()));
-}
-
-uint64_t kswiftk_lean_parser_declaration_visibility(uint8_t modifiers) {
-    if (!prepare_thread()) return UINT64_MAX;
-    return kswiftk_lean_declaration_visibility(modifiers);
-}
-
-uint8_t kswiftk_lean_parser_accessor_visibility(uint8_t property, uint8_t getter, uint8_t setter) {
-    if (!prepare_thread()) return UINT8_MAX;
-    return kswiftk_lean_accessor_visibility(property, getter, setter);
 }
 
 uint8_t kswiftk_lean_identifier_byte_at(size_t source, size_t index) {

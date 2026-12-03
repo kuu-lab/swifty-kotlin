@@ -54,6 +54,12 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryRightAssociative
+import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.ThrownChannelPlan
+import ParserProofs.Runtime.ProjectionComposition
+import ParserProofs.Runtime.IndexedAccessControl
+import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -141,3 +147,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.BinaryPrecedence.run
 #describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
 #describe scalar ParserProofs.Runtime.BinaryRightAssociative.run
+#describe word ParserProofs.Runtime.JVMBranchPatch.run
+#describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
+#describe word ParserProofs.Runtime.ProjectionComposition.run
+#describe word ParserProofs.Runtime.IndexedAccessControl.run
+#describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
+#describe scalar ParserProofs.Runtime.AccessorVisibility.run
