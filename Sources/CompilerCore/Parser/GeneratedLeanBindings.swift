@@ -858,7 +858,7 @@ struct BinaryOperatorResult: Equatable {
     let operatorCode: UInt8
 }
 struct BinaryPrecedenceInput: Equatable {
-    let operator: UInt8
+    let op: UInt8
 }
 struct BinaryPrecedenceResult: Equatable {
     let precedence: UInt8
@@ -871,7 +871,7 @@ struct AnnotationUseSiteTargetResult: Equatable {
     let site: UInt8
 }
 struct BinaryRightAssociativeInput: Equatable {
-    let operator: UInt8
+    let op: UInt8
 }
 struct BinaryRightAssociativeResult: Equatable {
     let rightAssociative: UInt8
@@ -1205,11 +1205,11 @@ struct BinaryPrecedenceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
-        guard let address = resolve("kswiftk_scalar_2098d7ce8a53684f") else { return nil }
+        guard let address = resolve("kswiftk_scalar_bed57f38e1b6e045") else { return nil }
         entry = unsafeBitCast(address, to: Entry.self)
     }
     func call(_ row: BinaryPrecedenceInput) -> BinaryPrecedenceResult? {
-        let raw = entry(row.operator)
+        let raw = entry(row.op)
         guard raw != .max else { return nil }
         return BinaryPrecedenceResult(precedence: UInt8(truncatingIfNeeded: raw))
     }
@@ -1231,11 +1231,11 @@ struct BinaryRightAssociativeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
-        guard let address = resolve("kswiftk_scalar_7ed052ed3cfecfa8") else { return nil }
+        guard let address = resolve("kswiftk_scalar_ffbe6e3098eac370") else { return nil }
         entry = unsafeBitCast(address, to: Entry.self)
     }
     func call(_ row: BinaryRightAssociativeInput) -> BinaryRightAssociativeResult? {
-        let raw = entry(row.operator)
+        let raw = entry(row.op)
         guard raw != .max else { return nil }
         return BinaryRightAssociativeResult(rightAssociative: UInt8(truncatingIfNeeded: raw))
     }

@@ -121,7 +121,7 @@ extension LeanParser {
 
     static func binaryPrecedence(of op: BinaryOp, diagnostics: DiagnosticEngine?) -> Int? {
         guard let result = binaryPrecedenceScalarBinding?.call(
-            BinaryPrecedenceInput(operator: op.leanCode)
+            BinaryPrecedenceInput(op: op.leanCode)
         )?.precedence else {
             reportUnavailable(diagnostics, at: nil)
             return nil
@@ -132,7 +132,7 @@ extension LeanParser {
 
     static func binaryIsRightAssociative(_ op: BinaryOp, diagnostics: DiagnosticEngine?) -> Bool {
         guard let result = binaryRightAssociativeScalarBinding?.call(
-            BinaryRightAssociativeInput(operator: op.leanCode)
+            BinaryRightAssociativeInput(op: op.leanCode)
         )?.rightAssociative else {
             reportUnavailable(diagnostics, at: nil)
             return false

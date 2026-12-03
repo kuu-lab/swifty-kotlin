@@ -124,18 +124,18 @@ uint16_t kswiftk_scalar_998a627192747edd(uint8_t token, uint8_t identifier) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_998a627192747edd_compute(token, identifier);
 }
-extern uint16_t kswiftk_scalar_2098d7ce8a53684f_compute(uint8_t operator);
-uint16_t kswiftk_scalar_2098d7ce8a53684f(uint8_t operator) {
+extern uint16_t kswiftk_scalar_bed57f38e1b6e045_compute(uint8_t op);
+uint16_t kswiftk_scalar_bed57f38e1b6e045(uint8_t op) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
-    return kswiftk_scalar_2098d7ce8a53684f_compute(operator);
+    return kswiftk_scalar_bed57f38e1b6e045_compute(op);
 }
 extern uint16_t kswiftk_scalar_11f16bf41536e6ab_compute(uint8_t category, uint8_t target);
 uint16_t kswiftk_scalar_11f16bf41536e6ab(uint8_t category, uint8_t target) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_11f16bf41536e6ab_compute(category, target);
 }
-extern uint16_t kswiftk_scalar_7ed052ed3cfecfa8_compute(uint8_t operator);
-uint16_t kswiftk_scalar_7ed052ed3cfecfa8(uint8_t operator) {
+extern uint16_t kswiftk_scalar_ffbe6e3098eac370_compute(uint8_t op);
+uint16_t kswiftk_scalar_ffbe6e3098eac370(uint8_t op) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
-    return kswiftk_scalar_7ed052ed3cfecfa8_compute(operator);
+    return kswiftk_scalar_ffbe6e3098eac370_compute(op);
 }

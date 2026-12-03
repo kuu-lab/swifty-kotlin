@@ -8,13 +8,13 @@ namespace ParserProofs.Runtime.BinaryPrecedence
 open ParserProofs.BinaryOperators
 
 structure Input where
-  operator : UInt8
+  op : UInt8
 
 structure Result where
   precedence : UInt8
 
 def run (input : Input) : Result :=
-  ⟨match input.operator.toNat with
+  ⟨match input.op.toNat with
   | 1 => UInt8.ofNat (precedence .add) | 2 => UInt8.ofNat (precedence .subtract)
   | 3 => UInt8.ofNat (precedence .multiply) | 4 => UInt8.ofNat (precedence .divide)
   | 5 => UInt8.ofNat (precedence .modulo) | 6 => UInt8.ofNat (precedence .equal)
