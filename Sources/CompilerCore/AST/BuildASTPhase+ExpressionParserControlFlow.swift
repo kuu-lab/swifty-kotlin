@@ -1086,6 +1086,85 @@ extension BuildASTPhase.ExpressionParser {
         return parseForExpressionFallback(forToken: forToken, label: label, start: start)
     }
 
+    private func forHeaderTokenWord(_ token: Token) -> UInt64 {
+        switch token.kind {
+        case .keyword(.in): return 1 << 0
+        case .symbol(.lParen): return 1 << 1
+        case .symbol(.rParen): return 1 << 2
+        case .symbol(.lBracket): return 1 << 3
+        case .symbol(.rBracket): return 1 << 4
+        case .symbol(.lessThan): return 1 << 5
+        case .symbol(.greaterThan): return 1 << 6
+        case .symbol(.greaterOrEqual): return 1 << 7
+        case .symbol(.comma): return 1 << 8
+        default: return 0
+        }
+    }
+
+    private func scanForHeaderBoundaryFromCurrent() -> ForHeaderBoundaryScan? {
+        var words: [UInt64] = []
+        var cursor = index
+        while cursor < tokens.endIndex {
+            words.append(forHeaderTokenWord(tokens[cursor]))
+            cursor += 1
+        }
+        return LeanParser.forHeaderBoundary([UInt64(words.count)] + words)
+    }
+
+    private func consumeForHeaderTokens(count: Int) -> [Token] {
+        var consumedTokens: [Token] = []
+        for _ in 0..<max(0, count) {
+            guard let token = current() else { break }
+            consumedTokens.append(token)
+            _ = consume()
+        }
+        return consumedTokens
+    }
+
+    private func legacyConsumeForHeaderTypeTokens() -> [Token] {
+        var typeTokens: [Token] = []
+        var typeDepth = 0
+        while let typeToken = current() {
+            if typeToken.kind == .keyword(.in) { break }
+            if typeToken.kind == .symbol(.rParen), typeDepth == 0 { break }
+            if typeToken.kind == .symbol(.comma), typeDepth == 0 { break }
+            switch typeToken.kind {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
+                typeDepth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
+                typeDepth -= 1
+            default:
+                break
+            }
+            typeTokens.append(typeToken)
+            _ = consume()
+        }
+        return typeTokens
+    }
+
+    private func legacyConsumeForHeaderRemainder() {
+        var groupDepth = 0
+        while let token = current() {
+            if token.kind == .keyword(.in) { break }
+            if token.kind == .symbol(.rParen), groupDepth == 0 { break }
+            switch token.kind {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
+                groupDepth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
+                groupDepth -= 1
+            case .symbol(.comma) where groupDepth == 0:
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0004",
+                    "Unexpected ',' in 'for' loop header.",
+                    range: token.range
+                )
+            default:
+                break
+            }
+            _ = consume()
+        }
+    }
+
     private func parseForExpressionFallback(forToken: Token, label: InternedString? = nil, start: SourceLocation? = nil) -> ExprID? {
         var loopVariableAnnotations: [AnnotationNode] = []
         while let annotationToken = current(), annotationToken.kind == .symbol(.at) {
@@ -1129,22 +1208,12 @@ extension BuildASTPhase.ExpressionParser {
                         range: following.range
                     )
                 } else {
-                    var typeTokens: [Token] = []
-                    var typeDepth = 0
-                    while let typeToken = current() {
-                        if typeToken.kind == .keyword(.in) { break }
-                        if typeToken.kind == .symbol(.rParen), typeDepth == 0 { break }
-                        if typeToken.kind == .symbol(.comma), typeDepth == 0 { break }
-                        switch typeToken.kind {
-                        case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                            typeDepth += 1
-                        case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                            typeDepth -= 1
-                        default:
-                            break
-                        }
-                        typeTokens.append(typeToken)
-                        _ = consume()
+                    let typeTokens: [Token]
+                    if let scan = scanForHeaderBoundaryFromCurrent() {
+                        let firstComma = scan.commaOffsets.first ?? scan.stopOffset
+                        typeTokens = consumeForHeaderTokens(count: min(scan.stopOffset, firstComma))
+                    } else {
+                        typeTokens = legacyConsumeForHeaderTypeTokens()
                     }
                     if !typeTokens.isEmpty,
                        let parsed = TypeRefParserCore.parseTypeRefPrefix(
@@ -1162,25 +1231,19 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
 
-        var groupDepth = 0
-        while let token = current() {
-            if token.kind == .keyword(.in) { break }
-            if token.kind == .symbol(.rParen), groupDepth == 0 { break }
-            switch token.kind {
-            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                groupDepth += 1
-            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                groupDepth -= 1
-            case .symbol(.comma) where groupDepth == 0:
+        if let scan = scanForHeaderBoundaryFromCurrent() {
+            for commaOffset in scan.commaOffsets {
+                let commaIndex = index + commaOffset
+                guard commaIndex >= tokens.startIndex, commaIndex < tokens.endIndex else { continue }
                 diagnostics?.error(
                     "KSWIFTK-PARSE-0004",
                     "Unexpected ',' in 'for' loop header.",
-                    range: token.range
+                    range: tokens[commaIndex].range
                 )
-            default:
-                break
             }
-            _ = consume()
+            _ = consumeForHeaderTokens(count: scan.stopOffset)
+        } else {
+            legacyConsumeForHeaderRemainder()
         }
         if consumeIf(.keyword(.in)) == nil {
             diagnostics?.error(
