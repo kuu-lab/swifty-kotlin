@@ -41,14 +41,6 @@ extension KotlinLexer {
         (0x30 ... 0x39).contains(ch) || (0x41 ... 0x46).contains(ch) || (0x61 ... 0x66).contains(ch)
     }
 
-    func isOctalDigit(_ ch: UInt8) -> Bool {
-        (0x30 ... 0x37).contains(ch)
-    }
-
-    func isBinaryDigit(_ ch: UInt8) -> Bool {
-        ch == 0x30 || ch == 0x31
-    }
-
     func makeRange(start: Int, end: Int) -> SourceRange {
         let count = byteCount()
         let safeStart = max(0, min(start, count))

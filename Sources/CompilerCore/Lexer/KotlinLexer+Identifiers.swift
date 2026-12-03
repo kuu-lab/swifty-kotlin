@@ -4,22 +4,8 @@ extension KotlinLexer {
         if let width = LeanParser.templateIdentifierWidth(in: bytes, at: position, mode: mode) {
             return width > 0 ? width : nil
         }
-        return swiftTemplateIdentifierScalarByteLength(at: position, isStart: isStart)
-    }
-
-    func swiftTemplateIdentifierScalarByteLength(at position: Int, isStart: Bool) -> Int? {
-        guard position < byteCount() else { return nil }
-        let firstByte = byte(at: position)
-        if firstByte < 0x80 {
-            let isIdentifierByte = isStart ? isIdentifierStart(firstByte) : isIdentifierContinue(firstByte)
-            return isIdentifierByte ? 1 : nil
-        }
-
-        let scalarPrefix = text(from: position ..< min(position + 4, byteCount()))
-        guard let scalar = scalarPrefix.unicodeScalars.first else { return nil }
-        let properties = scalar.properties
-        let isIdentifierScalar = isStart ? properties.isIDStart : properties.isIDContinue
-        return isIdentifierScalar ? scalar.utf8.count : nil
+        reportUnavailableLeanLexer(at: makeRange(start: position, end: min(position + 1, byteCount())))
+        return nil
     }
 
     func scanIdentifier(leadingTrivia: [TriviaPiece], start: Int) -> Token {
@@ -33,8 +19,11 @@ extension KotlinLexer {
     }
 
     func templateNameWidth(at start: Int) -> Int {
-        LeanParser.templateIdentifierWidth(in: bytes, at: start, mode: .name)
-            ?? swiftTemplateIdentifierWidth(at: start)
+        guard let width = LeanParser.templateIdentifierWidth(in: bytes, at: start, mode: .name) else {
+            reportUnavailableLeanLexer(at: makeRange(start: start, end: min(start + 1, byteCount())))
+            return 0
+        }
+        return width
     }
 
     func consumeTemplateName(start: Int, width: Int, leadingTrivia: [TriviaPiece]) -> Token {
@@ -42,15 +31,6 @@ extension KotlinLexer {
         let name = text(from: start ..< cursor)
         offset = cursor
         return Token(kind: .identifier(interner.intern(name)), range: makeRange(start: start, end: cursor), leadingTrivia: leadingTrivia)
-    }
-
-    func swiftTemplateIdentifierWidth(at start: Int) -> Int {
-        guard swiftTemplateIdentifierScalarByteLength(at: start, isStart: true) != nil else { return 0 }
-        var cursor = start
-        while let width = swiftTemplateIdentifierScalarByteLength(at: cursor, isStart: false) {
-            cursor += width
-        }
-        return cursor - start
     }
 
     private func scanIdentifierCore(start: Int, leadingTrivia: [TriviaPiece]) -> Token {
@@ -67,11 +47,7 @@ extension KotlinLexer {
             offset = start + width
             kind = recognized
         } else {
-            offset = start
-            while offset < byteCount(), isIdentifierContinue(byte(at: offset)) {
-                offset += 1
-            }
-            kind = fallbackIdentifierKind(text(from: start ..< offset))
+            return unavailableToken(start: start, leadingTrivia: leadingTrivia)
         }
         return Token(kind: kind, range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
     }
@@ -95,16 +71,6 @@ extension KotlinLexer {
         return nil
     }
 
-    private func fallbackIdentifierKind(_ name: String) -> TokenKind {
-        if let keyword = Keyword(rawValue: name) {
-            return .keyword(keyword)
-        }
-        if let softKeyword = SoftKeyword(rawValue: name) {
-            return .softKeyword(softKeyword)
-        }
-        return internIdentifier(name)
-    }
-
     private func internIdentifier(_ name: String) -> TokenKind {
         let key = StringInternerKey(name)
         if let id = identifierIDs[key] {
@@ -117,8 +83,9 @@ extension KotlinLexer {
 
     func scanBacktickedIdentifier(leadingTrivia: [TriviaPiece], start: Int) -> Token {
         let bodyStart = start + 1
-        let (end, needsDiagnostic) = backtickedIdentifierScanner(bytes, bodyStart)
-            ?? swiftFallbackBacktickedIdentifierEnd(bodyStart: bodyStart)
+        guard let (end, needsDiagnostic) = backtickedIdentifierScanner(bytes, bodyStart) else {
+            return unavailableToken(start: start, leadingTrivia: leadingTrivia)
+        }
         offset = end
         let bodyEnd = needsDiagnostic ? end : end - 1
         let body = text(from: bodyStart ..< bodyEnd)
@@ -132,11 +99,4 @@ extension KotlinLexer {
         return Token(kind: .backtickedIdentifier(interner.intern(body)), range: makeRange(start: start, end: end), leadingTrivia: leadingTrivia)
     }
 
-    private func swiftFallbackBacktickedIdentifierEnd(bodyStart: Int) -> (end: Int, needsDiagnostic: Bool) {
-        var end = bodyStart
-        while end < byteCount(), byte(at: end) != 0x60 {
-            end += 1
-        }
-        return end == byteCount() ? (end, true) : (end + 1, false)
-    }
 }
