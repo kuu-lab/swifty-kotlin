@@ -36,7 +36,7 @@ extension TypeArgumentsLeanParityTests {
     }
 
     @Test
-    func topLevelSemicolonFilteringPreservesExpressionASTAndDiagnostics() {
+    func topLevelSemicolonFilteringPreservesExpressionASTAndDiagnostics() throws {
         let source = "if (true) { 1; 2 };"
         let legacyLexed = lex(source)
         let legacyTokens = legacyFilterTopLevelSemicolons(legacyLexed.tokens[...])
@@ -50,7 +50,7 @@ extension TypeArgumentsLeanParityTests {
         _ = legacyParser.parse()
 
         let leanLexed = lex(source)
-        let leanTokens = LeanParser.filterTopLevelSemicolons(leanLexed.tokens[...], diagnostics: leanLexed.diagnostics)
+        let leanTokens = try #require(LeanParser.filterTopLevelSemicolons(leanLexed.tokens[...], diagnostics: leanLexed.diagnostics))
         let leanArena = ASTArena()
         let leanParser = BuildASTPhase.ExpressionParser(
             tokens: leanTokens,
