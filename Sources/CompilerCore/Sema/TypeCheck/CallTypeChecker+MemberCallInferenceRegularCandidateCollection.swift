@@ -1,6 +1,83 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    func preferMutableMapCandidates(
+        in allCandidates: inout [SymbolID],
+        request: MemberCallInferenceRequest,
+        memberLookupType: TypeID,
+        requiresInlineOnlyRemove: Bool
+    ) {
+        if request.calleeName == request.knownNames.remove,
+           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
+           request.args.count == 1
+        {
+            let mutableMapRemoveCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
+                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
+                      candidateSymbol.kind == .function,
+                      (!candidateSymbol.flags.contains(.synthetic)
+                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
+                      let signature = request.sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.count == 1,
+                      let receiver = signature.receiverType,
+                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
+                      let symbol = request.sema.symbols.symbol(receiverSymbol)
+                else {
+                    return false
+                }
+                let acceptsRemove = !requiresInlineOnlyRemove
+                    || request.sema.symbols.annotations(for: candidate).contains {
+                        KnownCompilerAnnotation.inlineOnly.matches($0.annotationFQName)
+                    }
+                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
+                    && acceptsRemove
+            }
+            if !mutableMapRemoveCandidates.isEmpty {
+                allCandidates = mutableMapRemoveCandidates
+            }
+        }
+        if request.calleeName == request.knownNames.iterator,
+           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
+        {
+            let mutableMapIteratorCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
+                guard request.sema.symbols.isSourceBackedSymbol(candidate),
+                      let signature = request.sema.symbols.functionSignature(for: candidate),
+                      let receiver = signature.receiverType,
+                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
+                      let symbol = request.sema.symbols.symbol(receiverSymbol)
+                else {
+                    return false
+                }
+                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
+            }
+            if !mutableMapIteratorCandidates.isEmpty {
+                allCandidates = mutableMapIteratorCandidates
+            }
+        }
+        if request.calleeName == request.knownNames.getValue,
+           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
+           request.args.count == 1
+        {
+            let mapGetValueCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
+                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
+                      candidateSymbol.kind == .function,
+                      (!candidateSymbol.flags.contains(.synthetic)
+                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
+                      let signature = request.sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.count == 1,
+                      let receiver = signature.receiverType,
+                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
+                      let symbol = request.sema.symbols.symbol(receiverSymbol)
+                else {
+                    return false
+                }
+                return symbol.fqName == request.knownNames.kotlinCollectionsMapFQName
+            }
+            if !mapGetValueCandidates.isEmpty {
+                allCandidates = mapGetValueCandidates
+            }
+        }
+    }
+
     func collectRegularMemberCallCandidates(
         _ request: MemberCallInferenceRequest,
         argTypes: [TypeID],
@@ -779,70 +856,10 @@ extension CallTypeChecker {
                 )
             }
         }
-        if request.calleeName == request.knownNames.remove,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
-           request.args.count == 1
-        {
-            let mutableMapRemoveCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
-            }
-            if !mutableMapRemoveCandidates.isEmpty {
-                allCandidates = mutableMapRemoveCandidates
-            }
-        }
-        if request.calleeName == request.knownNames.iterator,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
-        {
-            let mutableMapIteratorCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
-            }
-            if !mutableMapIteratorCandidates.isEmpty {
-                allCandidates = mutableMapIteratorCandidates
-            }
-        }
-        if request.calleeName == request.knownNames.getValue,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
-           request.args.count == 1
-        {
-            let mapGetValueCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let candidateSymbol = request.sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      (!candidateSymbol.flags.contains(.synthetic)
-                          || request.sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMapFQName
-            }
-            if !mapGetValueCandidates.isEmpty {
-                allCandidates = mapGetValueCandidates
-            }
-        }
+        preferMutableMapCandidates(
+            in: &allCandidates, request: request, memberLookupType: memberLookupType,
+            requiresInlineOnlyRemove: false
+        )
 
         return (allCandidates, companionReceiverType, nil)
     }

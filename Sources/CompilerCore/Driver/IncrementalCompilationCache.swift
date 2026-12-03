@@ -25,7 +25,8 @@ import Glibc
 public final class IncrementalCompilationCache {
     public let cachePath: String
 
-    private let managedAncestorBase: String?
+    private let managedCache: ManagedIncrementalCache?
+    private var managedAncestorBase: String? { managedCache?.basePath }
 
     private var previousFingerprints: [String: FileFingerprint] = [:]
     private var previousBuildConfigurationHash: String?
@@ -53,9 +54,22 @@ public final class IncrementalCompilationCache {
     nonisolated(unsafe) public static var environmentFingerprintProvider:
         (@Sendable (CompilerOptions) -> [String])?
 
-    public init(cachePath: String, managedAncestorBase: String? = nil) {
+    public convenience init(cachePath: String, managedAncestorBase: String? = nil) {
+        self.init(
+            cachePath: cachePath,
+            managedAncestorBase: managedAncestorBase,
+            managedCacheByteLimit: ManagedIncrementalCache.defaultByteLimit
+        )
+    }
+
+    init(cachePath: String, managedAncestorBase: String?, managedCacheByteLimit: UInt64) {
         self.cachePath = IncrementalCacheTrust.normalize(cachePath)
-        self.managedAncestorBase = managedAncestorBase.map(IncrementalCacheTrust.normalize)
+        managedCache = managedAncestorBase.map {
+            ManagedIncrementalCache(
+                basePath: IncrementalCacheTrust.normalize($0),
+                byteLimit: managedCacheByteLimit
+            )
+        }
     }
 
 
@@ -363,6 +377,41 @@ public final class IncrementalCompilationCache {
         frontendState: IncrementalFrontendState? = nil,
         diagnostics: [Diagnostic] = []
     ) {
+        let save = {
+            self.saveStateUnlocked(
+                dependencyGraph: dependencyGraph,
+                options: options,
+                frontendState: frontendState,
+                diagnostics: diagnostics
+            )
+        }
+        guard let managedCache else {
+            save()
+            return
+        }
+        managedCache.withLock(repairPermissions: true) { rootFD in
+            save()
+            managedCache.prune(in: rootFD)
+        }
+    }
+
+    @discardableResult
+    func withCacheLock<Result>(_ body: () -> Result) -> Result? {
+        guard let managedCache else { return body() }
+        return managedCache.withLock { _ in body() }
+    }
+
+    func pruneManagedNamespaces() {
+        guard let managedCache else { return }
+        managedCache.withLock { managedCache.prune(in: $0) }
+    }
+
+    private func saveStateUnlocked(
+        dependencyGraph: DependencyGraph,
+        options: CompilerOptions?,
+        frontendState: IncrementalFrontendState?,
+        diagnostics: [Diagnostic]
+    ) {
         let fm = FileManager.default
 
         guard IncrementalCacheTrust.ensureSecureLocation(
@@ -453,10 +502,6 @@ public final class IncrementalCompilationCache {
             previousBuildConfigurationHash = manifest.buildConfigurationHash
             previousOutputArtifact = manifest.outputArtifact
             previousDependencyGraph = dependencyGraph
-
-            if let managedAncestorBase {
-                Self.pruneStaleNamespacesIfNeeded(managedBase: managedAncestorBase)
-            }
         } catch {
             let message = "[IncrementalCompilationCache] Failed to save cache at '\(cachePath)': \(error)\n"
             if let data = message.data(using: .utf8) {
@@ -635,7 +680,6 @@ public final class IncrementalCompilationCache {
 
     private static let maxArtifactGenerations = 8
     private static let minArtifactGenerationAge: TimeInterval = 60
-    private static let namespaceMaxAge: TimeInterval = 30 * 24 * 3600
 
     private func pruneArtifactGenerations(rootFD: Int32, keeping buildHash: String?) {
         guard let artifactsFD = CacheSecurity.openSubdirectory(
@@ -677,44 +721,6 @@ public final class IncrementalCompilationCache {
             }
             CacheSecurity.removeEntryIfPresent(in: artifactsFD, name: generation.name)
             remaining -= 1
-        }
-    }
-
-    nonisolated(unsafe) private static var prunedNamespaceBases: Set<String> = []
-
-    private static func pruneStaleNamespacesIfNeeded(managedBase: String) {
-        let base = IncrementalCacheTrust.normalize(managedBase)
-        guard prunedNamespaceBases.insert(base).inserted else {
-            return
-        }
-        let incrementalRoot = base + "/incremental"
-        guard let rootFD = CacheSecurity.openSafeDirectory(at: incrementalRoot, allowCreate: false) else {
-            return
-        }
-        defer { close(rootFD) }
-
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(atPath: incrementalRoot) else {
-            return
-        }
-        let cutoff = Date().addingTimeInterval(-namespaceMaxAge)
-        for entry in entries {
-            var info = stat()
-            guard fstatat(rootFD, entry, &info, AT_SYMLINK_NOFOLLOW) == 0,
-                  (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
-            else {
-                continue
-            }
-            let manifestPath = incrementalRoot + "/" + entry + "/manifest.json"
-            guard let mtime = ((try? fm.attributesOfItem(atPath: manifestPath))?[.modificationDate]
-                ?? (try? fm.attributesOfItem(
-                    atPath: incrementalRoot + "/" + entry
-                ))?[.modificationDate]) as? Date,
-                  mtime < cutoff
-            else {
-                continue
-            }
-            CacheSecurity.removeEntryIfPresent(in: rootFD, name: entry)
         }
     }
 
@@ -1043,10 +1049,11 @@ enum CacheSecurity {
         return true
     }
 
-    static func removeEntryIfPresent(in parentFD: Int32, name: String) {
+    @discardableResult
+    static func removeEntryIfPresent(in parentFD: Int32, name: String) -> Bool {
         var st = stat()
         guard fstatat(parentFD, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
-            return
+            return errno == ENOENT
         }
         if (st.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) {
             let dirFD = openat(parentFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -1054,10 +1061,9 @@ enum CacheSecurity {
                 removeDirectoryContentsRecursively(dirFD: dirFD)
                 close(dirFD)
             }
-            unlinkat(parentFD, name, AT_REMOVEDIR)
-        } else {
-            unlinkat(parentFD, name, 0)
+            return unlinkat(parentFD, name, AT_REMOVEDIR) == 0
         }
+        return unlinkat(parentFD, name, 0) == 0
     }
 
     private static func removeDirectoryContentsRecursively(dirFD: Int32) {

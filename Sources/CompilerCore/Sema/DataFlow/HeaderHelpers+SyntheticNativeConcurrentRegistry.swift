@@ -512,14 +512,15 @@ extension DataFlowSemaPhase {
 extension DataFlowSemaPhase {
 
 
-    func registerNativeConcurrentFreezingException(
+    private func registerNativeConcurrentExceptionClass(
+        named name: String,
         packageFQName: [InternedString],
         pkgSymbol: SymbolID?,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
-    ) {
-        let exceptionName = interner.intern("FreezingException")
+    ) -> (symbol: SymbolID, type: TypeID, fqName: [InternedString]) {
+        let exceptionName = interner.intern(name)
         let exceptionFQName = packageFQName + [exceptionName]
         let exceptionSymbol: SymbolID
         if let existing = symbols.lookup(fqName: exceptionFQName), symbols.symbol(existing)?.kind == .class {
@@ -553,6 +554,24 @@ extension DataFlowSemaPhase {
         )
         symbols.setDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
         types.setNominalDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
+        return (exceptionSymbol, exceptionType, exceptionFQName)
+    }
+
+    func registerNativeConcurrentFreezingException(
+        packageFQName: [InternedString],
+        pkgSymbol: SymbolID?,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        _ = registerNativeConcurrentExceptionClass(
+            named: "FreezingException",
+            packageFQName: packageFQName,
+            pkgSymbol: pkgSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
 
@@ -563,40 +582,14 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let exceptionName = interner.intern("InvalidMutabilityException")
-        let exceptionFQName = packageFQName + [exceptionName]
-        let exceptionSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: exceptionFQName), symbols.symbol(existing)?.kind == .class {
-            exceptionSymbol = existing
-        } else {
-            exceptionSymbol = symbols.define(
-                kind: .class,
-                name: exceptionName,
-                fqName: exceptionFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        if let pkgSymbol {
-            symbols.setParentSymbol(pkgSymbol, for: exceptionSymbol)
-        }
-
-        let exceptionType = types.make(.classType(ClassType(
-            classSymbol: exceptionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(exceptionType, for: exceptionSymbol)
-
-        let runtimeExceptionSymbol = nativeConcurrentClassSymbol(
-            packagePath: ["kotlin"],
-            name: "RuntimeException",
+        let (exceptionSymbol, exceptionType, exceptionFQName) = registerNativeConcurrentExceptionClass(
+            named: "InvalidMutabilityException",
+            packageFQName: packageFQName,
+            pkgSymbol: pkgSymbol,
             symbols: symbols,
+            types: types,
             interner: interner
         )
-        symbols.setDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
-        types.setNominalDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
         appendNativeConcurrentMetadataAnnotations(
             [MetadataAnnotationRecord(annotationFQName: "kotlin.experimental.ExperimentalNativeApi")],
             to: exceptionSymbol,

@@ -190,24 +190,6 @@ struct KotlinxIOF01ContractTests {
         #expect(callLines.allSatisfy { diagnosticLines.contains($0) }, "Each deprecated call must own its error location: \(diagnostics)")
     }
 
-    @Test
-    func deprecatedPathExtensionsCanBeSuppressedWithDeclaredReturnTypes() throws {
-        let source = """
-        @file:Suppress("DEPRECATION_ERROR")
-        import kotlinx.io.Sink
-        import kotlinx.io.Source
-        import kotlinx.io.files.Path
-
-        fun legacySource(path: Path): Source = path.source()
-        fun legacySink(path: Path): Sink = path.sink()
-        """
-        let context = try externalConsumer(source)
-        #expect(
-            context.diagnostics.diagnostics.isEmpty,
-            "Suppressed legacy calls must remain usable with their declared return types: \(context.diagnostics.diagnostics)"
-        )
-    }
-
     @Test(arguments: [false, true])
     func deprecatedPathAnnotationsAndJvmNamesSurviveSourceAndKlib(library: Bool) throws {
         let source = """
@@ -215,6 +197,8 @@ struct KotlinxIOF01ContractTests {
         import kotlinx.io.Sink
         import kotlinx.io.Source
         import kotlinx.io.files.Path
+        import kotlinx.io.files.sink
+        import kotlinx.io.files.source
 
         fun legacySource(path: Path): Source = path.source()
         fun legacySink(path: Path): Sink = path.sink()

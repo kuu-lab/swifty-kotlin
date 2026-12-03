@@ -21,6 +21,8 @@ import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
+import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.PoolPlacement
 
 open Lean Meta Elab Command
 
@@ -44,7 +46,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   IO.println schema.compress
 
-#describe scalar ParserProofs.Runtime.CaptureVariance.run
+||||||| dd1a6552a6#describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
 #describe scalar ParserProofs.Runtime.NullabilitySubtype.run
@@ -66,3 +68,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
+#describe word ParserProofs.Runtime.BoxingDecision.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run

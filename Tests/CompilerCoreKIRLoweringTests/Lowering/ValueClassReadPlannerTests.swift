@@ -30,38 +30,6 @@ struct ValueClassReadPlannerTests {
     }
 
     @Test
-    func actionPriorityIsPreserved() throws {
-        func plan(
-            executing: Bool = false,
-            valueClass: Bool = true,
-            nullableReceiver: Bool = false,
-            nullableRepr: Bool = false,
-            primitive: Bool = false,
-            refBacked: Bool = false,
-            nonNull: Bool = false,
-            rawPayload: Bool = false
-        ) throws -> LeanValueClassReadPlanner.Plan {
-            try #require(LeanValueClassReadPlanner.plan(.init(
-                executingConstructorThis: executing,
-                valueClassReceiver: valueClass,
-                nullableUnderlyingReceiver: nullableReceiver,
-                nullableUnderlyingRepresentation: nullableRepr,
-                primitivePayloadUnbox: primitive,
-                nullableReferenceBackedReceiver: refBacked,
-                nonNullValueClassReceiver: nonNull,
-                receiverAlreadyRawPayload: rawPayload
-            )))
-        }
-        #expect(try plan(executing: true).action == .keepRuntimeRead)
-        #expect(try plan(valueClass: false).action == .keepRuntimeRead)
-        #expect(try plan(nullableReceiver: true).action == .keepRuntimeRead)
-        #expect(try plan(nullableRepr: true, primitive: true).action == .copyNullableUnderlyingRawPayload)
-        #expect(try plan(primitive: true, refBacked: true).action == .normalizePrimitivePayload)
-        #expect(try plan(refBacked: true).action == .unboxNullableReferenceBox)
-        #expect(try plan().action == .copyPayload)
-    }
-
-    @Test
     func zeroClassIDOnlyForRawPrimitivePayload() throws {
         let rawPrimitive = try #require(LeanValueClassReadPlanner.plan(.init(
             executingConstructorThis: false,

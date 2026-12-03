@@ -16,7 +16,8 @@ struct BoxingDecisionPlannerTests {
     }
 
     @Test("Authoritative decisions match the fallback across the finite case space")
-    func parityWithFallback() {
+    func parityWithFallback() throws {
+        let transport = try #require(LeanParser.wordTransport)
         var checked = 0
         for category in 0...5 {
             for sourcePrimitive in [2, 3, 4, 5, 15] {
@@ -34,6 +35,12 @@ struct BoxingDecisionPlannerTests {
                                     targetIsPrimitiveNonNull: targetNonNull, targetPrimitive: targetPrimitive,
                                     targetIsPrimitiveNullable: targetNullable, targetIsNonNullStringStruct: stringStruct
                                 )
+                                let result = try transport.call(BoxingDecisionInput(
+                                    sourceCategory: UInt64(category), sourcePrimitive: UInt64(sourcePrimitive),
+                                    targetIsPrimitiveNonNull: targetNonNull, targetPrimitive: UInt64(targetPrimitive),
+                                    targetIsPrimitiveNullable: targetNullable, targetIsNonNullStringStruct: stringStruct
+                                ))
+                                #expect((result.unbox, result.boxForCopy) == legacy)
                                 #expect(lean == legacy, "cat \(category) sp \(sourcePrimitive) tnp \(targetNonNull) tp \(targetPrimitive) tnpl \(targetNullable) ss \(stringStruct)")
                                 checked += 1
                             }
@@ -43,6 +50,18 @@ struct BoxingDecisionPlannerTests {
             }
         }
         #expect(checked == 720)
+    }
+
+    @Test func batchMatchesIndividualDecisions() throws {
+        let transport = try #require(LeanParser.wordTransport)
+        let rows = [2, 4, 15].map { primitive in
+            BoxingDecisionInput(sourceCategory: 4, sourcePrimitive: UInt64(primitive),
+                                targetIsPrimitiveNonNull: true, targetPrimitive: UInt64(primitive),
+                                targetIsPrimitiveNullable: false, targetIsNonNullStringStruct: false)
+        }
+        let expected = try rows.map { try transport.call($0) }
+        #expect(try transport.call(rows) == expected)
+        #expect(try transport.call([BoxingDecisionInput]()).isEmpty)
     }
 
     @Test("Sentinel exceptions: double/float skip non-null unboxing; int/long do not")

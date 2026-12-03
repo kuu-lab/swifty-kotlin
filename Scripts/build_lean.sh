@@ -21,8 +21,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source_dir=Sources/LeanParser
 binding_tools=Scripts/lean_bindings
 binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
-binding_tools=Scripts/lean_bindings
-binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
 case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib

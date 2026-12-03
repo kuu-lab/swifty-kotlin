@@ -297,26 +297,9 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func lambdaArrowIndex(in tokens: [Token]) -> Int? {
-        var depth = BuildASTPhase.BracketDepth()
-        var candidates: [Int] = []
-        for (idx, token) in tokens.enumerated() {
-            if token.kind == .symbol(.arrow), depth.isAtTopLevel {
-                candidates.append(idx)
-            }
-            depth.track(token.kind)
+        LeanParser.lambdaArrowIndex(in: tokens, diagnostics: diagnostics) { prefix in
+            self.isWellFormedLambdaParameterList(prefix)
         }
-        // A parameter with a function type (`f: (Int) -> Int`) places an
-        // extra top-level `->` inside the parameter list, while an `as`/`is`
-        // function-type operand in the body (`s as (Int) -> Int`) places one
-        // after it. The lambda arrow is the last `->` whose prefix is a
-        // well-formed parameter list — matching kotlinc, which parses the
-        // parameter list (types included) and then expects `->`.
-        for candidate in candidates.reversed() {
-            if isWellFormedLambdaParameterList(tokens[..<candidate]) {
-                return candidate
-            }
-        }
-        return nil
     }
 
     struct LambdaParam {
@@ -673,23 +656,11 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {
-        guard let openingKind = tokens.first?.kind else { return nil }
-        let closingKind: TokenKind
-        switch openingKind {
-        case .symbol(.lParen): closingKind = .symbol(.rParen)
-        case .symbol(.lBracket): closingKind = .symbol(.rBracket)
-        default: return nil
-        }
-        var depth = 0
-        for idx in tokens.indices {
-            if tokens[idx].kind == openingKind {
-                depth += 1
-            } else if tokens[idx].kind == closingKind {
-                depth -= 1
-                if depth == 0 { return idx }
-            }
-        }
-        return nil
+        guard let closeIndex = LeanParser.lambdaDestructuringCloseIndex(
+            in: Array(tokens),
+            diagnostics: diagnostics
+        ) else { return nil }
+        return tokens.startIndex + closeIndex
     }
 
     private func lambdaDestructuringSyntax(for openingKind: TokenKind) -> ForDestructuringSyntax? {

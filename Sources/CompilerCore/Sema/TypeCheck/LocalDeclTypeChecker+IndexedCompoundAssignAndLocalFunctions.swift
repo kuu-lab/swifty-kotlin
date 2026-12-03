@@ -642,29 +642,9 @@ extension LocalDeclTypeChecker {
 
         guard !getCandidates.isEmpty else { return .noCandidate }
 
-        let hasUninferredGetReturn = getCandidates.contains { candidate in
-            driver.inferredReturnFunctions[candidate] != nil
-                && !driver.checkedInferredReturnFunctions.contains(candidate)
-                && !driver.checkingInferredReturnFunctions.contains(candidate)
-        }
-        if hasUninferredGetReturn {
-            let inputSelection = ctx.resolver.resolveCall(
-                candidates: getCandidates,
-                call: getCall,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
-            if inputSelection.diagnostic == nil,
-               let chosen = inputSelection.chosenCallee
-            {
-                driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-            }
-        }
-        let resolved = ctx.resolver.resolveCall(
-            candidates: getCandidates,
-            call: getCall,
-            expectedType: nil, implicitReceiverType: receiverType, ctx: ctx.sema
+        let resolved = resolveIndexedGet(
+            candidates: getCandidates, call: getCall, receiverType: receiverType,
+            expectedType: nil, ctx: ctx
         )
         guard let chosen = resolved.chosenCallee,
               let signature = sema.symbols.functionSignature(for: chosen)
@@ -692,29 +672,9 @@ extension LocalDeclTypeChecker {
             return .failed
         }
 
-        var mergedSubstitution = resolved.substitutedTypeArguments
-        if let varianceResult = sema.types.buildVarianceProjectionSubstitutions(
-            receiverType: receiverType,
-            signature: signature,
-            symbols: sema.symbols
-        ) {
-            mergedSubstitution.merge(varianceResult.covariantSubstitution) { _, projected in projected }
-        }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: mergedSubstitution
-                .sorted(by: { $0.key.rawValue < $1.key.rawValue }).map { _, value in value },
-            parameterMapping: resolved.parameterMapping,
-            dispatchReceiverSymbol: indexedOperatorDispatchReceiverSymbol(
-                for: chosen, named: getCall.calleeName, ctx: ctx
-            )
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let elementType = sema.types.substituteTypeParameters(
-            in: signature.returnType,
-            substitution: mergedSubstitution,
-            typeVarBySymbol: typeVarBySymbol
+        let elementType = bindIndexedGet(
+            id, chosen: chosen, signature: signature, resolved: resolved,
+            receiverType: receiverType, name: getCall.calleeName, ctx: ctx
         )
         return .resolved(elementType)
     }
