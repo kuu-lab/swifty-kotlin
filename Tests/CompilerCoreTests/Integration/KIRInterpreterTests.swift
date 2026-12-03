@@ -125,6 +125,40 @@ struct KIRInterpreterTests {
     }
 
     @Test
+    func ignoresUnsupportedInstructionsInUnreachableFunctions() throws {
+        let outcome = try interpret("""
+        fun dead() {
+            println(listOf(1))
+        }
+        fun main() {
+            println("ok")
+        }
+        """)
+        #expect(outcome == .completed(stdout: "ok\n"))
+    }
+
+    @Test
+    func multipleFailureCandidatesKeepDepthFirstStackOrder() throws {
+        let outcome = try interpret("""
+        fun firstFailure() {
+            println(listOf(1))
+        }
+        fun secondFailure() {
+            println(listOf(2))
+        }
+        fun main() {
+            firstFailure()
+            secondFailure()
+        }
+        """)
+        guard case let .fallback(reason) = outcome else {
+            Issue.record("expected fallback, got \(outcome)")
+            return
+        }
+        #expect(reason.contains("in secondFailure"))
+    }
+
+    @Test
     func collectionsFallBackToNativeExecution() throws {
         let outcome = try interpret("""
         fun main() {
