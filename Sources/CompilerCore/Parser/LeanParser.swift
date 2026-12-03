@@ -1509,6 +1509,13 @@ enum LeanParser {
         return unsafeBitCast(symbol, to: type)
     }
 
+    /// Raw symbol resolution for generated scalar bindings. Per-feature
+    /// resolution: a missing symbol disables only that feature.
+    static func resolveFeatureSymbol(_ name: String) -> UnsafeMutableRawPointer? {
+        guard let bindings else { return nil }
+        return dlsym(bindings.library.raw, name)
+    }
+
     static func inlineBudgetOperation(_ input: [UInt64]) -> [UInt64]? {
         guard let bindings else { return nil }
         var output = Array(repeating: UInt64.max, count: 3)
