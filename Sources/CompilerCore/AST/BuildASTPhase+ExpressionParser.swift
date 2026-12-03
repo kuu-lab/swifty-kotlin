@@ -405,88 +405,25 @@ extension BuildASTPhase {
         }
 
         private func binaryOperator(at token: Token?) -> BinaryOp? {
-            guard let token else { return nil }
-            switch token.kind {
-            case .symbol(.plus):
-                return .add
-            case .symbol(.minus):
-                return .subtract
-            case .symbol(.star):
-                return .multiply
-            case .symbol(.slash):
-                return .divide
-            case .symbol(.percent):
-                return .modulo
-            case .symbol(.equalEqual):
-                return .equal
-            case .symbol(.bangEqual):
-                return .notEqual
-            case .symbol(.tripleEqual):
-                return .identityEqual
-            case .symbol(.notTripleEqual):
-                return .notIdentityEqual
-            case .symbol(.lessThan):
-                return .lessThan
-            case .symbol(.lessOrEqual):
-                return .lessOrEqual
-            case .symbol(.greaterThan):
-                return .greaterThan
-            case .symbol(.greaterOrEqual):
-                return .greaterOrEqual
-            case .symbol(.ampAmp):
-                return .logicalAnd
-            case .symbol(.barBar):
-                return .logicalOr
-            case .symbol(.questionColon):
-                return .elvis
-            case .symbol(.dotDot):
-                return .rangeTo
-            case .symbol(.dotDotLt):
-                return .rangeUntil
-            case let .identifier(name):
-                let resolved = interner.resolve(name)
-                if resolved == "downTo" { return .downTo }
-                if resolved == "step" { return .step }
-                return nil
-            default:
-                return nil
+            var identifierCode: UInt8 = 0
+            if let token, case let .identifier(name) = token.kind {
+                switch interner.resolve(name) {
+                case "downTo": identifierCode = 1
+                case "step": identifierCode = 2
+                default: identifierCode = 3
+                }
             }
+            return LeanParser.binaryOperator(
+                at: token, identifierCode: identifierCode, diagnostics: diagnostics
+            )
         }
 
         private func precedence(of op: BinaryOp) -> Int {
-            switch op {
-            case .multiply, .divide, .modulo:
-                120
-            case .add, .subtract:
-                110
-            case .rangeTo, .rangeUntil:
-                100
-            case .downTo:
-                95
-            case .step:
-                95
-            case .shl, .shr, .ushr, .bitwiseAnd, .bitwiseXor, .bitwiseOr:
-                95
-            case .elvis:
-                90
-            case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                80
-            case .equal, .notEqual, .identityEqual, .notIdentityEqual:
-                70
-            case .logicalAnd:
-                60
-            case .logicalOr:
-                50
-            }
+            LeanParser.binaryPrecedence(of: op, diagnostics: diagnostics) ?? Int.max
         }
 
         private func associativity(of op: BinaryOp) -> Associativity {
-            switch op {
-            case .elvis:
-                .right
-            default:
-                .left
-            }
+            LeanParser.binaryIsRightAssociative(op, diagnostics: diagnostics) ? .right : .left
         }
 
         func tokenText(_ token: Token) -> InternedString? {
