@@ -49,8 +49,4 @@ public enum LeanFlatStringArgumentPlanner {
         }
         return slots
     }
-
-    public static func expansionWidth(isStringArgument: Bool) -> Int {
-        isStringArgument ? 4 : 1
-    }
 }
