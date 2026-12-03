@@ -101,6 +101,9 @@ import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
 import ParserProofs.Runtime.AnonymousFunctionStart
 import ParserProofs.Runtime.ForHeaderBoundary
+import ParserProofs.Runtime.FunctionTypeCallableReceiver
+import ParserProofs.Runtime.CatchParameter
+import ParserProofs.Runtime.ExplicitTypeArgsScan
 
 open Lean Meta Elab Command
 
@@ -232,3 +235,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
 #describe word ParserProofs.Runtime.AnonymousFunctionStart.run
 #describe word ParserProofs.Runtime.ForHeaderBoundary.run
+#describe word ParserProofs.Runtime.FunctionTypeCallableReceiver.run
+#describe word ParserProofs.Runtime.CatchParameter.run
+#describe word ParserProofs.Runtime.ExplicitTypeArgsScan.run

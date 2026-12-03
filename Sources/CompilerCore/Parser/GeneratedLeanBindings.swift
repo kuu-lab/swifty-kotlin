@@ -1836,6 +1836,79 @@ extension ForHeaderBoundaryInput: LeanScanRequest {
         ForHeaderBoundaryResult(stopCode: words[start + 0], stopOffset: words[start + 1], commas: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct FunctionTypeCallableReceiverInput: Equatable {
+    let tokens: [UInt64]
+}
+struct FunctionTypeCallableReceiverResult: Equatable {
+    let matched: Bool
+    let closeIndex: UInt64
+}
+extension FunctionTypeCallableReceiverInput: LeanScanRequest {
+    static let key: UInt64 = 14177750914958309874
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FunctionTypeCallableReceiverResult {
+        FunctionTypeCallableReceiverResult(matched: words[start + 0] == 1, closeIndex: words[start + 1])
+    }
+}
+struct CatchParameterInput: Equatable {
+    let tokens: [UInt64]
+    let annotationWidth: UInt64
+    let typeWidth: UInt64
+    let typeSuccess: UInt64
+}
+struct CatchParameterResult: Equatable {
+    let hasOpenParen: Bool
+    let namePresent: Bool
+    let colonPresent: Bool
+    let diagDeclare: Bool
+    let diagExpectColon: Bool
+    let diagExpectType: Bool
+    let diagExpectClose: Bool
+    let consumed: UInt64
+}
+extension CatchParameterInput: LeanScanRequest {
+    static let key: UInt64 = 5884842517625818279
+    static let outputWidth = 8
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        words.append(UInt64(self.annotationWidth))
+        words.append(UInt64(self.typeWidth))
+        words.append(UInt64(self.typeSuccess))
+        return words
+    }
+    static var fixedOutputWidth: Int { 8 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CatchParameterResult {
+        CatchParameterResult(hasOpenParen: words[start + 0] == 1, namePresent: words[start + 1] == 1, colonPresent: words[start + 2] == 1, diagDeclare: words[start + 3] == 1, diagExpectColon: words[start + 4] == 1, diagExpectType: words[start + 5] == 1, diagExpectClose: words[start + 6] == 1, consumed: words[start + 7])
+    }
+}
+struct ExplicitTypeArgsScanInput: Equatable {
+    let tokens: [UInt64]
+}
+struct ExplicitTypeArgsScanResult: Equatable {
+    let status: UInt64
+    let consumed: UInt64
+    let positions: [UInt64]
+}
+extension ExplicitTypeArgsScanInput: LeanScanRequest {
+    static let key: UInt64 = 12242028661670786765
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExplicitTypeArgsScanResult {
+        ExplicitTypeArgsScanResult(status: words[start + 0], consumed: words[start + 1], positions: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

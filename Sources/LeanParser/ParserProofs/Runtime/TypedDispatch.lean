@@ -70,6 +70,9 @@ import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
 import ParserProofs.Runtime.AnonymousFunctionStart
 import ParserProofs.Runtime.ForHeaderBoundary
+import ParserProofs.Runtime.FunctionTypeCallableReceiver
+import ParserProofs.Runtime.CatchParameter
+import ParserProofs.Runtime.ExplicitTypeArgsScan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1095,6 +1098,60 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.commas.size
     for j in [0:outCount] do
       writeWord ctx (2 + j).toUInt64 (result.commas.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
+  | 14177750914958309874 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.FunctionTypeCallableReceiver.run {
+      tokens := byteArray
+    }
+    writeWord ctx (0 : UInt64) (if result.matched then 1 else 0)
+    writeWord ctx (1 : UInt64) result.closeIndex
+    return (2 : UInt64)
+  | 5884842517625818279 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.CatchParameter.run {
+      tokens := byteArray
+      annotationWidth := (readWord ctx (2 + packedWords + 0).toUInt64)
+      typeWidth := (readWord ctx (2 + packedWords + 1).toUInt64)
+      typeSuccess := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.hasOpenParen then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.namePresent then 1 else 0)
+    writeWord ctx (2 : UInt64) (if result.colonPresent then 1 else 0)
+    writeWord ctx (3 : UInt64) (if result.diagDeclare then 1 else 0)
+    writeWord ctx (4 : UInt64) (if result.diagExpectColon then 1 else 0)
+    writeWord ctx (5 : UInt64) (if result.diagExpectType then 1 else 0)
+    writeWord ctx (6 : UInt64) (if result.diagExpectClose then 1 else 0)
+    writeWord ctx (7 : UInt64) result.consumed
+    return (8 : UInt64)
+  | 12242028661670786765 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ExplicitTypeArgsScan.run {
+      tokens := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.consumed
+    let outCount := result.positions.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.positions.getD j 0)
     return ((2 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
