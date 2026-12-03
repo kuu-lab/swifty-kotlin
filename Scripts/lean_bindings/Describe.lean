@@ -87,9 +87,6 @@ import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.MetroQualifierKey
-import ParserProofs.Runtime.ObjectAccessorScan
-import ParserProofs.Runtime.InlineBodyScan
-import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BlockCommentScan
 import ParserProofs.Runtime.DoBodyScan
 import ParserProofs.Runtime.StringBodyScan
@@ -214,9 +211,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
 
-#describe word ParserProofs.Runtime.ObjectAccessorScan.run
-#describe word ParserProofs.Runtime.InlineBodyScan.run
-#describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.BlockCommentScan.run
 #describe word ParserProofs.Runtime.DoBodyScan.run
 #describe word ParserProofs.Runtime.StringBodyScan.run
