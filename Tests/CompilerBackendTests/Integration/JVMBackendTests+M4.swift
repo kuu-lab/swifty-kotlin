@@ -248,10 +248,26 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func privateInterfaceMethodCanBeCalledFromDefaultMethod() throws {
+        try withWorkspace { root in
+            try runM4("""
+            interface I {
+                private fun helper(): Int = 1
+                fun run(): Int = helper()
+            }
+            class Implementation : I
+            fun main() {
+                val target: I = Implementation()
+                println(target.run())
+            }
+            """, expected: "1\n", mode: .jvmJar, root: root)
+        }
+    }
+
     @Test(arguments: [
         "class Generic<reified T>",
         "class C(val x: Nothing?)", "class C { val x = null }",
-        "interface I { private fun helper(): Int = 1; fun run(): Int = helper() }",
         "interface I { fun missing(): Int }; class C: I", "class C(val x: Int); fun main() { C(1).x = 2 }",
         "class C { private val x = 1 }; fun main() { println(C().x) }",
         "class C { fun getX(): Int = 1; val x = 2 }",
