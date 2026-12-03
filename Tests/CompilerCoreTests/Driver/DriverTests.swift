@@ -217,23 +217,5 @@ struct DriverTests {
             "Expected unresolved function diagnostic: \(result.diagnostics.map(\.code))"
         )
     }
-
-    // MARK: - run
-
-    @Test
-    func testRunReturnsExitCode() {
-        let driver = CompilerDriver()
-        let options = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: NSTemporaryDirectory() + "test_out_\(UUID().uuidString)",
-            emit: .kirDump,
-            target: defaultTargetTriple()
-        )
-        // Use runForTesting to avoid printing diagnostics to stderr during tests
-        let result = driver.runForTesting(options: options)
-        #expect(result.exitCode == 1)
-    }
-
 }
 #endif

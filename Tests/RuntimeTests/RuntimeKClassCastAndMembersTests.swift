@@ -769,7 +769,7 @@ struct RuntimeKClassCastAndMembersTests {
         #expect(thrown != 0, "Expected ClassCastException for invalid KClass handle")
     }
 
-    @Test func castExceptionMessageContainsClassCastException() throws {
+    @Test func castFailureIncludesClassCastMessageAndTypedBox() throws {
         var thrown = 0
         _ = __kk_kclass_cast(runtimeNullSentinelInt, 42, &thrown)
         let box = try runtimeThrowableBox(from: thrown)
@@ -777,12 +777,6 @@ struct RuntimeKClassCastAndMembersTests {
             box.renderedMessage.contains("ClassCastException"),
             "Exception message '\(box.renderedMessage)' should contain 'ClassCastException'"
         )
-    }
-
-    @Test func castExceptionIsTypedClassCastExceptionBox() throws {
-        var thrown = 0
-        _ = __kk_kclass_cast(runtimeNullSentinelInt, 42, &thrown)
-        let box = try runtimeThrowableBox(from: thrown)
         #expect(
             runtimeThrowableBoxHasExactType(box, RuntimeClassCastExceptionBox.self),
             """

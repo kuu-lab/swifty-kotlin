@@ -136,7 +136,7 @@ public fun <T> Set<T>.singleOrNull(): T? {
     return null
 }
 
-public fun <T> Set<T>.containsAll(elements: Collection<out T>): Boolean {
+public fun <@kotlin.internal.OnlyInputTypes T> Set<T>.containsAll(elements: Collection<out T>): Boolean {
     for (element in elements) {
         if (!this.contains(element)) return false
     }

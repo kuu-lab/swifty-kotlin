@@ -72,7 +72,7 @@ struct GenericCallCommonIntersectionInferenceTests {
         let errors = fixtureErrors(fixture)
         #expect(!errors.isEmpty, "Expected incompatible Container arguments to be rejected")
         #expect(
-            errors.contains { ["KSWIFTK-SEMA-0002", "KSWIFTK-TYPE-0001"].contains($0.code) },
+            errors.contains { $0.code == "KSWIFTK-SEMA-0469" },
             "Unexpected fixture diagnostics: \(diagnosticSummaries(errors))"
         )
     }

@@ -1,3 +1,13 @@
+private fun exitFromSingle(values: List<Int>): String {
+    values.single { if (it == 20) return "exit-single"; false }
+    return "no-exit"
+}
+
+private fun exitFromSingleOrNull(values: List<Int>): String {
+    values.singleOrNull { if (it == 20) return "exit-single-or-null"; false }
+    return "no-exit"
+}
+
 fun main() {
     val values = listOf(10, 20, 30)
     val iterable: Iterable<Int> = values
@@ -60,4 +70,7 @@ fun main() {
     val nullable: Iterable<Int?> = listOf<Int?>(null)
     println(nullable.singleOrNull() == null)
     println(nullable.singleOrNull { it == null } == null)
+    println(listOf<Int?>(null, 1).single { it == null } == null)
+    println(exitFromSingle(values))
+    println(exitFromSingleOrNull(values))
 }

@@ -81,6 +81,18 @@ struct JVMSerializationPlan {
     var allMask: Int32 {
         elements.count >= 32 ? -1 : Int32(bitPattern: (UInt32(1) << UInt32(elements.count)) &- 1)
     }
+
+    /// Masks resolved through the Lean serializer-mask plan. Falls back to
+    /// the Swift computation when the Lean bridge is unavailable.
+    var leanMasks: (all: Int32, optional: Int32, required: Int32) {
+        let flags = elements.map { $0.defaultValue != nil }
+        if let plan = LeanParser.serializerMask(count: elements.count, flags: flags) {
+            return (Int32(bitPattern: UInt32(truncatingIfNeeded: plan.all)),
+                    Int32(bitPattern: UInt32(truncatingIfNeeded: plan.optional)),
+                    Int32(bitPattern: UInt32(truncatingIfNeeded: plan.required)))
+        }
+        return (allMask, optionalMask, allMask & ~optionalMask)
+    }
 }
 
 extension JVMProgramBuilder {
@@ -677,7 +689,8 @@ extension JVMProgramBuilder {
 
         _ = try serialCall(b, "kotlinx/serialization/encoding/CompositeDecoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
 
-        let required = serialization.allMask & ~serialization.optionalMask
+        let masks = serialization.leanMasks
+        let required = masks.required
         if required != 0 {
             let mask = try b.constant(.int(required), .int)
             let present = try b.value(.int)
@@ -692,11 +705,11 @@ extension JVMProgramBuilder {
 
         let object = try b.value(classType)
         b.instructions.append(.allocate(plan.name, object))
-        if serialization.optionalMask != 0 {
+        if masks.optional != 0 {
             let everything = try b.constant(.int(-1), .int)
             let absent = try b.value(.int)
             b.instructions.append(.binary(.bitwiseXor, seen, everything, absent))
-            let optional = try b.constant(.int(serialization.optionalMask), .int)
+            let optional = try b.constant(.int(masks.optional), .int)
             let defaults = try b.value(.int)
             b.instructions.append(.binary(.bitwiseAnd, absent, optional, defaults))
             let marker = JVMValueType.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)

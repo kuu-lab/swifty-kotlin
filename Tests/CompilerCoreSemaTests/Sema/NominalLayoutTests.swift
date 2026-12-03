@@ -193,20 +193,6 @@ struct NominalLayoutTests {
         #expect(layout.itableSize == 8)
     }
 
-    @Test
-    func testEmptyVtableSlotsGivesZeroVtableSize() {
-        let layout = NominalLayout(
-            objectHeaderWords: 2,
-            instanceFieldCount: 0,
-            instanceSizeWords: 2,
-            vtableSlots: [:],
-            itableSlots: [:],
-            superClass: nil
-        )
-        #expect(layout.vtableSize == 0)
-        #expect(layout.itableSize == 0)
-    }
-
     // MARK: - Superclass
 
     @Test

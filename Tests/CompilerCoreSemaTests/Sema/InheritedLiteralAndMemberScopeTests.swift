@@ -123,7 +123,12 @@ struct InheritedLiteralAndMemberScopeTests {
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
-        #expect(errors.first?.code == (index == 4 ? "KSWIFTK-SEMA-0003" : "KSWIFTK-SEMA-0002"))
+        let expectedCode = switch index {
+        case 3: "KSWIFTK-SEMA-0468"
+        case 4: "KSWIFTK-SEMA-0003"
+        default: "KSWIFTK-SEMA-0473"
+        }
+        #expect(errors.first?.code == expectedCode)
         // Every file isolates one rejected call rather than hiding missed
         // diagnostics behind an aggregate count across several statements.
         let ast = try #require(ctx.ast)
@@ -138,7 +143,13 @@ struct InheritedLiteralAndMemberScopeTests {
             default: return false
             }
         })
-        #expect(sema.bindings.callBinding(for: rejected) == nil)
+        if index == 3 {
+            let binding = try #require(sema.bindings.callBinding(for: rejected))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["rejectedcontract", "Priority", "choose"])
+        } else {
+            #expect(sema.bindings.callBinding(for: rejected) == nil)
+        }
     }
 
     @Test(arguments: [false, true])

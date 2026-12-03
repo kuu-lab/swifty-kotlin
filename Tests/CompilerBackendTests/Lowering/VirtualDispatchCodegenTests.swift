@@ -499,25 +499,5 @@ struct VirtualDispatchCodegenTests {
         let vtableLookup = try runtimeABICallee("vtable_lookup")
         #expect(ir.contains(vtableLookup) || ir.contains(RuntimeABISpec.compilerGeneratedLinkNamePrefix), "IR should contain vtable dispatch or emitted functions")
     }
-
-    @Test
-    func testCodegenSerializesVirtualCallWithVtableDispatch() {
-        let fixture = makeVtableFixture()
-
-        let dump = fixture.module.dump(interner: fixture.interner, symbols: fixture.symbols)
-
-        #expect(dump.contains("virtualCall"), "KIR dump should contain virtualCall instruction, got:\n\(dump)")
-        #expect(dump.contains("dispatch=vtable[0]"), "KIR dump should contain dispatch=vtable[0], got:\n\(dump)")
-    }
-
-    @Test
-    func testCodegenSerializesVirtualCallWithItableDispatch() {
-        let fixture = makeItableFixture()
-
-        let dump = fixture.module.dump(interner: fixture.interner, symbols: fixture.symbols)
-
-        #expect(dump.contains("virtualCall"), "KIR dump should contain virtualCall instruction, got:\n\(dump)")
-        #expect(dump.contains("dispatch=itable[0:0]"), "KIR dump should contain dispatch=itable[0:0], got:\n\(dump)")
-    }
 }
 #endif

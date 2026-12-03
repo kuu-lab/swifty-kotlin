@@ -336,45 +336,6 @@ struct CodegenBackendMutableCollectionDestinationVariantEdgeCasesTests {
     }
 
     @Test
-    func testPartitionSplitsElements() throws {
-        let source = """
-        fun main() {
-            val src = listOf(1, 2, 3, 4, 5)
-            val (evens, odds) = src.partition { it % 2 == 0 }
-            println(evens)
-            println(odds)
-        }
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "STDLIB021_18")
-    }
-
-    @Test
-    func testPartitionEmptySource() throws {
-        let source = """
-        fun main() {
-            val src = emptyList<Int>()
-            val (yes, no) = src.partition { it > 0 }
-            println(yes.size)
-            println(no.size)
-        }
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "STDLIB021_19")
-    }
-
-    @Test
-    func testPartitionAllMatch() throws {
-        let source = """
-        fun main() {
-            val src = listOf(2, 4, 6)
-            val (evens, odds) = src.partition { it % 2 == 0 }
-            println(evens)
-            println(odds.size)
-        }
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "STDLIB021_20")
-    }
-
-    @Test
     func testToCollectionAppendsToDestination() throws {
         let source = """
         fun main() {

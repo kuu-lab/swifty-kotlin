@@ -19,6 +19,8 @@ esac
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source_dir=Sources/LeanParser
+binding_tools=Scripts/lean_bindings
+binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
 case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib
@@ -45,7 +47,7 @@ swift_identity_source() {
 source_fingerprint() {
     {
         uname -sm
-        "${hash[@]}" Scripts/build_lean.sh "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
+        "${hash[@]}" Scripts/build_lean.sh "$binding_swift" "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { find "$source_dir/ParserProofs" -type f -name '*.lean'; find "$source_dir/Bridge" -type f -name '*.c'; } |
             LC_ALL=C sort | while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
@@ -110,9 +112,34 @@ else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
-compiled_sources=$(source_fingerprint)
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
+generate_bindings() {
+    local modules=() module
+    while read -r module; do modules+=("$module"); done < <(awk '/^import ParserProofs[.]/{print $2}' "$binding_tools/Describe.lean")
+    (cd "$source_dir" && "$lean_prefix/bin/lake" build "${modules[@]}")
+    local schema_source="$PWD/$binding_tools/Describe.lean"
+    (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
+    python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
+    cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
+}
+binding_output() {
+    if cmp -s "$build_dir/$1" "$2"; then return; fi
+    if [[ "$binding_mode" == --generate-bindings ]]; then
+        mv "$build_dir/$1" "$2"
+    else
+        echo "error: Stale $2. Run bash Scripts/build_lean.sh --generate-bindings." >&2
+        return 1
+    fi
+}
+binding_mode=${1:-}
+if [[ "$binding_mode" != --generate-bindings ]]; then compiled_sources=$(source_fingerprint); fi
+generate_bindings
+binding_output TypedDispatch.lean "$source_dir/ParserProofs/Runtime/TypedDispatch.lean"
+binding_output TypedScalar.lean "$source_dir/ParserProofs/Runtime/TypedScalar.lean"
+binding_output TypedScalar.c "$source_dir/Bridge/TypedScalar.c"
+binding_output GeneratedLeanBindings.swift "$binding_swift"
+if [[ "$binding_mode" == --generate-bindings ]]; then exit 0; fi
 
 (cd "$source_dir" && "$lean_prefix/bin/lake" build)
 generated=()

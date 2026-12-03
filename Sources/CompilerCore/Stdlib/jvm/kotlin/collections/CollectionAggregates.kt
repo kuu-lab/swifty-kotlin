@@ -65,3 +65,43 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     }
     return min
 }
+
+public fun Iterable<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
+
+public fun <T : Comparable<T>> Iterable<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
+
+public fun Iterable<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
+
+public fun <T : Comparable<T>> Iterable<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
+
+public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var best = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (best < value) best = value
+    }
+    return best
+}
+
+public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    if (!iterator.hasNext()) return best
+    var bestKey = selector(best)
+    do {
+        val candidate = iterator.next()
+        val key = selector(candidate)
+        if (bestKey < key) {
+            best = candidate
+            bestKey = key
+        }
+    } while (iterator.hasNext())
+    return best
+}
