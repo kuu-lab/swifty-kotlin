@@ -34,4 +34,24 @@ struct NominalAlignmentPlannerTests {
         #expect(LeanNominalAlignmentPlanner.decide(nullabilityOk: true, sameSymbol: true, reachable: false) == .direct)
         #expect(LeanNominalAlignmentPlanner.decide(nullabilityOk: true, sameSymbol: false, reachable: true) == .lifted)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = NominalAlignmentScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(NominalAlignmentScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = NominalAlignmentScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: 1, sameSymbol: 1, reachable: 0))?.tag == 1)
+        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: 0, sameSymbol: 1, reachable: 1))?.tag == 0)
+    }
+
 }

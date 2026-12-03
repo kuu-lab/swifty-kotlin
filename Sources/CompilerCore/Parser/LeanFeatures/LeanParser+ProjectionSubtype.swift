@@ -1,16 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private typealias ProjectionSubtypeDecide = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let projectionSubtypeScalarBinding: ProjectionSubtypeScalar? = {
+        ProjectionSubtypeScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let projectionSubtypeDecideEntry = featureSymbol(
-        "kswiftk_lean_parser_projection_subtype_decide", as: ProjectionSubtypeDecide.self
-    )
-
-    static func projectionSubtypeDecision(flags: UInt64) -> UInt64? {
-        guard let decide = projectionSubtypeDecideEntry else { return nil }
-        let result = decide(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func projectionSubtypeDecision(lhs: UInt8, rhs: UInt8, oracleForward: UInt8, oracleBackward: UInt8) -> UInt8? {
+        projectionSubtypeScalarBinding?.call(ProjectionSubtypeInput(lhs: lhs, rhs: rhs, oracleForward: oracleForward, oracleBackward: oracleBackward))?.tag
     }
 }

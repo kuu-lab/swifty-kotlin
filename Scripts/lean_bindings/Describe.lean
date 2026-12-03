@@ -1,5 +1,10 @@
 import Lean
 import ParserProofs.Runtime.CaptureVariance
+import ParserProofs.Runtime.GlbDecision
+import ParserProofs.Runtime.LubNullability
+import ParserProofs.Runtime.NullabilitySubtype
+import ParserProofs.Runtime.ProjectionSubtype
+import ParserProofs.Runtime.NominalAlignment
 
 open Lean Meta Elab Command
 
@@ -24,3 +29,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   IO.println schema.compress
 
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.GlbDecision.run
+#describe scalar ParserProofs.Runtime.LubNullability.run
+#describe scalar ParserProofs.Runtime.NullabilitySubtype.run
+#describe scalar ParserProofs.Runtime.ProjectionSubtype.run
+#describe scalar ParserProofs.Runtime.NominalAlignment.run
