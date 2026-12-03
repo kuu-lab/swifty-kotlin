@@ -822,12 +822,12 @@ enum WasmRuntimeHelpers {
 
     private struct SimpleEmission {
         let extraLocals: Int
-        let emit: (inout WasmCode, WasmModuleContext, Int) -> Void
+        let emit: @Sendable (inout WasmCode, WasmModuleContext, Int) -> Void
     }
 
     private static func simpleEmission(
         _ extraLocals: Int,
-        _ emit: @escaping (inout WasmCode) -> Void
+        _ emit: @escaping @Sendable (inout WasmCode) -> Void
     ) -> SimpleEmission {
         SimpleEmission(extraLocals: extraLocals) { code, _, _ in
             emit(&code)
@@ -836,7 +836,7 @@ enum WasmRuntimeHelpers {
 
     private static func simpleEmission(
         _ extraLocals: Int,
-        _ emit: @escaping (inout WasmCode, WasmModuleContext) -> Void
+        _ emit: @escaping @Sendable (inout WasmCode, WasmModuleContext) -> Void
     ) -> SimpleEmission {
         SimpleEmission(extraLocals: extraLocals) { code, ctx, _ in
             emit(&code, ctx)
@@ -845,7 +845,7 @@ enum WasmRuntimeHelpers {
 
     private static func simpleEmission(
         _ extraLocals: Int,
-        _ emit: @escaping (inout WasmCode, Int) -> Void
+        _ emit: @escaping @Sendable (inout WasmCode, Int) -> Void
     ) -> SimpleEmission {
         SimpleEmission(extraLocals: extraLocals) { code, _, argumentCount in
             emit(&code, argumentCount)
@@ -854,7 +854,7 @@ enum WasmRuntimeHelpers {
 
     private static func simpleEmission(
         _ extraLocals: Int,
-        _ emit: @escaping (inout WasmCode, WasmModuleContext, Int) -> Void
+        _ emit: @escaping @Sendable (inout WasmCode, WasmModuleContext, Int) -> Void
     ) -> SimpleEmission {
         SimpleEmission(extraLocals: extraLocals) { code, ctx, argumentCount in
             emit(&code, ctx, argumentCount)
@@ -921,7 +921,7 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_token_record_get": simpleEmission(3, emitTokenRecordGetBody),
         "$__kk_wasm_token_record": simpleEmission(5, emitTokenRecordBody),
         "$__kk_wasm_reglist_add": simpleEmission(1, emitReglistAddBody),
-        "__kk_kclass_create": simpleEmission(2, emitKClassCreateBody),
+        "__kk_kclass_create": simpleEmission(2, { code, ctx, _ in emitKClassCreateBody(&code, ctx: ctx) }),
         "kk_typeof": simpleEmission(2, emitKTypeOfBody),
         "__kk_ktype_create": simpleEmission(1, emitKTypeCreateBody),
         "__kk_ktypeparameter_create": simpleEmission(2, emitKTypeParameterCreateBody),
@@ -954,7 +954,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_string_substring": simpleEmission(3, emitSubstringBody),
         "__kk_wasm_string_substring_to": simpleEmission(3, emitSubstringBody),
         "__kk_wasm_string_repeat": simpleEmission(7, emitStringRepeatBody),
-        "__kk_wasm_string_trim": simpleEmission(4, emitStringTrimBody),
+        "__kk_wasm_string_trim": simpleEmission(4, { code, ctx, argumentCount in emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount) }),
         "__kk_wasm_string_reversed": simpleEmission(7, emitStringReversedBody),
         "__kk_wasm_string_compare": simpleEmission(7, emitStringCompareBody),
         "__kk_wasm_invoke_comparator": simpleEmission(1, emitInvokeComparatorBody),
