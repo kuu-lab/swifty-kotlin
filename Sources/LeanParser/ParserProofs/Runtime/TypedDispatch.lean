@@ -21,6 +21,7 @@ import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.MetroQualifierKey
+import ParserProofs.Runtime.IntroducedAtPlans
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -356,6 +357,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let byteArray := ByteArray.mk arr
     let result := ParserProofs.Runtime.MetroQualifierKey.run {
       bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 17369894736282960507 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.IntroducedAtPlans.run {
+      bytes := byteArray
+      parameterCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      versionCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      hasJvmOverloads := (readWord ctx (2 + packedWords + 2).toUInt64)
     }
     let outCount := result.words.size
     for j in [0:outCount] do

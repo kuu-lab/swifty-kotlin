@@ -183,6 +183,64 @@ struct CodegenBackendIntroducedAtVersionOverloadingTests {
         }
     }
 
+
+    @Test
+    func sameVersionJvmOverloadsAndShiftedDefaultsProduceExpectedWrapperSets() throws {
+        let source = """
+        @file:OptIn(ExperimentalVersionOverloading::class)
+
+        fun sameVersioned(
+            value: Int = 0,
+            @IntroducedAt("1") first: Int = 1,
+            @IntroducedAt("1") second: Int = 2,
+        ): Int = value + first + second
+
+        @JvmOverloads
+        fun combined(
+            value: Int = 0,
+            @IntroducedAt("1") added: Int = 1,
+        ): Int = value + added
+
+        fun shiftedDefaultPosition(
+            required: Int,
+            @IntroducedAt("1") added: Int = 1,
+            trailingDefault: Int = 2,
+        ): Int = required + added + trailingDefault
+        """
+        let outputBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent("introduced-at-wrapper-sets-\(UUID().uuidString)").path
+
+        try withTemporaryFile(contents: source) { inputPath in
+            let context = try runCodegenPipeline(
+                inputPath: inputPath,
+                moduleName: "IntroducedAtWrapperSets",
+                outputPath: outputBase
+            )
+            let sema = try #require(context.sema)
+            let module = try #require(context.kir)
+
+            func syntheticParameterNames(_ name: String) throws -> [[String]] {
+                try module.arena.declarations.compactMap { declaration in
+                    guard case let .function(function) = declaration,
+                          function.name == context.interner.intern(name),
+                          sema.symbols.symbol(function.symbol)?.flags.contains(.synthetic) == true,
+                          let signature = sema.symbols.functionSignature(for: function.symbol)
+                    else {
+                        return nil
+                    }
+                    return try signature.valueParameterSymbols.map { symbol in
+                        let info = try #require(sema.symbols.symbol(symbol))
+                        return context.interner.resolve(info.name)
+                    }
+                }
+            }
+
+            #expect(try syntheticParameterNames("sameVersioned") == [["value"]])
+            #expect(try syntheticParameterNames("combined") == [["value"], []])
+            #expect(try syntheticParameterNames("shiftedDefaultPosition").isEmpty)
+        }
+    }
+
     @Test
     func reifiedDefaultVersionWrapperCarriesTypeTokens() throws {
         let source = """
