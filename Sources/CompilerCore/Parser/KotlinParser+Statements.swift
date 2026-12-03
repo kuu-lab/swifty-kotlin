@@ -353,6 +353,97 @@ extension KotlinParser {
         range.append(arena.node(node).range)
     }
 
+    private func inlineBodyScanClassBits(of kind: TokenKind) -> Int {
+        switch kind {
+        case .symbol(.lParen): return 1
+        case .symbol(.rParen): return 2
+        case .symbol(.lBracket): return 3
+        case .symbol(.rBracket): return 4
+        case .symbol(.lBrace): return 5
+        case .symbol(.rBrace): return 6
+        case .templateExprStart: return 7
+        case .templateExprEnd: return 8
+        default: return 0
+        }
+    }
+
+    /// Precomputes the scan window and asks Lean how many tokens the inline
+    /// body consumes. Returns `nil` when the scan is unavailable or when the
+    /// consumed region contains features that make the precomputed oracle
+    /// bits inexact — top-level `{` blocks (their tokens are not flat
+    /// children), `context`/`when` keywords (suffix-oracle triggers) — in
+    /// which case the caller falls back to the original loop, so behavior is
+    /// unchanged either way.
+    private func leanInlineBodyScanCount(
+        inBlock: Bool,
+        stopBeforeElse: Bool,
+        stopBeforeCatchFinally: Bool,
+        stopBeforeTopLevelComma: Bool
+    ) -> Int? {
+        let cap = 4096
+        var input: [UInt64] = [0, 0]
+        var flatTokens: [Token] = []
+        var count = 0
+        while count < cap {
+            let token = stream.peek(count)
+            if token.kind == .eof { break }
+            flatTokens.append(token)
+            var word = inlineBodyScanClassBits(of: token.kind)
+            switch token.kind {
+            case .keyword(.else): word |= 16
+            case .keyword(.catch), .keyword(.finally): word |= 32
+            default: break
+            }
+            if token.kind == .symbol(.comma) { word |= 64 }
+            if token.kind == .symbol(.semicolon) { word |= 128 }
+            let labelStart = LeanParser.isLabelStart(self, atOffset: count)
+            let stops = !labelStart && LeanParser.shouldStopStatementBefore(
+                token,
+                inBlock: inBlock,
+                hasLeadingNewline: hasLeadingNewline(token),
+                diagnostics: diagnostics
+            )
+            if stops { word |= 256 }
+            if hasLeadingNewline(token) { word |= 512 }
+            if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) { word |= 1024 }
+            if case .symbol = token.kind,
+               LeanParser.continuesExpressionBeforeNewline(token, diagnostics: diagnostics)
+            {
+                word |= 2048
+            }
+            if LeanParser.isAnonymousFunctionExpressionStart(self, at: count) { word |= 4096 }
+            input.append(UInt64(word))
+            count += 1
+        }
+        if count >= cap { return nil }
+        // Pending-infix oracle: exact without top-level blocks because the
+        // flat stream prefix then equals the consumed children tokens.
+        for index in 0 ..< count {
+            if Self.endsWithPendingInfixOperator(flatTokens[0 ..< index], diagnostics: diagnostics) {
+                input[2 + index] |= 16384
+            }
+        }
+        var flags: UInt64 = 0
+        if inBlock { flags |= 1 }
+        if stopBeforeElse { flags |= 2 }
+        if stopBeforeCatchFinally { flags |= 4 }
+        if stopBeforeTopLevelComma { flags |= 8 }
+        input[0] = UInt64(count)
+        input[1] = flags
+        guard let consumed = LeanParser.inlineBodyScan(input), consumed <= UInt64(count) else { return nil }
+        // Conservative exactness check over the consumed region: fall back
+        // when oracle bits could diverge from real-children evaluation.
+        var checkDepth = BracketDepth()
+        for index in 0 ..< Int(consumed) {
+            let token = flatTokens[index]
+            if inBlock, checkDepth.isTopLevel, token.kind == .symbol(.lBrace) { return nil }
+            if token.kind == .keyword(.when) { return nil }
+            if token.kind == .softKeyword(.context) { return nil }
+            checkDepth.track(token.kind)
+        }
+        return Int(consumed)
+    }
+
     func consumeInlineBody(
         inBlock: Bool,
         into children: inout [SyntaxChild],
@@ -361,6 +452,19 @@ extension KotlinParser {
         stopBeforeCatchFinally: Bool,
         stopBeforeTopLevelComma: Bool
     ) {
+        if let leanConsumed = leanInlineBodyScanCount(
+            inBlock: inBlock,
+            stopBeforeElse: stopBeforeElse,
+            stopBeforeCatchFinally: stopBeforeCatchFinally,
+            stopBeforeTopLevelComma: stopBeforeTopLevelComma
+        ) {
+            var consumedCount = 0
+            while consumedCount < leanConsumed, !stream.atEOF() {
+                _ = consumeToken(into: &children, range: &range)
+                consumedCount += 1
+            }
+            return
+        }
         var depth = BracketDepth()
         let startChildCount = children.count
         while !stream.atEOF() {
