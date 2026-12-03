@@ -5,9 +5,11 @@ public enum LeanSpillSlotLayoutPlanner {
     public static func slots(count: Int) -> [Int64]? {
         guard count >= 0 else { return nil }
         let ids = (0..<count).map { UInt64($0 + 1) }
-        guard let raw = LeanParser.spillSlotLayout(exprIDs: ids), raw.count == count else {
+        let words = [UInt64(count)] + ids
+        guard let result = LeanParser.runScan(SpillSlotLayoutInput(words: words)),
+              result.valid != 0, result.slots.count == count else {
             return nil
         }
-        return raw.map { Int64(bitPattern: $0) }
+        return result.slots.map { Int64(bitPattern: $0) }
     }
 }

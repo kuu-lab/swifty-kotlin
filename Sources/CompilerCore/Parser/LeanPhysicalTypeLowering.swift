@@ -14,8 +14,8 @@ public enum LeanPhysicalTypeLowering {
     }
 
     public static func physicalRepr(isStringStruct: Bool) -> PhysicalRepr? {
-        guard let encoded = LeanParser.physicalRepr(isStringStruct: isStringStruct) else { return nil }
-        return PhysicalRepr(rawValue: encoded)
+        guard let tag = LeanParser.physicalReprTag(isStringStruct: isStringStruct ? 1 : 0) else { return nil }
+        return PhysicalRepr(rawValue: UInt64(tag))
     }
 
     public static func authoritativeRepr(isStringStruct: Bool) -> PhysicalRepr {
@@ -27,7 +27,7 @@ public enum LeanPhysicalTypeLowering {
     }
 
     public static func fieldIndex(_ field: StringField) -> Int? {
-        guard let index = LeanParser.physicalFieldIndex(field.rawValue), index <= 3 else { return nil }
+        guard let index = LeanParser.physicalFieldIndexTag(field: UInt8(field.rawValue)), index <= 3 else { return nil }
         return Int(index)
     }
 

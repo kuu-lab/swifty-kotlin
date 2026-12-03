@@ -8,9 +8,8 @@ public enum LeanCaptureVariancePlanner {
     }
 
     public static func compose(_ outer: Variance, with inner: Variance) -> Variance {
-        let flags = outer.rawValue + (inner.rawValue << 2)
-        if let raw = LeanParser.captureVarianceComposition(flags: flags),
-           let variance = Variance(rawValue: raw) {
+        if let tag = LeanParser.captureVarianceComposition(outer: UInt8(outer.rawValue), inner: UInt8(inner.rawValue)),
+           let variance = Variance(rawValue: UInt64(tag)) {
             return variance
         }
         preconditionFailure("LeanCaptureVariancePlanner did not return a valid result")

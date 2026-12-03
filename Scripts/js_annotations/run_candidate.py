@@ -6,17 +6,21 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
 import platform
 import re
-import signal
-import subprocess
 import sys
-import time
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.scriptkit import (  # noqa: E402
+    run_process as _run_process,
+    sha256_bytes,
+    sha256_file,
+    write_json,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,72 +41,12 @@ def positive_seconds(value: str) -> float:
     return seconds
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def write_json(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
 def run_process(
     command: list[str], *, timeout: float, cwd: Path, env: dict[str, str] | None = None
 ) -> dict[str, Any]:
-    started = time.monotonic()
-    try:
-        process = subprocess.Popen(
-            command,
-            cwd=cwd,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-    except OSError as error:
-        return {
-            "exitCode": None,
-            "timedOut": False,
-            "stdout": b"",
-            "stderr": b"",
-            "durationSeconds": round(time.monotonic() - started, 3),
-            "spawnError": str(error),
-        }
-
-    timed_out = False
-    try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            stdout, stderr = process.communicate(timeout=1.0)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            stdout, stderr = process.communicate()
-
-    return {
-        "exitCode": None if timed_out else process.returncode,
-        "timedOut": timed_out,
-        "stdout": stdout,
-        "stderr": stderr,
-        "durationSeconds": round(time.monotonic() - started, 3),
-    }
+    result = _run_process(command, timeout=timeout, cwd=cwd, env=env, stdin_devnull=True)
+    result.pop("returnCode", None)
+    return result
 
 
 def candidate_compiler_environment(module_cache_root: Path) -> dict[str, str]:

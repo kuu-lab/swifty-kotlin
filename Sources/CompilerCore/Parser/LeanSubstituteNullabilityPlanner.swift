@@ -19,13 +19,11 @@ public enum LeanSubstituteNullabilityPlanner {
         hasCapture: Bool, hasEntry: Bool,
         nullability: ParamNullability, concreteNullable: Bool
     ) -> Outcome {
-        var flags: UInt64 = nullability.rawValue << 2
-        if hasCapture { flags += 1 }
-        if hasEntry { flags += 2 }
-        if concreteNullable { flags += 16 }
-        if let raw = LeanParser.substituteNullabilityDecision(flags: flags),
-           let outcome = Outcome(rawValue: raw) {
-            return outcome
+        if let outcome = LeanParser.substituteNullabilityDecision(
+            hasCapture: hasCapture ? 1 : 0, hasEntry: hasEntry ? 1 : 0,
+            nullability: UInt8(nullability.rawValue), concreteNullable: concreteNullable ? 1 : 0
+        ), let parsed = Outcome(rawValue: UInt64(outcome)) {
+            return parsed
         }
         preconditionFailure("LeanSubstituteNullabilityPlanner did not return a valid result")
     }

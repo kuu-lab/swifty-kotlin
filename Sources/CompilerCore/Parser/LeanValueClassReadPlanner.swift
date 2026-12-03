@@ -70,12 +70,21 @@ public enum LeanValueClassReadPlanner {
     }
 
     public static func plan(_ input: Input) -> Plan? {
-        guard let encoded = LeanParser.valueClassReadPlan(flags: input.flags),
-              let action = Action(rawValue: encoded & 7)
+        guard let encoded = LeanParser.valueClassReadPlan(
+            executingConstructorThis: input.executingConstructorThis ? 1 : 0,
+            valueClassReceiver: input.valueClassReceiver ? 1 : 0,
+            nullableUnderlyingReceiver: input.nullableUnderlyingReceiver ? 1 : 0,
+            nullableUnderlyingRepresentation: input.nullableUnderlyingRepresentation ? 1 : 0,
+            primitivePayloadUnbox: input.primitivePayloadUnbox ? 1 : 0,
+            nullableReferenceBackedReceiver: input.nullableReferenceBackedReceiver ? 1 : 0,
+            nonNullValueClassReceiver: input.nonNullValueClassReceiver ? 1 : 0,
+            receiverAlreadyRawPayload: input.receiverAlreadyRawPayload ? 1 : 0
+        ),
+              let action = Action(rawValue: UInt64(encoded.action))
         else { return nil }
         return Plan(
             action: action,
-            usesZeroClassID: encoded & 8 != 0,
+            usesZeroClassID: encoded.usesZeroClassID != 0,
             nonNullCopyMarksRawPayload: input.nonNullValueClassReceiver
         )
     }

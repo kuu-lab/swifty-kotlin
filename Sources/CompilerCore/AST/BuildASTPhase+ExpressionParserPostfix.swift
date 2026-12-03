@@ -343,23 +343,44 @@ extension BuildASTPhase.ExpressionParser {
     private func tryParseIndexedAccess(receiver: ExprID) -> ExprID? {
         guard let open = consume() else { return nil }
         var indices: [ExprID] = []
-        if !matches(.symbol(.rBracket)) {
-            while true {
-                guard let indexExpr = parseExpression(minPrecedence: 0) else { break }
-                indices.append(indexExpr)
-                if matches(.symbol(.comma)) {
-                    _ = consume()
-                    continue
+        var stage = LeanIndexedAccessStage.start
+        var parseSucceeded = false
+        var close: Token?
+
+        while stage != .done {
+            guard let (action, nextStage) = LeanParser.indexedAccessStep(
+                stage: stage,
+                atClose: matches(.symbol(.rBracket)),
+                atComma: matches(.symbol(.comma)),
+                parseSucceeded: parseSucceeded,
+                hasIndices: !indices.isEmpty,
+                diagnostics: diagnostics,
+                range: current()?.range ?? open.range
+            ) else { return nil }
+            stage = nextStage
+            switch action {
+            case .parseExpression:
+                if let indexExpr = parseExpression(minPrecedence: 0) {
+                    indices.append(indexExpr)
+                    parseSucceeded = true
+                } else {
+                    parseSucceeded = false
                 }
-                break
+            case .consumeComma:
+                _ = consume()
+                parseSucceeded = false
+            case .finish:
+                close = consumeIf(.symbol(.rBracket))
+            case .accept:
+                let fallbackEnd = close?.range.end ?? open.range.end
+                let fallbackRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
+                let range = mergeRanges(astArena.exprRange(receiver), close?.range ?? fallbackRange, fallback: open.range)
+                return astArena.appendExpr(.indexedAccess(receiver: receiver, indices: indices, range: range))
+            case .reject, .invalid:
+                return nil
             }
         }
-        let close = consumeIf(.symbol(.rBracket))
-        guard !indices.isEmpty else { return nil }
-        let fallbackEnd = close?.range.end ?? open.range.end
-        let fallbackRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
-        let range = mergeRanges(astArena.exprRange(receiver), close?.range ?? fallbackRange, fallback: open.range)
-        return astArena.appendExpr(.indexedAccess(receiver: receiver, indices: indices, range: range))
+        return nil
     }
 
     func parseCallArguments(implicitLambdaLabel: InternedString? = nil) -> [CallArgument] {

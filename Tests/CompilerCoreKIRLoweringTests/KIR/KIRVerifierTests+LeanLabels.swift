@@ -106,6 +106,19 @@ extension KIRVerifierTests {
         #expect(lean.isEmpty)
         #expect(lean == swift)
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        // header: not inline-only, budget 4; one jump (kind 1) to undefined label 9 -> failure
+        let input = KIRLabelVerificationInput(words: [0, 4, 0, 1, 9])
+        let result = LeanParser.runScan(input)
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.failures == [0])
+        // malformed row width -> invalid
+        let malformed = LeanParser.runScan(KIRLabelVerificationInput(words: [0, 4, 0]))
+        #expect(malformed?.valid == 0)
+    }
+
 }
 private extension LeanKIRLabelVerifier {
     static func fallbackFailureIndices(in body: [KIRInstruction], inlineOnly: Bool, limit: Int) -> [Int] {

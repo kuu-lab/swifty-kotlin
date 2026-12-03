@@ -62,4 +62,26 @@ struct GlbPlannerTests {
             containsNullableNothing: true, nullableNothingSubsumesAll: true
         ) == .intersection)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = GlbDecisionScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(GlbDecisionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = GlbDecisionScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        let input = GlbDecisionInput(isEmpty: 0, allEqual: 0, containsNothing: 0, containsNullableNothing: 0, nullableNothingSubsumesAll: 0)
+        #expect(scalar?.call(input)?.tag == 4)
+        let single = GlbDecisionInput(isEmpty: 0, allEqual: 1, containsNothing: 0, containsNullableNothing: 0, nullableNothingSubsumesAll: 0)
+        #expect(scalar?.call(single)?.tag == 1)
+    }
+
 }

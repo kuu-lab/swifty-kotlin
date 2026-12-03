@@ -58,6 +58,25 @@ struct NullAssertPlannerTests {
         )
         #expect(LeanNullAssertPlanner.authoritativeDecision(input).resultRoute == .copyOperand)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = NullAssertPlanScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(NullAssertPlanScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = NullAssertPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(NullAssertPlanInput(probeCannotBeNull: 0, hasMessage: 1, hasPrimitiveUnbox: 0, hasValueClassUnbox: 0))?.probeRoute == 2)
+    }
+
 }
 
 private extension LeanNullAssertPlanner {
