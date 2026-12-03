@@ -27,6 +27,7 @@ extension DataFlowSemaPhase {
         let constructors = symbols.lookupAll(fqName: classFQName + [interner.intern("<init>")]).compactMap { id -> FunctionSignature? in
             guard let symbol = symbols.symbol(id), symbol.kind == .constructor,
                   !symbol.flags.contains(.synthetic), isUserSource(id), !isLowPriority(id),
+                  !isHiddenByDeprecationOrVersionAnnotation(id, symbols: symbols),
                   let signature = symbols.functionSignature(for: id)
             else { return nil }
             return FunctionSignature(
@@ -61,6 +62,7 @@ extension DataFlowSemaPhase {
                   !symbol.flags.contains(.synthetic),
                   !symbol.flags.contains(.expectDeclaration), !symbol.flags.contains(.actualDeclaration),
                   symbols.parentSymbol(for: id) == nil, isUserSource(id), !isLowPriority(id),
+                  !isHiddenByDeprecationOrVersionAnnotation(id, symbols: symbols),
                   let signature = symbols.functionSignature(for: id),
                   signature.receiverType == nil,
                   signature.contextReceiverTypes.isEmpty,
