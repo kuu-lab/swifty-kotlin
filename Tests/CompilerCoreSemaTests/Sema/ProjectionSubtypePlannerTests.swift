@@ -54,3 +54,19 @@ struct ProjectionSubtypePlannerTests {
     }
 
 }
+
+private extension LeanProjectionSubtypePlanner {
+    static func fallback(lhs: Kind, rhs: Kind, forward: Bool, backward: Bool) -> Bool {
+        if rhs == .star { return lhs != .invalid }
+        if rhs == .invalid { return false }
+        if lhs == .star || lhs == .invalid { return false }
+        switch (lhs, rhs) {
+        case (.invariant, .invariant): return forward && backward
+        case (.invariant, .out): return forward
+        case (.invariant, .in): return backward
+        case (.out, .out): return forward
+        case (.in, .in): return backward
+        default: return false
+        }
+    }
+}

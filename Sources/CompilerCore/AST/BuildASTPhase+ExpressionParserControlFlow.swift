@@ -1852,7 +1852,147 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.tryExpr(body: bodyExpr, catchClauses: catchClauses, finallyExpr: finallyExpr, range: range))
     }
 
+    private func classifyCatchParamToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.lParen): return 1
+        case .symbol(.rParen): return 2
+        case .symbol(.at): return 3
+        case .symbol(.colon): return 4
+        case .identifier: return 5
+        default: return 0
+        }
+    }
+
     func parseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?) {
+        if let lean = leanParseCatchParameter() {
+            return lean
+        }
+        return parseCatchParameterFallback()
+    }
+
+    /// Lean-driven implementation: the annotation loop and type parse run for
+    /// real (their results feed the oracle bits), while the boundary decisions
+    /// — which diagnostics fire and how far the closing-paren skip consumes —
+    /// come from the Lean scan.
+    private func leanParseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?)? {
+        let scanCap = 4096
+        let startIndex = index
+        guard matches(.symbol(.lParen)) else {
+            // Encode just the current token so the scan reproduces the
+            // missing-paren decision (or confirms there is nothing to do).
+            guard let outcome = runCatchParameterScan(startIndex: startIndex, annotationWidth: 0, typeWidth: 0) else {
+                return nil
+            }
+            if outcome.hasOpenParen {
+                // Unreachable when the Lean scan agrees with the host check.
+                return nil
+            }
+            let fallback = index > tokens.startIndex ? tokens[index - 1].range : tokens.first?.range
+            guard let range = current()?.range ?? fallback else {
+                return (nil, nil)
+            }
+            if outcome.diagDeclare {
+                diagnostics?.error(
+                    "KSWIFTK-PARSE-0028",
+                    "Expected exception variable declaration after 'catch'.",
+                    range: range
+                )
+            }
+            return (nil, nil)
+        }
+
+        let lParenToken = consume()!
+        var annotationWidth = 0
+        while matches(.symbol(.at)) {
+            let remaining = Array(tokens[index...])
+            guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                from: remaining, start: 0, interner: interner, allowUseSiteTarget: false
+            ), parsed.nextIndex > 0 else {
+                break
+            }
+            index += parsed.nextIndex
+            annotationWidth += parsed.nextIndex
+        }
+
+        var paramName: InternedString?
+        var paramType: TypeRefID?
+        var typeWidth = 0
+        var nameConsumed = false
+        var colonConsumed = false
+        if case let .identifier(name) = current()?.kind {
+            paramName = name
+            _ = consume()
+            nameConsumed = true
+            if matches(.symbol(.colon)) {
+                let colonToken = consume()!
+                colonConsumed = true
+                let typeStart = index
+                paramType = parseTypeReference(colonToken.range)
+                typeWidth = index - typeStart
+                _ = colonToken
+            }
+        }
+
+        guard let outcome = runCatchParameterScan(
+            startIndex: startIndex, annotationWidth: annotationWidth, typeWidth: typeWidth,
+            typeSuccess: paramType != nil
+        ) else {
+            return nil
+        }
+        // The scan's structural decisions must agree with what the host just
+        // consumed; a disagreement means the encoding is off — fall back.
+        guard outcome.namePresent == nameConsumed, outcome.colonPresent == colonConsumed else {
+            return nil
+        }
+
+        if outcome.diagDeclare {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected exception variable declaration.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        if outcome.diagExpectColon {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected ':' and exception type after catch parameter name.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        if outcome.diagExpectType {
+            let typeDiagRange = current()?.range ?? tokens[min(startIndex + 2, tokens.endIndex - 1)].range
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0020",
+                "Expected type after ':'.",
+                range: typeDiagRange
+            )
+        }
+        if outcome.diagExpectClose {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0028",
+                "Expected ')' after catch parameter.",
+                range: current()?.range ?? lParenToken.range
+            )
+        }
+        index = startIndex + outcome.consumed
+        return (paramName, paramType)
+    }
+
+    private func runCatchParameterScan(
+        startIndex: Int, annotationWidth: Int, typeWidth: Int, typeSuccess: Bool = false
+    ) -> CatchParameterOutcome? {
+        let scanCap = 4096
+        let remaining = tokens.endIndex - startIndex
+        guard remaining >= 0, remaining <= scanCap else { return nil }
+        var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
+        input.reserveCapacity(3 + remaining)
+        for i in startIndex ..< tokens.endIndex {
+            input.append(classifyCatchParamToken(tokens[i].kind))
+        }
+        return LeanParser.catchParameterScan(input)
+    }
+
+    private func parseCatchParameterFallback() -> (paramName: InternedString?, paramType: TypeRefID?) {
         guard matches(.symbol(.lParen)) else {
             let fallback = index > tokens.startIndex ? tokens[index - 1].range : tokens.first?.range
             guard let range = current()?.range ?? fallback else {
