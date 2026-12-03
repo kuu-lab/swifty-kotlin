@@ -234,7 +234,7 @@ enum TypeRefParserCore {
         }
 
         if tokens[start].kind == .symbol(.lParen),
-           let closeParen = findMatchingCloseParen(in: tokens, from: start),
+           let closeParen = findMatchingCloseParen(in: tokens, from: start, diagnostics: diagnostics),
            let inner = parseTypeRefPrefix(
                tokens,
                from: start + 1,
@@ -527,7 +527,7 @@ enum TypeRefParserCore {
             return nil
         }
 
-        guard let closeParen = findMatchingCloseParen(in: tokens, from: next) else {
+        guard let closeParen = findMatchingCloseParen(in: tokens, from: next, diagnostics: diagnostics) else {
             return nil
         }
 
@@ -917,19 +917,20 @@ enum TypeRefParserCore {
         }
     }
 
-    private static func findMatchingCloseParen(in tokens: TokenBuffer, from openIndex: Int) -> Int? {
-        var depth = 0
-        for index in openIndex ..< tokens.count {
-            if tokens[index].kind == .symbol(.lParen) {
-                depth += 1
-            } else if tokens[index].kind == .symbol(.rParen) {
-                depth -= 1
-                if depth == 0 {
-                    return index
-                }
-            }
+    private static func findMatchingCloseParen(
+        in tokens: TokenBuffer, from openIndex: Int, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        guard openIndex < tokens.count,
+              let result = LeanParser.scanBalancedDelimiter(
+                  in: tokens.array,
+                  from: openIndex,
+                  open: .symbol(.lParen),
+                  close: .symbol(.rParen),
+                  diagnostics: diagnostics
+              ), case let .matched(closeIndex) = result else {
+            return nil
         }
-        return nil
+        return closeIndex
     }
 
     private static func identifier(
@@ -1217,7 +1218,7 @@ enum TypeRefParserCore {
             return nil
         }
 
-        guard let closeParen = findMatchingCloseParen(in: tokens, from: parenStart) else {
+        guard let closeParen = findMatchingCloseParen(in: tokens, from: parenStart, diagnostics: diagnostics) else {
             return nil
         }
 
