@@ -84,4 +84,16 @@ struct TypeAliasCycleValidationTests {
         let graph = (0 ..< last).map { [$0 + 1] } + [[]]
         #expect(LeanParser.typeAliasCycles(in: graph) == [])
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        // nodes 0 and 1 reference each other -> both cyclic
+        let cyclic = LeanParser.runScan(TypeAliasCyclesInput(words: [2, 1, 1, 1, 0]))
+        #expect(cyclic != nil)
+        #expect(cyclic?.valid == 1)
+        #expect(cyclic?.cyclic.isEmpty == false)
+        // acyclic single node -> empty
+        let acyclic = LeanParser.runScan(TypeAliasCyclesInput(words: [1, 0]))
+        #expect(acyclic?.cyclic.isEmpty == true)
+    }
+
 }

@@ -47,4 +47,14 @@ struct ClosureWritesPreservePlannerTests {
         ]))
         #expect(LeanClosureWritesPreservePlanner.preserve(writes: []))
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        // one write, all evidence bits set -> preserve
+        let good = ClosureWritesPreserveInput(words: [1, 31])
+        #expect(LeanParser.runScan(good)?.preserve == 1)
+        // missing subtypeOk (bit 4) -> not preserved
+        let bad = ClosureWritesPreserveInput(words: [1, 15])
+        #expect(LeanParser.runScan(bad)?.preserve == 0)
+    }
+
 }

@@ -90,4 +90,23 @@ struct CoroutineResumePlannerTests {
         #expect(try skip(mutex: true))
         #expect(try !skip(mutex: false))
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = CoroutineResumePlanScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: 1, hasTransition: 0, hasThrownResultSlot: 1, isMutexAcquisition: 0, hasOverrideSlot: 0, hasPlanSlot: 0))?.needsDispatcherEntry == 1)
+    }
+
 }

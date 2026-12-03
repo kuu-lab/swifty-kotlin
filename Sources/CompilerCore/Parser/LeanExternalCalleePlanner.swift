@@ -101,9 +101,9 @@ public enum LeanExternalCalleePlanner {
         hasValidResolvedSymbol: Bool
     ) -> PrimitiveAlias? {
         guard let encoded = LeanParser.externalCalleePrimitiveAlias(
-            kind: kind.rawValue,
-            hasValidResolvedSymbol: hasValidResolvedSymbol
+            kind: UInt8(kind.rawValue),
+            hasValidResolvedSymbol: hasValidResolvedSymbol ? 1 : 0
         ) else { return nil }
-        return PrimitiveAlias(rawValue: encoded)
+        return PrimitiveAlias(rawValue: UInt64(encoded))
     }
 }

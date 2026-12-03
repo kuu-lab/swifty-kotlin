@@ -22,8 +22,8 @@ public enum LeanMethodUpperBoundSetPlanner {
             input.append(UInt64(target[index].count))
             input.append(contentsOf: target[index])
         }
-        if let result = LeanParser.methodUpperBoundSets(input: input) {
-            return result
+        if let result = LeanParser.runScan(MethodUpperBoundSetsInput(words: input)), result.valid != 0 {
+            return result.matched != 0
         }
         return fallback(source, target, equivalentPairs: equivalentPairs)
     }

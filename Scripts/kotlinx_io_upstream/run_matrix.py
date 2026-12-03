@@ -15,12 +15,14 @@ import json
 import os
 import platform
 import re
-import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.scriptkit import run_process  # noqa: E402
 
 
 RUNNER_VERSION = 1
@@ -180,47 +182,34 @@ def run_side(
     )
     started = time.monotonic()
     try:
-        process = subprocess.Popen(
+        proc = run_process(
             command,
+            timeout=timeout_seconds,
             cwd=root,
             env=environment,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=os.name == "posix",
+            term_grace_seconds=2.0,
         )
-        try:
-            raw_stdout, raw_stderr = process.communicate(timeout=timeout_seconds)
-        except subprocess.TimeoutExpired as timeout:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGTERM)
-            else:
-                process.terminate()
-            try:
-                raw_stdout, raw_stderr = process.communicate(timeout=2)
-            except subprocess.TimeoutExpired:
-                if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-                raw_stdout, raw_stderr = process.communicate()
-            if os.name == "posix":
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            timeout.stdout = raw_stdout
-            timeout.stderr = raw_stderr
-            raise
+        if "spawnError" in proc:
+            raise OSError(proc["spawnError"])
         elapsed = round(time.monotonic() - started, 6)
-        stdout = normalize_output(raw_stdout)
-        stderr = normalize_output(raw_stderr)
+        stdout = normalize_output(proc["stdout"])
+        stderr = normalize_output(proc["stderr"])
         (side_artifacts / "stdout.txt").write_text(stdout, encoding="utf-8")
         (side_artifacts / "stderr.txt").write_text(stderr, encoding="utf-8")
-        if process.returncode != 0:
+        if proc["timedOut"]:
+            return {
+                "status": "HANG",
+                "command": command,
+                "elapsed_seconds": elapsed,
+                "timeout_seconds": timeout_seconds,
+                "stdout_path": "stdout.txt",
+                "stderr_path": "stderr.txt",
+            }
+        if proc["exitCode"] != 0:
             return {
                 "status": "CRASH",
                 "command": command,
-                "exit_code": process.returncode,
+                "exit_code": proc["exitCode"],
                 "elapsed_seconds": elapsed,
                 "stdout_path": "stdout.txt",
                 "stderr_path": "stderr.txt",
@@ -288,20 +277,6 @@ def run_side(
             "exit_code": 0,
             "elapsed_seconds": elapsed,
             "observation": observation,
-            "stdout_path": "stdout.txt",
-            "stderr_path": "stderr.txt",
-        }
-    except subprocess.TimeoutExpired as exc:
-        elapsed = round(time.monotonic() - started, 6)
-        stdout = normalize_output(exc.stdout)
-        stderr = normalize_output(exc.stderr)
-        (side_artifacts / "stdout.txt").write_text(stdout, encoding="utf-8")
-        (side_artifacts / "stderr.txt").write_text(stderr, encoding="utf-8")
-        return {
-            "status": "HANG",
-            "command": command,
-            "elapsed_seconds": elapsed,
-            "timeout_seconds": timeout_seconds,
             "stdout_path": "stdout.txt",
             "stderr_path": "stderr.txt",
         }
