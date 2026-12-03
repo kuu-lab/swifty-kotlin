@@ -77,4 +77,24 @@ struct LambdaBodyPlanLeanTests {
         #expect(statements.count == 1)
         #expect(trailingExpr != nil)
     }
+
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(LambdaBodyPlanStatementInput(bytes: [0]))
+        #expect(result != nil)
+        #expect(result?.output.first == UInt64((result?.output.count ?? 1) - 1) / 5)
+        let block = LeanParser.runWordBatch([LambdaBodyPlanBlockInput(
+            rangeCount: 1, statementCount: 1, hasStatementOnly: 0, firstRangeAtZero: 1, firstPlainExpression: 1
+        )])?.first
+        #expect(block != nil)
+        #expect((1...4).contains(block?.action ?? 0))
+    }
+
+    @Test("Generated lambda body ranges scan resolves directly through the typed dispatch")
+    func directGeneratedRangesScan() {
+        // empty token stream -> no ranges, single count word
+        let empty = LeanParser.runScan(LambdaBodyRangesInput(words: []))
+        #expect(empty != nil)
+        #expect(empty?.output == [0])
+    }
 }

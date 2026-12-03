@@ -100,4 +100,11 @@ struct LambdaDestructuringCloseLeanTests {
         }
         build([])
     }
+
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(LambdaDestructuringCloseInput(words: [0]))
+        #expect(result != nil)
+        #expect(result?.output.first == 0)
+    }
 }

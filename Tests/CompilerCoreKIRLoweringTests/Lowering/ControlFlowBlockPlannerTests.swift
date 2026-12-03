@@ -129,5 +129,16 @@ struct ControlFlowBlockPlannerTests {
         #expect(output == [3, 3, 0, 1, 2, 2, 0, 2, 0, 1, 1, 2])
         #expect(try #require(LeanControlFlowBlockPlanner.plan([0])) == [0, 0])
     }
+
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        // single terminal instruction -> one block, no edges
+        let result = LeanParser.runScan(ControlFlowBlocksInput(words: [1, 4, 0]))
+        #expect(result != nil)
+        #expect(result?.output.first == 1)
+        let klib = LeanParser.runScan(KlibIrIndexInput(words: [16, UInt64.max, 3, 5]))
+        #expect(klib != nil)
+        #expect(klib?.output.first == 2)
+    }
 }
 #endif
