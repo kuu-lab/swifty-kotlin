@@ -206,7 +206,6 @@ enum LeanParser {
         let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
         let defaultMaskLayout: ComputeDefaultMaskLayout
-        let composeMaskPlan: ComputeComposeMaskPlan
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
@@ -556,7 +555,6 @@ enum LeanParser {
                   let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
                   let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
-                  let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
@@ -623,7 +621,6 @@ enum LeanParser {
                 evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
                 defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
-                composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
@@ -1238,17 +1235,11 @@ enum LeanParser {
     }
 
     static func composeMaskPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)?? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [UInt64(paramCount), hasDefault ? 1 : 0, UInt64(maskCount)]
-        var output = Array(repeating: UInt64.max, count: 2)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.composeMaskPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if count == 0 { return .some(nil) }
-        guard count == 2 else { return nil }
-        return .some((changes: Int(output[0]), defaults: Int(output[1])))
+        guard let result = runWordBatch([ComposeMaskPlanInput(
+            paramCount: UInt64(paramCount), hasDefault: hasDefault ? 1 : 0, maskCount: UInt64(maskCount)
+        )])?.first else { return nil }
+        if result.valid == 0 { return .some(nil) }
+        return .some((changes: Int(result.changes), defaults: Int(result.defaults)))
     }
 
     static func propagateConstraintBounds(

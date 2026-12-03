@@ -974,6 +974,29 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct ComposeMaskPlanInput: Equatable {
+    let paramCount: UInt64
+    let hasDefault: UInt8
+    let maskCount: UInt64
+}
+struct ComposeMaskPlanResult: Equatable {
+    let valid: UInt8
+    let changes: UInt64
+    let defaults: UInt64
+}
+extension ComposeMaskPlanInput: LeanWordRequest {
+    static let key: UInt64 = 4776138465240879231
+    static let inputWidth = 3
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.paramCount)
+        words[start + 1] = UInt64(self.hasDefault)
+        words[start + 2] = UInt64(self.maskCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ComposeMaskPlanResult {
+        ComposeMaskPlanResult(valid: UInt8(words[start + 0]), changes: words[start + 1], defaults: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

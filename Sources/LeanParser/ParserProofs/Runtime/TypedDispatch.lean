@@ -31,6 +31,7 @@ import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.ComposeMaskPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -502,5 +503,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.packed
     return (count * 1).toUInt64
+  | 4776138465240879231 =>
+    if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 3
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ComposeMaskPlan.run {
+        paramCount := (readWord ctx (1 + i * 3 + 0).toUInt64)
+        hasDefault := (readWord ctx (1 + i * 3 + 1).toUInt64).toUInt8
+        maskCount := (readWord ctx (1 + i * 3 + 2).toUInt64)
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 result.valid.toUInt64
+      writeWord ctx (i * 3 + 1).toUInt64 result.changes
+      writeWord ctx (i * 3 + 2).toUInt64 result.defaults
+    return (count * 3).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

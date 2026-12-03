@@ -48,4 +48,11 @@ struct ComposeMaskPlannerTests {
         #expect(LeanComposeMaskPlanner.authoritativePlan(paramCount: 4, hasDefault: true, maskCount: 1) == nil)
         #expect(LeanComposeMaskPlanner.authoritativePlan(paramCount: 4, hasDefault: false, maskCount: 0) == nil)
     }
+
+    @Test("Generated word op resolves directly through the typed dispatch")
+    func directGeneratedWordOp() {
+        let result = LeanParser.runWordBatch([ComposeMaskPlanInput(paramCount: 3, hasDefault: 1, maskCount: 1)])?.first
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+    }
 }
