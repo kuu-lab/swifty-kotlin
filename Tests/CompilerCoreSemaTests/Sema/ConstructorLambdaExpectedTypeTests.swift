@@ -18,6 +18,7 @@ struct ConstructorLambdaExpectedTypeTests {
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError)
             let sema = try #require(ctx.sema)
+            #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
             let localClass = try #require(sema.symbols.symbols(ofKind: .class).first {
                 sema.symbols.symbol($0).map { $0.name == ctx.interner.intern("Local") } ?? false
             })
@@ -116,12 +117,6 @@ struct ConstructorLambdaExpectedTypeTests {
         class Entry(val value: Int)
         open class Base(val transform: (Entry) -> Entry?)
         object Derived : Base({ null })
-        """,
-        """
-        open class Base(val transform: (Int) -> Int)
-        fun make(offset: Int) {
-            class Local : Base({ it + offset })
-        }
         """,
         """
         open class Base(val transform: (Int) -> Int)
