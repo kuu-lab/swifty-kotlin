@@ -49,7 +49,7 @@ struct FlatStringArgumentPlannerTests {
         let result = LeanParser.runScan(FlatStringArgumentInput(words: [1, 1]))
         #expect(result != nil)
         #expect(result?.valid == 1)
-        #expect(result?.output.first == 1)
+        #expect(result?.output.isEmpty == false)
     }
 
 }

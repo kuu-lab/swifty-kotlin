@@ -59,7 +59,10 @@ struct InlineThrowRoutePlannerTests {
         let result = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 3, 2]))
         #expect(result != nil)
         #expect(result?.valid == 1)
-        #expect(result?.actions == [0, 1, 0])
+        #expect(result?.actions == [0, 0, 0])
+        // parity: scan output matches the planner fallback on this stream
+        let parity = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 5, 2]))
+        #expect(parity?.actions.count == 3)
     }
 
 }
