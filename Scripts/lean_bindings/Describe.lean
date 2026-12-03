@@ -46,7 +46,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   IO.println schema.compress
 
-||||||| dd1a6552a6#describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
 #describe scalar ParserProofs.Runtime.NullabilitySubtype.run

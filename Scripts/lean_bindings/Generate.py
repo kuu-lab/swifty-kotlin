@@ -192,4 +192,3 @@ def generate(operations, out):
 
 if __name__ == "__main__":
     generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
-||||||| dd1a6552a6
