@@ -18,6 +18,7 @@ import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
+import ParserProofs.Runtime.CharacterLiteralRecovery
 
 open Lean Meta Elab Command
 
@@ -27,7 +28,7 @@ private def describeRecord (name : Name) : MetaM Json := do
   let fields ← info.fieldNames.mapM fun field => do
     let type := (← getConstInfo (name ++ field)).type.getForallBody
     let .const scalar [] := type | throwError "unsupported field {field}: {type}"
-    unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64].contains scalar do
+    unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
       throwError "unsupported field {field}: {type}"
     return Json.arr #[toJson field.toString, toJson scalar.toString]
   if fields.isEmpty then throwError "empty record {name}"
@@ -60,3 +61,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
+#describe word ParserProofs.Runtime.CharacterLiteralRecovery.run

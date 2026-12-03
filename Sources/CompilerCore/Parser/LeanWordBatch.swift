@@ -45,3 +45,37 @@ extension LeanParser {
         }
     }
 }
+
+/// One single-row word-ABI operation whose first input field is a variable
+/// length byte array. The generated bindings conform each scan feature's
+/// input type to this protocol.
+protocol LeanScanRequest {
+    associatedtype WordResult
+    static var key: UInt64 { get }
+    static var outputWidth: Int { get }
+    func encodeWords() -> [UInt64]
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> WordResult
+}
+
+extension LeanParser {
+    /// Runs one single-row scan operation through the generated typed
+    /// dispatch. Returns nil when the binding or the operation is
+    /// unavailable.
+    static func runScan<Row: LeanScanRequest>(_ row: Row) -> Row.WordResult? {
+        guard let batch = typedWordBatchEntry else { return nil }
+        var input: [UInt64] = [Row.key]
+        input.append(contentsOf: row.encodeWords())
+        var output = [UInt64](repeating: 0, count: Row.outputWidth)
+        let inputWordCount = input.count
+        let written = input.withUnsafeBufferPointer { inbuf in
+            output.withUnsafeMutableBufferPointer { outbuf in
+                guard let inputBase = inbuf.baseAddress, let outputBase = outbuf.baseAddress else { return UInt64.max }
+                return batch(inputBase, inputWordCount, outputBase, outbuf.count)
+            }
+        }
+        guard written != UInt64.max, written == UInt64(Row.outputWidth) else { return nil }
+        return output.withUnsafeBufferPointer { buffer in
+            Row.decode(buffer, at: 0)
+        }
+    }
+}
