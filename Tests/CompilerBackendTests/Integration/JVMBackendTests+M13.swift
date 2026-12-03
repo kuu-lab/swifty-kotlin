@@ -165,6 +165,7 @@ extension JVMBackendTests {
                     System.out.println(abi.Items.class.getDeclaredField("value").getGenericType().getTypeName());
                     System.out.println(abi.Items.class.getMethod("constructor-impl", Object[].class).getGenericReturnType().getTypeName());
                     System.out.println(abi.Items.class.getMethod("first-impl", Object[].class).getGenericParameterTypes()[0].getTypeName());
+                    System.out.println(abi.Nested.class.getDeclaredField("value").getType().getName());
                     System.out.println(abi.Nested.class.getDeclaredField("value").getGenericType().getTypeName());
                     System.out.println(abi.Nested.class.getMethod("constructor-impl", java.util.List.class).getGenericReturnType().getTypeName());
                     System.out.println(abi.HelloKt.class.getMethod("javaNested", java.util.List.class).getGenericReturnType().getTypeName());
@@ -172,7 +173,7 @@ extension JVMBackendTests {
             }
             """.write(to: root.appendingPathComponent("Consumer.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-cp", jar + ":" + runtime, "Consumer.java"], root: root)
-            #expect(try java(["-cp", root.path + ":" + jar + ":" + runtime, "Consumer"]).stdout == "21\nint\n11\n4\n[I\nT[]\njava.lang.Object[]\njava.lang.Object[]\njava.util.List<T>\njava.util.List<T>\njava.util.List<java.lang.String>\n")
+            #expect(try java(["-cp", root.path + ":" + jar + ":" + runtime, "Consumer"]).stdout == "21\nint\n11\n4\n[I\nT[]\njava.lang.Object[]\njava.lang.Object[]\njava.util.List\njava.util.List<T>\njava.util.List<T>\njava.util.List<java.lang.String>\n")
         }
     }
 }
