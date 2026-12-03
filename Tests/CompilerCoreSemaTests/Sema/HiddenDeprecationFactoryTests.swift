@@ -21,6 +21,14 @@ struct HiddenDeprecationFactoryTests {
     }
 
     @Test
+    func hiddenConstructorDoesNotConflictWithFactory() throws {
+        _ = try semaContext(from: """
+        class Token @Deprecated("compatibility", level = DeprecationLevel.HIDDEN) constructor(val value: Int)
+        fun Token(value: Int): Token = error("factory: $value")
+        """)
+    }
+
+    @Test
     func hiddenFunctionCannotBeCalled() throws {
         let source = """
         @Deprecated("compatibility", level = DeprecationLevel.HIDDEN)
