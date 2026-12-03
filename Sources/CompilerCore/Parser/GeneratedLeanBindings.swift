@@ -1909,6 +1909,72 @@ extension ExplicitTypeArgsScanInput: LeanScanRequest {
         ExplicitTypeArgsScanResult(status: words[start + 0], consumed: words[start + 1], positions: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct KlibFunctionTypeShapeInput: Equatable {
+    let units: [UInt64]
+}
+struct KlibFunctionTypeShapeResult: Equatable {
+    let status: UInt64
+    let arity: UInt64
+    let isSuspend: UInt64
+}
+extension KlibFunctionTypeShapeInput: LeanScanRequest {
+    static let key: UInt64 = 7954474842283596035
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(units.count)]
+        words.append(contentsOf: self.units)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibFunctionTypeShapeResult {
+        KlibFunctionTypeShapeResult(status: words[start + 0], arity: words[start + 1], isSuspend: words[start + 2])
+    }
+}
+struct KlibWobblyTF8Input: Equatable {
+    let bytes: [UInt64]
+}
+struct KlibWobblyTF8Result: Equatable {
+    let status: UInt64
+    let units: [UInt64]
+}
+extension KlibWobblyTF8Input: LeanScanRequest {
+    static let key: UInt64 = 7495898853030068315
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        words.append(contentsOf: self.bytes)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibWobblyTF8Result {
+        KlibWobblyTF8Result(status: words[start + 0], units: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct ContinuationBoundaryInput: Equatable {
+    let prevClasses: [UInt64]
+    let nextFirst: UInt64
+    let nextSecond: UInt64
+    let oracle: UInt64
+}
+struct ContinuationBoundaryResult: Equatable {
+    let decision: Bool
+}
+extension ContinuationBoundaryInput: LeanScanRequest {
+    static let key: UInt64 = 8027504259269846367
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(prevClasses.count)]
+        words.append(contentsOf: self.prevClasses)
+        words.append(UInt64(self.nextFirst))
+        words.append(UInt64(self.nextSecond))
+        words.append(UInt64(self.oracle))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ContinuationBoundaryResult {
+        ContinuationBoundaryResult(decision: words[start + 0] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

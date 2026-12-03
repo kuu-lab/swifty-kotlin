@@ -104,6 +104,9 @@ import ParserProofs.Runtime.ForHeaderBoundary
 import ParserProofs.Runtime.FunctionTypeCallableReceiver
 import ParserProofs.Runtime.CatchParameter
 import ParserProofs.Runtime.ExplicitTypeArgsScan
+import ParserProofs.Runtime.KlibFunctionTypeShape
+import ParserProofs.Runtime.KlibWobblyTF8
+import ParserProofs.Runtime.ContinuationBoundary
 
 open Lean Meta Elab Command
 
@@ -238,3 +241,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FunctionTypeCallableReceiver.run
 #describe word ParserProofs.Runtime.CatchParameter.run
 #describe word ParserProofs.Runtime.ExplicitTypeArgsScan.run
+#describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
+#describe word ParserProofs.Runtime.KlibWobblyTF8.run
+#describe word ParserProofs.Runtime.ContinuationBoundary.run
