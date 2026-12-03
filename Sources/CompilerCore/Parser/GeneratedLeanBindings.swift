@@ -1975,6 +1975,73 @@ extension ContinuationBoundaryInput: LeanScanRequest {
         ContinuationBoundaryResult(decision: words[start + 0] == 1)
     }
 }
+struct JSONRPCFrameInput: Equatable {
+    let bytes: [UInt8]
+    let maxBody: UInt64
+    let maxHeader: UInt64
+}
+struct JSONRPCFrameResult: Equatable {
+    let action: UInt64
+    let first: UInt64
+    let second: UInt64
+    let third: UInt64
+}
+extension JSONRPCFrameInput: LeanScanRequest {
+    static let key: UInt64 = 17526751765135361781
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.maxBody))
+        words.append(UInt64(self.maxHeader))
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JSONRPCFrameResult {
+        JSONRPCFrameResult(action: words[start + 0], first: words[start + 1], second: words[start + 2], third: words[start + 3])
+    }
+}
+struct LayoutKeySlotsInput: Equatable {
+    let bytes: [UInt8]
+    let separator: UInt64
+}
+struct LayoutKeySlotsResult: Equatable {
+    let words: [UInt64]
+}
+extension LayoutKeySlotsInput: LeanScanRequest {
+    static let key: UInt64 = 341371741530639762
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.separator))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LayoutKeySlotsResult {
+        LayoutKeySlotsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

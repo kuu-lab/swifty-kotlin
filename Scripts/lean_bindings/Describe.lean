@@ -107,6 +107,8 @@ import ParserProofs.Runtime.ExplicitTypeArgsScan
 import ParserProofs.Runtime.KlibFunctionTypeShape
 import ParserProofs.Runtime.KlibWobblyTF8
 import ParserProofs.Runtime.ContinuationBoundary
+import ParserProofs.Runtime.JSONRPCFrame
+import ParserProofs.Runtime.LayoutKeySlots
 
 open Lean Meta Elab Command
 
@@ -244,3 +246,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
 #describe word ParserProofs.Runtime.KlibWobblyTF8.run
 #describe word ParserProofs.Runtime.ContinuationBoundary.run
+#describe word ParserProofs.Runtime.JSONRPCFrame.run
+#describe word ParserProofs.Runtime.LayoutKeySlots.run
