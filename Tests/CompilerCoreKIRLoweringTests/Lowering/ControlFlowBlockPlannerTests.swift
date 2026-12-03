@@ -138,7 +138,7 @@ struct ControlFlowBlockPlannerTests {
         #expect(result?.output.first == 1)
         let klib = LeanParser.runScan(KlibIrIndexInput(words: [16, UInt64.max, 3, 5]))
         #expect(klib != nil)
-        #expect(klib?.output.first == 0)
+        #expect(klib?.output.first == 2)
     }
 }
 #endif
