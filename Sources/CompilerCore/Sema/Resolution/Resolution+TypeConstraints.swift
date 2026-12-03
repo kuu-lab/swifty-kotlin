@@ -91,6 +91,88 @@ enum CallArgumentMappingResult {
 }
 
 extension OverloadResolver {
+    /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
+    /// and label→context indices, callable oracle bits, and flag words, then
+    /// replays the outcome into the existing result type.  Returns nil when the
+    /// Lean runtime is unavailable so the caller falls back to the original
+    /// implementation.
+    private func leanBuildArgumentMappings(
+        signature: FunctionSignature,
+        callArgs: [CallArg],
+        symbols: SymbolTable,
+        typeSystem: TypeSystem,
+        inheritedDefaultValues: [Bool]?,
+        isCallableArgument: ((Int) -> Bool)?
+    ) -> CallArgumentMappingResult? {
+        let paramCount = signature.parameterTypes.count
+        guard paramCount <= 512, callArgs.count <= 512 else { return nil }
+        let hasDefaults = Self.normalizeFlags(inheritedDefaultValues ?? signature.valueParameterHasDefaultValues, count: paramCount)
+        let isVararg = Self.normalizeFlags(signature.valueParameterIsVararg, count: paramCount)
+        let names = parameterNames(for: signature, symbols: symbols, count: paramCount)
+        func callableLike(_ type: TypeID) -> Bool {
+            if case .functionType = typeSystem.kind(of: type) { return true }
+            return false
+        }
+        var input: [UInt64] = [UInt64(paramCount), UInt64(callArgs.count)]
+        for flag in isVararg { input.append(flag ? 1 : 0) }
+        for flag in hasDefaults { input.append(flag ? 1 : 0) }
+        for index in 0 ..< paramCount {
+            input.append(callableLike(signature.parameterTypes[index]) ? 1 : 0)
+        }
+        for (argIndex, arg) in callArgs.enumerated() {
+            var flags: UInt64 = 0
+            var valueRes: UInt64 = 0
+            var ctxRes: UInt64 = 0
+            if let label = arg.label {
+                flags |= 1
+                if let pi = names.firstIndex(where: { $0 == label }) {
+                    valueRes = UInt64(pi + 1)
+                }
+                if let ci = signature.contextParameterSymbols.firstIndex(where: { symbol in
+                    guard let name = symbols.symbol(symbol)?.name else { return false }
+                    return name != .invalid && name == label
+                }) {
+                    ctxRes = UInt64(ci + 1)
+                }
+            }
+            if arg.isSpread { flags |= 2 }
+            if arg.isTrailingLambda == true { flags |= 4 }
+            if arg.isTrailingLambda != nil { flags |= 8 }
+            if arg.bindsToLastParameter { flags |= 16 }
+            let callable = isCallableArgument?(argIndex) ?? callableLike(arg.type)
+            if callable { flags |= 32 }
+            input.append(flags)
+            input.append(valueRes)
+            input.append(ctxRes)
+        }
+        guard let outcome = LeanParser.argumentMapping(input) else { return nil }
+        switch outcome.status {
+        case 0:
+            return .failure
+        case 1:
+            let idx = outcome.missingPlusOne
+            if idx >= 1, idx <= names.count {
+                return .missingParameterValue(names[idx - 1])
+            }
+            return .missingParameterValue(nil)
+        case 2:
+            var parameterMapping: [Int: Int] = [:]
+            for pair in outcome.valueMapping {
+                parameterMapping[pair.arg] = pair.param
+            }
+            var contextMapping: [Int: Int] = [:]
+            for pair in outcome.contextMapping {
+                contextMapping[pair.arg] = pair.param
+            }
+            return .success(CallArgumentMappings(
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextMapping
+            ))
+        default:
+            return nil
+        }
+    }
+
     func buildArgumentMappings(
         signature: FunctionSignature,
         callArgs: [CallArg],
@@ -101,6 +183,16 @@ extension OverloadResolver {
     ) -> CallArgumentMappingResult {
         guard signature.hasStableParameterNames || !callArgs.contains(where: { $0.label != nil }) else {
             return .failure
+        }
+        if let lean = leanBuildArgumentMappings(
+            signature: signature,
+            callArgs: callArgs,
+            symbols: symbols,
+            typeSystem: typeSystem,
+            inheritedDefaultValues: inheritedDefaultValues,
+            isCallableArgument: isCallableArgument
+        ) {
+            return lean
         }
         var contextParameterArgumentMapping: [Int: Int] = [:]
         for (argumentIndex, argument) in callArgs.enumerated() {
