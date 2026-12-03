@@ -554,86 +554,9 @@ extension CallTypeChecker {
             interner: request.interner
         )
         if request.calleeName == request.knownNames.forEach {
-            let receiverClassification = ReceiverClassifier(sema: request.sema, interner: request.interner).classify(
-                receiverID: request.receiverID,
-                receiverType: lookupReceiverType,
-                ast: request.ast
-            )
-            let isEligibleIterableReceiver = receiverClassification.isIterableReceiver
-                || (
-                    !receiverClassification.isCollectionReceiver
-                        && !receiverClassification.isSequenceReceiver
-                        && !receiverClassification.isArrayReceiver
-                        && !receiverClassification.isMapReceiver
-                        && !receiverClassification.isSetReceiver
-                )
-            if !isEligibleIterableReceiver {
-                let iterableFQName = request.knownNames.kotlinCollectionsIterableFQName
-                candidates.removeAll { candidate in
-                    guard request.sema.symbols.isSourceBackedSymbol(candidate),
-                          let signatureReceiver = request.sema.symbols.functionSignature(for: candidate)?.receiverType,
-                          let (_, receiverSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: request.sema)
-                    else {
-                        return false
-                    }
-                    return receiverSymbol.fqName == iterableFQName
-                }
-            }
+            filterIterableForEachCandidates(&candidates, request: request, lookupReceiverType: lookupReceiverType)
         }
-        if request.calleeName == request.knownNames.withDefault,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(lookupReceiverType)
-        {
-            let mutableMapCandidates = candidates.filter { candidate in
-                guard request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
-            }
-            if !mutableMapCandidates.isEmpty {
-                candidates = mutableMapCandidates
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           !request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            candidates.removeAll { candidate in
-                guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            let genericRangeCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-            candidates.append(contentsOf: genericRangeCandidates.filter { !candidates.contains($0) })
-        }
+        adjustWithDefaultAndCoerceInCandidates(&candidates, request: request, lookupReceiverType: lookupReceiverType)
         if request.calleeName == request.knownNames.toList {
             candidates = preferCollectionToListCandidates(
                 candidates,
