@@ -152,7 +152,104 @@ extension BuildASTPhase {
         return groups
     }
 
+    private static func classifyContinuationToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.at): return 1
+        case .keyword(.for): return 2
+        case .keyword(.while): return 3
+        case .keyword(.do): return 4
+        case .symbol(.lParen): return 5
+        case .symbol(.comma): return 6
+        case .symbol(.rParen): return 7
+        case .symbol(.rBracket): return 8
+        case .symbol(.lBrace): return 9
+        case .symbol(.assign): return 10
+        case .symbol(.greaterThan): return 13
+        case .keyword(.fun): return 14
+        case .symbol(.lBracket): return 16
+        case .templateExprStart: return 17
+        case .templateExprEnd: return 18
+        case .symbol(.rBrace): return 19
+        default:
+            if kind.isLabelName { return 11 }
+            if isBinaryOperatorToken(kind) { return 12 }
+            if case let .keyword(keyword) = kind, KotlinParser.isDeclarationModifierKeyword(keyword) {
+                return 15
+            }
+            return 0
+        }
+    }
+
     static func isContinuationBoundary<Prev: BidirectionalCollection, Next: Collection>(
+        previousTail: Prev,
+        nextHead: Next,
+        allowsContextualAnonymousFunctionContinuation: Bool = true,
+        diagnostics: DiagnosticEngine? = nil
+    ) -> Bool where Prev.Element == Token, Next.Element == Token {
+        let prevArray = Array(previousTail)
+        if prevArray.count <= 4096,
+           let decision = leanContinuationBoundary(
+               previousTail: previousTail,
+               prevArray: prevArray,
+               nextHead: nextHead,
+               allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
+               diagnostics: diagnostics
+           )
+        {
+            return decision
+        }
+        return isContinuationBoundaryFallback(
+            previousTail: previousTail,
+            nextHead: nextHead,
+            allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
+            diagnostics: diagnostics
+        )
+    }
+
+    /// Lean-decided combination: the depth scan and branch structure are
+    /// verified in Lean; the context-dependent sub-checks still run in Swift
+    /// and feed the oracle bits.
+    private static func leanContinuationBoundary<Prev: BidirectionalCollection, Next: Collection>(
+        previousTail: Prev,
+        prevArray: [Token],
+        nextHead: Next,
+        allowsContextualAnonymousFunctionContinuation: Bool,
+        diagnostics: DiagnosticEngine?
+    ) -> Bool? where Prev.Element == Token, Next.Element == Token {
+        func encoded(_ kind: TokenKind) -> UInt64 {
+            let cls = classifyContinuationToken(kind)
+            return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
+        }
+        var input: [UInt64] = [UInt64(prevArray.count)]
+        input.reserveCapacity(prevArray.count + 4)
+        for token in prevArray {
+            input.append(encoded(token.kind))
+        }
+        let nextArray = Array(nextHead.prefix(2))
+        input.append(nextArray.count > 0 ? encoded(nextArray[0].kind) : 0)
+        input.append(nextArray.count > 1 ? encoded(nextArray[1].kind) : 0)
+
+        var oracle: UInt64 = 0
+        if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
+        if KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics) { oracle |= 2 }
+        if endsWithUnattachedAnnotation(previousTail) { oracle |= 4 }
+        if let first = nextArray.first,
+           previousTail.last?.kind == .symbol(.rParen),
+           canStartModifiedAnonymousFunction(first.kind),
+           isContextualAnonymousFunctionContinuation(previousTail: previousTail, nextHead: nextHead)
+        {
+            oracle |= 8
+        }
+        if nextArray.first?.kind == .keyword(.while), isDoWhileExpressionPrefix(previousTail) { oracle |= 16 }
+        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) { oracle |= 32 }
+        if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
+        if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
+        if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
+        input.append(oracle)
+        return LeanParser.continuationBoundaryDecide(input)
+    }
+
+    private static func isContinuationBoundaryFallback<Prev: BidirectionalCollection, Next: Collection>(
         previousTail: Prev,
         nextHead: Next,
         allowsContextualAnonymousFunctionContinuation: Bool = true,
