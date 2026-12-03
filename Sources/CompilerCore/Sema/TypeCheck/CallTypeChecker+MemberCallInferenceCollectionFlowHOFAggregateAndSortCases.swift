@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "fold":
+        case "fold", "foldIndexed", "foldRight", "foldRightIndexed":
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -15,8 +15,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
             foldAccumulatorType = accumulatorType
+            let isRightFold = calleeStr == "foldRight" || calleeStr == "foldRightIndexed"
+            var parameters = isRightFold
+                ? [collectionElementType, accumulatorType]
+                : [accumulatorType, collectionElementType]
+            if calleeStr == "foldIndexed" || calleeStr == "foldRightIndexed" {
+                parameters.insert(sema.types.intType, at: 0)
+            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [accumulatorType, collectionElementType],
+                params: parameters,
                 returnType: accumulatorType
             )))
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -24,78 +31,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             resultType = accumulatorType
-            if isSequenceReceiver {
+            if isSequenceReceiver && !isRightFold {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
             }
-
-        case "foldIndexed":
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
-            foldAccumulatorType = accumulatorType
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = accumulatorType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
-            }
-
-        case "foldRight":
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
-            foldAccumulatorType = accumulatorType
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType, accumulatorType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = accumulatorType
-
-        case "foldRightIndexed":
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
-            foldAccumulatorType = accumulatorType
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, collectionElementType, accumulatorType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = accumulatorType
 
         case "reduceRight":
             guard args.count == 1 else {
