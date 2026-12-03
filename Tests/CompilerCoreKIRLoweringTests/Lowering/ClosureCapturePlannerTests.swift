@@ -67,4 +67,24 @@ struct ClosureCapturePlannerTests {
             }
         }
     }
+    @Test("Generated word batch resolves directly")
+    func directGeneratedWordBatch() {
+        let rows = [ClosureCapturePlanInput(captureCount: 3, captureIndex: 1)]
+        let results = LeanParser.runWordBatch(rows)
+        #expect(results?.count == 1)
+        if let encoded = results?.first?.encoded {
+            #expect(encoded % 65536 == 5)
+            #expect((encoded / 65536) % 65536 == 3)
+            #expect(encoded / 4_294_967_296 == 1)
+        } else {
+            Issue.record("word batch returned no row")
+        }
+        let invalid = LeanParser.runWordBatch([ClosureCapturePlanInput(captureCount: 2, captureIndex: 2)])
+        if let encoded = invalid?.first?.encoded {
+            #expect(encoded / 4_294_967_296 == 0)
+        } else {
+            Issue.record("word batch returned no row")
+        }
+    }
+
 }

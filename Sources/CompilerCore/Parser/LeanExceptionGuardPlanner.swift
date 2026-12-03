@@ -29,8 +29,9 @@ public enum LeanExceptionGuardPlanner {
             input.append(UInt64(h.handler ?? 0))
             input.append(UInt64(index))
         }
-        let capacity = 2 + handlers.count * 4 + 2
-        guard let output = LeanParser.exceptionGuardPlan(input, outputCapacity: capacity), !output.isEmpty else { return nil }
+        guard let scanResult = LeanParser.runScan(ExceptionGuardInput(words: input)),
+              scanResult.valid != 0, !scanResult.output.isEmpty else { return nil }
+        let output = scanResult.output
         if output[0] == 1 { return .unresolvable }
         guard output[0] == 0, output.count >= 2 else { return nil }
         let count = Int(output[1])

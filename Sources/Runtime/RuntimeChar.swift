@@ -115,7 +115,6 @@ public func __kk_char_lowercase_string(_ code: Int) -> Int {
     return runtimeMakeUTF8StringRaw(String(scalar).lowercased())
 }
 
-@_cdecl("__kk_char_titlecase_string")
 public func __kk_char_titlecase_string(_ code: Int) -> Int {
     if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {

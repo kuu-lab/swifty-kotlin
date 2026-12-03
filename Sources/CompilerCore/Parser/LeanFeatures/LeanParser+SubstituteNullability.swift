@@ -1,16 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private typealias SubstituteNullabilityDecide = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let substituteNullabilityScalarBinding: SubstituteNullabilityScalar? = {
+        SubstituteNullabilityScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let substituteNullabilityDecideEntry = featureSymbol(
-        "kswiftk_lean_parser_substitute_nullability_decide", as: SubstituteNullabilityDecide.self
-    )
-
-    static func substituteNullabilityDecision(flags: UInt64) -> UInt64? {
-        guard let decide = substituteNullabilityDecideEntry else { return nil }
-        let result = decide(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func substituteNullabilityDecision(hasCapture: UInt8, hasEntry: UInt8, nullability: UInt8, concreteNullable: UInt8) -> UInt8? {
+        substituteNullabilityScalarBinding?.call(SubstituteNullabilityInput(hasCapture: hasCapture, hasEntry: hasEntry, nullability: nullability, concreteNullable: concreteNullable))?.outcome
     }
 }

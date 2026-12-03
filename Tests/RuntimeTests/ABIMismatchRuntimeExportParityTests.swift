@@ -91,10 +91,6 @@ struct ABIMismatchRuntimeExportParityTests {
     @Test
     func testMigratedBridgeExportsPreserveThrowingChannelContract() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
-            (RuntimeABISpec.durationParseSpec, true),
-            (RuntimeABISpec.durationParseOrNullSpec, false),
-            (RuntimeABISpec.durationParseIsoStringSpec, true),
-            (RuntimeABISpec.durationParseIsoStringOrNullSpec, false),
             (RuntimeABISpec.sequenceFilterNotSpec, false),
             (RuntimeABISpec.sequenceContainsSpec, false),
             (RuntimeABISpec.sequenceElementAtOrNullSpec, false),
@@ -151,25 +147,7 @@ struct ABIMismatchRuntimeExportParityTests {
 
     private func allowedSpecOnlyRuntimeABINames() throws -> Set<String> {
         let canonicalSpecs: [RuntimeABIFunctionSpec] = [
-            RuntimeABISpec.callableRefCall0Spec,
-            RuntimeABISpec.callableRefCall1Spec,
-            RuntimeABISpec.callableRefCall2Spec,
-            RuntimeABISpec.callableRefCall3Spec,
-            RuntimeABISpec.channelSendSuspendingSpec,
-            RuntimeABISpec.flowCatchSpec,
-            RuntimeABISpec.flowOnCompletionSpec,
-            RuntimeABISpec.flowOnErrorResumeSpec,
-            RuntimeABISpec.flowOnErrorReturnSpec,
-            RuntimeABISpec.flowRetrySpec,
-            RuntimeABISpec.flowRetryWhenSpec,
-            RuntimeABISpec.mathESpec,
-            RuntimeABISpec.mathPiSpec,
-            RuntimeABISpec.memScopeAllocSpec,
-            RuntimeABISpec.memScopeEnterSpec,
-            RuntimeABISpec.memScopeExitSpec,
-            RuntimeABISpec.nativeAllocBytesSpec,
             RuntimeABISpec.charSequenceLengthSpec,
-            RuntimeABISpec.intToIntSpec,
             // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
             // retained only in RuntimeABISpec and test-only compatibility shims.
             RuntimeABISpec.listMaxSpec,
@@ -207,13 +185,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listShuffledSpec,
             RuntimeABISpec.listShuffledRandomSpec,
             RuntimeABISpec.listZipTransformSpec,
-            // KSP-688: List slice/take/drop HOFs are source-backed in
-            // kotlin.collections.ListSliceTakeDrop.kt; their compatibility
-            // ABI specs remain but no runtime exports are emitted.
-            RuntimeABISpec.listTakeWhileSpec,
-            RuntimeABISpec.listTakeLastWhileSpec,
-            RuntimeABISpec.listDropWhileSpec,
-            RuntimeABISpec.listDropLastWhileSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
             RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
@@ -224,18 +195,18 @@ struct ABIMismatchRuntimeExportParityTests {
             // `@_cdecl` and no compiler-side reference remain for any of
             // them — but the `RuntimeABISpec` entries themselves stay
             // allowed here pending a decision on pruning the spec.
+            // (`mapNotNull`/`filterNot` had no shim or reference at all and
+            // were pruned outright.)
             RuntimeABISpec.mapAllSpec,
             RuntimeABISpec.mapAnySpec,
             RuntimeABISpec.mapCountSpec,
             RuntimeABISpec.mapNoneSpec,
             RuntimeABISpec.mapFilterSpec,
             RuntimeABISpec.mapFilterKeysSpec,
-            RuntimeABISpec.mapFilterNotSpec,
             RuntimeABISpec.mapFilterValuesSpec,
             RuntimeABISpec.mapFlatMapSpec,
             RuntimeABISpec.mapForEachSpec,
             RuntimeABISpec.mapMapSpec,
-            RuntimeABISpec.mapMapNotNullSpec,
             RuntimeABISpec.mapMapKeysSpec,
             RuntimeABISpec.mapMapKeysToSpec,
             RuntimeABISpec.mapMapValuesSpec,
@@ -368,9 +339,6 @@ struct ABIMismatchRuntimeExportParityTests {
             }
             let typeStart = parameter.index(after: colonIndex)
             let swiftType = normalizedSwiftType(String(parameter[typeStart...]))
-            if exportName == RuntimeABISpec.allocSpec.name, index == 1, swiftType == "UnsafeRawPointer" {
-                return RuntimeABICType.constTypeInfoPointer.rawValue
-            }
             return try cTypeString(forSwiftType: swiftType, source: source)
         }
     }

@@ -1,0 +1,39 @@
+import ParserProofs.LayoutKeySlots
+
+set_option warningAsError true
+
+namespace ParserProofs.Runtime.LayoutKeySlotsFFI
+
+open ParserProofs.LayoutKeySlots
+open ParserProofs.JSONRPCFrame
+
+@[extern "kswiftk_lean_layout_key_slots_byte_at"]
+opaque byteAt (buffer index : USize) : UInt8
+
+def makeInput (buffer count : USize) : ByteInput :=
+  ⟨count.toNat, fun index => byteAt buffer index.toUSize⟩
+
+def reasonCode : SlotWarningReason → Nat
+  | .missingAt => 1
+  | .trailingAt => 2
+  | .integerConversion => 3
+  | .emptyKey => 4
+
+def encodePair (pair : KeySlotPair) : Array Nat :=
+  #[pair.keyStart, pair.keyEnd, if pair.negative then 1 else 0, pair.magnitude]
+
+def encodeWarning (warning : KeySlotWarning) : Array Nat :=
+  #[warning.entryStart, warning.entryEnd, reasonCode warning.reason]
+
+def encodePairs (pairs : List KeySlotPair) : Array Nat :=
+  pairs.foldl (fun words pair => words ++ encodePair pair) #[]
+
+def encodeWarnings (warnings : List KeySlotWarning) : Array Nat :=
+  warnings.foldl (fun words warning => words ++ encodeWarning warning) #[]
+
+@[export kswiftk_lean_layout_key_slots_parse]
+def parse (buffer count : USize) (separator : UInt8) : Array Nat :=
+  let plan := parseKeySlots (makeInput buffer count) separator
+  #[plan.pairs.length, plan.warnings.length] ++ encodePairs plan.pairs ++ encodeWarnings plan.warnings
+
+end ParserProofs.Runtime.LayoutKeySlotsFFI

@@ -1,0 +1,109 @@
+import Lean
+import ParserProofs.Runtime.CaptureVariance
+import ParserProofs.Runtime.GlbDecision
+import ParserProofs.Runtime.LubNullability
+import ParserProofs.Runtime.NullabilitySubtype
+import ParserProofs.Runtime.ProjectionSubtype
+import ParserProofs.Runtime.NominalAlignment
+import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.SafeMemberCall
+import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.NullAssertPlan
+import ParserProofs.Runtime.SubstituteNullability
+import ParserProofs.Runtime.SubtypeDecomposition
+import ParserProofs.Runtime.SuspendConversion
+import ParserProofs.Runtime.FlatStringReturn
+import ParserProofs.Runtime.PhysicalRepr
+import ParserProofs.Runtime.PhysicalFieldIndex
+import ParserProofs.Runtime.ValueClassReadPlan
+import ParserProofs.Runtime.SymbolRecognition
+import ParserProofs.Runtime.ExternalCalleeNames
+import ParserProofs.Runtime.CharacterLiteralRecovery
+import ParserProofs.Runtime.BacktickedIdentifier
+import ParserProofs.Runtime.LexerTrivia
+import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.SuppressionRange
+import ParserProofs.Runtime.LocalSlotAllocation
+import ParserProofs.Runtime.ClosureWritesPreserve
+import ParserProofs.Runtime.FunctionSubtype
+import ParserProofs.Runtime.MaxStackBound
+import ParserProofs.Runtime.SpillSlotLayout
+import ParserProofs.Runtime.LoopExitInitialization
+import ParserProofs.Runtime.ExceptionGuard
+import ParserProofs.Runtime.InlineThrowRoute
+import ParserProofs.Runtime.FlatStringArgument
+import ParserProofs.Runtime.LabeledLambdaBinding
+import ParserProofs.Runtime.TypeAliasCycles
+import ParserProofs.Runtime.KIRLabelVerification
+import ParserProofs.Runtime.ProtoVarint
+import ParserProofs.Runtime.IntegerLiteral
+import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.PoolPlacement
+
+open Lean Meta Elab Command
+
+private def describeRecord (name : Name) : MetaM Json := do
+  let some info := getStructureInfo? (← getEnv) name
+    | throwError "{name} must be a record"
+  let fields ← info.fieldNames.mapM fun field => do
+    let type := (← getConstInfo (name ++ field)).type.getForallBody
+    match type with
+    | .const scalar [] =>
+      unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
+        throwError "unsupported field {field}: {type}"
+      return Json.arr #[toJson field.toString, toJson scalar.toString]
+    | .app (.const arr _) (.const elem []) =>
+      if arr == ``Array && elem == ``UInt64 then
+        return Json.arr #[toJson field.toString, toJson "Array UInt64"]
+      else throwError "unsupported field {field}: {type}"
+    | _ => throwError "unsupported field {field}: {type}"
+  if fields.isEmpty then throwError "empty record {name}"
+  return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
+
+elab "#describe " abi:ident fn:ident : command => liftTermElabM do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
+    | throwError "expected one record parameter and one record result"
+  let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+    ("input", ← describeRecord arg), ("output", ← describeRecord result)]
+  IO.println schema.compress
+
+#describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.GlbDecision.run
+#describe scalar ParserProofs.Runtime.LubNullability.run
+#describe scalar ParserProofs.Runtime.NullabilitySubtype.run
+#describe scalar ParserProofs.Runtime.ProjectionSubtype.run
+#describe scalar ParserProofs.Runtime.NominalAlignment.run
+#describe scalar ParserProofs.Runtime.SafeMemberCall.run
+#describe word ParserProofs.Runtime.ClosureCapturePlan.run
+#describe scalar ParserProofs.Runtime.CoroutineResumePlan.run
+#describe scalar ParserProofs.Runtime.NullAssertPlan.run
+#describe scalar ParserProofs.Runtime.SubstituteNullability.run
+#describe scalar ParserProofs.Runtime.SubtypeDecomposition.run
+#describe scalar ParserProofs.Runtime.SuspendConversion.run
+#describe scalar ParserProofs.Runtime.FlatStringReturn.run
+#describe scalar ParserProofs.Runtime.PhysicalRepr.run
+#describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
+#describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
+#describe scalar ParserProofs.Runtime.SymbolRecognition.run
+#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
+#describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
+#describe word ParserProofs.Runtime.BacktickedIdentifier.run
+#describe word ParserProofs.Runtime.LexerTrivia.run
+#describe word ParserProofs.Runtime.BoxingDecision.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe word ParserProofs.Runtime.SuppressionRange.run
+#describe word ParserProofs.Runtime.LocalSlotAllocation.run
+#describe word ParserProofs.Runtime.ClosureWritesPreserve.run
+#describe word ParserProofs.Runtime.FunctionSubtype.run
+#describe word ParserProofs.Runtime.MaxStackBound.run
+#describe word ParserProofs.Runtime.SpillSlotLayout.run
+#describe word ParserProofs.Runtime.LoopExitInitialization.run
+#describe word ParserProofs.Runtime.ExceptionGuard.run
+#describe word ParserProofs.Runtime.InlineThrowRoute.run
+#describe word ParserProofs.Runtime.FlatStringArgument.run
+#describe word ParserProofs.Runtime.LabeledLambdaBinding.run
+#describe word ParserProofs.Runtime.TypeAliasCycles.run
+#describe word ParserProofs.Runtime.KIRLabelVerification.run
+#describe word ParserProofs.Runtime.ProtoVarint.run
+#describe word ParserProofs.Runtime.IntegerLiteral.run

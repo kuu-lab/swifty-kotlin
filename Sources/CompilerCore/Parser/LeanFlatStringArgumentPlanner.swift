@@ -14,10 +14,10 @@ public enum LeanFlatStringArgumentPlanner {
     private static func authoritativePlan(_ isString: [Bool]) -> [Slot]? {
         var input: [UInt64] = [UInt64(isString.count)]
         for flag in isString { input.append(flag ? 1 : 0) }
-        let capacity = 1 + isString.count * 4 * 3 + 2
-        guard let output = LeanParser.flatStringArgumentPlan(input, outputCapacity: capacity),
-              !output.isEmpty
+        guard let scanResult = LeanParser.runScan(FlatStringArgumentInput(words: input)),
+              scanResult.valid != 0, !scanResult.output.isEmpty
         else { return nil }
+        let output = scanResult.output
         let count = Int(output[0])
         guard output.count == 1 + count * 3 else { return nil }
         var slots: [Slot] = []
@@ -48,9 +48,5 @@ public enum LeanFlatStringArgumentPlanner {
             }
         }
         return slots
-    }
-
-    public static func expansionWidth(isStringArgument: Bool) -> Int {
-        isStringArgument ? 4 : 1
     }
 }

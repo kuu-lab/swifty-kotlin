@@ -21,12 +21,10 @@ public enum LeanSuspendConversionPlanner {
         sourceIsSuspend: Bool,
         sourceNonNull: Bool
     ) -> Decision {
-        var flags: UInt64 = targetIsSuspendFunction ? 1 : 0
-        flags += sourceKind.rawValue << 1
-        if sourceIsSuspend { flags += 1 << 4 }
-        if sourceNonNull { flags += 1 << 5 }
-        if let raw = LeanParser.suspendConversionDecision(flags: flags),
-           let decision = Decision(rawValue: raw) {
+        if let tag = LeanParser.suspendConversionDecision(
+            targetIsSuspendFunction: targetIsSuspendFunction ? 1 : 0,
+            kind: UInt8(sourceKind.rawValue), isSuspend: sourceIsSuspend ? 1 : 0, nonNull: sourceNonNull ? 1 : 0
+        ), let decision = Decision(rawValue: UInt64(tag)) {
             return decision
         }
         return fallback(

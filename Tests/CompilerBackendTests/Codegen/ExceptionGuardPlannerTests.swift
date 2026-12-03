@@ -76,4 +76,14 @@ struct ExceptionGuardPlannerTests {
             }
         }
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        // one handler start 0 end 5 handler 7 type 0 -> one entry, output [0, 1, 0, 5, 7, 0]
+        let input = ExceptionGuardInput(words: [1, 1, 0, 1, 5, 1, 7, 0])
+        let result = LeanParser.runScan(input)
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.output == [0, 1, 0, 5, 7, 0])
+    }
+
 }
