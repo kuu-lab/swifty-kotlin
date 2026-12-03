@@ -136,7 +136,6 @@ public extension RuntimeABISpec {
         bridgeSynchronizedSpec,
         abi.th("__kk_assertions_enabled"),
         abi.th("kk_assertions_set_enabled", "enabled"),
-        abi.th("kk_assertions_reset"),
         abi.th("kk_dispatch_error"),
         abi.nt("__kk_throwable_message", "throwableRaw"),
         abi.nt("__kk_throwable_setMessage", "throwableRaw messageRaw"),
