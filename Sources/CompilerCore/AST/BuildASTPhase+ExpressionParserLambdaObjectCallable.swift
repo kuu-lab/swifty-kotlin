@@ -257,29 +257,15 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func braceGroupStartsLambdaLiteral() -> Bool {
-        guard matches(.symbol(.lBrace)) else {
+        guard matches(.symbol(.lBrace)),
+              let scanned = LeanParser.scanBraceBody(
+                  tokens[index...], rewindIfUnclosed: true, diagnostics: diagnostics
+              ),
+              scanned.balanced
+        else {
             return false
         }
-        var depth = 0
-        var offset = index
-        while offset < tokens.endIndex {
-            switch tokens[offset].kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                break
-            }
-            offset += 1
-        }
-        guard depth == 0 else {
-            return false
-        }
-        let bodyTokens = Array(tokens[(index + 1) ..< offset])
+        let bodyTokens = Array(tokens[(index + 1) ..< scanned.bodyEnd])
         return lambdaArrowIndex(in: bodyTokens) != nil
     }
 
