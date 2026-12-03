@@ -4,6 +4,8 @@ import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.SuppressionRange
+import ParserProofs.Runtime.LocalSlotAllocation
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -94,5 +96,29 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.matched.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 17052541033665175041 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.SuppressionRange.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.suppressed.toUInt64
+    writeWord ctx (1 : UInt64) result.valid.toUInt64
+    return (2 : UInt64)
+  | 5849262259798153089 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.LocalSlotAllocation.run {
+        nextSlot := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        width := (readWord ctx (1 + i * 2 + 1).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.next
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

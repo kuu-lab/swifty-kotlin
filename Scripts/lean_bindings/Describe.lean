@@ -22,6 +22,8 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.SuppressionRange
+import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -77,3 +79,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
 #describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe word ParserProofs.Runtime.SuppressionRange.run
+#describe word ParserProofs.Runtime.LocalSlotAllocation.run

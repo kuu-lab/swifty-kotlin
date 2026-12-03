@@ -323,6 +323,44 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
         MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct SuppressionRangeInput: Equatable {
+    let words: [UInt64]
+}
+struct SuppressionRangeResult: Equatable {
+    let suppressed: UInt8
+    let valid: UInt8
+}
+extension SuppressionRangeInput: LeanScanRequest {
+    static let key: UInt64 = 17052541033665175041
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SuppressionRangeResult {
+        SuppressionRangeResult(suppressed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct LocalSlotAllocationInput: Equatable {
+    let nextSlot: UInt64
+    let width: UInt64
+}
+struct LocalSlotAllocationResult: Equatable {
+    let next: UInt64
+}
+extension LocalSlotAllocationInput: LeanWordRequest {
+    static let key: UInt64 = 5849262259798153089
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.nextSlot)
+        words[start + 1] = UInt64(self.width)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LocalSlotAllocationResult {
+        LocalSlotAllocationResult(next: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
