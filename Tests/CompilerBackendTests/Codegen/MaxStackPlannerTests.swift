@@ -31,4 +31,13 @@ struct MaxStackPlannerTests {
         #expect(LeanMaxStackPlanner.requirement(base: 0, widths: []) == 0)
         #expect(LeanMaxStackPlanner.requirement(base: 4, widths: []) == 4)
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        let input = MaxStackBoundInput(words: [3, 2, 1, 2])
+        let result = LeanParser.runScan(input)
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.requirement == 6)
+    }
+
 }

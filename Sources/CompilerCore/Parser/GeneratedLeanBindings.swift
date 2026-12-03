@@ -361,6 +361,63 @@ extension LocalSlotAllocationInput: LeanWordRequest {
         LocalSlotAllocationResult(next: words[start + 0])
     }
 }
+struct ClosureWritesPreserveInput: Equatable {
+    let words: [UInt64]
+}
+struct ClosureWritesPreserveResult: Equatable {
+    let preserve: UInt8
+    let valid: UInt8
+}
+extension ClosureWritesPreserveInput: LeanScanRequest {
+    static let key: UInt64 = 15545482074951423740
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureWritesPreserveResult {
+        ClosureWritesPreserveResult(preserve: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct FunctionSubtypeInput: Equatable {
+    let words: [UInt64]
+}
+struct FunctionSubtypeResult: Equatable {
+    let accepted: UInt8
+    let valid: UInt8
+}
+extension FunctionSubtypeInput: LeanScanRequest {
+    static let key: UInt64 = 16326184891845560551
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FunctionSubtypeResult {
+        FunctionSubtypeResult(accepted: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct MaxStackBoundInput: Equatable {
+    let words: [UInt64]
+}
+struct MaxStackBoundResult: Equatable {
+    let requirement: UInt64
+    let valid: UInt8
+}
+extension MaxStackBoundInput: LeanScanRequest {
+    static let key: UInt64 = 2986402764778945864
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> MaxStackBoundResult {
+        MaxStackBoundResult(requirement: words[start + 0], valid: UInt8(words[start + 1]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
