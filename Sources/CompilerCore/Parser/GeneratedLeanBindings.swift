@@ -1,3 +1,275 @@
+struct CaptureVarianceInput: Equatable {
+    let outer: UInt8
+    let inner: UInt8
+}
+struct CaptureVarianceResult: Equatable {
+    let tag: UInt8
+}
+struct GlbDecisionInput: Equatable {
+    let isEmpty: UInt8
+    let allEqual: UInt8
+    let containsNothing: UInt8
+    let containsNullableNothing: UInt8
+    let nullableNothingSubsumesAll: UInt8
+}
+struct GlbDecisionResult: Equatable {
+    let tag: UInt8
+}
+struct LubNullabilityInput: Equatable {
+    let anyMarked: UInt8
+    let anyCapable: UInt8
+    let baseCapable: UInt8
+}
+struct LubNullabilityResult: Equatable {
+    let tag: UInt8
+}
+struct NullabilitySubtypeInput: Equatable {
+    let lhs: UInt8
+    let rhs: UInt8
+}
+struct NullabilitySubtypeResult: Equatable {
+    let tag: UInt8
+}
+struct ProjectionSubtypeInput: Equatable {
+    let lhs: UInt8
+    let rhs: UInt8
+    let oracleForward: UInt8
+    let oracleBackward: UInt8
+}
+struct ProjectionSubtypeResult: Equatable {
+    let tag: UInt8
+}
+struct NominalAlignmentInput: Equatable {
+    let nullabilityOk: UInt8
+    let sameSymbol: UInt8
+    let reachable: UInt8
+}
+struct NominalAlignmentResult: Equatable {
+    let tag: UInt8
+}
+struct SafeMemberCallInput: Equatable {
+    let lateinitForm: UInt8
+    let scopeFunction: UInt8
+    let noArgs: UInt8
+    let constCallee: UInt8
+    let receiverNonNullable: UInt8
+}
+struct SafeMemberCallResult: Equatable {
+    let tag: UInt8
+}
+struct ClosureCapturePlanInput: Equatable {
+    let captureCount: UInt16
+    let captureIndex: UInt16
+}
+struct ClosureCapturePlanResult: Equatable {
+    let encoded: UInt64
+}
+extension ClosureCapturePlanInput: LeanWordRequest {
+    static let key: UInt64 = 9763072383163148525
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.captureCount)
+        words[start + 1] = UInt64(self.captureIndex)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureCapturePlanResult {
+        ClosureCapturePlanResult(encoded: words[start + 0])
+    }
+}
+struct CoroutineResumePlanInput: Equatable {
+    let isFirstBlock: UInt8
+    let hasTransition: UInt8
+    let hasThrownResultSlot: UInt8
+    let isMutexAcquisition: UInt8
+    let hasOverrideSlot: UInt8
+    let hasPlanSlot: UInt8
+}
+struct CoroutineResumePlanResult: Equatable {
+    let needsDispatcherEntry: UInt8
+    let exceptionRoute: UInt8
+    let skipCancellationCheck: UInt8
+    let slotSource: UInt8
+}
+struct NullAssertPlanInput: Equatable {
+    let probeCannotBeNull: UInt8
+    let hasMessage: UInt8
+    let hasPrimitiveUnbox: UInt8
+    let hasValueClassUnbox: UInt8
+}
+struct NullAssertPlanResult: Equatable {
+    let probeRoute: UInt8
+    let resultRoute: UInt8
+}
+struct SubstituteNullabilityInput: Equatable {
+    let hasCapture: UInt8
+    let hasEntry: UInt8
+    let nullability: UInt8
+    let concreteNullable: UInt8
+}
+struct SubstituteNullabilityResult: Equatable {
+    let outcome: UInt8
+}
+struct SubtypeDecompositionInput: Equatable {
+    let rightIsNullable: UInt8
+    let shape: UInt8
+}
+struct SubtypeDecompositionResult: Equatable {
+    let tag: UInt8
+}
+struct SuspendConversionInput: Equatable {
+    let targetIsSuspendFunction: UInt8
+    let kind: UInt8
+    let isSuspend: UInt8
+    let nonNull: UInt8
+}
+struct SuspendConversionResult: Equatable {
+    let tag: UInt8
+}
+struct FlatStringReturnInput: Equatable {
+    let resultIsAggregate: UInt8
+    let bridgeable: UInt8
+}
+struct FlatStringReturnResult: Equatable {
+    let mode: UInt8
+}
+struct PhysicalReprInput: Equatable {
+    let isStringStruct: UInt8
+}
+struct PhysicalReprResult: Equatable {
+    let repr: UInt8
+}
+struct PhysicalFieldIndexInput: Equatable {
+    let field: UInt8
+}
+struct PhysicalFieldIndexResult: Equatable {
+    let index: UInt8
+}
+struct ValueClassReadPlanInput: Equatable {
+    let executingConstructorThis: UInt8
+    let valueClassReceiver: UInt8
+    let nullableUnderlyingReceiver: UInt8
+    let nullableUnderlyingRepresentation: UInt8
+    let primitivePayloadUnbox: UInt8
+    let nullableReferenceBackedReceiver: UInt8
+    let nonNullValueClassReceiver: UInt8
+    let receiverAlreadyRawPayload: UInt8
+}
+struct ValueClassReadPlanResult: Equatable {
+    let action: UInt8
+    let usesZeroClassID: UInt8
+}
+struct SymbolRecognitionInput: Equatable {
+    let first: UInt8
+    let second: UInt8
+    let third: UInt8
+    let fourth: UInt8
+    let fifth: UInt8
+    let count: UInt8
+}
+struct SymbolRecognitionResult: Equatable {
+    let matched: UInt8
+    let consumed: UInt8
+    let symbolCode: UInt8
+}
+struct ExternalCalleeNamesInput: Equatable {
+    let kind: UInt8
+    let hasValidResolvedSymbol: UInt8
+}
+struct ExternalCalleeNamesResult: Equatable {
+    let alias: UInt8
+}
+struct CharacterLiteralRecoveryInput: Equatable {
+    let bytes: [UInt8]
+}
+struct CharacterLiteralRecoveryResult: Equatable {
+    let consumed: UInt64
+    let closed: UInt8
+}
+extension CharacterLiteralRecoveryInput: LeanScanRequest {
+    static let key: UInt64 = 14222732957695217171
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CharacterLiteralRecoveryResult {
+        CharacterLiteralRecoveryResult(consumed: words[start + 0], closed: UInt8(words[start + 1]))
+    }
+}
+struct BacktickedIdentifierInput: Equatable {
+    let bytes: [UInt8]
+}
+struct BacktickedIdentifierResult: Equatable {
+    let endOffset: UInt64
+    let needsDiagnostic: UInt8
+}
+extension BacktickedIdentifierInput: LeanScanRequest {
+    static let key: UInt64 = 16870875517430478101
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BacktickedIdentifierResult {
+        BacktickedIdentifierResult(endOffset: words[start + 0], needsDiagnostic: UInt8(words[start + 1]))
+    }
+}
+struct LexerTriviaInput: Equatable {
+    let bytes: [UInt8]
+    let start: UInt64
+}
+struct LexerTriviaResult: Equatable {
+    let endOffset: UInt64
+    let kind: UInt8
+}
+extension LexerTriviaInput: LeanScanRequest {
+    static let key: UInt64 = 15709737217319429540
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.start))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LexerTriviaResult {
+        LexerTriviaResult(endOffset: words[start + 0], kind: UInt8(words[start + 1]))
+    }
+}
 struct BoxingDecisionInput: Equatable {
     let sourceCategory: UInt64
     let sourcePrimitive: UInt64
@@ -35,6 +307,611 @@ struct PoolPlacementResult: Equatable {
     let index: UInt16
     let slots: UInt8
 }
+struct MethodUpperBoundSetsInput: Equatable {
+    let words: [UInt64]
+}
+struct MethodUpperBoundSetsResult: Equatable {
+    let matched: UInt8
+    let valid: UInt8
+}
+extension MethodUpperBoundSetsInput: LeanScanRequest {
+    static let key: UInt64 = 345967369388628441
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MethodUpperBoundSetsResult {
+        MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct SuppressionRangeInput: Equatable {
+    let words: [UInt64]
+}
+struct SuppressionRangeResult: Equatable {
+    let suppressed: UInt8
+    let valid: UInt8
+}
+extension SuppressionRangeInput: LeanScanRequest {
+    static let key: UInt64 = 17052541033665175041
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuppressionRangeResult {
+        SuppressionRangeResult(suppressed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct LocalSlotAllocationInput: Equatable {
+    let nextSlot: UInt64
+    let width: UInt64
+}
+struct LocalSlotAllocationResult: Equatable {
+    let next: UInt64
+}
+extension LocalSlotAllocationInput: LeanWordRequest {
+    static let key: UInt64 = 5849262259798153089
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.nextSlot)
+        words[start + 1] = UInt64(self.width)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LocalSlotAllocationResult {
+        LocalSlotAllocationResult(next: words[start + 0])
+    }
+}
+struct ClosureWritesPreserveInput: Equatable {
+    let words: [UInt64]
+}
+struct ClosureWritesPreserveResult: Equatable {
+    let preserve: UInt8
+    let valid: UInt8
+}
+extension ClosureWritesPreserveInput: LeanScanRequest {
+    static let key: UInt64 = 15545482074951423740
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ClosureWritesPreserveResult {
+        ClosureWritesPreserveResult(preserve: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct FunctionSubtypeInput: Equatable {
+    let words: [UInt64]
+}
+struct FunctionSubtypeResult: Equatable {
+    let accepted: UInt8
+    let valid: UInt8
+}
+extension FunctionSubtypeInput: LeanScanRequest {
+    static let key: UInt64 = 16326184891845560551
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FunctionSubtypeResult {
+        FunctionSubtypeResult(accepted: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct MaxStackBoundInput: Equatable {
+    let words: [UInt64]
+}
+struct MaxStackBoundResult: Equatable {
+    let requirement: UInt64
+    let valid: UInt8
+}
+extension MaxStackBoundInput: LeanScanRequest {
+    static let key: UInt64 = 2986402764778945864
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MaxStackBoundResult {
+        MaxStackBoundResult(requirement: words[start + 0], valid: UInt8(words[start + 1]))
+    }
+}
+struct SpillSlotLayoutInput: Equatable {
+    let words: [UInt64]
+}
+struct SpillSlotLayoutResult: Equatable {
+    let valid: UInt8
+    let slots: [UInt64]
+}
+extension SpillSlotLayoutInput: LeanScanRequest {
+    static let key: UInt64 = 16472874716453999839
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SpillSlotLayoutResult {
+        SpillSlotLayoutResult(valid: UInt8(words[start + 0]), slots: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct LoopExitInitializationInput: Equatable {
+    let words: [UInt64]
+}
+struct LoopExitInitializationResult: Equatable {
+    let confirmed: UInt8
+    let valid: UInt8
+}
+extension LoopExitInitializationInput: LeanScanRequest {
+    static let key: UInt64 = 8348370860810269784
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LoopExitInitializationResult {
+        LoopExitInitializationResult(confirmed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct ExceptionGuardInput: Equatable {
+    let words: [UInt64]
+}
+struct ExceptionGuardResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension ExceptionGuardInput: LeanScanRequest {
+    static let key: UInt64 = 10823673108182649471
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExceptionGuardResult {
+        ExceptionGuardResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct InlineThrowRouteInput: Equatable {
+    let words: [UInt64]
+}
+struct InlineThrowRouteResult: Equatable {
+    let valid: UInt8
+    let actions: [UInt64]
+}
+extension InlineThrowRouteInput: LeanScanRequest {
+    static let key: UInt64 = 5893828295119246019
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineThrowRouteResult {
+        InlineThrowRouteResult(valid: UInt8(words[start + 0]), actions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct FlatStringArgumentInput: Equatable {
+    let words: [UInt64]
+}
+struct FlatStringArgumentResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension FlatStringArgumentInput: LeanScanRequest {
+    static let key: UInt64 = 11232821174509915809
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FlatStringArgumentResult {
+        FlatStringArgumentResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct LabeledLambdaBindingInput: Equatable {
+    let words: [UInt64]
+}
+struct LabeledLambdaBindingResult: Equatable {
+    let binds: UInt8
+    let valid: UInt8
+}
+extension LabeledLambdaBindingInput: LeanScanRequest {
+    static let key: UInt64 = 14403812676728744935
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LabeledLambdaBindingResult {
+        LabeledLambdaBindingResult(binds: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
+struct TypeAliasCyclesInput: Equatable {
+    let words: [UInt64]
+}
+struct TypeAliasCyclesResult: Equatable {
+    let valid: UInt8
+    let cyclic: [UInt64]
+}
+extension TypeAliasCyclesInput: LeanScanRequest {
+    static let key: UInt64 = 13830894723004922954
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TypeAliasCyclesResult {
+        TypeAliasCyclesResult(valid: UInt8(words[start + 0]), cyclic: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct KIRLabelVerificationInput: Equatable {
+    let words: [UInt64]
+}
+struct KIRLabelVerificationResult: Equatable {
+    let valid: UInt8
+    let failures: [UInt64]
+}
+extension KIRLabelVerificationInput: LeanScanRequest {
+    static let key: UInt64 = 11037578596896942424
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KIRLabelVerificationResult {
+        KIRLabelVerificationResult(valid: UInt8(words[start + 0]), failures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct ProtoVarintInput: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoVarintResult: Equatable {
+    let outcome: UInt8
+    let consumed: UInt64
+    let value: UInt64
+}
+extension ProtoVarintInput: LeanScanRequest {
+    static let key: UInt64 = 4512014057383992475
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoVarintResult {
+        ProtoVarintResult(outcome: UInt8(words[start + 0]), consumed: words[start + 1], value: words[start + 2])
+    }
+}
+struct IntegerLiteralInput: Equatable {
+    let bytes: [UInt8]
+    let kind: UInt8
+}
+struct IntegerLiteralResult: Equatable {
+    let outcome: UInt8
+    let bits: UInt64
+}
+extension IntegerLiteralInput: LeanScanRequest {
+    static let key: UInt64 = 17311552618003623356
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.kind))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IntegerLiteralResult {
+        IntegerLiteralResult(outcome: UInt8(words[start + 0]), bits: words[start + 1])
+    }
+}
+struct MangledTypeParameterIDsInput: Equatable {
+    let bytes: [UInt8]
+}
+struct MangledTypeParameterIDsResult: Equatable {
+    let words: [UInt64]
+}
+extension MangledTypeParameterIDsInput: LeanScanRequest {
+    static let key: UInt64 = 1298536050020693771
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MangledTypeParameterIDsResult {
+        MangledTypeParameterIDsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct CaptureVarianceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_56628913fce86da9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CaptureVarianceInput) -> CaptureVarianceResult? {
+        let raw = entry(row.outer, row.inner)
+        guard raw != .max else { return nil }
+        return CaptureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct GlbDecisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f74c627c79b6e02c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: GlbDecisionInput) -> GlbDecisionResult? {
+        let raw = entry(row.isEmpty, row.allEqual, row.containsNothing, row.containsNullableNothing, row.nullableNothingSubsumesAll)
+        guard raw != .max else { return nil }
+        return GlbDecisionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct LubNullabilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8341ac612a0e6e62") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LubNullabilityInput) -> LubNullabilityResult? {
+        let raw = entry(row.anyMarked, row.anyCapable, row.baseCapable)
+        guard raw != .max else { return nil }
+        return LubNullabilityResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct NullabilitySubtypeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a029d424e5b0ace3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NullabilitySubtypeInput) -> NullabilitySubtypeResult? {
+        let raw = entry(row.lhs, row.rhs)
+        guard raw != .max else { return nil }
+        return NullabilitySubtypeResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct ProjectionSubtypeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7a4d262cd1d9fdfa") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ProjectionSubtypeInput) -> ProjectionSubtypeResult? {
+        let raw = entry(row.lhs, row.rhs, row.oracleForward, row.oracleBackward)
+        guard raw != .max else { return nil }
+        return ProjectionSubtypeResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct NominalAlignmentScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7afc8381eecaab44") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NominalAlignmentInput) -> NominalAlignmentResult? {
+        let raw = entry(row.nullabilityOk, row.sameSymbol, row.reachable)
+        guard raw != .max else { return nil }
+        return NominalAlignmentResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct SafeMemberCallScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0d76e5d8c4e6e7a9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SafeMemberCallInput) -> SafeMemberCallResult? {
+        let raw = entry(row.lateinitForm, row.scopeFunction, row.noArgs, row.constCallee, row.receiverNonNullable)
+        guard raw != .max else { return nil }
+        return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct CoroutineResumePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_73464cb425e5a7cf") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CoroutineResumePlanInput) -> CoroutineResumePlanResult? {
+        let raw = entry(row.isFirstBlock, row.hasTransition, row.hasThrownResultSlot, row.isMutexAcquisition, row.hasOverrideSlot, row.hasPlanSlot)
+        guard raw != .max else { return nil }
+        return CoroutineResumePlanResult(needsDispatcherEntry: UInt8(truncatingIfNeeded: raw), exceptionRoute: UInt8(truncatingIfNeeded: raw >> 8), skipCancellationCheck: UInt8(truncatingIfNeeded: raw >> 16), slotSource: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
+struct NullAssertPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4ec81eaaca971c84") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NullAssertPlanInput) -> NullAssertPlanResult? {
+        let raw = entry(row.probeCannotBeNull, row.hasMessage, row.hasPrimitiveUnbox, row.hasValueClassUnbox)
+        guard raw != .max else { return nil }
+        return NullAssertPlanResult(probeRoute: UInt8(truncatingIfNeeded: raw), resultRoute: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct SubstituteNullabilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4dae71c30d2e8441") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SubstituteNullabilityInput) -> SubstituteNullabilityResult? {
+        let raw = entry(row.hasCapture, row.hasEntry, row.nullability, row.concreteNullable)
+        guard raw != .max else { return nil }
+        return SubstituteNullabilityResult(outcome: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct SubtypeDecompositionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_813a1d17ee4a8155") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SubtypeDecompositionInput) -> SubtypeDecompositionResult? {
+        let raw = entry(row.rightIsNullable, row.shape)
+        guard raw != .max else { return nil }
+        return SubtypeDecompositionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct SuspendConversionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_33e5142dd43d9058") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SuspendConversionInput) -> SuspendConversionResult? {
+        let raw = entry(row.targetIsSuspendFunction, row.kind, row.isSuspend, row.nonNull)
+        guard raw != .max else { return nil }
+        return SuspendConversionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct FlatStringReturnScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f0f174bb538a2312") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FlatStringReturnInput) -> FlatStringReturnResult? {
+        let raw = entry(row.resultIsAggregate, row.bridgeable)
+        guard raw != .max else { return nil }
+        return FlatStringReturnResult(mode: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct PhysicalReprScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_650fa94cb614331c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PhysicalReprInput) -> PhysicalReprResult? {
+        let raw = entry(row.isStringStruct)
+        guard raw != .max else { return nil }
+        return PhysicalReprResult(repr: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct PhysicalFieldIndexScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2b70f69b6c02194e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PhysicalFieldIndexInput) -> PhysicalFieldIndexResult? {
+        let raw = entry(row.field)
+        guard raw != .max else { return nil }
+        return PhysicalFieldIndexResult(index: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct ValueClassReadPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0efb9ed278b0d33f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ValueClassReadPlanInput) -> ValueClassReadPlanResult? {
+        let raw = entry(row.executingConstructorThis, row.valueClassReceiver, row.nullableUnderlyingReceiver, row.nullableUnderlyingRepresentation, row.primitivePayloadUnbox, row.nullableReferenceBackedReceiver, row.nonNullValueClassReceiver, row.receiverAlreadyRawPayload)
+        guard raw != .max else { return nil }
+        return ValueClassReadPlanResult(action: UInt8(truncatingIfNeeded: raw), usesZeroClassID: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct SymbolRecognitionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4972c4aa81fceaa9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SymbolRecognitionInput) -> SymbolRecognitionResult? {
+        let raw = entry(row.first, row.second, row.third, row.fourth, row.fifth, row.count)
+        guard raw != .max else { return nil }
+        return SymbolRecognitionResult(matched: UInt8(truncatingIfNeeded: raw), consumed: UInt8(truncatingIfNeeded: raw >> 8), symbolCode: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
+struct ExternalCalleeNamesScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ced5abede17e171a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ExternalCalleeNamesInput) -> ExternalCalleeNamesResult? {
+        let raw = entry(row.kind, row.hasValidResolvedSymbol)
+        guard raw != .max else { return nil }
+        return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -50,8 +927,62 @@ struct PoolPlacementScalar: Sendable {
 }
 
 struct LeanScalarBindings: Sendable {
+    let captureVariance: CaptureVarianceScalar
+    let glbDecision: GlbDecisionScalar
+    let lubNullability: LubNullabilityScalar
+    let nullabilitySubtype: NullabilitySubtypeScalar
+    let projectionSubtype: ProjectionSubtypeScalar
+    let nominalAlignment: NominalAlignmentScalar
+    let safeMemberCall: SafeMemberCallScalar
+    let coroutineResumePlan: CoroutineResumePlanScalar
+    let nullAssertPlan: NullAssertPlanScalar
+    let substituteNullability: SubstituteNullabilityScalar
+    let subtypeDecomposition: SubtypeDecompositionScalar
+    let suspendConversion: SuspendConversionScalar
+    let flatStringReturn: FlatStringReturnScalar
+    let physicalRepr: PhysicalReprScalar
+    let physicalFieldIndex: PhysicalFieldIndexScalar
+    let valueClassReadPlan: ValueClassReadPlanScalar
+    let symbolRecognition: SymbolRecognitionScalar
+    let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
+        self.captureVariance = captureVariance
+        guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
+        self.glbDecision = glbDecision
+        guard let lubNullability = LubNullabilityScalar(resolve: resolve) else { return nil }
+        self.lubNullability = lubNullability
+        guard let nullabilitySubtype = NullabilitySubtypeScalar(resolve: resolve) else { return nil }
+        self.nullabilitySubtype = nullabilitySubtype
+        guard let projectionSubtype = ProjectionSubtypeScalar(resolve: resolve) else { return nil }
+        self.projectionSubtype = projectionSubtype
+        guard let nominalAlignment = NominalAlignmentScalar(resolve: resolve) else { return nil }
+        self.nominalAlignment = nominalAlignment
+        guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
+        self.safeMemberCall = safeMemberCall
+        guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
+        self.coroutineResumePlan = coroutineResumePlan
+        guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
+        self.nullAssertPlan = nullAssertPlan
+        guard let substituteNullability = SubstituteNullabilityScalar(resolve: resolve) else { return nil }
+        self.substituteNullability = substituteNullability
+        guard let subtypeDecomposition = SubtypeDecompositionScalar(resolve: resolve) else { return nil }
+        self.subtypeDecomposition = subtypeDecomposition
+        guard let suspendConversion = SuspendConversionScalar(resolve: resolve) else { return nil }
+        self.suspendConversion = suspendConversion
+        guard let flatStringReturn = FlatStringReturnScalar(resolve: resolve) else { return nil }
+        self.flatStringReturn = flatStringReturn
+        guard let physicalRepr = PhysicalReprScalar(resolve: resolve) else { return nil }
+        self.physicalRepr = physicalRepr
+        guard let physicalFieldIndex = PhysicalFieldIndexScalar(resolve: resolve) else { return nil }
+        self.physicalFieldIndex = physicalFieldIndex
+        guard let valueClassReadPlan = ValueClassReadPlanScalar(resolve: resolve) else { return nil }
+        self.valueClassReadPlan = valueClassReadPlan
+        guard let symbolRecognition = SymbolRecognitionScalar(resolve: resolve) else { return nil }
+        self.symbolRecognition = symbolRecognition
+        guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
+        self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
     }

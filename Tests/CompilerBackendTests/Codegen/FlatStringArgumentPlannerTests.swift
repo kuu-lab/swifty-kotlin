@@ -44,4 +44,12 @@ struct FlatStringArgumentPlannerTests {
         #expect(singles == [1])
         #expect((LeanFlatStringArgumentPlanner.expansionPlan(isString: []) ?? []).isEmpty)
     }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(FlatStringArgumentInput(words: [1, 1]))
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.output.isEmpty == false)
+    }
+
 }

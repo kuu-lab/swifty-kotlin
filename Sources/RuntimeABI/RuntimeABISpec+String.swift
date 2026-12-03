@@ -200,7 +200,6 @@ public extension RuntimeABISpec {
         stringABI.th("kk_char_isIdentifierIgnorable", "value"),
         stringABI.th("__kk_char_uppercase_string", "code"),
         stringABI.th("__kk_char_lowercase_string", "code"),
-        stringABI.th("__kk_char_titlecase_string", "code"),
         stringABI.th("__kk_char_uppercase_code", "code"),
         stringABI.th("__kk_char_lowercase_code", "code"),
         stringABI.th("__kk_char_titlecase_code", "code"),

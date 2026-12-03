@@ -8,9 +8,8 @@ public enum LeanNullabilitySubtypePlanner {
     }
 
     public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
-        let flags = lhs.rawValue + (rhs.rawValue << 2)
-        if let raw = LeanParser.nullabilitySubtypeDecision(flags: flags) {
-            return raw == 1
+        if let tag = LeanParser.nullabilitySubtypeDecision(lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue)) {
+            return tag == 1
         }
         return fallback(lhs: lhs, rhs: rhs)
     }

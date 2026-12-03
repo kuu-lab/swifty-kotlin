@@ -591,7 +591,51 @@ extension BuildASTPhase {
         LeanParser.unclosedStatementDelimiter(tokenKinds: tokens.map(\.kind)) ?? false
     }
 
+    private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
+        if value { word |= UInt64(1) << UInt64(bit) }
+    }
+
+    private static func trailingLambdaTokenWord(_ kind: TokenKind) -> UInt64 {
+        var word: UInt64 = 0
+        trailingLambdaSetBit(0, when: kind == .symbol(.lParen), into: &word)
+        trailingLambdaSetBit(1, when: kind == .symbol(.rParen), into: &word)
+        trailingLambdaSetBit(2, when: kind == .symbol(.lBracket), into: &word)
+        trailingLambdaSetBit(3, when: kind == .symbol(.rBracket), into: &word)
+        trailingLambdaSetBit(4, when: kind == .symbol(.lBrace), into: &word)
+        trailingLambdaSetBit(5, when: kind == .symbol(.rBrace), into: &word)
+        trailingLambdaSetBit(6, when: kind == .symbol(.lessThan), into: &word)
+        trailingLambdaSetBit(7, when: kind == .symbol(.greaterThan), into: &word)
+        switch kind {
+        case .identifier, .backtickedIdentifier, .softKeyword:
+            trailingLambdaSetBit(8, when: true, into: &word)
+        default:
+            break
+        }
+        trailingLambdaSetBit(9, when: kind == .keyword(.val), into: &word)
+        trailingLambdaSetBit(10, when: kind == .keyword(.var), into: &word)
+        trailingLambdaSetBit(11, when: kind == .keyword(.object), into: &word)
+        trailingLambdaSetBit(12, when: kind == .keyword(.fun), into: &word)
+        trailingLambdaSetBit(13, when: kind == .keyword(.class), into: &word)
+        trailingLambdaSetBit(14, when: kind == .keyword(.interface), into: &word)
+        trailingLambdaSetBit(15, when: kind == .keyword(.try), into: &word)
+        trailingLambdaSetBit(16, when: kind == .keyword(.do), into: &word)
+        trailingLambdaSetBit(17, when: kind == .keyword(.when), into: &word)
+        trailingLambdaSetBit(18, when: kind == .keyword(.suspend), into: &word)
+        trailingLambdaSetBit(19, when: kind == .softKeyword(.`init`), into: &word)
+        return word
+    }
+
     static func canAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
+        let words = tokens.map { trailingLambdaTokenWord($0.kind) }
+        var input: [UInt64] = [UInt64(words.count)]
+        input.append(contentsOf: words)
+        if let accepted = LeanParser.trailingLambdaAcceptance(input) {
+            return accepted
+        }
+        return legacyCanAcceptTrailingLambda(on: tokens)
+    }
+
+    static func legacyCanAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
         if isLocalPropertyDeclarationEndingWithName(tokens) {
             return false
         }

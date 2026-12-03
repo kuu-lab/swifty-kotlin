@@ -63,7 +63,9 @@ struct and point `parser_callbacks.feature` at it instead of adding fields to
 `parser_callbacks`.
 
 `featureSymbol` returns `nil` when the bundle or the symbol is missing, so an
-unavailable feature does not disable the rest of the bundle. Existing features
+unavailable feature does not disable the rest of the bundle. Callers must surface
+a missing result when they need that feature. Keep Swift reference implementations
+used for parity checks in the test target. Existing features
 stay in `Bridge.c` and `LeanParser.swift` until someone touches them.
 
 ## Generated record bindings

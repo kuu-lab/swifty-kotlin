@@ -61,6 +61,16 @@ public final class DependencyGraph: Codable {
         if changedFiles.isEmpty {
             return []
         }
+        if let leanResult = leanRecompilationSet(changedFiles: changedFiles, allFiles: allFiles) {
+            return leanResult
+        }
+        return legacyRecompilationSet(changedFiles: changedFiles, allFiles: allFiles)
+    }
+
+    func legacyRecompilationSet(changedFiles: Set<String>, allFiles: [String]) -> [String] {
+        if changedFiles.isEmpty {
+            return []
+        }
 
         var symbolDependents: [String: Set<String>] = [:]
         var packageDependents: [String: Set<String>] = [:]
@@ -114,6 +124,81 @@ public final class DependencyGraph: Codable {
         }
 
         return allFiles.filter { affected.contains($0) }
+    }
+
+    private func leanRecompilationSet(changedFiles: Set<String>, allFiles: [String]) -> [String]? {
+        var unionFiles = allFiles
+        var fileIndices: [String: Int] = [:]
+        for (index, filePath) in allFiles.enumerated() where fileIndices[filePath] == nil {
+            fileIndices[filePath] = index
+        }
+        for filePath in changedFiles.sorted() where fileIndices[filePath] == nil {
+            fileIndices[filePath] = unionFiles.count
+            unionFiles.append(filePath)
+        }
+
+        var symbolIDs: [String: Int] = [:]
+        var packageIDs: [String: Int] = ["": 0]
+        func internSymbol(_ symbol: String) -> Int {
+            if let id = symbolIDs[symbol] { return id }
+            let id = symbolIDs.count
+            symbolIDs[symbol] = id
+            return id
+        }
+        func internPackage(_ package: String) -> Int {
+            if let id = packageIDs[package] { return id }
+            let id = packageIDs.count
+            packageIDs[package] = id
+            return id
+        }
+
+        for filePath in unionFiles {
+            for symbol in (providedSymbols[filePath] ?? []).sorted() { _ = internSymbol(symbol) }
+            for symbol in (dependedSymbols[filePath] ?? []).sorted() { _ = internSymbol(symbol) }
+            if let package = providedPackages[filePath] { _ = internPackage(package) }
+            for package in (wildcardImportedPackages[filePath] ?? []).sorted() { _ = internPackage(package) }
+        }
+
+        let fileCount = unionFiles.count
+        let symbolCount = symbolIDs.count
+        let packageCount = packageIDs.count
+        let changed = changedFiles.sorted().compactMap { fileIndices[$0] }
+        guard changed.count == changedFiles.count else { return nil }
+
+        var input: [UInt64] = [
+            UInt64(fileCount), UInt64(symbolCount), UInt64(packageCount),
+            UInt64(changed.count), UInt64(allFiles.count),
+        ]
+        input.append(contentsOf: changed.map { UInt64($0) })
+        input.append(contentsOf: allFiles.compactMap { fileIndices[$0] }.map { UInt64($0) })
+        guard input.count == 5 + changed.count + allFiles.count else { return nil }
+
+        func appendIDs(_ ids: [Int]) {
+            input.append(UInt64(ids.count))
+            input.append(contentsOf: ids.map { UInt64($0) })
+        }
+        for filePath in unionFiles {
+            appendIDs((providedSymbols[filePath] ?? []).sorted().map(internSymbol))
+            appendIDs((dependedSymbols[filePath] ?? []).sorted().map(internSymbol))
+            if let package = providedPackages[filePath] {
+                input.append(1)
+                input.append(UInt64(internPackage(package)))
+            } else {
+                input.append(0)
+            }
+            appendIDs((wildcardImportedPackages[filePath] ?? []).sorted().map(internPackage))
+        }
+
+        guard let positions = LeanParser.dependencyRecompilation(input, outputCapacity: allFiles.count) else {
+            return nil
+        }
+        var result: [String] = []
+        result.reserveCapacity(positions.count)
+        for position in positions {
+            guard allFiles.indices.contains(position) else { return nil }
+            result.append(allFiles[position])
+        }
+        return result
     }
 
     public var trackedFiles: [String] {

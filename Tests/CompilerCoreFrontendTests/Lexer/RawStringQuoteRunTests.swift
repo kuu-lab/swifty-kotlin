@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -66,6 +67,40 @@ struct RawStringQuoteRunTests {
         let result = lex("\"\"\"")
         #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
         #expect(result.tokens.map(\.kind) == [.rawStringQuote, .eof])
+    }
+
+    @Test(arguments: [0, 1, 2, 3, 4, 8, Int.max])
+    func leanBridgeReturnsBodyLength(quoteCount: Int) {
+        #expect(LeanParser.rawStringQuoteBodyLength(quoteCount) == (quoteCount < 3 ? quoteCount : quoteCount - 3))
+    }
+
+    @Test(arguments: ["", "$$", "$$$"], [0, 1, 2, 3, 4, 8])
+    func quoteRunAtEOF(prefix: String, quoteCount: Int) {
+        let dollars = prefix.isEmpty ? "$" : prefix
+        let opening = prefix + "\"\"\""
+        let source = opening + "é\" b\"\" " + dollars + "name " + dollars + "{1}abc"
+            + String(repeating: "\"", count: quoteCount)
+        let interner = StringInterner()
+        let result = lex(source, interner: interner)
+
+        let end = source.utf8.count
+        if quoteCount < 3 {
+            let diagnostic = result.diagnostics.diagnostics.first
+            #expect(diagnostic?.code == "KSWIFTK-LEX-0002")
+            #expect(diagnostic?.message == "Unterminated raw string literal.")
+            #expect(diagnostic?.primaryRange?.start.offset == 0)
+            #expect(diagnostic?.primaryRange?.end.offset == end)
+            #expect(result.tokens.contains {
+                $0.kind == .stringSegment(interner.intern("abc" + String(repeating: "\"", count: quoteCount)))
+                    && $0.range.start.offset == end - quoteCount - 3 && $0.range.end.offset == end
+            })
+        } else {
+            #expect(result.diagnostics.diagnostics.isEmpty)
+            let closing = result.tokens.dropLast().last
+            #expect(closing?.kind == (prefix.isEmpty ? .rawStringQuote : .multiDollarRawStringQuote(dollarCount: prefix.count)))
+            #expect(closing?.range.start.offset == end - 3)
+            #expect(closing?.range.end.offset == end)
+        }
     }
 }
 #endif

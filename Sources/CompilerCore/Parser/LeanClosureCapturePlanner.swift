@@ -9,8 +9,9 @@ public enum LeanClosureCapturePlanner {
 
     public static func decision(captureCount: Int, captureIndex: Int) -> Decision? {
         guard captureCount >= 0, captureIndex >= 0, captureCount < 65536, captureIndex < 65536 else { return nil }
-        let flags = UInt64(captureCount) + UInt64(captureIndex) * 65536
-        guard let encoded = LeanParser.closureCaptureDecision(flags: flags) else { return nil }
+        guard let encoded = LeanParser.closureCapturePlanDecision(
+            captureCount: UInt16(captureCount), captureIndex: UInt16(captureIndex)
+        ) else { return nil }
         return Decision(
             slotCount: Int64(encoded % 65536),
             fieldOffset: Int64((encoded / 65536) % 65536),

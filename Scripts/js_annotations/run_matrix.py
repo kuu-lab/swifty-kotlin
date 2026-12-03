@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import sys
 import uuid
 from typing import Any
 
@@ -136,10 +135,6 @@ REQUIRED_SENTINELS: dict[str, dict[str, Any]] = {
 }
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def source_tree_identity() -> dict[str, Any]:
     paths = [ROOT / "Package.swift", ROOT / "Package.resolved"]
     paths.extend(path for path in (ROOT / "Sources").rglob("*") if path.is_file())
@@ -202,7 +197,7 @@ def directory_digest(root: Path) -> dict[str, Any]:
         else:
             continue
         relative = path.relative_to(root).as_posix()
-        content_hash = sha256_bytes(content)
+        content_hash = candidate.sha256_bytes(content)
         entries.append({"path": relative, "size": len(content), "sha256": content_hash})
         relative_bytes = relative.encode("utf-8")
         digest.update(len(relative_bytes).to_bytes(8, "big"))
@@ -465,10 +460,10 @@ def run_matrix_case(
                             "expectedRunExitCode": run_contract["exitCode"],
                             "actualRunStdout": actual_stdout.decode("utf-8", errors="replace"),
                             "actualRunStderr": actual_stderr.decode("utf-8", errors="replace"),
-                            "actualRunStdoutSha256": sha256_bytes(actual_stdout),
-                            "actualRunStderrSha256": sha256_bytes(actual_stderr),
-                            "expectedRunStdoutSha256": sha256_bytes(expected_stdout),
-                            "expectedRunStderrSha256": sha256_bytes(expected_stderr),
+                            "actualRunStdoutSha256": candidate.sha256_bytes(actual_stdout),
+                            "actualRunStderrSha256": candidate.sha256_bytes(actual_stderr),
+                            "expectedRunStdoutSha256": candidate.sha256_bytes(expected_stdout),
+                            "expectedRunStderrSha256": candidate.sha256_bytes(expected_stderr),
                             "run": {"status": "compared"},
                         }
                     )

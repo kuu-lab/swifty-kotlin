@@ -14,6 +14,7 @@ final class KotlinLexer {
     let backtickedIdentifierScanner: BacktickedIdentifierScanner
     typealias TriviaScanner = (Data, Int) -> (kind: LeanParser.TriviaKind, end: Int)?
     private let triviaScanner: TriviaScanner
+    let rawStringQuoteBodyLength: (Int) -> Int?
 
     private(set) var stoppedForUnavailableScanner = false
     var offset: Int = 0
@@ -25,7 +26,8 @@ final class KotlinLexer {
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
         backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
-        triviaScanner: @escaping TriviaScanner = LeanParser.scanTrivia
+        triviaScanner: @escaping TriviaScanner = LeanParser.scanTrivia,
+        rawStringQuoteBodyLength: @escaping (Int) -> Int? = LeanParser.rawStringQuoteBodyLength
     ) {
         self.file = file
         bytes = source
@@ -35,6 +37,7 @@ final class KotlinLexer {
         self.identifierRecognizer = identifierRecognizer
         self.backtickedIdentifierScanner = backtickedIdentifierScanner
         self.triviaScanner = triviaScanner
+        self.rawStringQuoteBodyLength = rawStringQuoteBodyLength
     }
 
     func lexAll() -> [Token] {
