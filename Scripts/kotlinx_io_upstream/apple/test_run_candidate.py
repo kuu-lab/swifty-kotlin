@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Focused regression tests for the Apple candidate log parser."""
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+
+from verify_candidate_receipts import verify
 
 
 SCRIPT = Path(__file__).with_name("run_candidate.py")
@@ -48,6 +52,37 @@ class StageCommandTests(unittest.TestCase):
         self.assertRegex("CompilerBackendTests.IOAppleInteropExecutionTests/other", pattern)
         self.assertNotRegex("CompilerBackendTests.IOAppleInteropExecutionTests/laneTwo(mode:)", pattern)
         self.assertNotRegex("RuntimeTests.IOAppleInteropExecutionTests/lane(mode:)", pattern)
+
+
+class ReceiptAuditTests(unittest.TestCase):
+    def test_requires_both_native_stages_and_checks_every_log_for_retries(self):
+        counts = {
+            "metadata": {"methods": 1, "cases": 2, "suites": 1},
+            "runtime": {"methods": 4, "cases": 4, "suites": 1},
+            "native-originals": {"methods": 2, "cases": 6, "suites": 1},
+            "native-public": {"methods": 2, "cases": 6, "suites": 1},
+        }
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "terminal.json").write_text(json.dumps({
+                "status": "ALL_REQUESTED_STAGES_PASSED_PENDING_EVIDENCE_AUDIT",
+                "frozen_inputs_unchanged": True,
+                "proof_capture_errors": [],
+            }))
+            counts_path = output / "all.test-counts.json"
+            expected = output / "originals.expected.stdout"
+            for stage in ("native-originals", "native-public"):
+                with self.subTest(stage=stage):
+                    counts_path.write_text(json.dumps({name: count for name, count in counts.items() if name != stage}))
+                    with self.assertRaisesRegex(RuntimeError, "Expected exact Apple candidate scope"):
+                        verify(output, expected)
+
+                    counts_path.write_text(json.dumps(counts))
+                    for name in counts:
+                        (output / f"{name}.stdout").write_text("Test process crash (retried)" if name == stage else "")
+                        (output / f"{name}.stderr").write_text("")
+                    with self.assertRaisesRegex(RuntimeError, "A wrapper process-crash retry"):
+                        verify(output, expected)
 
 
 if __name__ == "__main__":

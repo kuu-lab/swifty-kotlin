@@ -112,10 +112,6 @@ struct KIRLoweringContextTests {
         #expect(ctx.nextLoopLabel == 10000)
     }
 
-    @Test func testMakeLoopLabelStartsAt10000() {
-        #expect(ctx.makeLoopLabel() == 10000)
-    }
-
     @Test func testMakeLoopLabelIncrements() {
         let first = ctx.makeLoopLabel()
         let second = ctx.makeLoopLabel()

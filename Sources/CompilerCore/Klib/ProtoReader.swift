@@ -161,22 +161,11 @@ package struct ProtoCursor {
     package var isAtEnd: Bool { position >= bytes.endIndex }
 
     package mutating func readVarint() throws -> UInt64 {
-        var result: UInt64 = 0
-        var shift: UInt64 = 0
-        while position < bytes.endIndex {
-            let byte = bytes[position]
-            position += 1
-            guard shift < 63 || byte & 0xFE == 0 else {
-                throw KlibFormatError.corruptProto("varint exceeds 64 bits")
-            }
-            result |= UInt64(byte & 0x7F) << shift
-            if byte & 0x80 == 0 { return result }
-            shift += 7
-            guard shift < 64 else {
-                throw KlibFormatError.corruptProto("varint exceeds 64 bits")
-            }
+        guard let decoded = LeanParser.decodeProtoVarint(bytes, at: position) else {
+            throw KlibFormatError.corruptProto("Lean varint decoder unavailable")
         }
-        throw KlibFormatError.corruptProto("truncated varint")
+        position += decoded.consumed
+        return try decoded.result.get()
     }
 
     package mutating func readFixed32() throws -> UInt32 {

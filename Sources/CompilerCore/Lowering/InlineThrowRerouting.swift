@@ -56,29 +56,39 @@ enum InlineThrowRerouting {
     ) -> [KIRInstruction] {
         var result: [KIRInstruction] = []
         result.reserveCapacity(instructions.count)
-        var finallyGuardDepth = 0
-        for instruction in instructions {
-            switch instruction {
-            case .beginFinallyGuard:
-                finallyGuardDepth += 1
-            case .endFinallyGuard:
-                finallyGuardDepth -= 1
-            default:
-                if finallyGuardDepth == 0,
-                   let rerouted = callerRoute(
-                       for: instruction,
-                       thrownSlot: thrownSlot,
-                       dispatchLabel: dispatchLabel,
-                       emitDispatchJumps: emitDispatchJumps
-                   )
-                {
-                    result.append(contentsOf: rerouted)
-                    continue
-                }
+        let actions = LeanInlineThrowRoutePlanner.plan(kinds: instructions.map(routingKind))
+        for (index, instruction) in instructions.enumerated() {
+            guard actions.indices.contains(index), actions[index] != .pass,
+                  let rerouted = callerRoute(
+                      for: instruction,
+                      thrownSlot: thrownSlot,
+                      dispatchLabel: dispatchLabel,
+                      emitDispatchJumps: emitDispatchJumps
+                  )
+            else {
+                result.append(instruction)
+                continue
             }
-            result.append(instruction)
+            result.append(contentsOf: rerouted)
         }
         return result
+    }
+
+    private static func routingKind(of instruction: KIRInstruction) -> LeanInlineThrowRoutePlanner.Kind {
+        switch instruction {
+        case .beginFinallyGuard:
+            return .beginGuard
+        case .endFinallyGuard:
+            return .endGuard
+        case let .call(_, _, _, _, _, thrownResult, _, _) where thrownResult == nil:
+            return .callUnprotected
+        case let .virtualCall(_, _, _, _, _, _, thrownResult, _) where thrownResult == nil:
+            return .virtualUnprotected
+        case .rethrow:
+            return .rethrow
+        default:
+            return .other
+        }
     }
 
     /// A call's own `canThrow` flag is not a reliable "can the callee ever

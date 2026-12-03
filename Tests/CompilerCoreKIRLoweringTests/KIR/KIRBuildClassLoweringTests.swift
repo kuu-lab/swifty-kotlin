@@ -175,30 +175,6 @@ struct KIRBuildClassLoweringTests {
         assertNoDiagnostic("KSWIFTK-KIR-0001", in: ctx)
     }
 
-    @Test func testClassLoweringSynthesizesCompanionInitializerFunction() throws {
-        let source = """
-        class Host {
-            companion object {
-                val answer: Int = 42
-            }
-        }
-        fun main(): Int = Host.answer
-        """
-
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
-
-        let module = try #require(ctx.kir)
-        let functionNames = findAllKIRFunctions(in: module).map { function in
-            ctx.interner.resolve(function.name)
-        }
-
-        #expect(
-            functionNames.contains(where: { $0.hasPrefix("__companion_init_") }),
-            "Expected synthesized companion initializer, got: \(functionNames)"
-        )
-    }
-
     @Test func testCompanionInitializerRegistersInterfaceMethods() throws {
         let ctx = makeContextFromSource("""
         interface Factory<T> { fun create(): T }

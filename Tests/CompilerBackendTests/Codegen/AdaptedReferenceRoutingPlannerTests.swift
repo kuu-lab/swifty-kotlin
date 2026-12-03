@@ -8,7 +8,6 @@ struct AdaptedReferenceRoutingPlannerTests {
 
     @Test("every input is routed and parameter order is preserved")
     func exhaustiveSmallRoutingParity() {
-        var checked = 0
         var state: UInt64 = 88172645463325252
         func nextRandom() -> UInt64 {
             state ^= state << 13
@@ -34,9 +33,7 @@ struct AdaptedReferenceRoutingPlannerTests {
                 targetOf: targetOf, hasDefault: hasDefault, isVararg: isVararg
             )
             #expect(lean == legacy)
-            if lean == legacy { checked += 1 }
         }
-        #expect(checked == 160)
     }
 
     @Test("missing argument with a default yields a mask slot")

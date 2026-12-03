@@ -40,6 +40,19 @@ extension CallLowerer {
             }
         }
         if args.isEmpty, calleeNameStr == "toString", allowsAnyFallback {
+            if case let .classType(receiver) = sema.types.kind(of: nonNullAnyFallbackReceiverType),
+               sema.symbols.valueClassUnderlyingType(for: receiver.classSymbol) != nil {
+                let converted = emitAnyToStringWithNullGuard(
+                    valueID: loweredReceiverID,
+                    valueType: anyFallbackReceiverType,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions
+                )
+                instructions.append(.copy(from: converted, to: result))
+                return result
+            }
             if nonNullAnyFallbackReceiverType == sema.types.anyType {
                 instructions.append(.call(
                     callee: interner.intern("kk_any_member_to_string"),

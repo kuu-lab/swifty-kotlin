@@ -91,6 +91,88 @@ enum CallArgumentMappingResult {
 }
 
 extension OverloadResolver {
+    /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
+    /// and label→context indices, callable oracle bits, and flag words, then
+    /// replays the outcome into the existing result type.  Returns nil when the
+    /// Lean runtime is unavailable so the caller falls back to the original
+    /// implementation.
+    private func leanBuildArgumentMappings(
+        signature: FunctionSignature,
+        callArgs: [CallArg],
+        symbols: SymbolTable,
+        typeSystem: TypeSystem,
+        inheritedDefaultValues: [Bool]?,
+        isCallableArgument: ((Int) -> Bool)?
+    ) -> CallArgumentMappingResult? {
+        let paramCount = signature.parameterTypes.count
+        guard paramCount <= 512, callArgs.count <= 512 else { return nil }
+        let hasDefaults = Self.normalizeFlags(inheritedDefaultValues ?? signature.valueParameterHasDefaultValues, count: paramCount)
+        let isVararg = Self.normalizeFlags(signature.valueParameterIsVararg, count: paramCount)
+        let names = parameterNames(for: signature, symbols: symbols, count: paramCount)
+        func callableLike(_ type: TypeID) -> Bool {
+            if case .functionType = typeSystem.kind(of: type) { return true }
+            return false
+        }
+        var input: [UInt64] = [UInt64(paramCount), UInt64(callArgs.count)]
+        for flag in isVararg { input.append(flag ? 1 : 0) }
+        for flag in hasDefaults { input.append(flag ? 1 : 0) }
+        for index in 0 ..< paramCount {
+            input.append(callableLike(signature.parameterTypes[index]) ? 1 : 0)
+        }
+        for (argIndex, arg) in callArgs.enumerated() {
+            var flags: UInt64 = 0
+            var valueRes: UInt64 = 0
+            var ctxRes: UInt64 = 0
+            if let label = arg.label {
+                flags |= 1
+                if let pi = names.firstIndex(where: { $0 == label }) {
+                    valueRes = UInt64(pi + 1)
+                }
+                if let ci = signature.contextParameterSymbols.firstIndex(where: { symbol in
+                    guard let name = symbols.symbol(symbol)?.name else { return false }
+                    return name != .invalid && name == label
+                }) {
+                    ctxRes = UInt64(ci + 1)
+                }
+            }
+            if arg.isSpread { flags |= 2 }
+            if arg.isTrailingLambda == true { flags |= 4 }
+            if arg.isTrailingLambda != nil { flags |= 8 }
+            if arg.bindsToLastParameter { flags |= 16 }
+            let callable = isCallableArgument?(argIndex) ?? callableLike(arg.type)
+            if callable { flags |= 32 }
+            input.append(flags)
+            input.append(valueRes)
+            input.append(ctxRes)
+        }
+        guard let outcome = LeanParser.argumentMapping(input) else { return nil }
+        switch outcome.status {
+        case 0:
+            return .failure
+        case 1:
+            let idx = outcome.missingPlusOne
+            if idx >= 1, idx <= names.count {
+                return .missingParameterValue(names[idx - 1])
+            }
+            return .missingParameterValue(nil)
+        case 2:
+            var parameterMapping: [Int: Int] = [:]
+            for pair in outcome.valueMapping {
+                parameterMapping[pair.arg] = pair.param
+            }
+            var contextMapping: [Int: Int] = [:]
+            for pair in outcome.contextMapping {
+                contextMapping[pair.arg] = pair.param
+            }
+            return .success(CallArgumentMappings(
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextMapping
+            ))
+        default:
+            return nil
+        }
+    }
+
     func buildArgumentMappings(
         signature: FunctionSignature,
         callArgs: [CallArg],
@@ -101,6 +183,16 @@ extension OverloadResolver {
     ) -> CallArgumentMappingResult {
         guard signature.hasStableParameterNames || !callArgs.contains(where: { $0.label != nil }) else {
             return .failure
+        }
+        if let lean = leanBuildArgumentMappings(
+            signature: signature,
+            callArgs: callArgs,
+            symbols: symbols,
+            typeSystem: typeSystem,
+            inheritedDefaultValues: inheritedDefaultValues,
+            isCallableArgument: isCallableArgument
+        ) {
+            return lean
         }
         var contextParameterArgumentMapping: [Int: Int] = [:]
         for (argumentIndex, argument) in callArgs.enumerated() {
@@ -592,39 +684,91 @@ extension OverloadResolver {
                 blameRange: blameRange
             )]
         }
+        func decomposeTypeArgumentConstraints(
+            _ subtypeArguments: [TypeArg],
+            _ supertypeArguments: [TypeArg],
+            classSymbol: SymbolID,
+            declarationVariances: [TypeVariance]
+        ) -> [VariableConstraint] {
+            var result: [VariableConstraint] = []
+            for (index, (subArg, superArg)) in zip(subtypeArguments, supertypeArguments).enumerated() {
+                let subStarUpperBound: TypeID? = if case .star = subArg {
+                    declaredStarProjectionUpperBound(
+                        classSymbol: classSymbol,
+                        argumentIndex: index,
+                        typeSystem: typeSystem
+                    )
+                } else {
+                    nil
+                }
+                result.append(contentsOf: decomposeTypeArgConstraintImpl(
+                    subArg: subArg,
+                    superArg: superArg,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: typeSystem,
+                    blameRange: blameRange,
+                    depth: depth + 1,
+                    declarationVariance: declarationVariances.indices.contains(index)
+                        ? declarationVariances[index] : .invariant,
+                    subStarUpperBound: subStarUpperBound,
+                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
+                    rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
+                ))
+            }
+            return result
+        }
         let supertypeKind = typeSystem.kind(of: supertype)
         if case let .typeParam(typeParam) = supertypeKind,
            typeParam.capture == nil,
            !rigidSupertypeTypeParameters.contains(typeParam.symbol),
            let variable = typeVarBySymbol[typeParam.symbol]
         {
+            let subtypeShape: LeanSubtypeDecompositionPlanner.SubtypeShape
+            var subVariable: TypeVarID?
             if case let .typeParam(subParameter) = typeSystem.kind(of: subtype),
                subParameter.capture == nil,
                !rigidSubtypeTypeParameters.contains(subParameter.symbol),
-               let subVariable = typeVarBySymbol[subParameter.symbol],
-               subParameter.nullability == .nonNull,
-               typeParam.nullability == .nonNull
+               let variable = typeVarBySymbol[subParameter.symbol],
+               subParameter.nullability == .nonNull
             {
+                subtypeShape = .typeParamNonNull
+                subVariable = variable
+            } else if case .nothing(.nullable) = typeSystem.kind(of: subtype) {
+                subtypeShape = .nothingNullable
+            } else {
+                subtypeShape = .other
+            }
+            switch LeanSubtypeDecompositionPlanner.decide(
+                rightIsNullable: typeParam.nullability != .nonNull,
+                shape: subtypeShape
+            ) {
+            case .varToVar:
+                guard let subVariable else {
+                    return [VariableConstraint(
+                        kind: .subtype,
+                        left: .type(subtype),
+                        right: .variable(variable),
+                        blameRange: blameRange
+                    )]
+                }
                 return [VariableConstraint(
                     kind: .subtype,
                     left: .variable(subVariable),
                     right: .variable(variable),
                     blameRange: blameRange
                 )]
-            }
-            if typeParam.nullability != .nonNull {
-                if case .nothing(.nullable) = typeSystem.kind(of: subtype) {
-                    // `null` has type `Nothing?`. Although it is compatible
-                    // with every nullable `T?`, it still provides the bottom
-                    // type as the lower bound, so unconstrained calls such as
-                    // `requireNotNull(null)` infer T = Nothing.
-                    return [VariableConstraint(
-                        kind: .subtype,
-                        left: .type(typeSystem.nothingType),
-                        right: .variable(variable),
-                        blameRange: blameRange
-                    )]
-                }
+            case .nothingToVar:
+                // `null` has type `Nothing?`. Although it is compatible
+                // with every nullable `T?`, it still provides the bottom
+                // type as the lower bound, so unconstrained calls such as
+                // `requireNotNull(null)` infer T = Nothing.
+                return [VariableConstraint(
+                    kind: .subtype,
+                    left: .type(typeSystem.nothingType),
+                    right: .variable(variable),
+                    blameRange: blameRange
+                )]
+            case .nonNullSubtypeToVar:
                 let nonNullSubtype = typeSystem.makeNonNullable(subtype)
                 return [VariableConstraint(
                     kind: .subtype,
@@ -632,13 +776,14 @@ extension OverloadResolver {
                     right: .variable(variable),
                     blameRange: blameRange
                 )]
+            case .subtypeToVar:
+                return [VariableConstraint(
+                    kind: .subtype,
+                    left: .type(subtype),
+                    right: .variable(variable),
+                    blameRange: blameRange
+                )]
             }
-            return [VariableConstraint(
-                kind: .subtype,
-                left: .type(subtype),
-                right: .variable(variable),
-                blameRange: blameRange
-            )]
         }
 
         // KClass is invariant. A projected receiver determines an existential
@@ -918,33 +1063,12 @@ extension OverloadResolver {
                         blameRange: blameRange
                     )]
                 }
-                var result: [VariableConstraint] = []
-                for (index, (subArg, superArg)) in zip(subArguments, superArguments).enumerated() {
-                    let subStarUpperBound: TypeID? = if case .star = subArg {
-                        declaredStarProjectionUpperBound(
-                            classSymbol: subClass.classSymbol,
-                            argumentIndex: index,
-                            typeSystem: typeSystem
-                        )
-                    } else {
-                        nil
-                    }
-                    let decomposed = decomposeTypeArgConstraintImpl(
-                        subArg: subArg,
-                        superArg: superArg,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        declarationVariance: declarationVariances.indices.contains(index)
-                            ? declarationVariances[index] : .invariant,
-                        subStarUpperBound: subStarUpperBound,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
-                    result.append(contentsOf: decomposed)
-                }
-                return result
+                return decomposeTypeArgumentConstraints(
+                    subArguments,
+                    superArguments,
+                    classSymbol: subClass.classSymbol,
+                    declarationVariances: declarationVariances
+                )
             }
             if case let .classType(subClass) = subtypeKind,
                let liftedSubtype = liftClassType(
@@ -1101,33 +1225,12 @@ extension OverloadResolver {
                 let subtypeArguments = typeSystem.allTypeArguments(for: subClass)
                 let supertypeArguments = typeSystem.allTypeArguments(for: superClass)
                 let declarationVariances = typeSystem.allTypeParameterVariances(for: superClass.classSymbol)
-                var result: [VariableConstraint] = []
-                for (index, (subArg, superArg)) in zip(subtypeArguments, supertypeArguments).enumerated() {
-                    let subStarUpperBound: TypeID? = if case .star = subArg {
-                        declaredStarProjectionUpperBound(
-                            classSymbol: subClass.classSymbol,
-                            argumentIndex: index,
-                            typeSystem: typeSystem
-                        )
-                    } else {
-                        nil
-                    }
-                    let decomposed = decomposeTypeArgConstraintImpl(
-                        subArg: subArg,
-                        superArg: superArg,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        depth: depth + 1,
-                        declarationVariance: declarationVariances.indices.contains(index)
-                            ? declarationVariances[index] : .invariant,
-                        subStarUpperBound: subStarUpperBound,
-                        rigidSubtypeTypeParameters: rigidSubtypeTypeParameters,
-                        rigidSupertypeTypeParameters: rigidSupertypeTypeParameters
-                    )
-                    result.append(contentsOf: decomposed)
-                }
-                return result
+                return decomposeTypeArgumentConstraints(
+                    subtypeArguments,
+                    supertypeArguments,
+                    classSymbol: subClass.classSymbol,
+                    declarationVariances: declarationVariances
+                )
             }
             if case let .classType(superClass) = supertypeKind,
                subClass.classSymbol != superClass.classSymbol,
@@ -1182,22 +1285,30 @@ extension OverloadResolver {
         targetNullability: Nullability,
         typeSystem: TypeSystem
     ) -> TypeID? {
-        guard typeSystem.nullabilitySubtype(subtype.nullability, targetNullability) else {
+        let sameSymbol = subtype.classSymbol == superSymbol
+        let nullabilityOk = typeSystem.nullabilitySubtype(subtype.nullability, targetNullability)
+        // Preserve the original short-circuit evaluation order: the nominal
+        // closure is only computed for distinct symbols, and never when
+        // nullability already fails.
+        let reachable = nullabilityOk && !sameSymbol
+            && typeSystem.isNominalSubtypeSymbol(subtype.classSymbol, of: superSymbol)
+        switch LeanNominalAlignmentPlanner.decide(
+            nullabilityOk: nullabilityOk,
+            sameSymbol: sameSymbol,
+            reachable: reachable
+        ) {
+        case .reject:
             return nil
-        }
-        if subtype.classSymbol == superSymbol {
+        case .direct:
             return typeSystem.make(.classType(subtype))
+        case .lifted:
+            let substitutedArgs = typeSystem.liftedNominalSupertypeArgs(from: subtype, to: superSymbol) ?? []
+            return typeSystem.make(.classType(typeSystem.classType(
+                for: superSymbol,
+                arguments: substitutedArgs,
+                nullability: subtype.nullability
+            )))
         }
-        guard typeSystem.isNominalSubtypeSymbol(subtype.classSymbol, of: superSymbol) else {
-            return nil
-        }
-
-        let substitutedArgs = typeSystem.liftedNominalSupertypeArgs(from: subtype, to: superSymbol) ?? []
-        return typeSystem.make(.classType(typeSystem.classType(
-            for: superSymbol,
-            arguments: substitutedArgs,
-            nullability: subtype.nullability
-        )))
     }
 
     func liftClassType(
@@ -1409,13 +1520,6 @@ extension OverloadResolver {
         else {
             return false
         }
-        switch constraint.kind {
-        case .subtype:
-            return typeSystem.isSubtype(lhs, rhs)
-        case .equal:
-            return typeSystem.isSubtype(lhs, rhs) && typeSystem.isSubtype(rhs, lhs)
-        case .supertype:
-            return typeSystem.isSubtype(rhs, lhs)
-        }
+        return constraint.kind.isSatisfied(left: lhs, right: rhs, typeSystem: typeSystem)
     }
 }

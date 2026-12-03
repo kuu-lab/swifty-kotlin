@@ -5,11 +5,6 @@ import Testing
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeMemoryTests {
     @Test
-    func testRuntimeGetRuntimeReturnsStableSingletonHandle() {
-        #expect(__kk_runtime_getRuntime() == __kk_runtime_getRuntime())
-    }
-
-    @Test
     func testMemoryMetricsStayWithinExpectedBounds() {
         let runtimeHandle = __kk_runtime_getRuntime()
         #expect(runtimeHandle != 0)

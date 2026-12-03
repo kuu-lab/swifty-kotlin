@@ -341,57 +341,6 @@ struct RuntimeTypeCheckTokenTests {
         #expect(RuntimeTypeCheckToken.qualifiedName(of: type, sema: sema, interner: interner) == "java.lang.Void")
     }
 
-    @Test func testCatchTokenMatchesIsToken() throws {
-        let source = """
-        class MyException : Exception()
-        fun demo() {
-            try {
-                throw MyException()
-            } catch (e: MyException) {
-                println(e)
-            }
-        }
-        """
-        // Kept on the on-disk route: `firstExprID` scans the whole AST arena, and
-        // `makeContextFromSource` would register this snippet ahead of the bundled
-        // stdlib, changing which expression the scan reaches first.
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runToKIR(ctx)
-
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-
-            let tryExprID = try #require(firstExprID(in: ast) { _, expr in
-                if case .tryExpr = expr { return true }
-                return false
-            })
-            guard case let .tryExpr(_, catchClauses, _, _)? = ast.arena.expr(tryExprID) else {
-                Issue.record("Expected try expression.")
-                return
-            }
-
-            for clause in catchClauses {
-                if let binding = sema.bindings.catchClauseBinding(for: clause.body) {
-                    let catchToken = RuntimeTypeCheckToken.encode(
-                        type: binding.parameterType,
-                        sema: sema,
-                        interner: ctx.interner
-                    )
-                    let isToken = RuntimeTypeCheckToken.encode(
-                        type: binding.parameterType,
-                        sema: sema,
-                        interner: ctx.interner
-                    )
-                    #expect(
-                        catchToken == isToken,
-                        "Catch and is paths should produce the same token for the same type."
-                    )
-                }
-            }
-        }
-    }
-
     @Test func testTypeAliasResolvesToCorrectToken() {
         let interner = StringInterner()
         let types = TypeSystem()

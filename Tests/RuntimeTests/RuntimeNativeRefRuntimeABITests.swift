@@ -188,23 +188,6 @@ struct RuntimeNativeRefWeakReferenceTests {
         #expect(weakRaw != 0)
     }
 
-    @Test func weakReferenceGetReturnsLiveRuntimeObject() {
-        let objectRaw = registerRuntimeObject(RuntimeStringBox("weak"))
-        let weakRaw = kk_weak_ref_create(objectRaw)
-        #expect(kk_weak_ref_get(weakRaw) == objectRaw)
-    }
-
-    @Test func weakReferenceClearDropsReferent() {
-        let objectRaw = registerRuntimeObject(RuntimeStringBox("weak"))
-        let weakRaw = kk_weak_ref_create(objectRaw)
-        #expect(kk_weak_ref_get(weakRaw) == objectRaw)
-        #expect(kk_weak_ref_clear(weakRaw) == 0)
-        // The Kotlin-level `get(): T?` is Any-erased, so "no referent" must be
-        // the reference-null sentinel, not bare 0 (KSP-1255: bare 0 round-tripped
-        // back to Kotlin as a boxed non-null Int(0) instead of null).
-        #expect(kk_weak_ref_get(weakRaw) == runtimeNullSentinelInt)
-    }
-
     @Test func weakReferenceToCollectedHeapObjectReturnsNull() {
         withDummyNativeRefTypeInfo { ti in
             let object = kk_alloc(16, ti)

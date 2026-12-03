@@ -1,5 +1,10 @@
 
 extension BuildASTPhase {
+    final class ExpressionRecursionState {
+        var depth = 0
+        var depthLimitReported = false
+    }
+
     struct BracketDepth {
         var angle: Int = 0
         var paren: Int = 0
@@ -61,9 +66,12 @@ extension BuildASTPhase {
 
         static let maxRecursionDepth = 64
 
-        var recursionDepth = 0
+        let recursionState: ExpressionRecursionState
 
-        private var depthLimitReported = false
+        var recursionDepth: Int {
+            get { recursionState.depth }
+            set { recursionState.depth = newValue }
+        }
 
         private var incDecTempCounter = 0
 
@@ -74,10 +82,10 @@ extension BuildASTPhase {
 
         /// Callers must pair this with `defer { leaveRecursion() }`.
         func enterRecursion() -> Bool {
-            recursionDepth += 1
+            recursionState.depth += 1
             guard recursionDepth > Self.maxRecursionDepth else { return true }
-            if !depthLimitReported {
-                depthLimitReported = true
+            if !recursionState.depthLimitReported {
+                recursionState.depthLimitReported = true
                 diagnostics?.error(
                     "KSWIFTK-PARSE-0012",
                     "Expression nesting is too deep (exceeded maximum depth of \(Self.maxRecursionDepth)).",
@@ -88,19 +96,21 @@ extension BuildASTPhase {
         }
 
         func leaveRecursion() {
-            recursionDepth -= 1
+            recursionState.depth -= 1
         }
 
         init(
             tokens: ArraySlice<Token>,
             interner: StringInterner,
             astArena: ASTArena,
-            diagnostics: DiagnosticEngine? = nil
+            diagnostics: DiagnosticEngine? = nil,
+            recursionState: ExpressionRecursionState? = nil
         ) {
             self.tokens = tokens
             self.interner = interner
             self.astArena = astArena
             self.diagnostics = diagnostics
+            self.recursionState = recursionState ?? ExpressionRecursionState()
             index = tokens.startIndex
         }
 
@@ -108,9 +118,16 @@ extension BuildASTPhase {
             tokens: [Token],
             interner: StringInterner,
             astArena: ASTArena,
-            diagnostics: DiagnosticEngine? = nil
+            diagnostics: DiagnosticEngine? = nil,
+            recursionState: ExpressionRecursionState? = nil
         ) {
-            self.init(tokens: tokens[...], interner: interner, astArena: astArena, diagnostics: diagnostics)
+            self.init(
+                tokens: tokens[...],
+                interner: interner,
+                astArena: astArena,
+                diagnostics: diagnostics,
+                recursionState: recursionState
+            )
         }
 
         func parse() -> ExprID? {
@@ -311,6 +328,36 @@ extension BuildASTPhase {
             return call
         }
 
+        private func prefixUnaryTokenWord(_ token: Token?) -> UInt64 {
+            guard let token else { return 0 }
+            var word: UInt64 = 0
+            func set(_ bit: Int) { word |= UInt64(1) << UInt64(bit) }
+            switch token.kind {
+            case .symbol(.at): set(0)
+            case .symbol(.bangBang): set(1)
+            case .symbol(.bang): set(2)
+            case .symbol(.minus): set(3)
+            case .symbol(.plus): set(4)
+            case .symbol(.plusPlus): set(5)
+            case .symbol(.minusMinus): set(6)
+            case .keyword(.is): set(7)
+            case .keyword(.in): set(8)
+            case let .intLiteral(text):
+                if case .intMinOperand(true) = LeanParser.decodeIntegerLiteral(text, as: .intMinOperand) {
+                    set(9)
+                }
+            default:
+                break
+            }
+            return word
+        }
+
+        private func leanPrefixUnaryAction(current token: Token) -> UInt64? {
+            let input = [UInt64(2), prefixUnaryTokenWord(token), prefixUnaryTokenWord(peek(1))]
+            guard let action = LeanParser.prefixUnaryDispatch(input), action <= 7 else { return nil }
+            return action
+        }
+
         func parsePrefixUnary(implicitLambdaLabel: InternedString? = nil) -> ExprID? {
             defer { leaveRecursion() }
             guard enterRecursion() else { return nil }
@@ -322,6 +369,53 @@ extension BuildASTPhase {
             {
                 return lambda
             }
+            if let action = leanPrefixUnaryAction(current: token) {
+                switch action {
+                case 1:
+                    return parseAnnotatedExpression { self.parsePrefixUnary() }
+                case 2:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let secondBangStart = SourceLocation(file: token.range.start.file, offset: token.range.start.offset + 1)
+                    let secondBangRange = SourceRange(start: secondBangStart, end: token.range.end)
+                    let innerRange = mergeRanges(secondBangRange, astArena.exprRange(operand), fallback: secondBangRange)
+                    let inner = astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: innerRange))
+                    let firstBangRange = SourceRange(start: token.range.start, end: secondBangStart)
+                    let range = mergeRanges(firstBangRange, astArena.exprRange(inner), fallback: firstBangRange)
+                    return astArena.appendExpr(.unaryExpr(op: .not, operand: inner, range: range))
+                case 3:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: range))
+                case 4:
+                    guard let next = peek(1) else { return nil }
+                    _ = consume()
+                    _ = consume()
+                    let range = mergeRanges(token.range, next.range, fallback: token.range)
+                    return astArena.appendExpr(.intLiteral(Int64(Int32.min), range))
+                case 5:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .unaryMinus, operand: operand, range: range))
+                case 6:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .unaryPlus, operand: operand, range: range))
+                case 7:
+                    if let prefixMutation = tryParsePrefixIncrementDecrement() {
+                        return prefixMutation
+                    }
+                    return parsePostfixOrPrimary()
+                case 0:
+                    return parsePostfixOrPrimary()
+                default:
+                    break
+                }
+            }
+
             switch token.kind {
             case .symbol(.at):
                 return parseAnnotatedExpression { self.parsePrefixUnary() }
@@ -388,88 +482,25 @@ extension BuildASTPhase {
         }
 
         private func binaryOperator(at token: Token?) -> BinaryOp? {
-            guard let token else { return nil }
-            switch token.kind {
-            case .symbol(.plus):
-                return .add
-            case .symbol(.minus):
-                return .subtract
-            case .symbol(.star):
-                return .multiply
-            case .symbol(.slash):
-                return .divide
-            case .symbol(.percent):
-                return .modulo
-            case .symbol(.equalEqual):
-                return .equal
-            case .symbol(.bangEqual):
-                return .notEqual
-            case .symbol(.tripleEqual):
-                return .identityEqual
-            case .symbol(.notTripleEqual):
-                return .notIdentityEqual
-            case .symbol(.lessThan):
-                return .lessThan
-            case .symbol(.lessOrEqual):
-                return .lessOrEqual
-            case .symbol(.greaterThan):
-                return .greaterThan
-            case .symbol(.greaterOrEqual):
-                return .greaterOrEqual
-            case .symbol(.ampAmp):
-                return .logicalAnd
-            case .symbol(.barBar):
-                return .logicalOr
-            case .symbol(.questionColon):
-                return .elvis
-            case .symbol(.dotDot):
-                return .rangeTo
-            case .symbol(.dotDotLt):
-                return .rangeUntil
-            case let .identifier(name):
-                let resolved = interner.resolve(name)
-                if resolved == "downTo" { return .downTo }
-                if resolved == "step" { return .step }
-                return nil
-            default:
-                return nil
+            var identifierCode: UInt8 = 0
+            if let token, case let .identifier(name) = token.kind {
+                switch interner.resolve(name) {
+                case "downTo": identifierCode = 1
+                case "step": identifierCode = 2
+                default: identifierCode = 3
+                }
             }
+            return LeanParser.binaryOperator(
+                at: token, identifierCode: identifierCode, diagnostics: diagnostics
+            )
         }
 
         private func precedence(of op: BinaryOp) -> Int {
-            switch op {
-            case .multiply, .divide, .modulo:
-                120
-            case .add, .subtract:
-                110
-            case .rangeTo, .rangeUntil:
-                100
-            case .downTo:
-                95
-            case .step:
-                95
-            case .shl, .shr, .ushr, .bitwiseAnd, .bitwiseXor, .bitwiseOr:
-                95
-            case .elvis:
-                90
-            case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                80
-            case .equal, .notEqual, .identityEqual, .notIdentityEqual:
-                70
-            case .logicalAnd:
-                60
-            case .logicalOr:
-                50
-            }
+            LeanParser.binaryPrecedence(of: op, diagnostics: diagnostics) ?? Int.max
         }
 
         private func associativity(of op: BinaryOp) -> Associativity {
-            switch op {
-            case .elvis:
-                .right
-            default:
-                .left
-            }
+            LeanParser.binaryIsRightAssociative(op, diagnostics: diagnostics) ? .right : .left
         }
 
         func tokenText(_ token: Token) -> InternedString? {
@@ -579,30 +610,7 @@ extension BuildASTPhase {
         }
 
         func canStartExpression(_ token: Token) -> Bool {
-            switch token.kind {
-            case .identifier, .backtickedIdentifier,
-                 .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral, .charLiteral,
-                 .keyword(.true), .keyword(.false), .keyword(.null),
-                 .keyword(.if), .keyword(.when), .keyword(.try), .keyword(.throw), .keyword(.return),
-                 .keyword(.for), .keyword(.while), .keyword(.do),
-                 .keyword(.super), .keyword(.this), .keyword(.object),
-                 .symbol(.lParen), .symbol(.lBrace), .symbol(.lBracket),
-                 .symbol(.minus), .symbol(.plus), .symbol(.bang),
-                 .symbol(.doubleColon),
-                 .stringQuote, .rawStringQuote,
-                 .multiDollarStringQuote, .multiDollarRawStringQuote,
-                 .softKeyword:
-                true
-            case let .keyword(keyword):
-                // Declaration-modifier keywords (`value`, `data`, `open`, `const`, ...) are
-                // contextual: outside of a modifier-list position they are ordinary
-                // identifiers (e.g. a local variable named `value`). Without this, an infix
-                // call whose RHS starts with one of these names (e.g. `0 or value`) would
-                // fail this lookahead and silently truncate to just the LHS.
-                KotlinParser.isDeclarationModifierKeyword(keyword)
-            default:
-                false
-            }
+            LeanParser.canStartExpression(token, diagnostics: diagnostics)
         }
 
         @discardableResult

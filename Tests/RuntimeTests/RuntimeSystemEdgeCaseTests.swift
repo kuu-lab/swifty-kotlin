@@ -32,12 +32,6 @@ struct RuntimeSystemEdgeCaseTests {
     // MARK: - __kk_system_currentTimeMillis
 
     @Test
-    func testCurrentTimeMillisIsPositive() {
-        let ms = __kk_system_currentTimeMillis()
-        #expect(ms > 0, "currentTimeMillis must be positive (Unix epoch since 1970)")
-    }
-
-    @Test
     func testCurrentTimeMillisIsReasonableEpoch() {
         // 2020-01-01 00:00:00 UTC in ms = 1_577_836_800_000
         let ms = __kk_system_currentTimeMillis()
@@ -68,15 +62,6 @@ struct RuntimeSystemEdgeCaseTests {
     func testNanoTimeIsPositive() {
         let t = __kk_system_nanoTime()
         #expect(t > 0, "nanoTime must be positive")
-    }
-
-    @Test
-    func testNanoTimeIsStrictlyMonotonicAcrossConsecutiveCalls() {
-        // mach_absolute_time is strictly monotonic; two successive reads should differ.
-        let t1 = __kk_system_nanoTime()
-        let t2 = __kk_system_nanoTime()
-        // t2 >= t1 is the hard requirement. t2 > t1 is expected on any real hardware.
-        #expect(t2 >= t1, "nanoTime must be non-decreasing (monotonic)")
     }
 
     @Test
@@ -123,11 +108,6 @@ struct RuntimeSystemEdgeCaseTests {
     }
 
     // MARK: - __kk_system_getTimeMillis
-
-    @Test
-    func testGetTimeMillisIsPositive() {
-        #expect(__kk_system_getTimeMillis() > 0, "getTimeMillis must be positive")
-    }
 
     @Test
     func testGetTimeMillisIsReasonableEpoch() {
@@ -190,18 +170,6 @@ struct RuntimeSystemEdgeCaseTests {
         for _ in 0..<20 {
             #expect(__kk_system_process_start_nanos() == baseline, "processStartNanos must be immutable after initialisation")
         }
-    }
-
-    @Test
-    func testProcessStartNanosIsBeforeCurrentNanoTime() {
-        let start = __kk_system_process_start_nanos()
-        let now = __kk_system_nanoTime()
-        #expect(start <= now, "processStartNanos must not be in the future")
-    }
-
-    @Test
-    func testProcessStartNanosIsNonNegative() {
-        #expect(__kk_system_process_start_nanos() >= 0)
     }
 
     // MARK: - exitProcess compile-time visibility

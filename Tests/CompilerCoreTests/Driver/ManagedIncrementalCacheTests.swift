@@ -1,0 +1,132 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import Testing
+
+@Suite
+struct ManagedIncrementalCacheTests {
+    @Test
+    func evictsLeastRecentlyUsedNamespaceAfterEachSave() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let first = try fixture.save("a", size: 1_280 * 1024)
+        let second = try fixture.save("b", size: 1_280 * 1024)
+        let past = Date().addingTimeInterval(-3600)
+        try fixture.setModificationDate(past, of: first.cachePath + "/manifest.json")
+        try fixture.setModificationDate(past.addingTimeInterval(60), of: second.cachePath + "/manifest.json")
+        first.withCacheLock { first.recordOutcome(.restored) }
+
+        let third = try fixture.save("c", size: 1_280 * 1024)
+        #expect(fixture.exists(first.cachePath))
+        #expect(!fixture.exists(second.cachePath))
+        #expect(fixture.exists(third.cachePath))
+
+        try fixture.setModificationDate(past, of: first.cachePath + "/stats.json")
+        let fourth = try fixture.save("d", size: 1_280 * 1024)
+        #expect(!fixture.exists(first.cachePath))
+        #expect(fixture.exists(third.cachePath))
+        #expect(fixture.exists(fourth.cachePath))
+    }
+
+    @Test
+    func oversizedNamespaceDiscardsOnlyItsCache() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let small = try fixture.save("a", size: 128 * 1024)
+        let oversized = try fixture.save("b", size: 4 * 1024 * 1024)
+
+        #expect(fixture.exists(small.cachePath))
+        #expect(!fixture.exists(oversized.cachePath))
+        #expect(fixture.exists(fixture.outputPath("b")))
+    }
+
+    @Test
+    func concurrentSavesShareTheSameBudget() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let digits = ["a", "b", "c", "d"]
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for digit in digits {
+                group.addTask {
+                    _ = try fixture.save(digit, size: 1_280 * 1024)
+                }
+            }
+            try await group.waitForAll()
+        }
+
+        let manifests = digits.filter { fixture.exists(fixture.namespacePath($0) + "/manifest.json") }
+        #expect(manifests.count == 2)
+        #expect(digits.allSatisfy { fixture.exists(fixture.outputPath($0)) })
+    }
+
+    @Test
+    func expiresOldNamespacesAndLeavesUnmanagedEntriesAlone() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let old = try fixture.save("a", size: 128 * 1024)
+        let past = Date().addingTimeInterval(-31 * 24 * 3600)
+        try fixture.setModificationDate(past, of: old.cachePath + "/manifest.json")
+
+        let unmanaged = fixture.basePath + "/incremental/other"
+        let files = FileManager.default
+        try files.createDirectory(atPath: unmanaged, withIntermediateDirectories: false)
+        try fixture.setModificationDate(past, of: unmanaged)
+        let link = fixture.namespacePath("b")
+        try files.createSymbolicLink(atPath: link, withDestinationPath: unmanaged)
+
+        let new = try fixture.save("c", size: 128 * 1024)
+        #expect(!fixture.exists(old.cachePath))
+        #expect(fixture.exists(new.cachePath))
+        #expect(fixture.exists(unmanaged))
+        #expect(try files.destinationOfSymbolicLink(atPath: link) == unmanaged)
+    }
+
+    private struct Fixture: Sendable {
+        let directory: URL
+        var basePath: String { directory.appendingPathComponent("cache").path }
+
+        init() throws {
+            let directory = FileManager.default.temporaryDirectory
+                .resolvingSymlinksInPath()
+                .appendingPathComponent("ManagedIncrementalCacheTests-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            self.directory = directory
+        }
+
+        func namespacePath(_ digit: String) -> String {
+            basePath + "/incremental/" + String(repeating: digit, count: 64)
+        }
+
+        func outputPath(_ digit: String) -> String {
+            directory.appendingPathComponent("output-\(digit).kir").path
+        }
+
+        func save(_ digit: String, size: Int) throws -> IncrementalCompilationCache {
+            let options = CompilerOptions(
+                moduleName: "CacheBudget", inputs: [], outputPath: outputPath(digit),
+                emit: .kirDump, target: .hostDefault(), includeStdlib: false
+            )
+            try Data(repeating: 0x41, count: size).write(to: URL(fileURLWithPath: options.outputPath), options: .atomic)
+            let cache = IncrementalCompilationCache(
+                cachePath: namespacePath(digit),
+                managedAncestorBase: basePath,
+                managedCacheByteLimit: 3 * 1024 * 1024
+            )
+            cache.saveState(dependencyGraph: DependencyGraph(), options: options)
+            return cache
+        }
+
+        func setModificationDate(_ date: Date, of path: String) throws {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        }
+
+        func exists(_ path: String) -> Bool {
+            FileManager.default.fileExists(atPath: path)
+        }
+
+        func cleanUp() {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+}
+#endif

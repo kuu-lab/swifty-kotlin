@@ -1358,7 +1358,11 @@ extension OverloadResolver {
                     // view is `R & Any`, which decomposes with nullable
                     // allowance (`R <: expected?`) instead of forcing
                     // `R <: expected` and rejecting `R = T?` (KUU-4279).
-                    let returnTypeHint = ctx.types.definitelyNonNullForm(of: signature.returnType)
+                    let returnTypeHint = if call.elvisRhsCallResultTypeHint != nil {
+                        ctx.types.makeNonNullable(signature.returnType)
+                    } else {
+                        ctx.types.definitelyNonNullForm(of: signature.returnType)
+                    }
                     let expectedTypeHint = ctx.types.makeNonNullable(expectedType)
                     let returnDecomposed = decomposeSubtypeConstraint(
                         subtype: returnTypeHint,
@@ -1661,11 +1665,11 @@ extension OverloadResolver {
                     verified = false
                     break
                 }
-                let satisfied = switch constraint.kind {
-                case .subtype: ctx.types.isSubtype(left, right)
-                case .equal: ctx.types.isSubtype(left, right) && ctx.types.isSubtype(right, left)
-                case .supertype: ctx.types.isSubtype(right, left)
-                }
+                let satisfied = constraint.kind.isSatisfied(
+                    left: left,
+                    right: right,
+                    typeSystem: ctx.types
+                )
                 if !satisfied {
                     verified = false
                     break

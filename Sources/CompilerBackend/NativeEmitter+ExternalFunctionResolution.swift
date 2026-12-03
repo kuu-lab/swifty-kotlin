@@ -85,30 +85,6 @@ extension NativeEmitter.FunctionEmissionContext {
         return declared
     }
 
-    func flattenedRuntimeParameterTypes(
-        argumentCount: Int,
-        stringArgumentPositions: [Int]
-    ) -> [LLVMCAPIBindings.LLVMTypeRef?]? {
-        guard let typeLowering else {
-            return nil
-        }
-        let stringPositions = Set(stringArgumentPositions)
-        var parameterTypes: [LLVMCAPIBindings.LLVMTypeRef?] = []
-        for index in 0..<argumentCount {
-            if stringPositions.contains(index) {
-                parameterTypes.append(contentsOf: [
-                    typeLowering.dataPointerType,
-                    int64Type,
-                    int64Type,
-                    int64Type,
-                ])
-            } else {
-                parameterTypes.append(int64Type)
-            }
-        }
-        return parameterTypes
-    }
-
     func flattenedRuntimeArguments(
         values argumentValues: [LLVMCAPIBindings.LLVMValueRef],
         types argumentTypes: [TypeID?],
@@ -116,52 +92,69 @@ extension NativeEmitter.FunctionEmissionContext {
         argumentCount: Int,
         stringArgumentPositions: [Int],
         suffix: String
-    ) -> [LLVMCAPIBindings.LLVMValueRef]? {
-        guard argumentValues.count >= argumentCount,
-              argumentTypes.count >= argumentCount,
-              argumentIDs.count >= argumentCount
-        else {
-            return nil
-        }
+    ) -> (values: [LLVMCAPIBindings.LLVMValueRef], types: [LLVMCAPIBindings.LLVMTypeRef?])? {
         let stringPositions = Set(stringArgumentPositions)
-        var flattened: [LLVMCAPIBindings.LLVMValueRef] = []
-        for index in 0..<argumentCount {
-            if stringPositions.contains(index) {
-                let stringValue: LLVMCAPIBindings.LLVMValueRef
-                if let argumentID = argumentIDs[index],
-                   isZeroConstant(argumentID),
-                   let typeLowering,
-                   let nullString = buildNullStringAggregate(
-                       builder: builder,
-                       lowering: typeLowering,
-                       name: "string_null_flat_arg\(suffix)_\(index)"
-                   )
-                {
-                    stringValue = nullString
-                } else if stringAggregateBridge.isStringAggregateType(argumentTypes[index]) {
-                    stringValue = argumentValues[index]
-                } else if isCharSequenceRuntimeStringType(argumentTypes[index]),
-                          let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                              argumentValues[index],
-                              suffix: "\(suffix)_arg\(index)_charseq"
-                          ) {
-                    stringValue = bridged
-                } else if !isPrimitiveType(argumentTypes[index]),
-                          let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                              argumentValues[index],
-                              suffix: "\(suffix)_arg\(index)_raw"
-                          ) {
-                    stringValue = bridged
-                } else {
-                    return nil
-                }
-                guard let fields = stringAggregateBridge.stringAggregateFields(stringValue, suffix: "\(suffix)_arg\(index)") else { return nil }
-                flattened.append(contentsOf: fields)
+        guard let typeLowering, argumentValues.count >= argumentCount,
+              argumentTypes.count >= argumentCount, argumentIDs.count >= argumentCount,
+              let plan = LeanFlatStringArgumentPlanner.expansionPlan(
+                  isString: (0 ..< argumentCount).map(stringPositions.contains)
+              )
+        else { return nil }
+
+        func stringFields(at index: Int) -> [LLVMCAPIBindings.LLVMValueRef]? {
+            let stringValue: LLVMCAPIBindings.LLVMValueRef
+            if let argumentID = argumentIDs[index],
+               isZeroConstant(argumentID),
+               let nullString = buildNullStringAggregate(
+                   builder: builder,
+                   lowering: typeLowering,
+                   name: "string_null_flat_arg\(suffix)_\(index)"
+               )
+            {
+                stringValue = nullString
+            } else if stringAggregateBridge.isStringAggregateType(argumentTypes[index]) {
+                stringValue = argumentValues[index]
+            } else if isCharSequenceRuntimeStringType(argumentTypes[index]),
+                      let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
+                          argumentValues[index],
+                          suffix: "\(suffix)_arg\(index)_charseq"
+                      ) {
+                stringValue = bridged
+            } else if !isPrimitiveType(argumentTypes[index]),
+                      let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
+                          argumentValues[index],
+                          suffix: "\(suffix)_arg\(index)_raw"
+                      ) {
+                stringValue = bridged
             } else {
-                flattened.append(argumentValues[index])
+                return nil
+            }
+            return stringAggregateBridge.stringAggregateFields(stringValue, suffix: "\(suffix)_arg\(index)")
+        }
+
+        var values: [LLVMCAPIBindings.LLVMValueRef] = []
+        var types: [LLVMCAPIBindings.LLVMTypeRef?] = []
+        var cachedIndex: Int?
+        var fields: [LLVMCAPIBindings.LLVMValueRef] = []
+        for slot in plan {
+            switch slot {
+            case let .single(index):
+                guard (0 ..< argumentCount).contains(index) else { return nil }
+                values.append(argumentValues[index])
+                types.append(int64Type)
+            case let .field(index, field):
+                guard (0 ..< argumentCount).contains(index) else { return nil }
+                if cachedIndex != index {
+                    guard let extracted = stringFields(at: index) else { return nil }
+                    fields = extracted
+                    cachedIndex = index
+                }
+                guard fields.indices.contains(field) else { return nil }
+                values.append(fields[field])
+                types.append(field == 0 ? typeLowering.dataPointerType : int64Type)
             }
         }
-        return flattened
+        return (values, types)
     }
 
     func resolveUnnamedInternalFunction(

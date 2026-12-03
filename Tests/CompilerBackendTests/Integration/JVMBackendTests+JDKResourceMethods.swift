@@ -54,6 +54,7 @@ extension JVMBackendTests {
             let source = """
             fun <T> Class<T>.resource(name: String): String? = getResource(name)?.toExternalForm()
             fun ClassLoader.resource(name: String): String? = getResource(name)?.toExternalForm()
+            fun url(loader: ClassLoader, name: String) = loader.getResource(name)
             """
             let classpath = root.appendingPathComponent("jdk-classes").path
             let result = try compile(source, root: root, mode: .jvmJar, classpath: [classpath])

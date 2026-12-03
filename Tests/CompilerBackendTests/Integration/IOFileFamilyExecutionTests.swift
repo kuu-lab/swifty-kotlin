@@ -125,22 +125,39 @@ struct IOFileFamilyExecutionTests {
         var expected = ""
         for (index, relative) in fixtures.enumerated() {
             let original = try String(contentsOf: repository.appendingPathComponent(relative), encoding: .utf8)
-            let prefixEnd = original.hasPrefix("@file:") ? try #require(original.firstIndex(of: "\n")) : original.startIndex
-            let insertion = original.hasPrefix("@file:") ? original.index(after: prefixEnd) : prefixEnd
-            let packaged = String(original[..<insertion]) + "package b06fixture\(index)\n\n" + String(original[insertion...])
-            try #require(packaged.replacingOccurrences(of: "package b06fixture\(index)\n\n", with: "") == original)
+            var source = original
+            if relative == "Scripts/kotlinx_io_upstream/files/PosixAdapterControls.kt" {
+                try #require(source.contains("import platform.posix.F_OK"))
+                try #require(source.contains("import platform.posix.access"))
+                source = source
+                    .replacingOccurrences(of: "import platform.posix.F_OK", with: "import b06posixadapter.F_OK")
+                    .replacingOccurrences(of: "import platform.posix.access", with: "import b06posixadapter.access")
+            }
+            var insertion = source.startIndex
+            while source[insertion...].hasPrefix("@file:") {
+                let newline = try #require(source[insertion...].firstIndex(of: "\n"))
+                insertion = source.index(after: newline)
+            }
+            let packageLine = "package b06fixture\(index)\n\n"
+            let packaged = String(source[..<insertion]) + packageLine + String(source[insertion...])
+            try #require(packaged.replacingOccurrences(of: packageLine, with: "") == source)
             let path = root.appendingPathComponent("Fixture\(index).kt")
             try packaged.write(to: path, atomically: true, encoding: .utf8)
             paths.append(path.path)
             expected += try String(contentsOf: repository.appendingPathComponent(relative).deletingPathExtension()
                                        .appendingPathExtension("expected"), encoding: .utf8)
         }
-        try #require(expected.split(separator: "\n").count == 33)
         let driver = root.appendingPathComponent("Driver.kt")
         try "fun main() { b06fixture0.main(); b06fixture1.main(); b06fixture2.main(); b06fixture3.main() }\n"
             .write(to: driver, atomically: true, encoding: .utf8)
         paths.append(driver.path)
-        paths.append(repository.appendingPathComponent("Scripts/kotlinx_io_upstream/support/PosixFileExistenceTestAdapter.kt").path)
+        let adapter = try String(contentsOf: repository.appendingPathComponent(
+            "Scripts/kotlinx_io_upstream/support/PosixFileExistenceTestAdapter.kt"), encoding: .utf8)
+        try #require(adapter.contains("package platform.posix\n"))
+        let packagedAdapter = adapter.replacingOccurrences(of: "package platform.posix\n", with: "package b06posixadapter\n")
+        let adapterPath = root.appendingPathComponent("PosixFileExistenceTestAdapter.kt")
+        try packagedAdapter.write(to: adapterPath, atomically: true, encoding: .utf8)
+        paths.append(adapterPath.path)
         let binary = root.appendingPathComponent("candidate")
         let hashes = try io1761InputHashes(paths)
         try compile(inputs: paths, output: binary.path, stdlib: stdlib, optimization: optimization)

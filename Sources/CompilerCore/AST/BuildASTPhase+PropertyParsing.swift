@@ -204,7 +204,49 @@ extension BuildASTPhase {
         return parseInlineAccessors(from: allTokens, nodeRange: arena.node(nodeID).range, interner: interner, astArena: astArena)
     }
 
+    private func classifyInlineAccessorToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .softKeyword(.get): return 1
+        case .softKeyword(.set): return 2
+        case .symbol(.dot): return 3
+        case .symbol(.questionDot): return 4
+        case .symbol(.lParen): return 5
+        case .symbol(.rParen): return 6
+        case .symbol(.colon): return 7
+        case .symbol(.assign): return 8
+        case .symbol(.lBrace): return 9
+        case .symbol(.rBrace): return 10
+        case .symbol(.semicolon): return 11
+        case .symbol(.lessThan): return 12
+        case .symbol(.greaterThan): return 13
+        case .symbol(.lBracket): return 14
+        case .symbol(.rBracket): return 15
+        case .templateExprStart: return 16
+        case .templateExprEnd: return 17
+        case .keyword(.val), .keyword(.var): return 18
+        case .softKeyword(.by): return 19
+        case .keyword(.public), .keyword(.private), .keyword(.internal),
+             .keyword(.protected), .keyword(.inline):
+            return 20
+        default: return 0
+        }
+    }
+
     func inlineAccessorStartIndex(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
+        if tokens.count <= 4096 {
+            var input: [UInt64] = [UInt64(tokens.count), bodyIsSiblingBlock ? 1 : 0]
+            input.reserveCapacity(2 + tokens.count)
+            for token in tokens {
+                input.append(classifyInlineAccessorToken(token.kind))
+            }
+            if let result = LeanParser.inlineAccessorScan(input) {
+                return result == 0 ? nil : result - 1
+            }
+        }
+        return inlineAccessorStartIndexFallback(in: tokens, bodyIsSiblingBlock: bodyIsSiblingBlock)
+    }
+
+    private func inlineAccessorStartIndexFallback(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
         for (index, token) in tokens.enumerated() {
             let isAccessorKeyword = switch token.kind {
             case .softKeyword(.get), .softKeyword(.set):
@@ -910,48 +952,14 @@ extension BuildASTPhase {
             internedIdentifier(from: token, interner: interner) != nil
                 && TypeRefParserCore.isDeclarationNameToken(token.kind)
         })
-        var modifierEntries: [(element: Modifiers.Element, name: String, range: SourceRange)] = []
-        var seenModifiers: Modifiers = []
-        for (index, token) in nameZoneTokens.enumerated() {
-            if let nameIndex, index >= nameIndex {
-                break
-            }
-            if token.kind == .keyword(.val) || token.kind == .keyword(.var) {
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0002",
-                    "Expected parameter name.",
-                    range: token.range
-                )
-                let followingIndex = index + 1
-                if followingIndex < nameZoneTokens.count {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0002",
-                        "Expected ')'.",
-                        range: nameZoneTokens[followingIndex].range
-                    )
-                }
-                continue
-            }
-            guard let candidate = modifier(from: token),
-                  case let .keyword(keyword) = token.kind
-            else {
-                continue
-            }
-            guard seenModifiers.insert(candidate).inserted else {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0448",
-                    "repeated '\(keyword.rawValue)'.",
-                    range: token.range
-                )
-                continue
-            }
-            modifierEntries.append((candidate, keyword.rawValue, token.range))
+        let modifierEntries = nameZoneTokens.indices.prefix(nameIndex ?? nameZoneTokens.count).compactMap { index in
+            let followingIndex = index + 1
+            let followingRange = nameZoneTokens.indices.contains(followingIndex)
+                ? nameZoneTokens[followingIndex].range
+                : nil
+            return ModifierOccurrence(nameZoneTokens[index], followingRange: followingRange)
         }
-        diagnoseParameterModifierDiagnostics(
-            modifierEntries,
-            site: .setter,
-            isPropertyParameter: false
-        )
+        Self.diagnoseModifiers(modifierEntries, at: .setter, diagnostics: diagnostics)
         guard let nameIndex else {
             return nil
         }

@@ -1188,14 +1188,12 @@ final class ExprTypeChecker {
             ast: ctx.ast
         )
 
-        if let rangeSourceReceiverType = driver.callChecker.sourceLevelRangeMemberLookupType(
-            receiverExpr: containerExpr,
-            receiverType: containerType,
-            sema: sema,
-            interner: interner
-        ),
-        membershipRangeKind == .intRange {
-            if sema.types.makeNonNullable(elementType) == sema.types.intType {
+        func bindIntegralRangeContains(
+            receiver rangeSourceReceiverType: TypeID,
+            memberElementType: TypeID,
+            acceptsCrossTypeCandidate: (SymbolID) -> Bool
+        ) -> Bool {
+            if sema.types.makeNonNullable(elementType) == memberElementType {
                 let memberCandidates = driver.helpers.collectMemberFunctionCandidates(
                     named: containsName,
                     receiverType: rangeSourceReceiverType,
@@ -1231,7 +1229,7 @@ final class ExprTypeChecker {
                             parameterMapping: memberCall.parameterMapping
                         )
                     )
-                    return
+                    return true
                 }
             }
             let scopedRangeUserCandidates = driver.callChecker
@@ -1248,10 +1246,7 @@ final class ExprTypeChecker {
                     else {
                         return false
                     }
-                    return driver.callChecker.isIntRangeCrossTypeContainsCandidate(
-                        candidate,
-                        sema: sema
-                    )
+                    return acceptsCrossTypeCandidate(candidate)
                 }
             if !scopedRangeUserCandidates.isEmpty {
                 let resolved = ctx.resolver.resolveCall(
@@ -1277,7 +1272,7 @@ final class ExprTypeChecker {
                             parameterMapping: resolved.parameterMapping
                         )
                     )
-                    return
+                    return true
                 }
                 let hasBundledRangeCandidate = driver.callChecker
                     .hasIntRangeSourceBackedContainsCandidate(
@@ -1326,8 +1321,24 @@ final class ExprTypeChecker {
                    let diagnostic = resolved.diagnostic
                 {
                     ctx.sema.diagnostics.emit(diagnostic)
-                    return
+                    return true
                 }
+            }
+            return false
+        }
+
+        if let rangeSourceReceiverType = driver.callChecker.sourceLevelRangeMemberLookupType(
+            receiverExpr: containerExpr,
+            receiverType: containerType,
+            sema: sema,
+            interner: interner
+        ),
+        membershipRangeKind == .intRange {
+            if bindIntegralRangeContains(
+                receiver: rangeSourceReceiverType, memberElementType: sema.types.intType,
+                acceptsCrossTypeCandidate: { driver.callChecker.isIntRangeCrossTypeContainsCandidate($0, sema: sema) }
+            ) {
+                return
             }
         }
 
@@ -1343,139 +1354,11 @@ final class ExprTypeChecker {
             sema: sema,
             interner: interner
         ) == .uintRange {
-            if sema.types.makeNonNullable(elementType) == sema.types.uintType {
-                let memberCandidates = driver.helpers.collectMemberFunctionCandidates(
-                    named: containsName,
-                    receiverType: rangeSourceReceiverType,
-                    sema: sema,
-                    interner: interner
-                ).filter { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate),
-                          symbol.flags.contains(.operatorFunction),
-                          let signature = sema.symbols.functionSignature(for: candidate)
-                    else { return false }
-                    return signature.parameterTypes.count == 1
-                }
-                let memberCall = ctx.resolver.resolveCall(
-                    candidates: memberCandidates,
-                    call: CallExpr(
-                        range: range,
-                        calleeName: containsName,
-                        args: [CallArg(type: elementType)],
-                        isOperatorCall: true
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: rangeSourceReceiverType,
-                    ctx: ctx.sema
-                )
-                if let chosen = memberCall.chosenCallee {
-                    sema.bindings.bindCall(
-                        exprID,
-                        binding: CallBinding(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: memberCall.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map { _, value in value },
-                            parameterMapping: memberCall.parameterMapping
-                        )
-                    )
-                    return
-                }
-            }
-            let scopedRangeUserCandidates = driver.callChecker
-                .collectScopedRangeUserExtensionCandidates(
-                    named: containsName,
-                    receiverType: rangeSourceReceiverType,
-                    ctx: ctx,
-                    sema: sema,
-                    interner: interner
-                )
-                .filter { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate),
-                          symbol.flags.contains(SymbolFlags.operatorFunction)
-                    else {
-                        return false
-                    }
-                    return driver.callChecker.isUIntRangeCrossTypeContainsCandidate(
-                        candidate,
-                        sema: sema
-                    )
-                }
-            if !scopedRangeUserCandidates.isEmpty {
-                let resolved = ctx.resolver.resolveCall(
-                    candidates: scopedRangeUserCandidates,
-                    call: CallExpr(
-                        range: range,
-                        calleeName: containsName,
-                        args: [CallArg(type: elementType)],
-                        isOperatorCall: true
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: rangeSourceReceiverType,
-                    ctx: ctx.sema
-                )
-                if let chosen = resolved.chosenCallee {
-                    sema.bindings.bindCall(
-                        exprID,
-                        binding: CallBinding(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: resolved.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map { _, value in value },
-                            parameterMapping: resolved.parameterMapping
-                        )
-                    )
-                    return
-                }
-                let hasBundledRangeCandidate = driver.callChecker
-                    .hasIntRangeSourceBackedContainsCandidate(
-                        receiverType: rangeSourceReceiverType,
-                        argumentType: sema.types.makeNonNullable(elementType),
-                        sema: sema,
-                        interner: interner
-                    )
-                let rangeMemberCandidates = driver.helpers
-                    .collectMemberFunctionCandidates(
-                        named: containsName,
-                        receiverType: rangeSourceReceiverType,
-                        sema: sema,
-                        interner: interner
-                    )
-                    .filter { candidate in
-                        guard let symbol = sema.symbols.symbol(candidate),
-                              symbol.flags.contains(SymbolFlags.operatorFunction),
-                              let signature = sema.symbols.functionSignature(for: candidate)
-                        else {
-                            return false
-                        }
-                        return signature.parameterTypes.count == 1
-                    }
-                // Viability, not a unique winner: a receiver that conforms to
-                // both ClosedRange and OpenEndRange offers the same `contains`
-                // member through two supertype paths, which resolveCall reports
-                // as ambiguous. This check only decides whether the bundled
-                // member surface can handle the call, so probe for at least one
-                // applicable member instead.
-                let hasApplicableRangeMember = !ctx.resolver.probeCall(
-                    candidates: rangeMemberCandidates,
-                    call: CallExpr(
-                        range: range,
-                        calleeName: containsName,
-                        args: [CallArg(type: elementType)],
-                        isOperatorCall: true
-                    ),
-                    expectedType: nil,
-                    implicitReceiverType: rangeSourceReceiverType,
-                    ctx: ctx.sema
-                ).viableCandidates.isEmpty
-                if !hasBundledRangeCandidate,
-                   !hasApplicableRangeMember,
-                   !hasApplicableContainsExtension(receiverType: rangeSourceReceiverType),
-                   let diagnostic = resolved.diagnostic
-                {
-                    ctx.sema.diagnostics.emit(diagnostic)
-                    return
-                }
+            if bindIntegralRangeContains(
+                receiver: rangeSourceReceiverType, memberElementType: sema.types.uintType,
+                acceptsCrossTypeCandidate: { driver.callChecker.isUIntRangeCrossTypeContainsCandidate($0, sema: sema) }
+            ) {
+                return
             }
         }
 

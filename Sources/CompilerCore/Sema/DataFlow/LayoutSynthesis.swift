@@ -7,7 +7,7 @@ private struct MethodSlotKey: Hashable {
 extension DataFlowSemaPhase {
     /// KUU-809: `.kklib` metadata is attacker-controlled input. A crafted
     /// artifact can declare an arbitrarily deep acyclic supertype chain (or a
-    /// cyclic graph), so the traversal below runs off an explicit worklist —
+    /// cyclic graph), so the Lean traversal uses an explicit worklist —
     /// never the native call stack — and refuses to follow edges beyond these
     /// bounds, reporting them as validation errors instead.
     static let maxNominalLayoutInheritanceDepth = 1024
@@ -90,93 +90,52 @@ extension DataFlowSemaPhase {
         maxInheritanceDepth: Int,
         maxTypeCount: Int
     ) -> [SymbolID] {
-        var topoOrder: [SymbolID] = []
-        topoOrder.reserveCapacity(min(nominalIDs.count, maxTypeCount))
-        var finished: Set<SymbolID> = []
-        var inProgress: Set<SymbolID> = []
-        var reportedCycleTargets: Set<SymbolID> = []
-        var reportedDepthViolation = false
-        var reportedCountViolation = false
-
-        func sortedSuperNominals(of symbolID: SymbolID) -> [SymbolID] {
-            symbols.directSupertypes(for: symbolID)
-                .filter { superID in
-                    guard let superSymbol = symbols.symbol(superID) else { return false }
-                    return isNominalLayoutTargetSymbol(superSymbol.kind)
-                }
-                .sorted(by: { $0.rawValue < $1.rawValue })
-        }
-
-        for nominalID in nominalIDs {
-            if finished.contains(nominalID) { continue }
-            if finished.count >= maxTypeCount {
-                if !reportedCountViolation {
-                    reportedCountViolation = true
+        let order = LeanParser.nominalLayoutOrder(
+            roots: nominalIDs, maxDepth: maxInheritanceDepth, maxTypes: maxTypeCount,
+            parents: { symbolID in
+                symbols.directSupertypes(for: symbolID)
+                    .filter { superID in
+                        guard let superSymbol = symbols.symbol(superID) else { return false }
+                        return self.isNominalLayoutTargetSymbol(superSymbol.kind)
+                    }
+                    .sorted(by: { $0.rawValue < $1.rawValue })
+            },
+            report: { issue, target in
+                let symbol = symbols.symbol(target)
+                switch issue {
+                case .cycle:
+                    let name = symbol.map { self.renderFQName($0.fqName, interner: interner) } ?? "?"
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-SUPER-CYCLE",
+                        "Cyclic supertype reference involving \(name); the edge is ignored.",
+                        range: symbol?.declSite
+                    )
+                case .depth:
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-SUPER-DEPTH",
+                        "Inheritance chain exceeds the maximum supported depth of "
+                            + "\(maxInheritanceDepth); deeper supertypes are ignored.",
+                        range: symbol?.declSite
+                    )
+                case .count:
                     diagnostics.error(
                         "KSWIFTK-SEMA-SUPER-COUNT",
                         "Nominal type count exceeds the supported maximum of \(maxTypeCount); "
                             + "remaining types keep no synthesized layout.",
-                        range: symbols.symbol(nominalID)?.declSite
+                        range: symbol?.declSite
                     )
                 }
-                break
             }
-            inProgress.insert(nominalID)
-            var worklist: [(node: SymbolID, supers: [SymbolID], nextIndex: Int)] = [
-                (nominalID, sortedSuperNominals(of: nominalID), 0)
-            ]
-            while let frame = worklist.last {
-                if frame.nextIndex < frame.supers.count {
-                    worklist[worklist.count - 1].nextIndex += 1
-                    let superNominal = frame.supers[frame.nextIndex]
-                    if inProgress.contains(superNominal) {
-                        if reportedCycleTargets.insert(superNominal).inserted {
-                            let name = symbols.symbol(superNominal)
-                                .map { renderFQName($0.fqName, interner: interner) } ?? "?"
-                            diagnostics.error(
-                                "KSWIFTK-SEMA-SUPER-CYCLE",
-                                "Cyclic supertype reference involving \(name); the edge is ignored.",
-                                range: symbols.symbol(superNominal)?.declSite
-                            )
-                        }
-                        continue
-                    }
-                    if finished.contains(superNominal) { continue }
-                    if worklist.count >= maxInheritanceDepth {
-                        if !reportedDepthViolation {
-                            reportedDepthViolation = true
-                            diagnostics.error(
-                                "KSWIFTK-SEMA-SUPER-DEPTH",
-                                "Inheritance chain exceeds the maximum supported depth of "
-                                    + "\(maxInheritanceDepth); deeper supertypes are ignored.",
-                                range: symbols.symbol(superNominal)?.declSite
-                            )
-                        }
-                        continue
-                    }
-                    if finished.count + inProgress.count >= maxTypeCount {
-                        if !reportedCountViolation {
-                            reportedCountViolation = true
-                            diagnostics.error(
-                                "KSWIFTK-SEMA-SUPER-COUNT",
-                                "Nominal type count exceeds the supported maximum of \(maxTypeCount); "
-                                    + "remaining types keep no synthesized layout.",
-                                range: symbols.symbol(superNominal)?.declSite
-                            )
-                        }
-                        continue
-                    }
-                    inProgress.insert(superNominal)
-                    worklist.append((superNominal, sortedSuperNominals(of: superNominal), 0))
-                } else {
-                    topoOrder.append(frame.node)
-                    inProgress.remove(frame.node)
-                    finished.insert(frame.node)
-                    worklist.removeLast()
-                }
-            }
+        )
+        guard let order else {
+            diagnostics.error(
+                "KSWIFTK-SEMA-SUPER-ORDER",
+                "Unable to compute the nominal layout order with the bundled Lean parser.",
+                range: nil
+            )
+            return []
         }
-        return topoOrder
+        return order
     }
 
     func synthesizeLayoutForNominal(_ nominalID: SymbolID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner) {

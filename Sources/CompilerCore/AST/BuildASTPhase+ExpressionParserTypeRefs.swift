@@ -1,51 +1,10 @@
 
 extension BuildASTPhase.ExpressionParser {
     func looksLikeFunctionTypeCallableReferenceReceiver(from startIndex: Int) -> Bool {
-        guard startIndex < tokens.endIndex,
-              tokens[startIndex].kind == .symbol(.lParen)
-        else {
-            return false
-        }
-
-        var parenthesisDepth = 0
-        var braceDepth = 0
-        var typeArgumentDepth = 0
-        var hasFunctionArrow = false
-        var cursor = startIndex
-        while cursor < tokens.endIndex {
-            switch tokens[cursor].kind {
-            case .symbol(.lParen):
-                parenthesisDepth += 1
-            case .symbol(.rParen):
-                parenthesisDepth -= 1
-                if parenthesisDepth == 0 {
-                    var separatorIndex = cursor + 1
-                    if separatorIndex < tokens.endIndex,
-                       tokens[separatorIndex].kind == .symbol(.question)
-                    {
-                        separatorIndex += 1
-                    }
-                    return hasFunctionArrow
-                        && separatorIndex < tokens.endIndex
-                        && tokens[separatorIndex].kind == .symbol(.doubleColon)
-                }
-                if parenthesisDepth < 0 { return false }
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            case .symbol(.lessThan):
-                if braceDepth == 0 { typeArgumentDepth += 1 }
-            case .symbol(.greaterThan):
-                if typeArgumentDepth > 0 { typeArgumentDepth -= 1 }
-            case .symbol(.arrow):
-                if braceDepth == 0, typeArgumentDepth == 0 { hasFunctionArrow = true }
-            default:
-                break
-            }
-            cursor += 1
-        }
-        return false
+        let scan = LeanParser.functionTypeCallableReceiverScan(
+            tokenKinds: tokens[startIndex...].map(\.kind)
+        )
+        return scan?.matched ?? false
     }
 
     func tryParseCallableReferenceTypeReceiver(
@@ -89,7 +48,11 @@ extension BuildASTPhase.ExpressionParser {
         return (receiver, parsed.ref, range)
     }
 
-    func parseTypeReference(_ fallbackRange: SourceRange, allowFunctionType: Bool = false) -> TypeRefID? {
+    func parseTypeReference(
+        _ fallbackRange: SourceRange,
+        allowFunctionType: Bool = false,
+        recursionDepth: Int? = nil
+    ) -> TypeRefID? {
         _ = fallbackRange
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = allowFunctionType
@@ -99,7 +62,7 @@ extension BuildASTPhase.ExpressionParser {
             astArena: astArena,
             options: options,
             diagnostics: diagnostics,
-            recursionDepth: recursionDepth
+            recursionDepth: recursionDepth ?? self.recursionDepth
         ) else {
             return nil
         }

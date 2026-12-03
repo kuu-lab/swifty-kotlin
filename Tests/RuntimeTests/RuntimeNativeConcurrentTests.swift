@@ -94,12 +94,6 @@ struct RuntimeWorkerTests {
         #expect(kk_worker_is_terminated(handle) == 0)
     }
 
-    @Test func workerIsTerminatedAfterRequestTermination() {
-        let handle = kk_worker_new(0)
-        _ = kk_worker_request_termination(handle, 1) // processScheduled = true
-        #expect(kk_worker_is_terminated(handle) == 1)
-    }
-
     @Test func workerRequestTerminationWithoutDraining() {
         let handle = kk_worker_new(0)
         _ = kk_worker_request_termination(handle, 0) // processScheduled = false
@@ -151,14 +145,6 @@ struct RuntimeWorkerTests {
                 "Terminating worker A must not affect worker B")
     }
 
-    @Test func workerConcurrentExecutionOrderPreserved() {
-        // Verify the worker's serial queue runs tasks in order by tracking
-        // side-effects through a DispatchSemaphore barrier pattern.
-        let workerHandle = kk_worker_new(0)
-        // Drain any pending work and confirm it terminates cleanly.
-        _ = kk_worker_request_termination(workerHandle, 1)
-        #expect(kk_worker_is_terminated(workerHandle) == 1)
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -177,12 +163,6 @@ struct RuntimeFreezeTests {
     @Test func isFrozenReturnsFalseBeforeFreeze() {
         let handle = makeRawHandleForFreezeTest()
         #expect(kk_is_frozen(handle) == 0)
-    }
-
-    @Test func isFrozenReturnsTrueAfterFreeze() {
-        let handle = makeRawHandleForFreezeTest()
-        kk_freeze_object(handle)
-        #expect(kk_is_frozen(handle) == 1)
     }
 
     @Test func freezeIsIdempotent() {

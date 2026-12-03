@@ -39,7 +39,7 @@ fun main() = runBlocking {
         }.sample(5).collect {
             sourceMayCancel.trySend(Unit)
             try { awaitCancellation() }
-            finally { downstreamCleaned.trySend(Unit); println("downstream-cleaned") }
+            finally { println("downstream-cleaned"); downstreamCleaned.trySend(Unit) }
         }
     } catch (failure: CancellationException) { println("child-cancel-caught: ${failure.message}") }
     println("done")

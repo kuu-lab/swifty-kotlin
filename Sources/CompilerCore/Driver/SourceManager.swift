@@ -19,6 +19,10 @@ public final class SourceManager: @unchecked Sendable {
         let contents: Data
         let lineStartOffsets: [Int]
         let origin: SourceOrigin
+
+        func prefix(at offset: Int) -> (line: Int, bytes: Range<Int>) {
+            LeanParser.sourceWindow(lineStarts: lineStartOffsets, fileSize: contents.count, coordinate: offset)
+        }
     }
 
     private var files: [FileRecord] = []
@@ -37,7 +41,7 @@ public final class SourceManager: @unchecked Sendable {
                 files[index] = FileRecord(
                     path: path,
                     contents: contents,
-                    lineStartOffsets: computeLineStartOffsets(contents: contents),
+                    lineStartOffsets: LeanParser.sourceLineStarts(contents),
                     origin: origin
                 )
             }
@@ -47,7 +51,7 @@ public final class SourceManager: @unchecked Sendable {
         let record = FileRecord(
             path: path,
             contents: contents,
-            lineStartOffsets: computeLineStartOffsets(contents: contents),
+            lineStartOffsets: LeanParser.sourceLineStarts(contents),
             origin: origin
         )
         files.append(record)
@@ -99,12 +103,9 @@ public final class SourceManager: @unchecked Sendable {
             return LineColumn(line: 1, column: 1)
         }
 
-        let clampedOffset = max(0, min(loc.offset, record.contents.count))
-        let lineIndex = lineIndex(for: clampedOffset, in: record.lineStartOffsets)
-        let lineStartOffset = record.lineStartOffsets[lineIndex]
-        let lineText = String(decoding: record.contents[lineStartOffset ..< clampedOffset], as: UTF8.self)
-        let column = lineText.unicodeScalars.count + 1
-        return LineColumn(line: lineIndex + 1, column: column)
+        let prefix = record.prefix(at: loc.offset)
+        let column = decode(prefix.bytes, in: record.contents).unicodeScalars.count + 1
+        return LineColumn(line: prefix.line + 1, column: column)
     }
 
     public func slice(_ range: SourceRange) -> Substring {
@@ -115,8 +116,7 @@ public final class SourceManager: @unchecked Sendable {
         let fileSize = record.contents.count
         let start = max(0, min(range.start.offset, fileSize))
         let end = max(start, min(range.end.offset, fileSize))
-        let text = String(decoding: record.contents[start ..< end], as: UTF8.self)
-        return Substring(text)
+        return Substring(decode(start ..< end, in: record.contents))
     }
 
     /// Converts a byte `SourceLocation` to a 0-based LSP position. `character`
@@ -126,12 +126,8 @@ public final class SourceManager: @unchecked Sendable {
         guard let record = fileRecord(for: loc.file), !record.contents.isEmpty else {
             return (0, 0)
         }
-        let clampedOffset = max(0, min(loc.offset, record.contents.count))
-        let lineIdx = lineIndex(for: clampedOffset, in: record.lineStartOffsets)
-        let lineStartOffset = record.lineStartOffsets[lineIdx]
-        let prefix = record.contents[lineStartOffset ..< clampedOffset]
-        let utf16Count = String(decoding: prefix, as: UTF8.self).utf16.count
-        return (lineIdx, utf16Count)
+        let prefix = record.prefix(at: loc.offset)
+        return (prefix.line, LeanParser.sourceColumn(decode(prefix.bytes, in: record.contents)))
     }
 
     /// Converts a 0-based LSP position (line + UTF-16 character offset) into a
@@ -142,34 +138,18 @@ public final class SourceManager: @unchecked Sendable {
         guard let record = fileRecord(for: file) else {
             return nil
         }
-        let lineStarts = record.lineStartOffsets
-        guard !lineStarts.isEmpty else { return 0 }
-        if line < 0 { return 0 }
-        if line >= lineStarts.count { return record.contents.count }
-
-        let lineStart = lineStarts[line]
-        let lineEnd = (line + 1 < lineStarts.count) ? lineStarts[line + 1] : record.contents.count
-        if character <= 0 { return lineStart }
-
-        let lineText = String(decoding: record.contents[lineStart ..< lineEnd], as: UTF8.self)
-        var utf16Seen = 0
-        var byteOffset = lineStart
-        for scalar in lineText.unicodeScalars {
-            if utf16Seen >= character { break }
-            if scalar == "\n" || scalar == "\r" { break }
-            utf16Seen += scalar.value > 0xFFFF ? 2 : 1
-            byteOffset += utf8Length(of: scalar)
-        }
-        return byteOffset
+        let window = LeanParser.sourceWindow(
+            lineStarts: record.lineStartOffsets, fileSize: record.contents.count, coordinate: line, utf16Character: character
+        )
+        guard !window.bytes.isEmpty else { return window.bytes.lowerBound }
+        let text = decode(window.bytes, in: record.contents)
+        return window.bytes.lowerBound + LeanParser.sourceColumn(text, utf16Character: character)
     }
 
-    private func utf8Length(of scalar: Unicode.Scalar) -> Int {
-        switch scalar.value {
-        case 0 ... 0x7F: 1
-        case 0x80 ... 0x7FF: 2
-        case 0x800 ... 0xFFFF: 3
-        default: 4
-        }
+    private func decode(_ bytes: Range<Int>, in contents: Data) -> String {
+        let start = contents.startIndex + bytes.lowerBound
+        let stop = contents.startIndex + bytes.upperBound
+        return String(decoding: contents[start ..< stop], as: UTF8.self)
     }
 
     private func fileRecord(for id: FileID) -> FileRecord? {
@@ -178,31 +158,5 @@ public final class SourceManager: @unchecked Sendable {
             return nil
         }
         return files[index]
-    }
-
-    private func computeLineStartOffsets(contents: Data) -> [Int] {
-        var lineStarts = [0]
-        contents.withUnsafeBytes { buffer in
-            guard let baseAddress = buffer.baseAddress else { return }
-            let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
-            for index in 0 ..< buffer.count where bytes[index] == 0x0A {
-                lineStarts.append(index + 1)
-            }
-        }
-        return lineStarts
-    }
-
-    private func lineIndex(for offset: Int, in lineStarts: [Int]) -> Int {
-        var low = 0
-        var high = lineStarts.count
-        while low < high {
-            let mid = (low + high) >> 1
-            if lineStarts[mid] <= offset {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return max(0, low - 1)
     }
 }

@@ -41,11 +41,15 @@ package enum AndroidManifestMerger {
         resolve(merged, package: namespace, applicationID: applicationID)
         collectRemovals(merged, toolsPrefix: toolsPrefix, path: "", into: &removals)
 
+        let leanContext = LeanMergeContext(appRoot: merged, removals: removals)
         for library in libraries {
             let manifest = library.manifest.copy()
             strip(manifest, toolsPrefix: Self.toolsPrefix(of: manifest))
             resolve(manifest, package: library.package ?? namespace, applicationID: applicationID)
             for child in manifest.children where child.name != "uses-sdk" {
+                if let context = leanContext, context.mergeChild(child, into: merged) {
+                    continue
+                }
                 mergeChild(child, into: merged, path: "", removals: removals)
             }
         }
@@ -64,6 +68,123 @@ package enum AndroidManifestMerger {
         // Nameless elements (`<intent-filter>`, `<data>`) only deduplicate
         // when they are identical.
         return element.name + "|" + element.serialized()
+    }
+
+    /// Interning context for the Lean merge path: keys, strings, and the
+    /// removal paths as key-id lists, all captured before any mutation.
+    private final class LeanMergeContext {
+        private var keyIDs: [String: UInt64] = [:]
+        private var keyStrings: [UInt64: String] = [:]
+        private var stringIDs: [String: UInt64] = [:]
+        private var idStrings: [UInt64: String] = [:]
+        private let removalPaths: [[UInt64]]
+
+        init?(appRoot: AndroidXMLElement, removals: Set<String>) {
+            var keyTable: [String: UInt64] = [:]
+            var keyInverse: [UInt64: String] = [:]
+            func keyID(of key: String) -> UInt64 {
+                if let existing = keyTable[key] { return existing }
+                let assigned = UInt64(keyTable.count + 1)
+                keyTable[key] = assigned
+                keyInverse[assigned] = key
+                return assigned
+            }
+            // Collect structural paths once over the unmutated tree.
+            var allPaths: [[UInt64]] = []
+            func collectPaths(_ element: AndroidXMLElement, path: [UInt64]) {
+                for sub in element.children {
+                    let subPath = path + [keyID(of: AndroidManifestMerger.key(sub))]
+                    allPaths.append(subPath)
+                    collectPaths(sub, path: subPath)
+                }
+            }
+            collectPaths(appRoot, path: [])
+            var paths: [[UInt64]] = []
+            for removal in removals {
+                guard let match = allPaths.first(where: { ids in
+                    ids.compactMap { keyInverse[$0] }.map { "/" + $0 }.joined() == removal
+                }) else { return nil }
+                paths.append(match)
+            }
+            keyIDs = keyTable
+            keyStrings = keyInverse
+            removalPaths = paths
+        }
+
+        private func keyID(of key: String) -> UInt64 {
+            if let existing = keyIDs[key] { return existing }
+            let assigned = UInt64(keyIDs.count + 1)
+            keyIDs[key] = assigned
+            keyStrings[assigned] = key
+            return assigned
+        }
+
+        private func stringID(of value: String) -> UInt64 {
+            if let existing = stringIDs[value] { return existing }
+            let assigned = UInt64(stringIDs.count + 1)
+            stringIDs[value] = assigned
+            idStrings[assigned] = value
+            return assigned
+        }
+
+        private func encode(_ element: AndroidXMLElement, into input: inout [UInt64]) {
+            input.append(keyID(of: AndroidManifestMerger.key(element)))
+            input.append(stringID(of: element.name))
+            input.append(UInt64(element.attributes.count))
+            for (attr, value) in element.attributes {
+                input.append(stringID(of: attr))
+                input.append(stringID(of: value))
+            }
+            input.append(UInt64(element.children.count))
+            for sub in element.children {
+                encode(sub, into: &input)
+            }
+        }
+
+        private func nodeCount(_ element: AndroidXMLElement) -> UInt64 {
+            element.children.reduce(1) { $0 + nodeCount($1) }
+        }
+
+        /// Runs the Lean merge for one library child. Returns false when the
+        /// path is unavailable or decoding fails; the caller falls back.
+        func mergeChild(_ child: AndroidXMLElement, into parent: AndroidXMLElement) -> Bool {
+            var input: [UInt64] = [nodeCount(child) + nodeCount(parent) + 2, UInt64(removalPaths.count)]
+            for path in removalPaths {
+                input.append(UInt64(path.count))
+                input.append(contentsOf: path)
+            }
+            encode(child, into: &input)
+            encode(parent, into: &input)
+            guard let output = LeanParser.manifestMerge(input) else { return false }
+            var pos = 0
+            func decode() -> AndroidXMLElement? {
+                guard pos + 4 <= output.count else { return nil }
+                pos += 1 // keyId — merge-internal
+                let nameId = output[pos]; pos += 1
+                let attrCount = Int(output[pos]); pos += 1
+                guard let name = idStrings[nameId] else { return nil }
+                var attrs: [(String, String)] = []
+                for _ in 0 ..< attrCount {
+                    guard pos + 2 <= output.count,
+                          let k = idStrings[output[pos]],
+                          let v = idStrings[output[pos + 1]] else { return nil }
+                    attrs.append((k, v))
+                    pos += 2
+                }
+                guard pos < output.count else { return nil }
+                let childCount = Int(output[pos]); pos += 1
+                let node = AndroidXMLElement(name: name, attributes: attrs)
+                for _ in 0 ..< childCount {
+                    guard let sub = decode() else { return nil }
+                    node.children.append(sub)
+                }
+                return node
+            }
+            guard let mergedTree = decode() else { return false }
+            parent.attributes = mergedTree.attributes
+            parent.children = mergedTree.children
+            return true
+        }
     }
 
     private static func mergeChild(
