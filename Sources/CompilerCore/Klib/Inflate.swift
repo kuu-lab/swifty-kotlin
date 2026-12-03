@@ -266,41 +266,45 @@ package enum Inflater {
         }
         let codeLengthTable = try HuffmanTable(codeLengths: codeLengthLengths)
 
-        var lengths = [Int](repeating: 0, count: literalCount + distanceCount)
-        var i = 0
-        while i < lengths.count {
+        let totalCount = literalCount + distanceCount
+        var lengths: [Int] = []
+        lengths.reserveCapacity(totalCount)
+        while lengths.count < totalCount {
             let symbol = try codeLengthTable.decode(reader: &reader)
+            let extraBits: Int
             switch symbol {
-            case 0 ... 15:
-                lengths[i] = symbol
-                i += 1
             case 16:
-                guard i > 0 else {
-                    throw KlibFormatError.corruptDeflateStream("repeat with no previous length")
-                }
-                let previous = lengths[i - 1]
-                let repeatCount = try reader.bits(2) + 3
-                guard i + repeatCount <= lengths.count else {
-                    throw KlibFormatError.corruptDeflateStream("code length repeat overflows table")
-                }
-                for _ in 0 ..< repeatCount {
-                    lengths[i] = previous
-                    i += 1
-                }
+                extraBits = try reader.bits(2)
             case 17:
-                let repeatCount = try reader.bits(3) + 3
-                guard i + repeatCount <= lengths.count else {
-                    throw KlibFormatError.corruptDeflateStream("zero repeat overflows table")
-                }
-                i += repeatCount
+                extraBits = try reader.bits(3)
             case 18:
-                let repeatCount = try reader.bits(7) + 11
-                guard i + repeatCount <= lengths.count else {
-                    throw KlibFormatError.corruptDeflateStream("zero repeat overflows table")
-                }
-                i += repeatCount
+                extraBits = try reader.bits(7)
             default:
-                throw KlibFormatError.corruptDeflateStream("invalid code-length symbol \(symbol)")
+                extraBits = 0
+            }
+            guard let expansion = LeanParser.klibDynamicCodeLengthExpansion(
+                targetCount: totalCount,
+                position: lengths.count,
+                previousLength: lengths.last ?? 0,
+                symbol: symbol,
+                extraBits: extraBits
+            ) else {
+                throw KlibFormatError.unavailableDeflateTable
+            }
+            switch expansion {
+            case .success(let appended):
+                guard !appended.isEmpty, lengths.count + appended.count <= totalCount else {
+                    throw KlibFormatError.unavailableDeflateTable
+                }
+                lengths.append(contentsOf: appended)
+            case .repeatWithNoPreviousLength:
+                throw KlibFormatError.corruptDeflateStream("repeat with no previous length")
+            case .repeatOverflow:
+                throw KlibFormatError.corruptDeflateStream("code length repeat overflows table")
+            case .zeroOverflow:
+                throw KlibFormatError.corruptDeflateStream("zero repeat overflows table")
+            case .invalidSymbol(let invalidSymbol):
+                throw KlibFormatError.corruptDeflateStream("invalid code-length symbol \(invalidSymbol)")
             }
         }
 
