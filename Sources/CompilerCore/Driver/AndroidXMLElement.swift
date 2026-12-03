@@ -109,9 +109,13 @@ package final class AndroidXMLElement {
         static let maximumNestingDepth = 64
 
         let scalars: [Unicode.Scalar]
+        let scalarValues: [UInt32]
         var index = 0
 
-        init(_ scalars: [Unicode.Scalar]) { self.scalars = scalars }
+        init(_ scalars: [Unicode.Scalar]) {
+            self.scalars = scalars
+            scalarValues = scalars.map(\.value)
+        }
 
         mutating func document() throws -> AndroidXMLElement {
             if scalars.first == "\u{FEFF}" { index = 1 }
@@ -197,6 +201,39 @@ package final class AndroidXMLElement {
         }
 
         private mutating func entity() throws -> String {
+            let start = index
+            let decision = scalarValues.withUnsafeBufferPointer { buffer in
+                LeanParser.decodeXMLEntity(buffer, start: start)
+            }
+            guard let decision else {
+                return try legacyEntity()
+            }
+            switch decision {
+            case let .success(scalarValue, next):
+                index = next
+                guard let scalar = Unicode.Scalar(scalarValue) else {
+                    throw fail("unknown entity")
+                }
+                return String(Character(scalar))
+            case let .missingSemicolon(next):
+                index = next
+                throw fail("expected ';'")
+            case let .unknownEntity(next):
+                index = next
+                var body = ""
+                let bodyEnd = min(scalars.count, max(start + 1, next - 1))
+                for scalar in scalars[(start + 1) ..< bodyEnd] {
+                    body.unicodeScalars.append(scalar)
+                }
+                throw fail("unknown entity &\(body);")
+            case .notEntity:
+                throw fail("expected '&'")
+            }
+        }
+
+        /// Kept as the compatibility fallback when the bundled Lean runtime is
+        /// unavailable. The normal path is `LeanParser.decodeXMLEntity` above.
+        private mutating func legacyEntity() throws -> String {
             try expect("&")
             var body = ""
             while index < scalars.count, scalars[index] != ";", body.count < 12 {
