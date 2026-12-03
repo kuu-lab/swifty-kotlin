@@ -89,4 +89,12 @@ struct LambdaBodyPlanLeanTests {
         #expect(block != nil)
         #expect((1...4).contains(block?.action ?? 0))
     }
+
+    @Test("Generated lambda body ranges scan resolves directly through the typed dispatch")
+    func directGeneratedRangesScan() {
+        // empty token stream -> no ranges, single count word
+        let empty = LeanParser.runScan(LambdaBodyRangesInput(words: []))
+        #expect(empty != nil)
+        #expect(empty?.output == [0])
+    }
 }

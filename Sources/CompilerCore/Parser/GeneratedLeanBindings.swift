@@ -703,6 +703,82 @@ extension LambdaBodyPlanBlockInput: LeanWordRequest {
         LambdaBodyPlanBlockResult(action: UInt8(words[start + 0]))
     }
 }
+struct LambdaBodyRangesInput: Equatable {
+    let words: [UInt64]
+}
+struct LambdaBodyRangesResult: Equatable {
+    let output: [UInt64]
+}
+extension LambdaBodyRangesInput: LeanScanRequest {
+    static let key: UInt64 = 6116241429627070565
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaBodyRangesResult {
+        LambdaBodyRangesResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct LambdaDestructuringCloseInput: Equatable {
+    let words: [UInt64]
+}
+struct LambdaDestructuringCloseResult: Equatable {
+    let output: [UInt64]
+}
+extension LambdaDestructuringCloseInput: LeanScanRequest {
+    static let key: UInt64 = 3503495807558582278
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaDestructuringCloseResult {
+        LambdaDestructuringCloseResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct LambdaDestructuringInput: Equatable {
+    let words: [UInt64]
+}
+struct LambdaDestructuringResult: Equatable {
+    let output: [UInt64]
+}
+extension LambdaDestructuringInput: LeanScanRequest {
+    static let key: UInt64 = 18197023041187162046
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaDestructuringResult {
+        LambdaDestructuringResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct LambdaParamSegmentInput: Equatable {
+    let words: [UInt64]
+}
+struct LambdaParamSegmentResult: Equatable {
+    let output: [UInt64]
+}
+extension LambdaParamSegmentInput: LeanScanRequest {
+    static let key: UInt64 = 3418057007006831410
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaParamSegmentResult {
+        LambdaParamSegmentResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
