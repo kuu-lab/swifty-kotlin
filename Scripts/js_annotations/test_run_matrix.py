@@ -139,6 +139,7 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
         run_stdout: str = "ok\n",
         compile_exit: int = 0,
         diagnostics: list[dict[str, str]] | None = None,
+        shard: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env["PATH"] = f"{self.root}{os.pathsep}{env.get('PATH', '')}"
@@ -168,6 +169,8 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
         for expectation in expectation_paths:
             command.extend(["--expectations", str(expectation)])
             command.extend(["--diagnostic-map", str(self.diagnostic_map)])
+        if shard is not None:
+            command.extend(["--shard", shard])
         return subprocess.run(
             command,
             cwd=SCRIPT_DIR.parents[1],
@@ -184,6 +187,21 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
 
     def read_summary(self) -> dict[str, object]:
         return json.loads((self.latest_run() / "summary.json").read_text(encoding="utf-8"))
+
+    def test_shards_partition_fixtures_and_check_all_four_modes(self) -> None:
+        entries = []
+        for case_id in ("alpha", "beta", "gamma", "delta"):
+            expectations = self.write_case(case_id)
+            entries.extend(json.loads(expectations.read_text())["cases"])
+        expectations.write_text(json.dumps({"schemaVersion": 1, "cases": entries}))
+
+        for index, expected in enumerate(({"alpha", "gamma"}, {"beta", "delta"})):
+            result = self.run_matrix(expectations, shard=f"{index}/2")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = self.read_summary()
+            self.assertEqual(report["shard"], {"index": index, "count": 2})
+            self.assertEqual({case["id"] for case in report["caseConsistency"]}, expected)
+            self.assertEqual(report["counts"]["passed"], 8)
 
     def test_full_matrix_uses_one_fresh_artifact_and_records_identity(self) -> None:
         expectations = self.write_case()

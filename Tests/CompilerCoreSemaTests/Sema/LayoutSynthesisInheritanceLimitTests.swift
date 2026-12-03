@@ -272,13 +272,14 @@ struct LayoutSynthesisInheritanceLimitTests {
             for index in classSymbols.indices {
                 let className = interner.intern("N\(index)")
                 let fieldName = interner.intern("f")
-                _ = symbols.define(
+                let field = symbols.define(
                     kind: .field,
                     name: fieldName,
                     fqName: [lib, className, fieldName],
                     declSite: nil,
                     visibility: .public
                 )
+                symbols.setParentSymbol(classSymbols[index], for: field)
             }
         }
     }

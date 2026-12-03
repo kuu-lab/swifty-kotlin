@@ -225,6 +225,22 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
         let exprID: ExprID
     }
 
+    /// Lean-driven scan: same binary-search-then-reverse-scan algorithm,
+    /// fed with `(start, end, id)` triples and the query offset.
+    private func leanInnermostExpr(entries: [Entry], offset: Int) -> ExprID?? {
+        var input: [UInt64] = [UInt64(entries.count)]
+        input.reserveCapacity(2 + 3 * entries.count)
+        for entry in entries {
+            input.append(UInt64(entry.startOffset))
+            input.append(UInt64(entry.endOffset))
+            input.append(UInt64(Int64(entry.exprID.rawValue)))
+        }
+        input.append(UInt64(offset))
+        guard let outcome = LeanParser.innermostExpr(input) else { return nil }
+        guard let raw = outcome else { return .some(nil) }
+        return .some(ExprID(rawValue: Int32(truncatingIfNeeded: raw)))
+    }
+
     private let entriesByFile: [FileID: [Entry]]
 
     fileprivate init(entriesByFile: [FileID: [Entry]]) {
@@ -237,6 +253,12 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
     fileprivate func innermostExpr(at offset: Int, in fileID: FileID) -> ExprID? {
         guard let entries = entriesByFile[fileID], !entries.isEmpty else {
             return nil
+        }
+
+        if entries.count <= 4096,
+           let leanResult = leanInnermostExpr(entries: entries, offset: offset)
+        {
+            return leanResult
         }
 
         var low = 0

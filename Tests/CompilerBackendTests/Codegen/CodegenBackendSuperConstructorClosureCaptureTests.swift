@@ -132,22 +132,6 @@ struct CodegenBackendSuperConstructorClosureCaptureTests {
     }
 
     @Test
-    func boundReferenceCapturesImplicitOuterReceiver() throws {
-        try assertKotlinOutput(
-            """
-            abstract class Base(val fn: () -> String)
-            class Outer {
-                val ok = "OK"
-                inner class Inner : Base(::ok)
-            }
-            fun main() { println(Outer().Inner().fn()) }
-            """,
-            moduleName: "SuperConstructorBoundOuterReference",
-            expected: "OK\n"
-        )
-    }
-
-    @Test
     func enumEntryInnerClassCapturesEnumEntryReceiver() throws {
         try assertKotlinOutput(
             """

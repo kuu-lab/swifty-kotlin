@@ -377,7 +377,7 @@ struct JVMInteropNioSourceContractsTests {
         #expect(sema.symbols.symbol(value.classSymbol)?.fqName.map(ctx.interner.resolve) == ["java", "nio", "charset", "Charset"])
         if !library {
             let codec = sema.symbols.allSymbols().filter {
-                sema.symbols.externalLinkName(for: $0.id) == "__kk_string_toByteArray_charset_flat"
+                sema.symbols.externalLinkName(for: $0.id) == "__kk_string_encodeToByteArray_charset_flat"
             }
             try #require(codec.count == 1)
             #expect(sema.symbols.functionSignature(for: codec[0].id)?.parameterTypes == [sema.types.intType])

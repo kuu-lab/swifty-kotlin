@@ -66,7 +66,14 @@ extension BuildASTPhase.ExpressionParser {
     private func parsePostfixSuffixes(_ initialExpr: ExprID, receiverStartIndex: Int) -> ExprID {
         var expr = initialExpr
         while true {
-            if matches(.symbol(.question)),
+            let suffixAction = LeanParser.postfixSuffixAction(
+                current: current()?.kind,
+                next: peek(1)?.kind,
+                third: peek(2)?.kind,
+                diagnostics: diagnostics,
+                range: current()?.range
+            )
+            if suffixAction == .nullableReference,
                let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex)
             {
                 guard let reference = parseCallableReference(
@@ -79,7 +86,7 @@ extension BuildASTPhase.ExpressionParser {
                 expr = reference
                 continue
             }
-            if matches(.symbol(.lessThan)) {
+            if suffixAction == .typeArguments {
                 if let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex) {
                     guard let reference = parseCallableReference(
                         receiver: typeReceiver.expr,
@@ -140,7 +147,7 @@ extension BuildASTPhase.ExpressionParser {
                 index = savedIndex
             }
 
-            if matches(.symbol(.lParen)) {
+            if suffixAction == .call {
                 if case .callableRef = astArena.expr(expr),
                    !astArena.isParenthesized(expr),
                    let lParenRange = current()?.range
@@ -166,7 +173,8 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if let trailingStart = current(),
+            if suffixAction == .trailingLambda || suffixAction == .labeledTrailingLambda,
+               let trailingStart = current(),
                let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr))
             {
                 let trailingRange = astArena.exprRange(trailingLambda) ?? trailingStart.range
@@ -180,14 +188,14 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if matches(.symbol(.lBracket)),
+            if suffixAction == .indexedAccess,
                let indexedExpr = tryParseIndexedAccess(receiver: expr)
             {
                 expr = indexedExpr
                 continue
             }
 
-            if matches(.symbol(.plusPlus)) || matches(.symbol(.minusMinus)) {
+            if suffixAction == .incrementDecrement {
                 guard let mutation = tryParseIncrementDecrement(operand: expr) else {
                     break
                 }
@@ -195,14 +203,14 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if matches(.symbol(.bangBang)) {
+            if suffixAction == .nullAssert {
                 guard let bangBang = consume() else { break }
                 let range = mergeRanges(astArena.exprRange(expr), bangBang.range, fallback: bangBang.range)
                 expr = astArena.appendExpr(.nullAssert(expr: expr, range: range))
                 continue
             }
 
-            if matches(.symbol(.doubleColon)) {
+            if suffixAction == .callableReference {
                 guard let reference = parseCallableReference(receiver: expr) else {
                     break
                 }
@@ -210,8 +218,8 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            let isSafeDot = matches(.symbol(.questionDot))
-            let isDot = isSafeDot || matches(.symbol(.dot))
+            let isSafeDot = suffixAction == .safeMemberAccess
+            let isDot = isSafeDot || suffixAction == .memberAccess
             guard isDot else {
                 break
             }
@@ -335,75 +343,92 @@ extension BuildASTPhase.ExpressionParser {
     private func tryParseIndexedAccess(receiver: ExprID) -> ExprID? {
         guard let open = consume() else { return nil }
         var indices: [ExprID] = []
-        if !matches(.symbol(.rBracket)) {
-            while true {
-                guard let indexExpr = parseExpression(minPrecedence: 0) else { break }
-                indices.append(indexExpr)
-                if matches(.symbol(.comma)) {
-                    _ = consume()
-                    continue
+        var stage = LeanIndexedAccessStage.start
+        var parseSucceeded = false
+        var close: Token?
+
+        while stage != .done {
+            guard let (action, nextStage) = LeanParser.indexedAccessStep(
+                stage: stage,
+                atClose: matches(.symbol(.rBracket)),
+                atComma: matches(.symbol(.comma)),
+                parseSucceeded: parseSucceeded,
+                hasIndices: !indices.isEmpty,
+                diagnostics: diagnostics,
+                range: current()?.range ?? open.range
+            ) else { return nil }
+            stage = nextStage
+            switch action {
+            case .parseExpression:
+                if let indexExpr = parseExpression(minPrecedence: 0) {
+                    indices.append(indexExpr)
+                    parseSucceeded = true
+                } else {
+                    parseSucceeded = false
                 }
-                break
+            case .consumeComma:
+                _ = consume()
+                parseSucceeded = false
+            case .finish:
+                close = consumeIf(.symbol(.rBracket))
+            case .accept:
+                let fallbackEnd = close?.range.end ?? open.range.end
+                let fallbackRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
+                let range = mergeRanges(astArena.exprRange(receiver), close?.range ?? fallbackRange, fallback: open.range)
+                return astArena.appendExpr(.indexedAccess(receiver: receiver, indices: indices, range: range))
+            case .reject, .invalid:
+                return nil
             }
         }
-        let close = consumeIf(.symbol(.rBracket))
-        guard !indices.isEmpty else { return nil }
-        let fallbackEnd = close?.range.end ?? open.range.end
-        let fallbackRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
-        let range = mergeRanges(astArena.exprRange(receiver), close?.range ?? fallbackRange, fallback: open.range)
-        return astArena.appendExpr(.indexedAccess(receiver: receiver, indices: indices, range: range))
+        return nil
     }
 
     func parseCallArguments(implicitLambdaLabel: InternedString? = nil) -> [CallArgument] {
+        guard LeanParser.callArgumentListAction(current(), diagnostics: diagnostics) == .parseArgument else {
+            return []
+        }
         var args: [CallArgument] = []
-        if !matches(.symbol(.rParen)) {
-            while true {
-                let argumentStart = index
-                let diagnosticsBefore = diagnostics?.diagnostics.count ?? 0
-                var missingArgument = false
-                if let argument = parseCallArgument(implicitLambdaLabel: implicitLambdaLabel) {
-                    args.append(argument)
-                } else if matches(.symbol(.comma)) || index > argumentStart {
-                    if (diagnostics?.diagnostics.count ?? 0) == diagnosticsBefore {
-                        diagnostics?.error(
-                            "KSWIFTK-PARSE-0022",
-                            "Expected an argument.",
-                            range: current()?.range
-                        )
-                    }
-                    missingArgument = true
-                }
-                if matches(.symbol(.comma)) {
-                    _ = consume()
-                    continue
-                }
-                if !missingArgument,
-                   let unexpected = current(), unexpected.kind != .symbol(.rParen)
-                {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0015",
-                        "Expected ',' or ')' after call argument.",
-                        range: unexpected.range
-                    )
-                }
+        while true {
+            let argumentStart = index
+            let diagnosticsBefore = diagnostics?.diagnostics.count ?? 0
+            let argument = parseCallArgument(implicitLambdaLabel: implicitLambdaLabel)
+            if let argument { args.append(argument) }
+            let next = current()
+            let action = LeanParser.callArgumentListAction(
+                next, parsed: argument != nil, advanced: index > argumentStart,
+                diagnosed: argument == nil && (diagnostics?.diagnostics.count ?? 0) != diagnosticsBefore,
+                diagnostics: diagnostics
+            )
+            switch action {
+            case .reportEmptyAndContinue, .reportEmptyAndStop:
+                diagnostics?.error("KSWIFTK-PARSE-0022", "Expected an argument.", range: next?.range)
+                if action == .reportEmptyAndStop { return args }
+            case .reportSeparator:
+                diagnostics?.error("KSWIFTK-PARSE-0015", "Expected ',' or ')' after call argument.", range: next?.range)
+                return args
+            case .stop, .parseArgument:
+                return args
+            case .consumeComma:
                 break
             }
+            _ = consume()
         }
-        return args
     }
 
     func consumeCallArgumentsClose(open: Token) -> Token? {
-        if let close = consumeIf(.symbol(.rParen)) {
-            return close
-        }
-        if current() == nil {
+        switch LeanParser.callArgumentsCloseAction(current(), diagnostics: diagnostics) {
+        case .consumeOne:
+            return consume()
+        case .reportAtOpeningParen:
             diagnostics?.error(
                 "KSWIFTK-PARSE-0015",
                 "Expected ',' or ')' after call argument.",
                 range: open.range
             )
+            return nil
+        case .retain:
+            return nil
         }
-        return nil
     }
 
     func parseCallArgument(implicitLambdaLabel: InternedString? = nil) -> CallArgument? {
@@ -418,33 +443,30 @@ extension BuildASTPhase.ExpressionParser {
         index = prefix.expressionStart
 
         let expr: ExprID?
-        if matches(.symbol(.lBrace)) {
-            let lambdaStart = index
-            if let lambda = parseLambdaLiteral(label: implicitLambdaLabel) {
-                expr = parseInfixOperators(
-                    lhs: parsePostfixSuffixes(lambda, receiverStartIndex: lambdaStart),
-                    minPrecedence: 0
-                )
-            } else {
-                expr = nil
-            }
-        } else if matches(.symbol(.lParen)) {
-            let savedIndex = index
+        let expressionStart = index
+        func finishLambda(_ lambda: ExprID) -> ExprID {
+            parseInfixOperators(
+                lhs: parsePostfixSuffixes(lambda, receiverStartIndex: expressionStart),
+                minPrecedence: 0
+            )
+        }
+
+        switch LeanParser.callArgumentExpressionStart(current(), next: peek(1), diagnostics: diagnostics) {
+        case .lambda:
+            expr = parseLambdaLiteral(label: implicitLambdaLabel).map(finishLambda)
+        case .parenthesizedLambda:
             _ = consume()
-            if matches(.symbol(.lBrace)),
-               let lambdaExpr = parseLambdaLiteral(label: implicitLambdaLabel),
-               matches(.symbol(.rParen))
-            {
-                _ = consume()
-                expr = parseInfixOperators(
-                    lhs: parsePostfixSuffixes(lambdaExpr, receiverStartIndex: savedIndex),
-                    minPrecedence: 0
-                )
-            } else {
-                index = savedIndex
+            let lambda = parseLambdaLiteral(label: implicitLambdaLabel)
+            if let fallback = LeanParser.parenthesizedLambdaFallback(
+                current(), start: expressionStart, parsed: lambda != nil, diagnostics: diagnostics
+            ) {
+                index = fallback
                 expr = parseExpression(minPrecedence: 0)
+            } else {
+                _ = consume()
+                expr = lambda.map(finishLambda)
             }
-        } else {
+        case .expression:
             expr = parseExpression(minPrecedence: 0)
         }
         guard let expr else {
@@ -454,15 +476,7 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func isPostfixSuffixStart(_ kind: TokenKind) -> Bool {
-        switch kind {
-        case .symbol(.lParen), .symbol(.lBrace), .symbol(.lBracket),
-             .symbol(.plusPlus), .symbol(.minusMinus), .symbol(.bangBang),
-             .symbol(.doubleColon), .symbol(.dot), .symbol(.questionDot),
-             .symbol(.lessThan):
-            true
-        default:
-            false
-        }
+        LeanParser.postfixSuffixStart(kind)
     }
 
     /// In Kotlin a `name@` label is a unary prefix on the whole postfix-unary
@@ -470,23 +484,9 @@ extension BuildASTPhase.ExpressionParser {
     /// lambda literal. `return@foo` inside such a lambda resolves to a label
     /// that does not denote a function (kotlinc rejects it).
     func labeledLambdaBindsToPostfixExpression() -> Bool {
-        var depth = 0
-        var scan = index
-        while scan < tokens.endIndex {
-            switch tokens[scan].kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                let next = scan + 1
-                return next < tokens.endIndex && isPostfixSuffixStart(tokens[next].kind)
-            }
-            scan += 1
-        }
-        return false
+        LeanParser.labeledLambdaBindsToPostfixExpression(
+            tokens: Array(tokens[index...]),
+            diagnostics: diagnostics
+        )
     }
 }

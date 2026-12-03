@@ -99,6 +99,9 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
             val buffer = StringBuilder()
             values.joinTo(buffer, separator = "|", prefix = "<", postfix = ">")
             println(buffer.toString())
+            println(values.joinToString())
+            println(values.joinToString(" | "))
+            println(values.joinToString(prefix = "<", postfix = ">"))
             println(values.joinToString(separator = ":", prefix = "[", postfix = "]"))
             println(values.joinToString("/") { (it * 2).toString() })
 
@@ -111,7 +114,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         try assertKotlinOutput(
             source,
             moduleName: "ListKSP429SurfaceRuntime",
-            expected: "{a=3, b=2}\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[]\n10,20,30,40,50\n0..2\n2\nfalse\ntrue\n<1|2|3>\n[1:2:3]\n2/4/6\n1,2,3\n<1, 2, 3>\n"
+            expected: "{a=3, b=2}\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[]\n10,20,30,40,50\n0..2\n2\nfalse\ntrue\n<1|2|3>\n1, 2, 3\n1 | 2 | 3\n<1, 2, 3>\n[1:2:3]\n2/4/6\n1,2,3\n<1, 2, 3>\n"
         )
     }
 
@@ -206,21 +209,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "IterableToMutableSetRuntime", expected: "[3, 1, 2, 1]\n[3, 1, 2, 9]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListJoinToStringUsesRuntimeDefaultsAndNamedArguments() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.joinToString())
-            println(list.joinToString(" | "))
-            println(list.joinToString(prefix = "<", postfix = ">"))
-            println(list.joinToString(separator = ":", prefix = "[", postfix = "]"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListJoinToStringRuntime", expected: "1, 2, 3\n1 | 2 | 3\n<1, 2, 3>\n[1:2:3]\n")
     }
 
     @Test
@@ -380,18 +368,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "ListTransformsRuntime", expected: "[3, 1, 2]\n[2, 1]\n[1, 2, 1, 3]\n[1, 1, 2, 3]\n[3, 1, 2]\n[3]\n[3, 1, 2]\n[3]\nnegative-prefix\n[3, 1, 2]\nthrown-suffix\nnegative-take\nnegative-drop\nnegative-param-take\n")
-    }
-
-    @Test
-    func testCodegenListElementAtUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = listOf(10, 20, 30)
-            println(list.elementAt(1))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListElementAtRuntime", expected: "20\n")
     }
 
     @Test

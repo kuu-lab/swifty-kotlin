@@ -14,6 +14,19 @@ enum ConstraintKind {
     case supertype
 }
 
+extension ConstraintKind {
+    func isSatisfied(left: TypeID, right: TypeID, typeSystem: TypeSystem) -> Bool {
+        switch self {
+        case .subtype:
+            typeSystem.isSubtype(left, right)
+        case .equal:
+            typeSystem.isSubtype(left, right) && typeSystem.isSubtype(right, left)
+        case .supertype:
+            typeSystem.isSubtype(right, left)
+        }
+    }
+}
+
 struct Constraint {
     let kind: ConstraintKind
     let left: TypeID
@@ -288,8 +301,7 @@ final class ConstraintSolver {
                     message: "Type inference left unresolved variables while checking constraints."
                 )
             }
-            let ok = isConstraintSatisfied(
-                kind: constraint.kind,
+            let ok = constraint.kind.isSatisfied(
                 left: left,
                 right: right,
                 typeSystem: typeSystem
@@ -326,22 +338,6 @@ final class ConstraintSolver {
         }
     }
 
-    private func isConstraintSatisfied(
-        kind: ConstraintKind,
-        left: TypeID,
-        right: TypeID,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        switch kind {
-        case .subtype:
-            typeSystem.isSubtype(left, right)
-        case .equal:
-            typeSystem.isSubtype(left, right) && typeSystem.isSubtype(right, left)
-        case .supertype:
-            typeSystem.isSubtype(right, left)
-        }
-    }
-
     private func resolve(_ operand: ConstraintOperand, substitution: [TypeVarID: TypeID]) -> TypeID? {
         switch operand {
         case let .type(type):
@@ -362,11 +358,15 @@ final class ConstraintSolver {
         to array: inout [TypeID],
         typeSystem: TypeSystem
     ) {
-        guard !array.contains(where: { typeSystem.isSubtype(value, $0) }) else {
-            return
-        }
-        array.removeAll { typeSystem.isSubtype($0, value) }
-        appendUnique(value, to: &array)
+        let valueIsSubtypeOf = array.map { typeSystem.isSubtype(value, $0) }
+        let isSubtypeOfValue = array.map { typeSystem.isSubtype($0, value) }
+        let planned = LeanConstraintBoundPlanner.insert(
+            bounds: array.map { UInt64(bitPattern: Int64($0.rawValue)) },
+            value: UInt64(bitPattern: Int64(value.rawValue)),
+            valueIsSubtypeOf: valueIsSubtypeOf,
+            isSubtypeOfValue: isSubtypeOfValue
+        )
+        array = planned.map { TypeID(rawValue: Int32(bitPattern: UInt32(truncatingIfNeeded: $0))) }
     }
 
     private func firstRelevantBlameRange(

@@ -187,11 +187,15 @@ final class JVMMethodEmitter {
             name: try pool.utf8(function.reference.name), descriptor: try pool.utf8(function.reference.descriptor),
             access: sanitizeVarargs((function.access ?? (function.isPrivate ? 0x000A : 0x0009)) | (function.typeParameters.contains(where: \.isReified) || function.isHiddenByDeprecation ? 0x1000 : 0) | (function.isSynchronized ? 0x0020 : 0)), code: code, stack: UInt16(maxStack),
             locals: UInt16(function.locals.last.map { $0.slot + $0.type.width } ?? 0), frames: frames,
-            exceptions: try function.handlers.compactMap { h in
-                guard let start = assembler.labels[h.start], let end = assembler.labels[h.end], let handler = assembler.labels[h.handler], start <= end else { throw JVMEmissionError.limit("Invalid JVM exception range.") }
-                if start == end { return nil }
-                return (UInt16(start), UInt16(end), UInt16(handler), try h.type.map(pool.classInfo) ?? 0)
-            }, signature: function.genericSignature
+            exceptions: try { () throws -> [(UInt16, UInt16, UInt16, UInt16)] in
+                let planned = LeanExceptionGuardPlanner.planTable(function.handlers.map {
+                    (assembler.labels[$0.start], assembler.labels[$0.end], assembler.labels[$0.handler])
+                })
+                guard case let .entries(entries) = planned else { throw JVMEmissionError.limit("Invalid JVM exception range.") }
+                return try entries.map { entry in
+                    (UInt16(entry.start), UInt16(entry.end), UInt16(entry.handler), try function.handlers[entry.sourceIndex].type.map(pool.classInfo) ?? 0)
+                }
+            }(), signature: function.genericSignature
         )
     }
     func inlineSuspendResult(key: String, physicalKey: String, result: JVMValue) throws {
@@ -275,7 +279,7 @@ final class JVMMethodEmitter {
                 let target = ref.suspendABI
                 let masks = ref.suspendDefaultMasks == 0 ? 0 : ref.suspendDefaultMasks + 1
                 let inputs = Array(arguments.dropLast(masks)) + [continuation] + (masks == 0 ? [] : Array(arguments.suffix(masks)))
-                maxStack = max(maxStack, inputs.reduce(2) { $0 + $1.type.width })
+                maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: 2, widths: inputs.map(\.type.width)))
                 for argument in inputs { load(argument) }
                 try inlineSuspendMarker(0)
                 assembler.code.u1(0xB8); assembler.code.u2(try pool.member(target.ownerIsInterface ? 11 : 10, owner: target.owner ?? owner, name: target.name, descriptor: target.descriptor))
@@ -284,14 +288,14 @@ final class JVMMethodEmitter {
                 else { assembler.code.u1(0x57) }
                 return
             }
-            maxStack = max(maxStack, arguments.reduce(0, { $0 + $1.type.width }))
+            maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: 0, widths: arguments.map(\.type.width)))
             for argument in arguments { load(argument) }
             assembler.code.u1(0xB8)
             assembler.code.u2(try pool.member(ref.ownerIsInterface ? 11 : 10, owner: ref.owner ?? owner, name: ref.name, descriptor: ref.descriptor))
             if let result { try conversion(ref.result, result.type); store(result) }
             else if ref.result != .unit { assembler.code.u1(ref.result.width == 2 ? 0x58 : 0x57) }
         case let .invokeDynamic(name, descriptor, captures, samDescriptor, implementation, instantiatedDescriptor, result):
-            maxStack = max(maxStack, max(1, captures.reduce(0) { $0 + $1.type.width }))
+            maxStack = max(maxStack, max(1, LeanMaxStackPlanner.requirement(base: 0, widths: captures.map(\.type.width))))
             for capture in captures { load(capture) }
             let index = try pool.invokeDynamic(
                 name: name,
@@ -330,7 +334,7 @@ final class JVMMethodEmitter {
         case let .foreignCall(method, receiver, arguments, result):
             if let continuation = function.inlineContinuation, method.isSuspend {
                 let target = method.suspendABI
-                maxStack = max(maxStack, arguments.reduce(receiver == nil ? 3 : 4) { $0 + $1.type.width })
+                maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: receiver == nil ? 3 : 4, widths: arguments.map(\.type.width)))
                 if let receiver { load(receiver) }
                 for argument in arguments { load(argument) }; load(continuation)
                 try inlineSuspendMarker(0)
@@ -347,10 +351,10 @@ final class JVMMethodEmitter {
                 for argument in arguments { load(argument) }
                 assembler.code.u1(0xB7); assembler.code.u2(try pool.member(10, owner: method.owner, name: method.name, descriptor: method.descriptor))
                 store(receiver)
-                maxStack = max(maxStack, 2 + arguments.reduce(0, { $0 + $1.type.width }))
+                maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: 2, widths: arguments.map(\.type.width)))
                 return
             }
-            maxStack = max(maxStack, arguments.reduce(method.isStatic ? 0 : 1, { $0 + $1.type.width }))
+            maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: method.isStatic ? 0 : 1, widths: arguments.map(\.type.width)))
             if let receiver { load(receiver) }
             for argument in arguments { load(argument) }
             assembler.code.u1(method.isConstructor || method.isSpecial ? 0xB7 : (method.isStatic ? 0xB8 : (method.isInterface ? 0xB9 : 0xB6)))

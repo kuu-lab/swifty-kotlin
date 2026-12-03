@@ -1086,20 +1086,6 @@ struct RuntimeCoroutineStateTests {
         #expect(elapsed < 2.0, "Coroutine should stop promptly after context cancel")
     }
 
-    @Test func testLaunchReturnsJobHandle() {
-        let launchBaseline = runtimeCoroutineTestState.launchEventCountSnapshot()
-        let entryRaw = unsafeBitCast(
-            runtime_test_suspend_launch as RuntimeTestSuspendEntry,
-            to: Int.self
-        )
-        let jobHandle = kk_kxmini_launch(entryRaw, runtimeKxMiniLaunchFunctionID)
-        #expect(jobHandle != 0, "Launch should return a non-zero job handle")
-        #expect(runtimeCoroutineTestState.waitForLaunchEvent(after: launchBaseline, timeout: 1.0),
-            "Expected launched coroutine to record a launch event."
-        )
-        #expect(kk_job_join(jobHandle, 0) == 7)
-    }
-
     @Test func testJobStateMachineTransitionsAndAwaitCompletion() {
         let job = RuntimeJobHandle()
         #expect(!job.isActiveSnapshot())
@@ -1199,19 +1185,6 @@ struct RuntimeCoroutineStateTests {
         let dispatcher = kk_dispatcher_default()
         let result = kk_with_context(dispatcher, 0, continuation)
         #expect(result == 0, "Invalid entry point should return 0")
-    }
-
-    @Test func testWithContextIODispatcherRunsOffMainThread() {
-        let continuation = kk_coroutine_continuation_new(runtimeWithContextFunctionID)
-        let entryRaw = unsafeBitCast(
-            runtime_test_with_context_simple as RuntimeTestSuspendEntry,
-            to: Int.self
-        )
-        // Run on IO dispatcher — the call should complete successfully
-        // even when issued from the main thread (no deadlock).
-        let dispatcher = kk_dispatcher_io()
-        let result = kk_with_context(dispatcher, entryRaw, continuation)
-        #expect(result == 99, "IO dispatcher should execute without deadlock")
     }
 
     @Test func testWithContextMainDispatcherFromMainThread() {

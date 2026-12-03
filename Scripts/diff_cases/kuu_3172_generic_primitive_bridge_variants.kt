@@ -11,7 +11,7 @@ class Data(val s: String)
 
 fun box(): String {
     try {
-        (DLong() as Base<Data>).foo(Data("a"))
+        (DLong() as LongB<Data>).foo(Data("a"))
         return "FAIL-long"
     } catch (e: ClassCastException) {}
     try {

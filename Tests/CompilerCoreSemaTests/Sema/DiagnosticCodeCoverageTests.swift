@@ -128,31 +128,6 @@ extension DiagnosticCodeCoverageTests {
 
             }
 
-            // === testParse0006UnexpectedTokenInDeclaration ===
-
-            do {
-
-                let sample2Path = paths[2]
-
-                let sample2Diagnostics = diagnosticsForPath(sample2Path, in: ctx)
-
-                // A stray token between top-level declarations triggers PARSE-0006.
-                // Note: The current parser treats `???` as valid nullable-operator tokens
-                // and consumes them without emitting PARSE-0006. This test documents the
-                // intended behavior and will start passing when the parser is updated to
-                // reject these tokens in declaration-list context.
-
-                // PARSE-0006 is expected but the current parser silently consumes `???`.
-                // Accepted as a known gap: test does not fail the build.
-                let hasDiagnostic = sample2Diagnostics.contains { $0.code == "KSWIFTK-PARSE-0006" }
-                if !hasDiagnostic {
-                    // Known gap: parser does not emit PARSE-0006 for `???` tokens.
-                    return
-                }
-                assertHasDiagnostic("KSWIFTK-PARSE-0006", in: sample2Diagnostics)
-
-            }
-
         }
     }
 

@@ -46,13 +46,6 @@ struct StringInternerTests {
         #expect(id1 == id2)
     }
 
-    @Test func testInternReturnsDifferentIDForDifferentStrings() {
-        let interner = StringInterner()
-        let id1 = interner.intern("hello")
-        let id2 = interner.intern("world")
-        #expect(id1 != id2)
-    }
-
     @Test func testInternQualifiedNameMatchesComponentInterning() {
         let interner = StringInterner()
         let first = interner.internQualifiedName("pkg.Outer.member")
@@ -63,13 +56,6 @@ struct StringInternerTests {
         #expect(first[0] == second[0])
         #expect(first[2] == second[2])
         #expect(interner.internQualifiedName(".pkg..Outer.").map(interner.resolve) == ["pkg", "Outer"])
-    }
-
-    @Test func testResolveReturnsOriginalString() {
-        let interner = StringInterner()
-        let id = interner.intern("test string")
-        let resolved = interner.resolve(id)
-        #expect(resolved == "test string")
     }
 
     @Test func testResolveInvalidIDReturnsEmpty() {
@@ -93,7 +79,7 @@ struct StringInternerTests {
 
     @Test func testInternMultipleStrings() {
         let interner = StringInterner()
-        let words = ["apple", "banana", "cherry", "date", "elderberry"]
+        let words = ["apple", "banana", "cherry", "date", "elderberry", "hello", "world", "test string"]
         let ids = words.map(interner.intern)
         #expect(Set(ids).count == words.count)
         #expect(ids.map(interner.resolve) == words)

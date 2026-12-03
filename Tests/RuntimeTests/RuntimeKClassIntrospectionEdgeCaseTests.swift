@@ -101,13 +101,6 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
         #expect(a != b, "Different typeTokens must produce different KClass handles")
     }
 
-    @Test
-    func testSameHandleEquality() {
-        let token = 4004
-        let kclass = __kk_kclass_create(token, 0)
-        #expect(kclass == kclass, "A KClass handle must equal itself")
-    }
-
     // MARK: - Generic class type-argument erasure
 
     @Test

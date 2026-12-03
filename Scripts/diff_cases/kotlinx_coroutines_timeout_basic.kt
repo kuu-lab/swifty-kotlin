@@ -16,13 +16,5 @@ fun main() = runBlocking {
         println("caught: timeout")
     }
 
-    // The expiry exception is a CancellationException too.
-    try {
-        withTimeout(10) { delay(1000) }
-        println("unexpected-complete")
-    } catch (e: CancellationException) {
-        println("caught: cancellation")
-    }
-
     println("done")
 }

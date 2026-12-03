@@ -48,7 +48,7 @@ struct CovariantPairLUBTests {
         try withTemporaryFile(contents: declarations + "\n" + probe) { path in
             let context = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(context)
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+            #expect(context.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0469"])
         }
     }
 }

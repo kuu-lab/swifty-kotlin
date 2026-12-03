@@ -22,7 +22,7 @@ struct JVMJDKClasspath {
         // import java.math itself.
         var packages: Set<String> = ["java/lang", "java/math"]
         var recursivePackages: Set<String> = []
-        var requiredLazyClassNames: Set<String> = []
+        var requiredLazyClassNames: Set<String> = ["java/net/URL"]
         for file in ctx.sourceManager.fileIDs()
         where ctx.sourceManager.origin(of: file) == .user
             && !ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/")
@@ -51,7 +51,7 @@ struct JVMJDKClasspath {
 
         var patterns = packages.sorted().map { "glob:**/\($0)/*.class" }
             + recursivePackages.sorted().map { "glob:**/\($0)/**/*.class" }
-        patterns += ["glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class"]
+        patterns += ["glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class", "glob:**/java/net/URL.class"]
         let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: patterns) {
             if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: patterns) {
                 return classFiles

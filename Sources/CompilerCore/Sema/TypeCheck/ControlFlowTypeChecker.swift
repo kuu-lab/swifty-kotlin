@@ -784,13 +784,15 @@ final class ControlFlowTypeChecker {
         _ exitStates: [LocalBindings],
         into locals: inout LocalBindings
     ) {
+        // Unreachable exits never enter `exitStates`; with no reachable exit
+        // at all there is nothing to merge, matching the vacuous case.
         guard !exitStates.isEmpty else { return }
         for (name, local) in locals where !local.isInitialized {
-            let initializedOnEveryExit = exitStates.allSatisfy { state in
+            let exitEvidence = exitStates.map { state in
                 guard let exitLocal = state[name], exitLocal.symbol == local.symbol else { return false }
                 return exitLocal.isInitialized
             }
-            if initializedOnEveryExit {
+            if LeanLoopExitInitializationPlanner.confirmed(exitEvidence: exitEvidence) {
                 locals[name] = (local.type, local.symbol, local.isMutable, true)
             }
         }

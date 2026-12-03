@@ -165,6 +165,9 @@ struct FlowSemaTests {
         """,
         """
         package sample12
+        import kotlinx.coroutines.flow.fold
+        import kotlinx.coroutines.flow.reduce
+
         fun main() {
             runBlocking {
                 val source = flow { emit(1); emit(2) }

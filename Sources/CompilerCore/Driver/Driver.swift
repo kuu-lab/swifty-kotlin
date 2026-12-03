@@ -180,9 +180,9 @@ public final class CompilerDriver {
     }
 
     /// Returns `true` when the rest of the pipeline can be skipped.
-    private func prepareIncrementalPipeline(ctx: CompilationContext) -> Bool {
-        guard let cache = ctx.incrementalCache else { return false }
-        return PhaseTimer.measureSubPhase("incremental-prepare", timer: ctx.phaseTimer) {
+    private func prepareIncrementalPipeline(ctx: CompilationContext, cache: IncrementalCompilationCache) -> Bool {
+        PhaseTimer.measureSubPhase("incremental-prepare", timer: ctx.phaseTimer) {
+            cache.loadPreviousState()
             let allPaths = ctx.sourceManager.fileIDs().map { ctx.sourceManager.path(of: $0) }
             cache.computeCurrentFingerprints(for: allPaths, sourceManager: ctx.sourceManager)
 
@@ -247,7 +247,6 @@ public final class CompilerDriver {
             options: options, generatedTestRun: generatedTestRun
         )
         if incrementalEnabled, let cache = resolveIncrementalCache(options: options) {
-            cache.loadPreviousState()
             context.installIncrementalCache(cache)
         }
 
@@ -272,10 +271,10 @@ public final class CompilerDriver {
                 if phase is LoadSourcesPhase {
                     try phase.run(ctx)
                     if ctx.diagnostics.hasError { break }
-                    if incrementalEnabled {
-                        if prepareIncrementalPipeline(ctx: ctx) {
-                            return
-                        }
+                    if incrementalEnabled, let cache = ctx.incrementalCache,
+                       cache.withCacheLock({ prepareIncrementalPipeline(ctx: ctx, cache: cache) }) == true
+                    {
+                        return
                     }
                     continue
                 }
@@ -344,6 +343,10 @@ public final class CompilerDriver {
            let cache = ctx.incrementalCache {
             let line = cache.incrementalStatsSummary() + "\n"
             FileHandle.standardError.write(Data(line.utf8))
+        }
+
+        if ctx.incrementalOutputRestored || ctx.diagnostics.hasError {
+            ctx.incrementalCache?.pruneManagedNamespaces()
         }
 
         if timePhasesEnabled, let timer = ctx.phaseTimer {

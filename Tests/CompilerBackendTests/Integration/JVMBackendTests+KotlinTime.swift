@@ -4,12 +4,15 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func kotlinTimeDurationSecondsAndMeasureTimeMatchKotlinc() throws {
+    @Test(arguments: [false, true])
+    func kotlinTimeDurationSecondsAndMeasureTimeMatchKotlinc(useOfficialClasspath: Bool) throws {
         try withWorkspace { root in
             try runM11("""
+            import kotlin.time.Duration
             import kotlin.time.Duration.Companion.seconds
             import kotlin.time.measureTime
+
+            fun nullableSign(duration: Duration?): Boolean? = duration?.isNegative()
 
             fun main() {
                 println(3.seconds.inWholeMilliseconds)
@@ -24,8 +27,12 @@ extension JVMBackendTests {
                 }
                 println(elapsed.isNegative())
                 println(elapsed.inWholeNanoseconds >= 0L)
+                println((-3).seconds.isNegative())
+                println(nullableSign((-3).seconds))
+                println(nullableSign(null))
             }
-            """, expected: "3000\n-3000\n9223372036854775807\n-9223372036854775808\n3\n500\nfalse\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "3000\n-3000\n9223372036854775807\n-9223372036854775808\n3\n500\nfalse\ntrue\ntrue\ntrue\nnull\n",
+            mode: .jvmJar, root: root, useOfficialClasspath: useOfficialClasspath)
         }
     }
 

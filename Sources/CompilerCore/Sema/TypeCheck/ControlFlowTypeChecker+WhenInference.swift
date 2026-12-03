@@ -126,6 +126,71 @@ extension ControlFlowTypeChecker {
             }
         }
 
+        func finishWhen(
+            isExhaustive: Bool, branchTypes: [TypeID], allBranchLocals: [LocalBindings],
+            locals: inout LocalBindings
+        ) -> TypeID {
+            if isExhaustive {
+                let completingBranchLocals = zip(branchTypes, allBranchLocals)
+                    .filter { type, _ in type != sema.types.nothingType }
+                    .map(\.1)
+                if !completingBranchLocals.isEmpty {
+                    for (name, local) in locals where !local.isInitialized {
+                        let allInit = completingBranchLocals.allSatisfy { branchLocal in
+                            guard let bl = branchLocal[name] else { return false }
+                            return bl.isInitialized && bl.symbol == local.symbol
+                        }
+                        if allInit {
+                            let joinedType = joinedInitializedLocalType(
+                                name: name,
+                                symbol: local.symbol,
+                                from: completingBranchLocals,
+                                fallback: local.type,
+                                sema: sema
+                            )
+                            locals[name] = (joinedType, local.symbol, local.isMutable, true)
+                        }
+                    }
+                }
+            }
+
+            let completingLocals = zip(branchTypes, allBranchLocals)
+                .filter { $0.0 != sema.types.nothingType }.map(\.1)
+            mergeNullableBranchAssignments(
+                completingLocals + (isExhaustive ? [] : [locals]), sema: sema, locals: &locals
+            )
+            if subjectID == nil {
+                locals.memberFlow = joinMemberFlow(
+                    from: completingLocals + (isExhaustive ? [] : [locals]),
+                    base: locals.memberFlow)
+                let flowFactBranches = completingLocals + (isExhaustive ? [] : [locals])
+                locals.joinVariableFacts(from: flowFactBranches)
+            }
+            let contextualizedTypes = contextualizeLongBranchLiterals(
+                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
+                types: branchTypes, ctx: ctx
+            )
+            let inferredType = isExhaustive || !isStatementContext
+                ? sema.types.lub(contextualizedTypes)
+                : sema.types.unitType
+            let type = isExhaustive
+                ? contextualizeBranchJoin(
+                    inferredType,
+                    branchTypes: contextualizedTypes,
+                    expectedType: expectedType,
+                    ctx: ctx
+                )
+                : inferredType
+            adaptCallableReferenceBranches(
+                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
+                branchTypes: contextualizedTypes,
+                resultType: type,
+                ctx: ctx
+            )
+            sema.bindings.bindExprType(id, type: type)
+            return type
+        }
+
         if let subjectID {
             let declaredType = ast.arena.whenSubjectTypeRef(for: id).map {
                 driver.helpers.resolveTypeRef(
@@ -627,58 +692,10 @@ extension ControlFlowTypeChecker {
                 }
             }
 
-            if isExhaustive {
-                let completingBranchLocals = zip(branchTypes, allBranchLocals)
-                    .filter { type, _ in type != sema.types.nothingType }
-                    .map(\.1)
-                if !completingBranchLocals.isEmpty {
-                    for (name, local) in locals where !local.isInitialized {
-                        let allInit = completingBranchLocals.allSatisfy { branchLocal in
-                            guard let bl = branchLocal[name] else { return false }
-                            return bl.isInitialized && bl.symbol == local.symbol
-                        }
-                        if allInit {
-                            let joinedType = joinedInitializedLocalType(
-                                name: name,
-                                symbol: local.symbol,
-                                from: completingBranchLocals,
-                                fallback: local.type,
-                                sema: sema
-                            )
-                            locals[name] = (joinedType, local.symbol, local.isMutable, true)
-                        }
-                    }
-                }
-            }
-
-            let completingLocals = zip(branchTypes, allBranchLocals)
-                .filter { $0.0 != sema.types.nothingType }.map(\.1)
-            mergeNullableBranchAssignments(
-                completingLocals + (isExhaustive ? [] : [locals]), sema: sema, locals: &locals
+            return finishWhen(
+                isExhaustive: isExhaustive, branchTypes: branchTypes,
+                allBranchLocals: allBranchLocals, locals: &locals
             )
-            let contextualizedTypes = contextualizeLongBranchLiterals(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
-                types: branchTypes, ctx: ctx
-            )
-            let inferredType = isExhaustive || !isStatementContext
-                ? sema.types.lub(contextualizedTypes)
-                : sema.types.unitType
-            let type = isExhaustive
-                ? contextualizeBranchJoin(
-                    inferredType,
-                    branchTypes: contextualizedTypes,
-                    expectedType: expectedType,
-                    ctx: ctx
-                )
-                : inferredType
-            adaptCallableReferenceBranches(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
-                branchTypes: contextualizedTypes,
-                resultType: type,
-                ctx: ctx
-            )
-            sema.bindings.bindExprType(id, type: type)
-            return type
         } else {
             var branchTypes: [TypeID] = []
             var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings, index: Int)] = []
@@ -791,63 +808,10 @@ extension ControlFlowTypeChecker {
                 )
             }
 
-            if isExhaustive {
-                let completingBranchLocals = zip(branchTypes, allBranchLocals)
-                    .filter { type, _ in type != sema.types.nothingType }
-                    .map(\.1)
-                if !completingBranchLocals.isEmpty {
-                    for (name, local) in locals where !local.isInitialized {
-                        let allInit = completingBranchLocals.allSatisfy { branchLocal in
-                            guard let bl = branchLocal[name] else { return false }
-                            return bl.isInitialized && bl.symbol == local.symbol
-                        }
-                        if allInit {
-                            let joinedType = joinedInitializedLocalType(
-                                name: name,
-                                symbol: local.symbol,
-                                from: completingBranchLocals,
-                                fallback: local.type,
-                                sema: sema
-                            )
-                            locals[name] = (joinedType, local.symbol, local.isMutable, true)
-                        }
-                    }
-                }
-            }
-
-            let completingLocals = zip(branchTypes, allBranchLocals)
-                .filter { $0.0 != sema.types.nothingType }.map(\.1)
-            mergeNullableBranchAssignments(
-                completingLocals + (isExhaustive ? [] : [locals]), sema: sema, locals: &locals
+            return finishWhen(
+                isExhaustive: isExhaustive, branchTypes: branchTypes,
+                allBranchLocals: allBranchLocals, locals: &locals
             )
-            locals.memberFlow = joinMemberFlow(
-                from: completingLocals + (isExhaustive ? [] : [locals]),
-                base: locals.memberFlow)
-            let flowFactBranches = completingLocals + (isExhaustive ? [] : [locals])
-            locals.joinVariableFacts(from: flowFactBranches)
-            let contextualizedTypes = contextualizeLongBranchLiterals(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
-                types: branchTypes, ctx: ctx
-            )
-            let inferredType = isExhaustive || !isStatementContext
-                ? sema.types.lub(contextualizedTypes)
-                : sema.types.unitType
-            let type = isExhaustive
-                ? contextualizeBranchJoin(
-                    inferredType,
-                    branchTypes: contextualizedTypes,
-                    expectedType: expectedType,
-                    ctx: ctx
-                )
-                : inferredType
-            adaptCallableReferenceBranches(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
-                branchTypes: contextualizedTypes,
-                resultType: type,
-                ctx: ctx
-            )
-            sema.bindings.bindExprType(id, type: type)
-            return type
         }
     }
 }

@@ -315,7 +315,6 @@ struct CLIParserTests {
         ])
 
         #expect(options.runtimeFlags == ["reflection-metadata=all"])
-        #expect(options.runtimeFlags.contains("reflection-metadata=all"))
         #expect(options.includeNonPublicReflectionMetadata)
     }
 

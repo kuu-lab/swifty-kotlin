@@ -87,12 +87,9 @@ struct KIRVerifier {
             ))
         }
 
-        var definedLabels: Set<Int32> = []
         var definedExprs: Set<KIRExprID> = []
         for instruction in function.body {
             switch instruction {
-            case let .label(id):
-                definedLabels.insert(id)
             case let .constValue(result, _),
                  let .binary(_, _, _, result),
                  let .unary(_, _, result),
@@ -118,31 +115,32 @@ struct KIRVerifier {
             )
         }
 
-        var seenLabels: Set<Int32> = []
+        // Merge the ordered label failures into the same diagnostic budget as the
+        // other checks. Only the first budget-sized prefix can contribute.
+        let labelBudget = maxFailuresPerFunction - emitted
+        let labelFailures = LeanKIRLabelVerifier.leanFailureIndices(
+            in: function.body, inlineOnly: function.isInlineOnly, limit: labelBudget
+        ) ?? LeanKIRLabelVerifier.fallbackFailureIndices(
+            in: function.body, inlineOnly: function.isInlineOnly, limit: labelBudget
+        )
+        var labelFailureIndices = labelFailures.makeIterator()
+        var nextLabelFailure = labelFailureIndices.next()
         for (index, instruction) in function.body.enumerated() {
+            let failedLabelCheck = nextLabelFailure == index
+            if failedLabelCheck { nextLabelFailure = labelFailureIndices.next() }
             switch instruction {
-            case let .label(id):
-                if !seenLabels.insert(id).inserted {
-                    report(.duplicateLabel, index, "duplicate label \(id)")
-                }
-            case let .jump(target):
-                // Inline-only lambda bodies may temporarily jump to a loop
-                // label owned by the function that will inline them. The
-                // marker is resolved during inline expansion, so it is not a
-                // same-function label reference at this stage.
-                let isExternalInlineLoopJump = function.isInlineOnly
-                    && KIRExternalLoopJump.label(for: target) != nil
-                if !isExternalInlineLoopJump, !definedLabels.contains(target) {
-                    report(.undefinedJumpTarget, index, "jump to undefined label \(target)")
-                }
+            case let .label(id) where failedLabelCheck:
+                report(.duplicateLabel, index, "duplicate label \(id)")
+            case let .jump(target) where failedLabelCheck:
+                report(.undefinedJumpTarget, index, "jump to undefined label \(target)")
             case let .jumpIfEqual(lhs, rhs, target):
-                if !definedLabels.contains(target) {
+                if failedLabelCheck {
                     report(.undefinedJumpTarget, index, "jumpIfEqual to undefined label \(target)")
                 }
                 checkRead(lhs, index: index, definedExprs: definedExprs, module: module, report: report)
                 checkRead(rhs, index: index, definedExprs: definedExprs, module: module, report: report)
             case let .jumpIfNotNull(value, target):
-                if !definedLabels.contains(target) {
+                if failedLabelCheck {
                     report(.undefinedJumpTarget, index, "jumpIfNotNull to undefined label \(target)")
                 }
                 checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
