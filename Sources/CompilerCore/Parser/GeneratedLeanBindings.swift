@@ -546,6 +546,46 @@ extension LabeledLambdaBindingInput: LeanScanRequest {
         LabeledLambdaBindingResult(binds: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct TypeAliasCyclesInput: Equatable {
+    let words: [UInt64]
+}
+struct TypeAliasCyclesResult: Equatable {
+    let valid: UInt8
+    let cyclic: [UInt64]
+}
+extension TypeAliasCyclesInput: LeanScanRequest {
+    static let key: UInt64 = 13830894723004922954
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TypeAliasCyclesResult {
+        TypeAliasCyclesResult(valid: UInt8(words[start + 0]), cyclic: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct KIRLabelVerificationInput: Equatable {
+    let words: [UInt64]
+}
+struct KIRLabelVerificationResult: Equatable {
+    let valid: UInt8
+    let failures: [UInt64]
+}
+extension KIRLabelVerificationInput: LeanScanRequest {
+    static let key: UInt64 = 11037578596896942424
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KIRLabelVerificationResult {
+        KIRLabelVerificationResult(valid: UInt8(words[start + 0]), failures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
