@@ -269,7 +269,6 @@ package final class MavenDependencyResolver {
         return descriptor
     }
 
-
     private static func runtimeAttributeClass(_ value: String?, expected: [String]) -> UInt64 {
         guard let value else { return 0 }
         guard let index = expected.firstIndex(of: value) else { return UInt64(expected.count + 1) }
@@ -294,7 +293,6 @@ package final class MavenDependencyResolver {
         guard variants.indices.contains(result.position) else { return nil }
         return .some(result.position)
     }
-
 
     static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
         variants.indices.compactMap { index in
