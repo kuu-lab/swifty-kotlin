@@ -190,117 +190,11 @@ extension BuildKIRRegressionTests {
     }
 
     @Test
-    func testNestedLocalFunctionScopeResolution() throws {
+    func testSharedLocalFunctionProgramsCompileToKIR() throws {
         let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Nested local functions should resolve: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!(ctx.diagnostics.hasError), "Unexpected diagnostics in local function programs: \(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 4)
-    }
-
-    @Test
-    func testLocalFunctionWithBlockBodyKIRGeneration() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Local function with block body: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2)
-    }
-
-    @Test
-    func testLocalFunctionCalledMultipleTimes() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Multiple calls to local function: \(ctx.diagnostics.diagnostics.map(\.message))")
-    }
-
-    @Test
-    func testLocalFunctionCapturesOuterVal() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(
-            !(ctx.diagnostics.hasError),
-            "Local function capturing outer val should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))"
-        )
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2)
-    }
-
-    @Test
-    func testNestedLocalFunctionCaptureFromParentScope() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Nested local function capture should be handled: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 4)
-    }
-
-    @Test
-    func testNestedLocalFunctionInfersExpressionBodyReturnType() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(
-            !(ctx.diagnostics.hasError),
-            "Nested local function expression-body return type should be inferred: \(ctx.diagnostics.diagnostics.map(\.message))"
-        )
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 3)
-    }
-
-    @Test
-    func testLocalFunctionCapturesMutableOuterVarWithPostfixIncrement() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(
-            !(ctx.diagnostics.hasError),
-            "Local function mutable capture with postfix increment should compile: \(ctx.diagnostics.diagnostics.map(\.message))"
-        )
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2)
-    }
-
-    @Test
-    func testLocalFunctionCapturesMutableOuterVarWithPostfixIncrementAndSemicolon() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(
-            !(ctx.diagnostics.hasError),
-            "Local function mutable capture with postfix increment and semicolon should compile: \(ctx.diagnostics.diagnostics.map(\.message))"
-        )
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2)
-    }
-
-    @Test
-    func testLocalFunctionCapturesMultipleOuterVals() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Local function capturing multiple outer vals should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 3)
-    }
-
-    @Test
-    func testNestedLocalFunctionCallForwardsCaptureArguments() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Nested local function call with capture forwarding should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 3, "Expected at least 3 functions (main + g + h)")
-    }
-
-    @Test
-    func testNestedLocalFunctionForwardsNonLiteralValCapture() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Nested local function forwarding non-literal val capture should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 3, "Expected at least 3 functions (main + g + h)")
-    }
-
-    @Test
-    func testNestedLocalFunctionForwardsValueParameterCapture() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Nested local function forwarding value parameter capture should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 3, "Expected at least 3 functions (main + g + h)")
-    }
-
-    @Test
-    func testRecursiveLocalFunctionWithCaptureResolvesCorrectly() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(!(ctx.diagnostics.hasError), "Recursive local function with capture should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2, "Expected at least 2 functions (main + countdown)")
     }
 
     @Test
@@ -327,17 +221,6 @@ extension BuildKIRRegressionTests {
         }))
         #expect(callsSymbol(localSymbol, in: outerSuspendFunction.body),
                 "Expected outer suspend function to call the local suspend function before lowering.")
-    }
-
-    @Test
-    func testLocalFunctionShadowsTopLevelExtensionOfSameName() throws {
-        let ctx = try sharedLocalFunctionCtx()
-        #expect(
-            !(ctx.diagnostics.hasError),
-            "Local function should shadow top-level extension of the same name: \(ctx.diagnostics.diagnostics.map(\.message))"
-        )
-        let module = try #require(ctx.kir)
-        #expect(module.functionCount >= 2)
     }
 
     @Test

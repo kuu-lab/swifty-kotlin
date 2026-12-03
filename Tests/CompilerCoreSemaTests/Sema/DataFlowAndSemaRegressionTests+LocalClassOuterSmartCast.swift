@@ -125,11 +125,6 @@ extension DataFlowAndSemaRegressionTests {
             }
         }
         """,
-        // sample6 — a receiver-less local function inside a receiver lambda
-        // inside a member function. `enclosingFunctionSymbol` becomes the
-        // local function, which has no `this`, so the rewrite must NOT bind
-        // the outer entry to a non-existent receiver; kswiftc conservatively
-        // rejects (SEMA-0468) rather than miscompile the captured instance.
         """
         package lcs6
         class Outer {
@@ -169,18 +164,11 @@ extension DataFlowAndSemaRegressionTests {
     @Test
     func localClassMemberKeepsOuterStableSmartCast() throws {
         let (ctx, paths) = try localClassOuterSmartCastCtx()
-        // samples 0,1,2,4 must keep the smart cast (plain member, inferred
-        // return, block body, and inside a receiver lambda).
-        for index in [0, 1, 2, 4] {
+        for index in [0, 1, 2, 4, 6] {
             let diagnostics = diagnosticsForPath(paths[index], in: ctx)
             #expect(diagnostics.isEmpty, "sample\(index) unexpected diagnostics: \(diagnostics.map(\.code))")
         }
-        // samples 3 (mutable), 5 (member extension) and 6 (receiver-less local
-        // function) must keep reporting SEMA-0468: the mutable property
-        // legitimately blocks the cast, and the extension/local-function
-        // receivers are not the `Outer` instance, so the cast is conservatively
-        // rejected rather than risk reading the wrong receiver.
-        for index in [3, 5, 6] {
+        for index in [3, 5] {
             let diagnostics = diagnosticsForPath(paths[index], in: ctx)
             #expect(
                 diagnostics.contains { $0.code == "KSWIFTK-SEMA-0468" },

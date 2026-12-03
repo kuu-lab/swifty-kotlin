@@ -132,6 +132,7 @@ extension ConstraintSolverTests {
     @Test func testTypeVarIDInvalidAndEquality() {
         #expect(TypeVarID.invalid.rawValue == -1)
         #expect(TypeVarID() == TypeVarID.invalid)
+        #expect(TypeVarID().rawValue == -1)
         #expect(TypeVarID(rawValue: 0) != TypeVarID(rawValue: 1))
     }
 
@@ -228,11 +229,6 @@ extension ConstraintSolverTests {
         #expect(!(solution.isSuccess))
         let failure = try #require(solution.failure)
         #expect(failure.message.contains("Failed to infer"))
-    }
-
-    @Test func testTypeVarIDInvalidIsMinusOne() {
-        #expect(TypeVarID.invalid.rawValue == -1)
-        #expect(TypeVarID().rawValue == -1)
     }
 
     @Test func testSolveRenderBoundsIncludesEmptyMarker() throws {

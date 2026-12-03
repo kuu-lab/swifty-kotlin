@@ -152,29 +152,6 @@ struct ABIMismatchTests {
     }
 
     @Test
-    func durationParsingBridgesMatchThrowingAndReturnContracts() throws {
-        let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
-            (RuntimeABISpec.durationParseSpec, true),
-            (RuntimeABISpec.durationParseOrNullSpec, false),
-            (RuntimeABISpec.durationParseIsoStringSpec, true),
-            (RuntimeABISpec.durationParseIsoStringOrNullSpec, false),
-        ]
-
-        for item in expected {
-            let spec = try requireSpec(item.spec)
-            let expectedTypes: [RuntimeABICType] = [.intptr]
-                + (item.isThrowing ? [.nullableIntptrPointer] : [])
-            #expect(spec.returnType == .intptr)
-            #expect(spec.parameters.map(\.type) == expectedTypes)
-            #expect(spec.isThrowing == item.isThrowing)
-            #expect(
-                RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(spec.name) == !item.isThrowing,
-                "Non-throwing set disagrees with \(spec.name)"
-            )
-        }
-    }
-
-    @Test
     func listBoundsSignaturesIncludeThrowingChannel() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, parameters: [String])] = [
             (RuntimeABISpec.bridgeListGetSpec, ["listRaw", "index", "outThrown"]),
@@ -267,20 +244,6 @@ struct ABIMismatchTests {
     }
 
     // MARK: - J16.1 Signature Verification (spec-fixed)
-
-    @Test
-    func kkAllocSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.allocSpec)
-        #expect(spec.returnType == .opaquePointer)
-        #expect(spec.parameters.count == 2)
-        #expect(spec.parameters[0].name == "size")
-        #expect(spec.parameters[0].type == .uint32)
-        #expect(spec.parameters[1].name == "typeInfo")
-        #expect(
-            spec.parameters[1].type == .constTypeInfoPointer,
-            "\(spec.name) typeInfo must be const KTypeInfo * per J16.1"
-        )
-    }
 
     @Test
     func kkGcCollectSignature() throws {

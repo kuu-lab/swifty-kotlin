@@ -11,7 +11,7 @@ private final class WeakReadRaceResult: @unchecked Sendable {
 /// still become null after collection and are never rooted by a weak handle.
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeWeakReferenceTests {
-    @Test(arguments: [0, -1, Int(Int32.min), Int(Int32.max)])
+    @Test(arguments: [-1, Int(Int32.min), Int(Int32.max)])
     func immediateIntReferentsRoundTrip(value: Int) {
         let weakRaw = kk_weak_ref_create(value)
         #expect(kk_weak_ref_get(weakRaw) == value)

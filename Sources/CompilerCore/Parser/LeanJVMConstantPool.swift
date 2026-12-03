@@ -6,15 +6,12 @@ package enum LeanJVMConstantPool {
     }
 
     package static func place(occupied: UInt16, existing: UInt16?, tag: UInt8) -> Placement? {
-        guard let encoded = LeanParser.placeJVMConstant(occupied: occupied, existing: existing ?? 0, tag: tag) else {
-            return nil
-        }
-        if encoded == 0 { return .full }
-        let index = UInt16(truncatingIfNeeded: encoded)
-        switch encoded >> 16 {
-        case 0: return .reuse(index)
-        case 1: return .insert(index, reservesSlot: false)
-        case 2: return .insert(index, reservesSlot: true)
+        let input = PoolPlacementInput(occupied: occupied, existing: existing ?? 0, tag: tag)
+        guard let result = LeanParser.bindings?.scalars.poolPlacement.call(input) else { return nil }
+        switch result.slots {
+        case 0: return result.index == 0 ? .full : .reuse(result.index)
+        case 1: return .insert(result.index, reservesSlot: false)
+        case 2: return .insert(result.index, reservesSlot: true)
         default: return nil
         }
     }

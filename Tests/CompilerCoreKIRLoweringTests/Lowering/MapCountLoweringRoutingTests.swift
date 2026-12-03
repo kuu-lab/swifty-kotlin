@@ -48,6 +48,21 @@ struct MapCountLoweringRoutingTests {
             try runToKIR(ctx)
             #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
+            let sema = try #require(ctx.sema)
+            let initialModule = try #require(ctx.kir)
+            let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
+            let initialCalls = Self.countCalls(in: initialBody, interner: ctx.interner)
+            #expect(initialCalls.count == 5, "expected 5 count(predicate) calls; got \(initialCalls.count)")
+            for call in initialCalls {
+                let symbolID = try #require(call.symbol, "every count(predicate) call must resolve to a symbol")
+                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "count(predicate) must be source-backed")
+                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "missing source file")
+                #expect(
+                    ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/MapHOF.kt",
+                    "count(predicate) must resolve to MapHOF.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
+                )
+            }
+
             let module = try runCollectionLiteralPassOnly(ctx)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
@@ -73,36 +88,6 @@ struct MapCountLoweringRoutingTests {
                 brokenCountRewrites.isEmpty,
                 "the legacy Map count(predicate) rewrite must stay deleted; found \(brokenCountRewrites.count)"
             )
-        }
-    }
-
-    @Test
-    func mapCountPredicateCalleesResolveToMapHOF() throws {
-        try withTemporaryFile(contents: Self.mapCountSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapCountRoutingSymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let countCalls = Self.countCalls(in: body, interner: ctx.interner)
-            #expect(countCalls.count == 5, "expected 5 count(predicate) calls; got \(countCalls.count)")
-
-            let sema = try #require(ctx.sema)
-            for call in countCalls {
-                let symbolID = try #require(call.symbol, "every count(predicate) call must resolve to a symbol")
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "count(predicate) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "missing source file")
-                #expect(
-                    ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/MapHOF.kt",
-                    "count(predicate) must resolve to MapHOF.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
-                )
-            }
         }
     }
 }

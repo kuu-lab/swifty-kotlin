@@ -11,9 +11,7 @@ import Testing
 @Suite
 struct GenericReceiverLambdaTypeInferenceTests {
 
-    // MARK: - Shared Sema context
-
-    private static let sharedSources: [String] = [
+    private static let sources: [String] = [
         """
         package sample0
         val myValue: String = "lexical"
@@ -110,64 +108,13 @@ struct GenericReceiverLambdaTypeInferenceTests {
         """
     ]
 
-    private static nonisolated(unsafe) var _sharedCtx: CompilationContext?
-
-    private func sharedCtx() throws -> CompilationContext {
-        if let cached = Self._sharedCtx { return cached }
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: Self.sharedSources) { paths in
+    @Test
+    func testSharedReceiverLambdaProgramsTypeCheck() throws {
+        try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths)
             try runSema(ctx)
-            result = ctx
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
-        let ctx = try #require(result)
-        Self._sharedCtx = ctx
-        return ctx
-    }
-
-    @Test func testGenericExtensionReceiverLambdaResolvesMembers() throws {
-
-        let ctx = try sharedCtx()
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(
-            errors.isEmpty,
-            "Generic receiver lambda should resolve members and shadow lexical myValue, got: \(errors)"
-        )
-    }
-
-    @Test func testGenericRunWithReturnTypeResolvesMembers() throws {
-
-        let ctx = try sharedCtx()
-        #expect(
-            !ctx.diagnostics.hasError,
-            "Generic receiver lambda T.() -> R should resolve myValue and return type, got: \(ctx.diagnostics.diagnostics)"
-        )
-    }
-
-    @Test func testWithInferredReceiverFromArgumentStillWorks() throws {
-
-        let ctx = try sharedCtx()
-        #expect(
-            !ctx.diagnostics.hasError,
-            "with(receiver, T.() -> R) should resolve receiver members, got: \(ctx.diagnostics.diagnostics)"
-        )
-    }
-
-    @Test func testConcreteReceiverLambdaStillWorks() throws {
-
-        let ctx = try sharedCtx()
-        #expect(
-            !ctx.diagnostics.hasError,
-            "Concrete receiver lambda should still resolve members, got: \(ctx.diagnostics.diagnostics)"
-        )
-    }
-
-    @Test func testGenericScopeChainsPreserveReceiverTypeAndNullability() throws {
-        let ctx = try sharedCtx()
-        #expect(
-            !ctx.diagnostics.hasError,
-            "Generic scope chains must retain T and T? rather than widen to Any, got: \(ctx.diagnostics.diagnostics)"
-        )
     }
 
     // KUU-4456: two generic extension overloads whose lambda parameters are

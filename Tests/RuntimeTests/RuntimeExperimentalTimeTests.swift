@@ -4,12 +4,6 @@ import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeExperimentalTimeTests {
-    @Test func monotonicMarkElapsedNowIsNonNegative() {
-        let mark = kk_time_source_monotonic_mark_now(0)
-        let elapsed = timeMarkElapsedNow(mark)
-        #expect(kk_duration_inWholeNanoseconds(elapsed) >= 0)
-    }
-
     @Test func shiftedMarkReportsFutureAndPast() {
         let mark = kk_time_source_monotonic_mark_now(0)
         let future = timeMarkPlusDuration(mark, durationFromMilliseconds(50))

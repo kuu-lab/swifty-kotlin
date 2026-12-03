@@ -1106,29 +1106,17 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMaxOfIntTwoArgTopLevelCall() throws {
+    func testCodegenCompilesMinMaxOfIntTwoArgTopLevelCalls() throws {
         let source = """
         fun main() {
             val a = 8
             val b = 4
             println(maxOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfIntTwoArg", expected: "8\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfIntTwoArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a = 8
-            val b = 4
             println(minOf(a, b))
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "MinOfIntTwoArg", expected: "4\n")
+        try assertKotlinOutput(source, moduleName: "MinMaxOfIntTwoArg", expected: "8\n4\n")
     }
 
     @Test
@@ -1162,35 +1150,21 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMaxOfLongVarargTopLevelCall() throws {
+    func testCodegenCompilesMinMaxOfLongVarargTopLevelCalls() throws {
         let source = """
         fun main() {
             println(maxOf(5L, 2L, 8L, 1L))
-            val a = 100L
-            val b = 400L
-            val c = 200L
-            val d = 300L
-            println(maxOf(a, b, c, d, 50L))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfLongVararg", expected: "8\n400\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfLongVarargTopLevelCall() throws {
-        let source = """
-        fun main() {
             println(minOf(5L, 2L, 8L, 1L))
             val a = 100L
             val b = 400L
             val c = 200L
             val d = 300L
+            println(maxOf(a, b, c, d, 50L))
             println(minOf(a, b, c, d, 50L))
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "MinOfLongVararg", expected: "1\n50\n")
+        try assertKotlinOutput(source, moduleName: "MinMaxOfLongVararg", expected: "8\n1\n400\n50\n")
     }
 
     @Test
@@ -1222,17 +1196,18 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMaxOfDoubleThreeArgTopLevelCall() throws {
+    func testCodegenCompilesMinMaxOfDoubleThreeArgTopLevelCalls() throws {
         let source = """
         fun main() {
             val a: Double = 1.5
             val b: Double = 7.25
             val c: Double = 3.5
             println(maxOf(a, b, c))
+            println(minOf(a, b, c))
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "MaxOfDoubleThreeArg", expected: "7.25\n")
+        try assertKotlinOutput(source, moduleName: "MinMaxOfDoubleThreeArg", expected: "7.25\n1.5\n")
     }
 
     @Test
@@ -1247,20 +1222,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "MaxOfShortThreeArg", expected: "7\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfDoubleThreeArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Double = 1.5
-            val b: Double = 7.25
-            val c: Double = 3.5
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfDoubleThreeArg", expected: "1.5\n")
     }
 
     @Test
@@ -1305,29 +1266,17 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMaxOfDoubleTwoArgTopLevelCall() throws {
+    func testCodegenCompilesMinMaxOfDoubleTwoArgTopLevelCalls() throws {
         let source = """
         fun main() {
             val a: Double = 1.5
             val b: Double = 7.25
             println(maxOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfDoubleTwoArg", expected: "7.25\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfDoubleTwoArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Double = 1.5
-            val b: Double = 7.25
             println(minOf(a, b))
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "MinOfDoubleTwoArg", expected: "1.5\n")
+        try assertKotlinOutput(source, moduleName: "MinMaxOfDoubleTwoArg", expected: "7.25\n1.5\n")
     }
 
     @Test

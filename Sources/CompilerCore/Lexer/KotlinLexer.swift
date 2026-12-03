@@ -12,6 +12,7 @@ final class KotlinLexer {
     let symbolRecognizer: SymbolRecognizer
     let identifierRecognizer: IdentifierRecognizer
     let backtickedIdentifierScanner: BacktickedIdentifierScanner
+    let rawStringQuoteBodyLength: (Int) -> Int?
     private let useLeanTriviaScanner: Bool
 
     var offset: Int = 0
@@ -23,6 +24,7 @@ final class KotlinLexer {
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
         backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
+        rawStringQuoteBodyLength: @escaping (Int) -> Int? = LeanParser.rawStringQuoteBodyLength,
         useLeanTriviaScanner: Bool = true
     ) {
         self.file = file
@@ -32,6 +34,7 @@ final class KotlinLexer {
         self.symbolRecognizer = symbolRecognizer
         self.identifierRecognizer = identifierRecognizer
         self.backtickedIdentifierScanner = backtickedIdentifierScanner
+        self.rawStringQuoteBodyLength = rawStringQuoteBodyLength
         self.useLeanTriviaScanner = useLeanTriviaScanner
     }
 
@@ -193,22 +196,40 @@ final class KotlinLexer {
 
         let start = offset
         offset += 2
+
+        var leanTerminated: Bool?
+        if byteCount() - offset <= 1_048_576 {
+            var input: [UInt64] = [UInt64(byteCount() - offset)]
+            input.reserveCapacity(1 + (byteCount() - offset))
+            for index in offset ..< byteCount() {
+                input.append(UInt64(byte(at: index)))
+            }
+            if let outcome = LeanParser.blockCommentScan(input) {
+                offset += outcome.consumed
+                leanTerminated = outcome.terminated
+            }
+        }
+
         var depth = 1
-        while offset < byteCount(), depth > 0 {
-            if starts(with: "/*") {
-                depth += 1
-                offset += 2
-                continue
-            }
-            if starts(with: "*/") {
-                depth -= 1
-                offset += 2
-                if depth == 0 {
-                    break
+        if let leanTerminated {
+            depth = leanTerminated ? 0 : 1
+        } else {
+            while offset < byteCount(), depth > 0 {
+                if starts(with: "/*") {
+                    depth += 1
+                    offset += 2
+                    continue
                 }
-                continue
+                if starts(with: "*/") {
+                    depth -= 1
+                    offset += 2
+                    if depth == 0 {
+                        break
+                    }
+                    continue
+                }
+                offset += 1
             }
-            offset += 1
         }
 
         if depth > 0 {

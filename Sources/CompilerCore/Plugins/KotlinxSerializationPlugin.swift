@@ -401,12 +401,83 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         )
     }
 
+    /// Lean-driven selection: eligibility flags and the first `@SerialName`
+    /// argument bytes per child are encoded for the verified scan, which
+    /// applies the filtering order and shaping rules. Falls back to the
+    /// Swift path when inputs leave the ASCII fragment or the bridge is
+    /// unavailable.
+    private static func leanCollectSerializableProperties(
+        children: [(id: SymbolID, eligible: Bool, argBytes: [UInt8]?)],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> [SerializationPropertyInfo]? {
+        var input: [UInt64] = [UInt64(children.count)]
+        for (index, child) in children.enumerated() {
+            input.append(child.eligible ? 1 : 0)
+            input.append(UInt64(index))
+            if let bytes = child.argBytes {
+                input.append(1)
+                input.append(UInt64(bytes.count))
+                input.append(contentsOf: bytes.map(UInt64.init))
+            } else {
+                input.append(0)
+            }
+        }
+        guard let selected = LeanParser.serializerProperties(input) else { return nil }
+        var result: [SerializationPropertyInfo] = []
+        for entry in selected {
+            let index = Int(entry.nameId)
+            guard index < children.count else { return nil }
+            let childID = children[index].id
+            let serialName: String
+            if let shaped = entry.shaped {
+                guard let decoded = String(bytes: shaped, encoding: .utf8) else { return nil }
+                serialName = decoded
+            } else {
+                guard let child = symbols.symbol(childID) else { return nil }
+                serialName = interner.resolve(child.name)
+            }
+            result.append(SerializationPropertyInfo(symbol: childID, serialName: serialName))
+        }
+        return result
+    }
+
     private static func collectSerializableProperties(
         for classID: SymbolID,
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [SerializationPropertyInfo] {
-        symbols.declaredChildren(of: classID).compactMap { childID -> SerializationPropertyInfo? in
+        // Try the Lean path first: gather eligibility and argument bytes.
+        let childIDs = symbols.declaredChildren(of: classID)
+        var encoded: [(id: SymbolID, eligible: Bool, argBytes: [UInt8]?)] = []
+        var leanViable = true
+        for childID in childIDs {
+            guard let child = symbols.symbol(childID) else {
+                encoded.append((childID, false, nil))
+                continue
+            }
+            let anns = symbols.annotations(for: childID)
+            let eligible = child.kind == .property
+                && !child.flags.contains(.synthetic)
+                && !child.flags.contains(.static)
+                && !anns.contains(where: { $0.annotationFQName == KnownCompilerAnnotation.serializationTransient.qualifiedName })
+            var argBytes: [UInt8]?
+            if let snAnn = anns.first(where: { $0.annotationFQName == KnownCompilerAnnotation.serializationSerialName.qualifiedName }),
+               let arg = snAnn.arguments.first
+            {
+                let bytes = Array(arg.utf8)
+                if bytes.contains(where: { $0 >= 128 }) {
+                    leanViable = false
+                    break
+                }
+                argBytes = bytes
+            }
+            encoded.append((childID, eligible, argBytes))
+        }
+        if leanViable, let selected = leanCollectSerializableProperties(children: encoded, symbols: symbols, interner: interner) {
+            return selected
+        }
+        return childIDs.compactMap { childID -> SerializationPropertyInfo? in
             guard let child = symbols.symbol(childID),
                   child.kind == .property,
                   !child.flags.contains(.synthetic),
