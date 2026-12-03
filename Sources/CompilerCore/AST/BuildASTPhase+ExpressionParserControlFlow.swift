@@ -1960,7 +1960,7 @@ extension BuildASTPhase.ExpressionParser {
             )
         }
         if outcome.diagExpectType {
-            let typeDiagRange = current()?.range ?? tokens[min(startIndex + 2, tokens.count - 1)].range
+            let typeDiagRange = current()?.range ?? tokens[min(startIndex + 2, tokens.endIndex - 1)].range
             diagnostics?.error(
                 "KSWIFTK-PARSE-0020",
                 "Expected type after ':'.",
@@ -1982,11 +1982,11 @@ extension BuildASTPhase.ExpressionParser {
         startIndex: Int, annotationWidth: Int, typeWidth: Int, typeSuccess: Bool = false
     ) -> CatchParameterOutcome? {
         let scanCap = 4096
-        let remaining = tokens.count - startIndex
+        let remaining = tokens.endIndex - startIndex
         guard remaining >= 0, remaining <= scanCap else { return nil }
         var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
         input.reserveCapacity(3 + remaining)
-        for i in startIndex ..< tokens.count {
+        for i in startIndex ..< tokens.endIndex {
             input.append(classifyCatchParamToken(tokens[i].kind))
         }
         return LeanParser.catchParameterScan(input)
