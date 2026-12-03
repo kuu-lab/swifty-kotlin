@@ -40,6 +40,7 @@ import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.MangledTypeParameterIDs
+import ParserProofs.Runtime.MetroQualifierKey
 
 open Lean Meta Elab Command
 
@@ -109,3 +110,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
+#describe word ParserProofs.Runtime.MetroQualifierKey.run
