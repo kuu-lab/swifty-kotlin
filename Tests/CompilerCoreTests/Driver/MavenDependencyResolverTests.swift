@@ -43,21 +43,22 @@ struct MavenDependencyResolverTests {
 
     private func module(
         _ coordinate: String, file: String? = nil,
-        dependencies: [(String, String)] = [], constraints: [(String, String)] = [],
-        availableAt: String? = nil, platform: String = "androidJvm"
+        dependencies: [(String, String)] = [], strictDependencies: [(String, String)] = [],
+        constraints: [(String, String)] = [], availableAt: String? = nil, platform: String = "androidJvm"
     ) throws -> String {
         let parsed = try #require(MavenCoordinate(parsing: coordinate))
-        func entries(_ list: [(String, String)]) -> String {
+        func entries(_ list: [(String, String)], strict: Bool = false) -> String {
             list.map { module, version in
                 let parts = module.split(separator: ":")
-                return #"{"group":"\#(parts[0])","module":"\#(parts[1])","version":{"requires":"\#(version)"}}"#
+                let key = strict ? "strictly" : "requires"
+                return #"{"group":"\#(parts[0])","module":"\#(parts[1])","version":{"\#(key)":"\#(version)"}}"#
             }.joined(separator: ",")
         }
         var runtime = #"{"name":"runtime","attributes":{"org.gradle.category":"library","org.gradle.usage":"java-runtime","org.jetbrains.kotlin.platform.type":"\#(platform)"}"#
         if let availableAt, let target = MavenCoordinate(parsing: availableAt) {
             runtime += #","available-at":{"url":"../x","group":"\#(target.module.group)","module":"\#(target.module.artifact)","version":"\#(target.version)"}"#
         } else {
-            runtime += #","dependencies":[\#(entries(dependencies))],"dependencyConstraints":[\#(entries(constraints))]"#
+            runtime += #","dependencies":[\#((entries(dependencies) + (entries(dependencies).isEmpty || strictDependencies.isEmpty ? "" : ",") + entries(strictDependencies, strict: true)))],"dependencyConstraints":[\#(entries(constraints))]"#
             if let file {
                 runtime += #","files":[{"name":"\#(parsed.fileName(file))","url":"\#(parsed.fileName(file))"}]"#
             }
@@ -133,6 +134,49 @@ struct MavenDependencyResolverTests {
                 "g:extra:1.0|extra-1.0.jar",
                 "g:ui-android:1.0|ui-android-1.0.aar",
                 "g:core:1.2|core-1.2.jar",
+            ])
+        }
+    }
+
+    @Test
+    func requestAggregationMatchesLegacyForStrictAndTiedSpellings() {
+        var lowerStrict = MavenDependencyResolver.Requests(version: "2.0", strict: false)
+        lowerStrict.add("1.0", strict: true)
+        #expect(lowerStrict.leanSelectedPosition(strictAware: true) == lowerStrict.legacySelectedPosition(strictAware: true))
+        #expect(lowerStrict.selected == "1.0")
+        #expect(lowerStrict.newest == "2.0")
+
+        var multipleStrict = MavenDependencyResolver.Requests(version: "3.0", strict: false)
+        multipleStrict.add("1.0", strict: true)
+        multipleStrict.add("2.0", strict: true)
+        multipleStrict.add("2.0", strict: true)
+        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == multipleStrict.legacySelectedPosition(strictAware: true))
+        #expect(multipleStrict.selected == "2.0")
+        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == 2)
+
+        var tied = MavenDependencyResolver.Requests(version: "1", strict: false)
+        tied.add("01", strict: false)
+        #expect(tied.leanSelectedPosition(strictAware: true) == tied.legacySelectedPosition(strictAware: true))
+        #expect(tied.selected == "1")
+
+        var tiedReversed = MavenDependencyResolver.Requests(version: "01", strict: false)
+        tiedReversed.add("1", strict: false)
+        #expect(tiedReversed.selected == "01")
+    }
+
+    @Test
+    func strictDependencyWinsEvenWhenLowerThanNormalRequest() throws {
+        try withRepository { repo in
+            try repo.publish("g:app:1.0", files: [
+                ".module": try module("g:app:1.0", file: ".jar", dependencies: [("g:core", "2.0")],
+                                      strictDependencies: [("g:core", "1.0")]),
+                ".jar": "app",
+            ])
+            try repo.publish("g:core:1.0", files: [".module": try module("g:core:1.0", file: ".jar"), ".jar": "strict"])
+            try repo.publish("g:core:2.0", files: [".module": try module("g:core:2.0", file: ".jar"), ".jar": "normal"])
+
+            #expect(try repo.resolve(["g:app:1.0"]) == [
+                "g:app:1.0|app-1.0.jar", "g:core:1.0|core-1.0.jar",
             ])
         }
     }
