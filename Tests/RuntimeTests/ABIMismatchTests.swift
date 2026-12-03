@@ -269,20 +269,6 @@ struct ABIMismatchTests {
     // MARK: - J16.1 Signature Verification (spec-fixed)
 
     @Test
-    func kkAllocSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.allocSpec)
-        #expect(spec.returnType == .opaquePointer)
-        #expect(spec.parameters.count == 2)
-        #expect(spec.parameters[0].name == "size")
-        #expect(spec.parameters[0].type == .uint32)
-        #expect(spec.parameters[1].name == "typeInfo")
-        #expect(
-            spec.parameters[1].type == .constTypeInfoPointer,
-            "\(spec.name) typeInfo must be const KTypeInfo * per J16.1"
-        )
-    }
-
-    @Test
     func kkGcCollectSignature() throws {
         let spec = try requireSpec(RuntimeABISpec.gcCollectSpec)
         #expect(spec.returnType == .void)

@@ -368,9 +368,6 @@ struct ABIMismatchRuntimeExportParityTests {
             }
             let typeStart = parameter.index(after: colonIndex)
             let swiftType = normalizedSwiftType(String(parameter[typeStart...]))
-            if exportName == RuntimeABISpec.allocSpec.name, index == 1, swiftType == "UnsafeRawPointer" {
-                return RuntimeABICType.constTypeInfoPointer.rawValue
-            }
             return try cTypeString(forSwiftType: swiftType, source: source)
         }
     }
