@@ -88,7 +88,7 @@ extension BuildASTPhase.ExpressionParser {
         options: TypeRefParserCore.Options
     ) -> [TypeRefID]?? {
         let startOfLessThan = index
-        let window = min(tokens.count - startOfLessThan, 256)
+        let window = min(tokens.endIndex - startOfLessThan, 256)
         guard window > 0 else { return nil }
         var input: [UInt64] = [UInt64(window)]
         input.reserveCapacity(1 + 2 * window)
@@ -119,7 +119,7 @@ extension BuildASTPhase.ExpressionParser {
         var refs: [TypeRefID] = []
         for relPos in outcome.typePositions {
             let absPos = startOfLessThan + relPos
-            guard absPos < tokens.count,
+            guard absPos < tokens.endIndex,
                   let parsed = TypeRefParserCore.parseTypeRefPrefix(
                       tokens[absPos...],
                       interner: interner,
@@ -142,7 +142,7 @@ extension BuildASTPhase.ExpressionParser {
         let savedIndex = index
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = true
-        if tokens.count - index <= 256,
+        if tokens.endIndex - index <= 256,
            let leanResult = leanTryParseExplicitTypeArgs(savedIndex: savedIndex, options: options)
         {
             if leanResult == nil {
