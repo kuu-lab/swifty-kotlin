@@ -1,21 +1,5 @@
 package kotlin
 
-fun require(value: Boolean): Unit {
-    if (!value) throw IllegalArgumentException("Failed requirement.")
-}
-
-fun require(value: Boolean, lazyMessage: () -> Any): Unit {
-    if (!value) throw IllegalArgumentException(lazyMessage().toString())
-}
-
-fun check(value: Boolean): Unit {
-    if (!value) throw IllegalStateException("Check failed.")
-}
-
-fun check(value: Boolean, lazyMessage: () -> Any): Unit {
-    if (!value) throw IllegalStateException(lazyMessage().toString())
-}
-
 infix fun Int.and(other: Int): Int = this and other
 infix fun Int.or(other: Int): Int = this or other
 infix fun Int.shl(count: Int): Int = this shl count
