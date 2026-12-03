@@ -124,6 +124,59 @@ struct KIRFunctionFingerprintTests {
     }
 
     @Test
+    func expressionAndLabelNormalizationUsesIndependentFirstAppearanceSeries() throws {
+        func rendered(expressionOffset: Int32, labelOffset: Int32) throws -> (text: String, hash: String) {
+            let (sema, symbols, types, interner) = makeSemaModule()
+            let arena = KIRArena()
+            if expressionOffset > 0 {
+                for _ in 0 ..< expressionOffset {
+                    _ = arena.appendExpr(.unit, type: types.unitType)
+                }
+            }
+            let first = arena.appendExpr(.intLiteral(41), type: types.intType)
+            let second = arena.appendExpr(.intLiteral(41), type: types.intType)
+            let functionName = interner.intern("normalized")
+            let functionSymbol = symbols.define(
+                kind: .function,
+                name: functionName,
+                fqName: [functionName],
+                declSite: nil,
+                visibility: .public
+            )
+            let label = labelOffset
+            let function = KIRFunction(
+                symbol: functionSymbol,
+                name: functionName,
+                params: [],
+                returnType: types.unitType,
+                body: [
+                    .jumpIfEqual(lhs: first, rhs: first, target: label),
+                    .label(label),
+                    .constValue(result: second, value: .intLiteral(41)),
+                    .copy(from: first, to: .invalid),
+                    .nonLocalReturn(nil, target: nil),
+                    .returnValue(first),
+                ],
+                isSuspend: false,
+                isInline: false
+            )
+            let canonicalizer = KIRCanonicalizer(arena: arena, interner: interner, symbols: symbols, types: types)
+            var renderer = KIRCanonicalizer.FunctionRenderer(canonicalizer: canonicalizer, function: function)
+            return (renderer.render(), canonicalizer.fingerprint(of: function).hash)
+        }
+
+        let original = try rendered(expressionOffset: 0, labelOffset: 0)
+        let shifted = try rendered(expressionOffset: 1, labelOffset: 7)
+        #expect(original.text == shifted.text)
+        #expect(original.hash == shifted.hash)
+        #expect(original.text.contains("jumpIfEqual r0,r0 -> L0"))
+        #expect(original.text.contains("label L0"))
+        #expect(original.text.contains("copy r0 -> r!"))
+        #expect(original.text.contains("nonLocalReturn _ target=_"))
+        #expect(original.text.contains("return r0"))
+    }
+
+    @Test
     func parameterAndReturnTypesAreIncluded() throws {
         let intVersion = try fingerprints("fun f(x: Int): Int = x")
         let longVersion = try fingerprints("fun f(x: Long): Long = x")
