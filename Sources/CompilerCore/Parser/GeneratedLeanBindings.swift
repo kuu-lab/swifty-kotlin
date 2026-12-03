@@ -1410,6 +1410,69 @@ extension InlineAccessorScanInput: LeanScanRequest {
         InlineAccessorScanResult(position: words[start + 0])
     }
 }
+struct ObjectAccessorScanInput: Equatable {
+    let tokens: [UInt64]
+    let startIndex: UInt64
+    let allowIncomplete: UInt8
+}
+struct ObjectAccessorScanResult: Equatable {
+    let position: UInt64
+}
+extension ObjectAccessorScanInput: LeanScanRequest {
+    static let key: UInt64 = 3236807803844973920
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        words.append(UInt64(self.startIndex))
+        words.append(UInt64(self.allowIncomplete))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ObjectAccessorScanResult {
+        ObjectAccessorScanResult(position: words[start + 0])
+    }
+}
+struct InlineBodyScanInput: Equatable {
+    let words: [UInt64]
+    let flags: UInt64
+}
+struct InlineBodyScanResult: Equatable {
+    let consumed: UInt64
+}
+extension InlineBodyScanInput: LeanScanRequest {
+    static let key: UInt64 = 3139977521502276204
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.flags))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineBodyScanResult {
+        InlineBodyScanResult(consumed: words[start + 0])
+    }
+}
+struct ContextParamsScanInput: Equatable {
+    let tokens: [UInt64]
+}
+struct ContextParamsScanResult: Equatable {
+    let output: [UInt64]
+}
+extension ContextParamsScanInput: LeanScanRequest {
+    static let key: UInt64 = 10346090222278497750
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ContextParamsScanResult {
+        ContextParamsScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct MangledTypeParameterIDsInput: Equatable {
     let bytes: [UInt8]
 }

@@ -51,6 +51,9 @@ import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
+import ParserProofs.Runtime.ObjectAccessorScan
+import ParserProofs.Runtime.InlineBodyScan
+import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
@@ -813,6 +816,50 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     }
     writeWord ctx (0 : UInt64) result.position
     return (1 : UInt64)
+  | 3236807803844973920 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ObjectAccessorScan.run {
+      tokens := byteArray
+      startIndex := (readWord ctx (2 + packedWords + 0).toUInt64)
+      allowIncomplete := (readWord ctx (2 + packedWords + 1).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.position
+    return (1 : UInt64)
+  | 3139977521502276204 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InlineBodyScan.run {
+      words := byteArray
+      flags := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.consumed
+    return (1 : UInt64)
+  | 10346090222278497750 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ContextParamsScan.run {
+      tokens := byteArray
+    }
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 1298536050020693771 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
