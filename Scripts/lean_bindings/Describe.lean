@@ -86,6 +86,7 @@ import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.MangledTypeParameterIDs
+import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 
 open Lean Meta Elab Command
@@ -202,4 +203,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineBodyScan.run
 #describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
+#describe word ParserProofs.Runtime.JvmOverloadsPlan.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
