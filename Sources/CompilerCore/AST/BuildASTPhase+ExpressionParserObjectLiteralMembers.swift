@@ -911,7 +911,51 @@ extension BuildASTPhase.ExpressionParser {
         return nil
     }
 
+    private func classifyObjectAccessorToken(_ kind: TokenKind) -> UInt64 {
+        let cls: UInt64 = switch kind {
+        case .softKeyword(.get): 1
+        case .softKeyword(.set): 2
+        case .symbol(.lParen): 5
+        case .symbol(.rParen): 6
+        case .symbol(.assign): 7
+        case .symbol(.lBrace): 8
+        case .symbol(.rBrace): 9
+        case .symbol(.lBracket): 10
+        case .symbol(.rBracket): 11
+        case .symbol(.bang): 12
+        case .templateExprStart: 13
+        case .templateExprEnd: 14
+        default: 0
+        }
+        return cls + (BuildASTPhase.isStatementContinuationAtLineEnd(kind) ? 256 : 0)
+    }
+
     private func topLevelAccessorStartIndex(
+        in tokens: [Token],
+        from startIndex: Int,
+        allowIncompleteHeader: Bool = false
+    ) -> Int? {
+        guard startIndex < tokens.count else {
+            return nil
+        }
+        if tokens.count <= 4096 {
+            var input: [UInt64] = [
+                UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
+            ]
+            input.reserveCapacity(3 + tokens.count)
+            for token in tokens {
+                input.append(classifyObjectAccessorToken(token.kind))
+            }
+            if let result = LeanParser.objectAccessorScan(input) {
+                return result == 0 ? nil : result - 1
+            }
+        }
+        return topLevelAccessorStartIndexFallback(
+            in: tokens, from: startIndex, allowIncompleteHeader: allowIncompleteHeader
+        )
+    }
+
+    private func topLevelAccessorStartIndexFallback(
         in tokens: [Token],
         from startIndex: Int,
         allowIncompleteHeader: Bool = false
