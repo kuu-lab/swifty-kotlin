@@ -31,60 +31,19 @@ def ldClsOfNat : Nat → LDCls
   | 15 => .templateExprEnd
   | _ => .other
 
-/-- Input layout:
-    [0]            token count n
-    [1 + i]        token i: class in low 5 bits, hasText in bit 5
-    [1 + n + i]    annotation end for position i: 0 = none, else next + 1
-    [1 + 2n + s*(n+1) + e]  typeWellFormed bit for range (s, e), e ≤ n -/
-def ldDecode (values : Array UInt64) : Option (List LDToken × LDOracles) :=
-  if values.size < 1 then none
-  else
-    let n := (values.getD 0 0).toNat
-    if values.size != 1 + n + n + n * (n + 1) then none
-    else
-      let tokens := (List.range n).map fun i =>
-        let word := (values.getD (1 + i) 0).toNat
-        ⟨ldClsOfNat (word &&& 31), (word >>> 5) &&& 1 == 1⟩
-      let oracles : LDOracles := {
-        annotationEnd := fun _ idx =>
-          if idx < n then
-            let raw := (values.getD (1 + n + idx) 0).toNat
-            if raw == 0 then none else some (raw - 1)
-          else none
-        typeWellFormed := fun _ s e =>
-          if s < n && e ≤ n then (values.getD (1 + 2 * n + s * (n + 1) + e) 0) != 0 else false
-      }
-      some (tokens, oracles)
-
-def readValues (context : USize) (count : Nat) : IO (Array UInt64) := do
-  let mut values := #[]
-  for index in List.range count do
-    values := values.push (readInput context (UInt64.ofNat index))
-  return values
-
-/-- Output: [valid, entryCount, then per entry 4 words:
-    nameIdx, hasValVar, mutable, propertyIdx + 1 (0 = none)]. -/
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let values ← readValues context inputCount.toNat
-  match ldDecode values with
-  | none => return (18446744073709551615 : UInt64)
-  | some (tokens, oracles) =>
-    let n := tokens.length
-    let valid := ldIsEntries tokens oracles (2 * (n + 2))
-    let entries := ldParseEntries tokens
-    let mut out : List UInt64 := [if valid then 1 else 0, UInt64.ofNat entries.length]
-    for entry in entries do
-      out := out ++ [
-        UInt64.ofNat entry.nameIndex,
-        if entry.hasValVar then 1 else 0,
-        if entry.mutable then 1 else 0,
-        match entry.propertyIndex with
-        | some p => UInt64.ofNat (p + 1)
-        | none => 0
-      ]
-    for pair in out.zipIdx do
-      writeOutput context (UInt64.ofNat pair.2) pair.1
-    return UInt64.ofNat out.length
+  let mut tokens := #[]
+  for index in [:inputCount.toNat] do
+    let word := (readInput context (UInt64.ofNat index)).toNat
+    tokens := tokens.push (⟨ldClsOfNat (word &&& 31), (word >>> 5) &&& 1 == 1⟩ : LDToken)
+  let entries := ldParseEntries tokens.toList
+  for (entry, index) in entries.zipIdx do
+    let base := UInt64.ofNat (index * 4)
+    writeOutput context base (UInt64.ofNat entry.nameIndex)
+    writeOutput context (base + 1) (if entry.hasValVar then 1 else 0)
+    writeOutput context (base + 2) (if entry.mutable then 1 else 0)
+    writeOutput context (base + 3) (entry.propertyIndex.map (fun i => UInt64.ofNat (i + 1)) |>.getD 0)
+  return UInt64.ofNat (4 * entries.length)
 
 @[export kswiftk_lean_lambda_destructuring_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 :=

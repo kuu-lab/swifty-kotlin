@@ -7,40 +7,34 @@ extension LeanParser {
         "kswiftk_lean_parser_lambda_destructuring", as: LambdaDestructuringEntry.self
     )
 
-    struct LambdaDestructuringScan {
-        var valid: Bool
-        var entries: [(nameIndex: Int, hasValVar: Bool, mutable: Bool, propertyIndex: Int?)]
+    struct LambdaDestructuringEntryPlan {
+        let nameIndex: Int
+        let hasValVar: Bool
+        let mutable: Bool
+        let propertyIndex: Int?
     }
 
-    /// Token classes must match `LDCls` in ParserProofs/LambdaDestructuring.lean.
-    static func lambdaDestructuringScan(
-        tokenWords input: [UInt64], annotationEnds: [UInt64], typeBits: [UInt64]
-    ) -> LambdaDestructuringScan? {
+    static func lambdaDestructuringEntries(_ words: [UInt64]) -> [LambdaDestructuringEntryPlan]? {
         guard let entry = lambdaDestructuringEntry else { return nil }
-        let n = input.count
-        var words = [UInt64(n)] + input + annotationEnds + typeBits
-        let capacity = 2 + 4 * (n + 1)
-        var output = [UInt64](repeating: 0, count: capacity)
-        let written = words.withUnsafeBufferPointer { inBuf in
-            output.withUnsafeMutableBufferPointer { outBuf in
-                entry(inBuf.baseAddress, words.count, outBuf.baseAddress, capacity)
+        guard !words.isEmpty else { return [] }
+        var output = [UInt64](repeating: 0, count: 4 * words.count)
+        let written = words.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { buffer in
+                entry(input.baseAddress, input.count, buffer.baseAddress, buffer.count)
             }
         }
-        guard written != UInt64.max, written >= 2, written <= UInt64(capacity) else { return nil }
-        let valid = output[0] != 0
-        let entryCount = Int(output[1])
-        guard written == UInt64(2 + entryCount * 4) else { return nil }
-        var entries: [(Int, Bool, Bool, Int?)] = []
-        for i in 0 ..< entryCount {
-            let base = 2 + i * 4
+        guard written <= UInt64(output.count), written.isMultiple(of: 4) else { return nil }
+        var entries: [LambdaDestructuringEntryPlan] = []
+        for base in stride(from: 0, to: Int(written), by: 4) {
             let property = output[base + 3]
-            entries.append((
+            guard output[base] < UInt64(words.count), property <= UInt64(words.count) else { return nil }
+            entries.append(.init(
                 nameIndex: Int(output[base]),
                 hasValVar: output[base + 1] != 0,
                 mutable: output[base + 2] != 0,
                 propertyIndex: property == 0 ? nil : Int(property) - 1
             ))
         }
-        return LambdaDestructuringScan(valid: valid, entries: entries)
+        return entries
     }
 }

@@ -982,77 +982,18 @@ extension BuildASTPhase.ExpressionParser {
         guard startIndex < tokens.count else {
             return nil
         }
-        if tokens.count <= 4096 {
-            var input: [UInt64] = [
-                UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
-            ]
-            input.reserveCapacity(3 + tokens.count)
-            for token in tokens {
-                input.append(classifyObjectAccessorToken(token.kind))
-            }
-            if let result = LeanParser.objectAccessorScan(input) {
-                return result == 0 ? nil : result - 1
-            }
+        var input: [UInt64] = [
+            UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
+        ]
+        input.reserveCapacity(3 + tokens.count)
+        for token in tokens {
+            input.append(classifyObjectAccessorToken(token.kind))
         }
-        return topLevelAccessorStartIndexFallback(
-            in: tokens, from: startIndex, allowIncompleteHeader: allowIncompleteHeader
-        )
-    }
-
-    private func topLevelAccessorStartIndexFallback(
-        in tokens: [Token],
-        from startIndex: Int,
-        allowIncompleteHeader: Bool = false
-    ) -> Int? {
-        guard startIndex < tokens.count else {
+        guard let result = LeanParser.objectAccessorScan(input) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens[startIndex].range)
             return nil
         }
-
-        var depth = BuildASTPhase.BracketDepth()
-        if startIndex > 0 {
-            for token in tokens[..<startIndex] {
-                depth.track(token.kind)
-            }
-        }
-
-        for index in startIndex ..< tokens.count {
-            let token = tokens[index]
-            let isAccessorKeyword = switch token.kind {
-            case .softKeyword(.get), .softKeyword(.set):
-                true
-            default:
-                false
-            }
-            if isAccessorKeyword,
-               depth.isBracketBraceParenTopLevel,
-               index + 1 < tokens.count,
-               tokens[index + 1].kind == .symbol(.lParen)
-            {
-                if index > 0 {
-                    let previous = tokens[index - 1].kind
-                    if BuildASTPhase.isStatementContinuationAtLineEnd(previous)
-                        || previous == .symbol(.bang)
-                    {
-                        continue
-                    }
-                }
-                if let closeParen = matchingParenIndex(in: tokens, openIndex: index + 1) {
-                    let bodyStart = closeParen + 1
-                    if bodyStart < tokens.count {
-                        switch tokens[bodyStart].kind {
-                        case .symbol(.assign), .symbol(.lBrace):
-                            return index
-                        default:
-                            break
-                        }
-                    } else if allowIncompleteHeader {
-                        return index
-                    }
-                }
-            }
-            depth.track(token.kind)
-        }
-        return nil
+        return result == 0 ? nil : result - 1
     }
 
     private func matchingParenIndex(in tokens: [Token], openIndex: Int) -> Int? {

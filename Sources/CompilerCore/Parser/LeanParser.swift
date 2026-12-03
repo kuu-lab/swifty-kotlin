@@ -2500,38 +2500,16 @@ enum LeanParser {
         scanDeclaration(parser, at: 0, mode: .enumBody) == 1
     }
 
-    static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch {
+    static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch? {
         let mode: DeclarationScanMode = entryListEnded ? .enumBodyListEnded : .enumBodyListOpen
         guard let result = scanDeclaration(parser, at: 0, mode: mode) else {
-            return fallbackEnumBodyDispatch(parser, entryListEnded: entryListEnded)
+            return nil
         }
         guard result <= 11, let action = EnumBodyAction(rawValue: Int(result >> 1)) else {
             parser.reportUnavailableLeanParser()
-            return fallbackEnumBodyDispatch(parser, entryListEnded: entryListEnded)
+            return nil
         }
         return EnumBodyDispatch(action: action, entryListEnded: result & 1 != 0)
-    }
-
-    private static func fallbackEnumBodyDispatch(
-        _ parser: KotlinParser, entryListEnded: Bool
-    ) -> EnumBodyDispatch {
-        let token = parser.stream.peek()
-        if parser.stream.atEOF() {
-            return EnumBodyDispatch(action: .eof, entryListEnded: entryListEnded)
-        }
-        if case .symbol(.rBrace) = token.kind {
-            return EnumBodyDispatch(action: .close, entryListEnded: entryListEnded)
-        }
-        if !entryListEnded,
-           parser.isIdentifierLike(token.kind) || enumEntryStartsAfterLeadingAnnotations(parser)
-        {
-            return EnumBodyDispatch(action: .enumEntry, entryListEnded: entryListEnded)
-        }
-        if token.kind == .symbol(.comma) || token.kind == .symbol(.semicolon) {
-            let ended = entryListEnded || token.kind == .symbol(.semicolon)
-            return EnumBodyDispatch(action: .separator, entryListEnded: ended)
-        }
-        return EnumBodyDispatch(action: .statement, entryListEnded: entryListEnded)
     }
 
     enum TopLevelDispatch: UInt64 {
