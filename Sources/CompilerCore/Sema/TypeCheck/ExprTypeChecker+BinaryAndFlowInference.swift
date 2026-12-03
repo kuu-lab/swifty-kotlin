@@ -203,6 +203,21 @@ extension ExprTypeChecker {
                 return false
             }
         }()
+        let rhsIsZeroArgumentCallWithoutExplicitTypeArguments: Bool = {
+            switch ast.arena.expr(rhsID) {
+            case let .call(_, typeArgs, args, _),
+                 let .memberCall(_, _, typeArgs, args, _),
+                 let .safeMemberCall(_, _, typeArgs, args, _):
+                return typeArgs.isEmpty && args.isEmpty
+            default:
+                return false
+            }
+        }()
+        let rhsUsesElvisPeerTypeHint = op == .elvis
+            && expectedType == nil
+            && rhsIsZeroArgumentCallWithoutExplicitTypeArguments
+            && nonNullLhs != sema.types.errorType
+            && nonNullLhs != sema.types.nothingType
         let rhsExpectedType: TypeID? = if op == .elvis {
             if let expectedType {
                 expectedType
@@ -210,6 +225,8 @@ extension ExprTypeChecker {
                       nonNullLhs != sema.types.nothingType,
                       rhsIsIntegerLiteral
             {
+                nonNullLhs
+            } else if rhsUsesElvisPeerTypeHint {
                 nonNullLhs
             } else {
                 nil
@@ -273,7 +290,7 @@ extension ExprTypeChecker {
                 expectedTypeIsHintOnly: true
             )
         } else {
-            rhsCtx.isElvisBranchExpectedTypeHint = false
+            rhsCtx.isElvisBranchExpectedTypeHint = rhsUsesElvisPeerTypeHint
             if op == .elvis {
                 var rhsLocals = locals
                 rhs = driver.inferExpr(rhsID, ctx: rhsCtx, locals: &rhsLocals, expectedType: rhsExpectedType)
