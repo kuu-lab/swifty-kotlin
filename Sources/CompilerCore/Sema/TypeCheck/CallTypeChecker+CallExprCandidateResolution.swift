@@ -125,6 +125,27 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
+        if ctx.annotationConstructionTarget?.call == id {
+            let invalidClassLiterals = zip(args, argTypes).compactMap { argument, type -> ExprID? in
+                guard type == sema.types.errorType,
+                      case let .callableRef(_, member, _) = ast.arena.expr(argument.expr),
+                      member == knownNames.className
+                else { return nil }
+                return argument.expr
+            }
+            if !invalidClassLiterals.isEmpty {
+                for argument in invalidClassLiterals {
+                    sema.diagnostics.error(
+                        "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST",
+                        "Annotation arguments must be compile-time constants.",
+                        range: ast.arena.exprRange(argument)
+                    )
+                }
+                sema.bindings.bindExprType(id, type: sema.types.errorType)
+                return sema.types.errorType
+            }
+        }
+
         let argumentLabels = args.map(\.label)
         let contextApplicableCandidates = contextApplicableCallCandidates(
             candidates, ctx: ctx, argumentLabels: argumentLabels

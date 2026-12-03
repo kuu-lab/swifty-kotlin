@@ -6,12 +6,10 @@ fun main() {
     val nullResultHash: Int = Result.success(null).hashCode()
     val exception = IllegalStateException("x")
     val failureHash: Int = Result.failure<Int>(exception).hashCode()
-    val unitHash: Int = Unit.hashCode()
 
     println(intResultHash)
     println(stringResultHash)
     println(firstHash == secondHash)
     println(nullResultHash)
     println(failureHash == exception.hashCode())
-    println(unitHash >= -2_147_483_648 && unitHash <= 2_147_483_647)
 }

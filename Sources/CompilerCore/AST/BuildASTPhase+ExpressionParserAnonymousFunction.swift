@@ -8,7 +8,49 @@ extension BuildASTPhase.ExpressionParser {
         return Self.isAnonymousFunctionLiteralStart(tokens: tokens, at: startIndex)
     }
 
+    private static func anonymousFunctionTokenWord(_ token: Token) -> UInt64 {
+        switch token.kind {
+        case .keyword(.fun): return 1 << 0
+        case .symbol(.lParen): return 1 << 1
+        case .symbol(.rParen): return 1 << 2
+        case .symbol(.lBracket): return 1 << 3
+        case .symbol(.rBracket): return 1 << 4
+        case .symbol(.lessThan): return 1 << 5
+        case .symbol(.greaterThan): return 1 << 6
+        case .symbol(.dot): return 1 << 7
+        case .symbol(.questionDot): return 1 << 8
+        case .symbol(.lBrace): return 1 << 9
+        case .symbol(.rBrace): return 1 << 10
+        case .symbol(.semicolon): return 1 << 11
+        case .symbol(.assign): return 1 << 12
+        case .symbol(.question): return 1 << 14
+        default:
+            return token.kind.isLabelName ? 1 << 13 : 0
+        }
+    }
+
     static func isAnonymousFunctionLiteralStart<Tokens: Collection>(
+        tokens: Tokens,
+        at startIndex: Tokens.Index
+    ) -> Bool where Tokens.Element == Token {
+        guard startIndex != tokens.endIndex else {
+            return false
+        }
+        var words: [UInt64] = []
+        var cursor = startIndex
+        while cursor != tokens.endIndex {
+            words.append(anonymousFunctionTokenWord(tokens[cursor]))
+            cursor = tokens.index(after: cursor)
+        }
+        var input = [UInt64(UInt64(words.count))]
+        input.append(contentsOf: words)
+        if let accepted = LeanParser.anonymousFunctionStart(input) {
+            return accepted
+        }
+        return legacyIsAnonymousFunctionLiteralStart(tokens: tokens, at: startIndex)
+    }
+
+    private static func legacyIsAnonymousFunctionLiteralStart<Tokens: Collection>(
         tokens: Tokens,
         at startIndex: Tokens.Index
     ) -> Bool where Tokens.Element == Token {

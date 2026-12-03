@@ -27,7 +27,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
     func unsignedLiteralUsesTheOnlyUnsignedPrimitiveUpperBound() throws {
         let source = try sourceFixture("Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt")
         try #require(FileFingerprint.sha256Hex(source)
-                     == "91bd8253f13b8b93a4d5381922365f54896a17571566318075bd9dc72db412d0")
+                     == "081298d6e0a89d16722c41906cb59ba4940e03aed9f1de95d8b59f5540637396")
         try withTemporaryFile(contents: String(decoding: source, as: UTF8.self)) { path in
             let ctx = makeCompilationContext(inputs: [path])
             try runSema(ctx)

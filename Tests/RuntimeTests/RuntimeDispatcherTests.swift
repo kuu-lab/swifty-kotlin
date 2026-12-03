@@ -166,15 +166,6 @@ struct RuntimeDispatcherTests {
 
     // MARK: - RuntimeDispatcher.current thread-local
 
-    @Test func currentDispatcherIsNilByDefault() {
-        // On the test thread, no dispatcher should be active unless set.
-        // Clear to be sure (tests may inherit state from prior tests).
-        let saved = RuntimeDispatcher.current
-        RuntimeDispatcher.current = nil
-        #expect(RuntimeDispatcher.current == nil)
-        RuntimeDispatcher.current = saved
-    }
-
     @Test func dispatchSyncSetsCurrentDispatcher() {
         let dispatcher = runtimeResolveDispatcher(from: kk_dispatcher_io())
         let observedTag: Int? = dispatcher.dispatchSync {

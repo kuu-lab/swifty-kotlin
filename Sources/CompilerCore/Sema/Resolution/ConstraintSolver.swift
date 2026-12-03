@@ -14,6 +14,19 @@ enum ConstraintKind {
     case supertype
 }
 
+extension ConstraintKind {
+    func isSatisfied(left: TypeID, right: TypeID, typeSystem: TypeSystem) -> Bool {
+        switch self {
+        case .subtype:
+            typeSystem.isSubtype(left, right)
+        case .equal:
+            typeSystem.isSubtype(left, right) && typeSystem.isSubtype(right, left)
+        case .supertype:
+            typeSystem.isSubtype(right, left)
+        }
+    }
+}
+
 struct Constraint {
     let kind: ConstraintKind
     let left: TypeID
@@ -288,8 +301,7 @@ final class ConstraintSolver {
                     message: "Type inference left unresolved variables while checking constraints."
                 )
             }
-            let ok = isConstraintSatisfied(
-                kind: constraint.kind,
+            let ok = constraint.kind.isSatisfied(
                 left: left,
                 right: right,
                 typeSystem: typeSystem
@@ -323,22 +335,6 @@ final class ConstraintSolver {
             ]
         case .supertype:
             [(constraint.right, constraint.left, constraint.blameRange)]
-        }
-    }
-
-    private func isConstraintSatisfied(
-        kind: ConstraintKind,
-        left: TypeID,
-        right: TypeID,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        switch kind {
-        case .subtype:
-            typeSystem.isSubtype(left, right)
-        case .equal:
-            typeSystem.isSubtype(left, right) && typeSystem.isSubtype(right, left)
-        case .supertype:
-            typeSystem.isSubtype(right, left)
         }
     }
 

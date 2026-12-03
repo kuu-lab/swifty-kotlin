@@ -30,14 +30,21 @@ struct JavaCharacterTests {
             let sema = try #require(context.sema)
             let ownerPath = ["java", "lang", "Character"].map(context.interner.intern)
             let owner = try #require(sema.symbols.lookup(fqName: ownerPath))
-            #expect(sema.symbols.symbol(owner)?.kind == .object)
+            #expect(sema.symbols.symbol(owner)?.kind == .class)
             #expect(sema.symbols.symbol(owner)?.flags.contains(.synthetic) == false)
+            let companion = try #require(sema.symbols.companionObjectSymbol(for: owner))
+            let companionSymbol = try #require(sema.symbols.symbol(companion))
+            #expect(companionSymbol.kind == .object)
+            #expect(sema.symbols.isSourceBackedSymbol(companion))
             for (method, result) in [("charCount", sema.types.intType),
                                      ("isSpaceChar", sema.types.booleanType),
                                      ("getType", sema.types.intType)] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ownerPath + [context.interner.intern(method)]))
+                let candidates = sema.symbols.lookupAll(fqName: companionSymbol.fqName + [context.interner.intern(method)])
+                let symbol = try #require(candidates.first {
+                    sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType]
+                })
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
                 let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                #expect(signature.parameterTypes == [sema.types.intType])
                 #expect(signature.returnType == result)
             }
             for (constant, type) in [
@@ -52,7 +59,8 @@ struct JavaCharacterTests {
                 ("MIN_SUPPLEMENTARY_CODE_POINT", sema.types.intType), ("MIN_CODE_POINT", sema.types.intType),
                 ("MAX_CODE_POINT", sema.types.intType),
             ] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ownerPath + [context.interner.intern(constant)]))
+                let symbol = try #require(sema.symbols.lookup(fqName: companionSymbol.fqName + [context.interner.intern(constant)]))
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
                 #expect(sema.symbols.propertyType(for: symbol) == type)
             }
         }

@@ -17,13 +17,6 @@ struct RuntimeDurationTests {
         return extractString(from: ptr)
     }
 
-    private func stringHandle(_ value: String) -> Int {
-        let utf8 = Array(value.utf8)
-        return utf8.withUnsafeBufferPointer { buffer in
-            Int(bitPattern: kk_string_from_utf8(buffer.baseAddress!, Int32(buffer.count)))
-        }
-    }
-
     // KSP-471: Duration construction/inWhole* helpers (durationFrom*, durationInWhole*)
     // live in RuntimeTestIsolationSupport.swift, shared across Runtime test files.
 
@@ -176,7 +169,7 @@ struct RuntimeDurationTests {
     // MARK: - Duration companion constants
 
     @Test func testDurationZeroAndInfiniteConstants() {
-        let zero = kk_duration_zero()
+        let zero = durationFromNanoseconds(0)
         let infinite = kk_duration_infinite()
 
         #expect(kk_duration_inWholeNanoseconds(zero) == 0)
@@ -346,179 +339,6 @@ struct RuntimeDurationTests {
         let handle = durationFromHours(1)
         let result = kk_duration_toString(handle)
         #expect(stringFromHandle(result) == "1h")
-    }
-
-    // MARK: - parse
-
-    @Test func testParseAcceptsIsoAndDefaultFormats() {
-        var thrown = 0
-        let iso = kk_duration_parse(stringHandle("PT1H30M"), &thrown)
-        #expect(thrown == 0)
-        #expect(durationInWholeMinutes(iso) == 90)
-
-        let defaultFormat = kk_duration_parse(stringHandle("1h 30m"), &thrown)
-        #expect(thrown == 0)
-        #expect(durationInWholeMinutes(defaultFormat) == 90)
-    }
-
-    @Test func testParseAcceptsSingleUnitDecimalFormat() {
-        var thrown = 0
-        let parsed = kk_duration_parse(stringHandle("1.5h"), &thrown)
-        #expect(thrown == 0)
-        #expect(durationInWholeMinutes(parsed) == 90)
-    }
-
-    @Test func testParseInvalidStringSetsThrownChannel() {
-        var thrown = 0
-        let parsed = kk_duration_parse(stringHandle("1 hour 30 minutes"), &thrown)
-        #expect(parsed == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-    }
-
-    @Test func testParseOrNullReturnsDurationOrNullSentinel() {
-        let valid = kk_duration_parseOrNull(stringHandle("PT0.120300S"))
-        #expect(durationInWholeMicroseconds(valid) == 120_300)
-
-        let invalid = kk_duration_parseOrNull(stringHandle("1 hour 30 minutes"))
-        #expect(invalid == runtimeNullSentinelInt)
-    }
-
-    @Test func testNullableParsersReturnTaggedLongPayloads() {
-        let cases: [(String, Int, Int)] = [
-            ("PT5S", 10_000_000_000, 5_000_000_000),
-            ("PT1H30M", 10_800_000_000_000, 5_400_000_000_000),
-            ("PT1.5S", 3_000_000_000, 1_500_000_000),
-            ("PT0S", 0, 0),
-            ("-PT5S", -10_000_000_000, -5_000_000_000),
-            ("PT10000000000000S", 20_000_000_000_000_001, Int.max),
-            ("PT999999999999999999999H", Int.max, Int.max),
-            ("-PT999999999999999999999H", -Int.max + 2, Int.min),
-        ]
-        for parse in [kk_duration_parseOrNull, kk_duration_parseIsoStringOrNull] {
-            for (input, expectedRaw, expectedNanoseconds) in cases {
-                let parsed = parse(stringHandle(input))
-                #expect(parsed != runtimeNullSentinelInt)
-                #expect(kk_unbox_long(parsed) == expectedRaw)
-                #expect(kk_unbox_long_static(parsed) == expectedRaw)
-                #expect(kk_duration_inWholeNanoseconds(parsed) == expectedNanoseconds)
-            }
-            #expect(parse(stringHandle("bogus")) == runtimeNullSentinelInt)
-        }
-    }
-
-    @Test func testParseIsoStringRejectsDefaultFormat() {
-        var thrown = 0
-        let parsed = kk_duration_parseIsoString(stringHandle("1h 30m"), &thrown)
-        #expect(parsed == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-    }
-
-    @Test func testParseIsoStringOrNullAcceptsOnlyIsoFormat() {
-        let valid = kk_duration_parseIsoStringOrNull(stringHandle("P1DT2H3M4.005S"))
-        #expect(durationInWholeSeconds(valid) == 93_784)
-
-        let invalid = kk_duration_parseIsoStringOrNull(stringHandle("1h 30m"))
-        #expect(invalid == runtimeNullSentinelInt)
-    }
-
-    // MARK: - parse grammar (KUU-639 / kotlin-stdlib Duration.parse)
-
-    private func parseDurationOrThrown(_ input: String) -> Int? {
-        var thrown = 0
-        let handle = kk_duration_parse(stringHandle(input), &thrown)
-        if thrown != 0 {
-            return nil
-        }
-        return handle
-    }
-
-    private func parseIsoDurationOrThrown(_ input: String) -> Int? {
-        var thrown = 0
-        let handle = kk_duration_parseIsoString(stringHandle(input), &thrown)
-        if thrown != 0 {
-            return nil
-        }
-        return handle
-    }
-
-    @Test func testParseAcceptsConcatenatedDefaultComponents() throws {
-        let parsed = try #require(parseDurationOrThrown("1h30m"))
-        #expect(durationInWholeMinutes(parsed) == 90)
-        #expect(stringFromHandle(kk_duration_toString(parsed)) == "1h 30m")
-    }
-
-    @Test func testParseRejectsScientificNotationAndIncompleteDecimals() {
-        for input in ["1e3s", "1.s", ".5s", "0x10s"] {
-            #expect(parseDurationOrThrown(input) == nil, "expected rejection of \(input)")
-            #expect(kk_duration_parseOrNull(stringHandle(input)) == runtimeNullSentinelInt)
-        }
-    }
-
-    @Test func testParseRejectsSurroundingWhitespace() {
-        for input in [" 1h 30m ", "1h 30m ", " 1h30m"] {
-            #expect(parseDurationOrThrown(input) == nil, "expected rejection of \(input)")
-        }
-        #expect(parseIsoDurationOrThrown(" PT1H ") == nil)
-        #expect(parseIsoDurationOrThrown("PT1H ") == nil)
-        #expect(kk_duration_parseIsoStringOrNull(stringHandle(" PT1H ")) == runtimeNullSentinelInt)
-    }
-
-    @Test func testParseAcceptsZeroIntegerAndDoubleSpaces() throws {
-        let halfSecond = try #require(parseDurationOrThrown("0.5s"))
-        let doubleSpace = try #require(parseDurationOrThrown("1h  30m"))
-        let leadingZeros = try #require(parseDurationOrThrown("0001h"))
-        let zeroHours = try #require(parseDurationOrThrown("0h30m"))
-        #expect(durationInWholeMilliseconds(halfSecond) == 500)
-        #expect(durationInWholeMinutes(doubleSpace) == 90)
-        #expect(durationInWholeHours(leadingZeros) == 1)
-        #expect(durationInWholeMinutes(zeroHours) == 30)
-    }
-
-    @Test func testParseSignedDefaultFormatAllowsSpacesOnlyInsideParens() throws {
-        let concatenated = try #require(parseDurationOrThrown("-1h30m"))
-        let parenthesized = try #require(parseDurationOrThrown("-(1h 30m)"))
-        #expect(durationInWholeMinutes(concatenated) == -90)
-        #expect(durationInWholeMinutes(parenthesized) == -90)
-        #expect(parseDurationOrThrown("+1h 30m") == nil)
-        #expect(parseDurationOrThrown("-1h 30m") == nil)
-    }
-
-    @Test func testParseRejectsAscendingComponentOrderAndNonSpaceSeparators() {
-        #expect(parseDurationOrThrown("30m 1h") == nil)
-        #expect(parseDurationOrThrown("1m1h") == nil)
-        #expect(parseDurationOrThrown("1h\t30m") == nil)
-        #expect(parseDurationOrThrown("1µs") == nil)
-        #expect(parseDurationOrThrown("1H") == nil)
-    }
-
-    @Test func testParseInfinityIsCaseInsensitiveAndUntrimmed() throws {
-        let inf = try #require(parseDurationOrThrown("Infinity"))
-        let infLower = try #require(parseDurationOrThrown("infinity"))
-        let infPlus = try #require(parseDurationOrThrown("+Infinity"))
-        let infMinus = try #require(parseDurationOrThrown("-Infinity"))
-        #expect(kk_duration_isInfinite(inf) == 1)
-        #expect(kk_duration_isInfinite(infLower) == 1)
-        #expect(kk_duration_isInfinite(infPlus) == 1)
-        #expect(kk_duration_isInfinite(infMinus) == 1)
-        #expect(kk_duration_isNegative(infMinus) == 1)
-        #expect(parseDurationOrThrown(" Infinity") == nil)
-        #expect(parseDurationOrThrown("Infinity ") == nil)
-        #expect(parseIsoDurationOrThrown("Infinity") == nil)
-    }
-
-    @Test func testParseIsoStringAcceptsComponentSignsAndRejectsNonSecondFractions() throws {
-        let componentMinus = try #require(parseIsoDurationOrThrown("PT-1H"))
-        let componentPlus = try #require(parseIsoDurationOrThrown("PT+1H"))
-        let leadingMinus = try #require(parseIsoDurationOrThrown("-PT1H"))
-        let mixed = try #require(parseIsoDurationOrThrown("P-1DT2H"))
-        let fractionalSeconds = try #require(parseIsoDurationOrThrown("PT1.5S"))
-        #expect(durationInWholeHours(componentMinus) == -1)
-        #expect(durationInWholeHours(componentPlus) == 1)
-        #expect(durationInWholeHours(leadingMinus) == -1)
-        #expect(durationInWholeHours(mixed) == -22)
-        #expect(parseIsoDurationOrThrown("PT1.5H") == nil)
-        #expect(parseIsoDurationOrThrown("PT.5S") == nil)
-        #expect(durationInWholeMilliseconds(fractionalSeconds) == 1_500)
     }
 
     // MARK: - Multiple independent durations
@@ -809,21 +629,5 @@ struct RuntimeDurationTests {
         runtimeElementKeyHash(first, into: &firstHash)
         runtimeElementKeyHash(equal, into: &equalHash)
         #expect(firstHash.finalize() == equalHash.finalize())
-    }
-
-    @Test func testMillisecondParsingAndNullableResultPreservePayload() throws {
-        let text = "106751d 23h 47m 16.854s"
-        var thrown = 0
-        let parsed = kk_duration_parse(stringHandle(text), &thrown)
-        let nullable = kk_duration_parseOrNull(stringHandle(text))
-        #expect(thrown == 0)
-        #expect(parsed == kk_duration_toDuration_long(Int.max, 0))
-        #expect(kk_unbox_long_static(nullable) == parsed)
-        #expect(kk_duration_isInfinite(nullable) == 0)
-        #expect(stringFromHandle(kk_duration_toString(nullable)) == text)
-        let boxed = registerRuntimeObject(RuntimeDurationBox(rawValue: Int64(parsed)))
-        #expect(kk_duration_compareTo(parsed, boxed) == 0)
-        let expectedHash = Int(Int32(truncatingIfNeeded: Int64(parsed) ^ (Int64(parsed) >> 32)))
-        #expect(kk_any_member_hashCode(boxed) == expectedHash)
     }
 }

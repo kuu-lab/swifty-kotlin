@@ -787,11 +787,6 @@ public func kk_tag_value_class_box(_ boxedRaw: Int, _ classID: Int) -> Int {
     return effectiveRaw
 }
 
-@_cdecl("kk_tag_value_class_box_with_payload")
-public func kk_tag_value_class_box_with_payload(_ boxedRaw: Int, _: Int, _ classID: Int) -> Int {
-    kk_tag_value_class_box(boxedRaw, classID)
-}
-
 @_cdecl("kk_value_class_box_primitive")
 public func kk_value_class_box_primitive(
     _ payload: Int,

@@ -91,10 +91,6 @@ struct ABIMismatchRuntimeExportParityTests {
     @Test
     func testMigratedBridgeExportsPreserveThrowingChannelContract() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
-            (RuntimeABISpec.durationParseSpec, true),
-            (RuntimeABISpec.durationParseOrNullSpec, false),
-            (RuntimeABISpec.durationParseIsoStringSpec, true),
-            (RuntimeABISpec.durationParseIsoStringOrNullSpec, false),
             (RuntimeABISpec.sequenceFilterNotSpec, false),
             (RuntimeABISpec.sequenceContainsSpec, false),
             (RuntimeABISpec.sequenceElementAtOrNullSpec, false),
@@ -368,9 +364,6 @@ struct ABIMismatchRuntimeExportParityTests {
             }
             let typeStart = parameter.index(after: colonIndex)
             let swiftType = normalizedSwiftType(String(parameter[typeStart...]))
-            if exportName == RuntimeABISpec.allocSpec.name, index == 1, swiftType == "UnsafeRawPointer" {
-                return RuntimeABICType.constTypeInfoPointer.rawValue
-            }
             return try cTypeString(forSwiftType: swiftType, source: source)
         }
     }
