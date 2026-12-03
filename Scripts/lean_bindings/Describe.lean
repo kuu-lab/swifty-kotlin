@@ -73,6 +73,9 @@ import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
+import ParserProofs.Runtime.WasmControlFlowIntervalsScan
+import ParserProofs.Runtime.PropertyAccessorSlotsScan
+import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -179,3 +182,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.GCRootClearanceScan.run
 #describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run
+#describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
+#describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
+#describe word ParserProofs.Runtime.StackMapFramesScan.run

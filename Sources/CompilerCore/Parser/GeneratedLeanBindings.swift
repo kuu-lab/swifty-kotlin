@@ -1267,6 +1267,65 @@ extension InlineExpansionBudgetInput: LeanScanRequest {
         InlineExpansionBudgetResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct WasmControlFlowIntervalsScanInput: Equatable {
+    let values: [UInt64]
+}
+struct WasmControlFlowIntervalsScanResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension WasmControlFlowIntervalsScanInput: LeanScanRequest {
+    static let key: UInt64 = 138207344957605903
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmControlFlowIntervalsScanResult {
+        WasmControlFlowIntervalsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct PropertyAccessorSlotsScanInput: Equatable {
+    let values: [UInt64]
+}
+struct PropertyAccessorSlotsScanResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension PropertyAccessorSlotsScanInput: LeanScanRequest {
+    static let key: UInt64 = 11832405168233213330
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PropertyAccessorSlotsScanResult {
+        PropertyAccessorSlotsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct StackMapFramesScanInput: Equatable {
+    let pcs: [UInt64]
+}
+struct StackMapFramesScanResult: Equatable {
+    let output: [UInt64]
+}
+extension StackMapFramesScanInput: LeanScanRequest {
+    static let key: UInt64 = 13880741780360779189
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(pcs.count)]
+        words.append(contentsOf: self.pcs)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StackMapFramesScanResult {
+        StackMapFramesScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

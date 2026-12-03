@@ -184,7 +184,6 @@ enum LeanParser {
         let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
         let computeConstructorDelegation: ComputeConstructorDelegation
-        let computeStackMapFrames: ComputeStackMapFrames
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
@@ -195,11 +194,9 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
         let deflateHuffman: ComputeDeflateHuffman
-        let wasmControlFlowIntervals: ComputeWasmControlFlowIntervals
         let signatureClassRefs: ComputeSignatureClassRefs
         let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineLabels: InlineLabels
-        let propertyAccessorSlots: PropertyAccessorSlots
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
         let lambdaParameterRanges: ScanLambdaParameterRanges
@@ -521,7 +518,6 @@ enum LeanParser {
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
-                  let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
@@ -531,11 +527,9 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let deflateHuffman = dlsym(handle, "kswiftk_lean_parser_deflate_huffman"),
-                  let wasmControlFlowIntervals = dlsym(handle, "kswiftk_lean_parser_wasm_control_flow_intervals"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
-                  let propertyAccessorSlots = dlsym(handle, "kswiftk_lean_parser_propaccessor_slots"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
@@ -575,7 +569,6 @@ enum LeanParser {
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
-                computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
@@ -588,11 +581,9 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 deflateHuffman: unsafeBitCast(deflateHuffman, to: ComputeDeflateHuffman.self),
-                wasmControlFlowIntervals: unsafeBitCast(wasmControlFlowIntervals, to: ComputeWasmControlFlowIntervals.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
-                propertyAccessorSlots: unsafeBitCast(propertyAccessorSlots, to: PropertyAccessorSlots.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
@@ -999,18 +990,16 @@ enum LeanParser {
     }
 
     static func stackMapFrames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
-        guard let bindings else { return nil }
         if pcs.isEmpty { return [] }
-        var output = Array(repeating: UInt64.max, count: pcs.count * 2)
-        let count = pcs.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { frames in
-                bindings.computeStackMapFrames(input.baseAddress!, pcs.count, frames.baseAddress!, pcs.count)
-            }
-        }
-        guard count == pcs.count else { return nil }
+        guard let result = runScan(
+            StackMapFramesScanInput(pcs: pcs),
+            capacityBoost: pcs.count * 2 + 2
+        ) else { return nil }
+        let output = result.output
+        guard output.count == pcs.count * 2 else { return nil }
         var frames: [(pc: Int, delta: Int)] = []
-        frames.reserveCapacity(count)
-        for index in 0..<count {
+        frames.reserveCapacity(pcs.count)
+        for index in 0..<pcs.count {
             let pc = output[index * 2]
             let delta = output[index * 2 + 1]
             guard pc <= UInt64(Int.max), delta <= UInt64(Int.max) else { return nil }
@@ -1020,15 +1009,12 @@ enum LeanParser {
     }
 
     static func propertyAccessorSlotPlan(_ input: [UInt64], propertyCount: Int) -> [UInt64]? {
-        guard let bindings, propertyCount >= 0 else { return nil }
-        var output = Array(repeating: UInt64.max, count: 1 + propertyCount * 2)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.propertyAccessorSlots(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard propertyCount >= 0,
+              let result = runScan(
+                  PropertyAccessorSlotsScanInput(values: input),
+                  capacityBoost: propertyCount * 2 + 2
+              ), result.valid != 0 else { return nil }
+        return result.output
     }
 
 
@@ -1281,18 +1267,11 @@ enum LeanParser {
     }
 
     static func wasmControlFlowIntervals(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
-        guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: outputCapacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.wasmControlFlowIntervals(
-                    inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count
-                )
-            }
-        }
-        guard count <= UInt64(output.count) else { return nil }
-        output.removeLast(output.count - Int(count))
-        return output
+        guard let result = runScan(
+            WasmControlFlowIntervalsScanInput(values: input),
+            capacityBoost: outputCapacity + 4
+        ), result.valid != 0 else { return nil }
+        return result.output
     }
 
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
