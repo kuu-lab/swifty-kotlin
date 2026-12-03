@@ -65,9 +65,6 @@ enum LeanParser {
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeVerificationTypeTag = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
     typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -196,9 +193,6 @@ enum LeanParser {
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
-        let suspendArgumentReshape: ComputeSuspendArgumentReshape
-        let verificationTypeTag: ComputeVerificationTypeTag
-        let valueClassCarrier: ComputeValueClassCarrier
         let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
         let propagateConstraintBounds: PropagateConstraintBounds
@@ -542,9 +536,6 @@ enum LeanParser {
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
-                  let suspendArgumentReshape = dlsym(handle, "kswiftk_lean_parser_suspend_argument_reshape"),
-                  let verificationTypeTag = dlsym(handle, "kswiftk_lean_parser_verification_type_tag"),
-                  let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
                   let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
@@ -605,9 +596,6 @@ enum LeanParser {
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
-                suspendArgumentReshape: unsafeBitCast(suspendArgumentReshape, to: ComputeSuspendArgumentReshape.self),
-                verificationTypeTag: unsafeBitCast(verificationTypeTag, to: ComputeVerificationTypeTag.self),
-                valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
                 evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
@@ -1112,16 +1100,10 @@ enum LeanParser {
     }
 
     static func suspendArgumentReshape(argCount: Int, masks: Int) -> [Int]? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [UInt64(argCount), UInt64(masks)]
-        var output = Array(repeating: UInt64.max, count: max(argCount + 1, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.suspendArgumentReshape(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count))).map(Int.init)
+        runScan(
+            SuspendArgumentReshapeInput(argCount: UInt64(argCount), masks: UInt64(masks)),
+            capacityBoost: max(argCount, 0) + 1
+        )?.indices.map { Int($0) }
     }
 
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
@@ -1183,16 +1165,13 @@ enum LeanParser {
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [isHandlerSlot ? 1 : 0, uninitialized.map { UInt64(max($0, 0)) } ?? UInt64.max, isThis ? 1 : 0, UInt64(kind)]
-        var output = Array(repeating: UInt64.max, count: 2)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.verificationTypeTag(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 2 else { return nil }
-        return (tag: Int(output[0]), offset: Int(output[1]))
+        guard let result = runWordBatch([VerificationTypeTagInput(
+            isHandlerSlot: isHandlerSlot ? 1 : 0,
+            uninitializedCell: uninitialized.map { UInt64(max($0, 0)) } ?? UInt64.max,
+            isThis: isThis ? 1 : 0,
+            kindCell: UInt64(kind)
+        )])?.first else { return nil }
+        return (tag: Int(result.tag), offset: Int(result.aux))
     }
 
     static func adaptedReferenceRouting(_ input: [UInt64], paramCount: Int) -> [UInt64]? {
@@ -1303,16 +1282,12 @@ enum LeanParser {
     }
 
     static func valueClassCarrier(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Int? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [nullable ? 1 : 0, underlyingIsReference ? 1 : 0, underlyingIsNullable ? 1 : 0]
-        var output = Array(repeating: UInt64.max, count: 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.valueClassCarrier(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return Int(output[0])
+        guard let result = runWordBatch([ValueClassCarrierInput(
+            nullable: nullable ? 1 : 0,
+            underlyingIsReference: underlyingIsReference ? 1 : 0,
+            underlyingIsNullable: underlyingIsNullable ? 1 : 0
+        )])?.first else { return nil }
+        return Int(result.code)
     }
 
     /// nil means the bridge is unavailable. An empty plan is a rejected descriptor.

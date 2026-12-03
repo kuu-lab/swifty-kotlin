@@ -1072,6 +1072,72 @@ extension DefaultMaskLayoutInput: LeanScanRequest {
         DefaultMaskLayoutResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct VerificationTypeTagInput: Equatable {
+    let isHandlerSlot: UInt8
+    let uninitializedCell: UInt64
+    let isThis: UInt8
+    let kindCell: UInt64
+}
+struct VerificationTypeTagResult: Equatable {
+    let tag: UInt64
+    let aux: UInt64
+}
+extension VerificationTypeTagInput: LeanWordRequest {
+    static let key: UInt64 = 14382438247092984508
+    static let inputWidth = 4
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.isHandlerSlot)
+        words[start + 1] = UInt64(self.uninitializedCell)
+        words[start + 2] = UInt64(self.isThis)
+        words[start + 3] = UInt64(self.kindCell)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> VerificationTypeTagResult {
+        VerificationTypeTagResult(tag: words[start + 0], aux: words[start + 1])
+    }
+}
+struct ValueClassCarrierInput: Equatable {
+    let nullable: UInt8
+    let underlyingIsReference: UInt8
+    let underlyingIsNullable: UInt8
+}
+struct ValueClassCarrierResult: Equatable {
+    let code: UInt64
+}
+extension ValueClassCarrierInput: LeanWordRequest {
+    static let key: UInt64 = 9920228075447826070
+    static let inputWidth = 3
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.nullable)
+        words[start + 1] = UInt64(self.underlyingIsReference)
+        words[start + 2] = UInt64(self.underlyingIsNullable)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ValueClassCarrierResult {
+        ValueClassCarrierResult(code: words[start + 0])
+    }
+}
+struct SuspendArgumentReshapeInput: Equatable {
+    let argCount: UInt64
+    let masks: UInt64
+}
+struct SuspendArgumentReshapeResult: Equatable {
+    let indices: [UInt64]
+}
+extension SuspendArgumentReshapeInput: LeanScanRequest {
+    static let key: UInt64 = 1465266273601132497
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.argCount))
+        words.append(UInt64(self.masks))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuspendArgumentReshapeResult {
+        SuspendArgumentReshapeResult(indices: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -35,6 +35,9 @@ import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
 import ParserProofs.Runtime.DefaultMaskLayout
+import ParserProofs.Runtime.VerificationTypeTag
+import ParserProofs.Runtime.ValueClassCarrier
+import ParserProofs.Runtime.SuspendArgumentReshape
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -566,6 +569,40 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.output.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 14382438247092984508 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.VerificationTypeTag.run {
+        isHandlerSlot := (readWord ctx (1 + i * 4 + 0).toUInt64).toUInt8
+        uninitializedCell := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        isThis := (readWord ctx (1 + i * 4 + 2).toUInt64).toUInt8
+        kindCell := (readWord ctx (1 + i * 4 + 3).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.tag
+      writeWord ctx (i * 2 + 1).toUInt64 result.aux
+    return (count * 2).toUInt64
+  | 9920228075447826070 =>
+    if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 3
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ValueClassCarrier.run {
+        nullable := (readWord ctx (1 + i * 3 + 0).toUInt64).toUInt8
+        underlyingIsReference := (readWord ctx (1 + i * 3 + 1).toUInt64).toUInt8
+        underlyingIsNullable := (readWord ctx (1 + i * 3 + 2).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.code
+    return (count * 1).toUInt64
+  | 1465266273601132497 =>
+    if size.toNat != 1 + 2 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.SuspendArgumentReshape.run {
+      argCount := (readWord ctx (1 + 0).toUInt64)
+      masks := (readWord ctx (1 + 1).toUInt64)
+    }
+    let outCount := result.indices.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.indices.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
