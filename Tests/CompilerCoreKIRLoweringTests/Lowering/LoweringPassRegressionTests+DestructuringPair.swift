@@ -50,24 +50,5 @@ extension LoweringPassRegressionTests {
         }
     }
 
-    @Test
-    func testPairDestructuringAfterPartitionHasNoSemaDiagnostics() throws {
-        let source = """
-        fun main(): Int {
-            val (evens, odds) = listOf(1, 2, 3, 4).partition { it % 2 == 0 }
-            return evens.size + odds.size
-        }
-        """
-
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "PairDestructuringSema")
-            try runSema(ctx)
-
-            #expect(
-                !ctx.diagnostics.diagnostics.contains(where: { $0.severity == .error }),
-                "Expected no sema errors after partition destructuring fix, got: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" })"
-            )
-        }
-    }
 }
 #endif

@@ -12,6 +12,7 @@ final class KotlinLexer {
     let symbolRecognizer: SymbolRecognizer
     let identifierRecognizer: IdentifierRecognizer
     let backtickedIdentifierScanner: BacktickedIdentifierScanner
+    let rawStringQuoteBodyLength: (Int) -> Int?
     private let useLeanTriviaScanner: Bool
 
     var offset: Int = 0
@@ -23,6 +24,7 @@ final class KotlinLexer {
         symbolRecognizer: @escaping SymbolRecognizer = LeanParser.recognizeSymbol,
         identifierRecognizer: @escaping IdentifierRecognizer = LeanParser.recognizeIdentifier,
         backtickedIdentifierScanner: @escaping BacktickedIdentifierScanner = LeanParser.scanBacktickedIdentifier,
+        rawStringQuoteBodyLength: @escaping (Int) -> Int? = LeanParser.rawStringQuoteBodyLength,
         useLeanTriviaScanner: Bool = true
     ) {
         self.file = file
@@ -32,6 +34,7 @@ final class KotlinLexer {
         self.symbolRecognizer = symbolRecognizer
         self.identifierRecognizer = identifierRecognizer
         self.backtickedIdentifierScanner = backtickedIdentifierScanner
+        self.rawStringQuoteBodyLength = rawStringQuoteBodyLength
         self.useLeanTriviaScanner = useLeanTriviaScanner
     }
 
