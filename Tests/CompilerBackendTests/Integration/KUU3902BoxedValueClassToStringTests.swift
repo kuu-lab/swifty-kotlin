@@ -4,10 +4,19 @@ import Testing
 
 @Suite(.serialized)
 struct KUU3902BoxedValueClassToStringTests {
-    @Test(arguments: [false, true], [false, true])
-    func erasedAndNullableValueClassToStringUnwrapsBoxedReceiver(
+    @Test(arguments: [false, true])
+    func erasedAndNullableValueClassToStringUnwrapsBoxedReceiver(fromArtifact: Bool) throws {
+        try assertBoxedValueClassToStringOutput(fromArtifact: fromArtifact, optimization: .O0)
+    }
+
+    @Test
+    func optimizedValueClassToStringUnwrapsBoxedReceiverWithStdlibArtifact() throws {
+        try assertBoxedValueClassToStringOutput(fromArtifact: true, optimization: .O2)
+    }
+
+    private func assertBoxedValueClassToStringOutput(
         fromArtifact: Bool,
-        optimized: Bool
+        optimization: OptimizationLevel
     ) throws {
         if fromArtifact {
             TestStdlibCache.shared.prepare()
@@ -17,7 +26,7 @@ struct KUU3902BoxedValueClassToStringTests {
             expectedOutput: "IC(s=OK)\nII(i=42)\nS(s=str)\nN(x=nullable)\nN(x=null)\nR(c=H(h))\nD(d=1.5)\nW<w>\nIC(s=direct)\nII(i=7)\nS(s=ds)\nN(x=dn)\nR(c=H(dh))\nD(d=2.5)\nIC(s=nullable-slot)\ninterp: IC(s=nullable-slot)\nconcat: IC(s=nullable-slot)\nIC(s=nullable-slot)\nII(i=9)\ni2: II(i=9)\nII(i=9)\nS(s=ns)\nN(x=nn)\nN(x=null)\nR(c=H(rh))\nDC(v=IC(s=nullable-slot))\nD(d=3.5)\nnull\nnull\n[IC(s=nullable-slot)]\n[IC(s=e)]\nOK\nnullable-slot\ntrue\n",
             moduleName: "KUU3902BoxedValueClassToString",
             allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: optimized ? .O2 : .O0,
+            optLevel: optimization,
             expectedStderr: ""
         )
     }
