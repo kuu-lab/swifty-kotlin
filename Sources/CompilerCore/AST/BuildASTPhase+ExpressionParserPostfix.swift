@@ -463,23 +463,9 @@ extension BuildASTPhase.ExpressionParser {
     /// lambda literal. `return@foo` inside such a lambda resolves to a label
     /// that does not denote a function (kotlinc rejects it).
     func labeledLambdaBindsToPostfixExpression() -> Bool {
-        var depth = 0
-        var scan = index
-        while scan < tokens.endIndex {
-            switch tokens[scan].kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                let next = scan + 1
-                return next < tokens.endIndex && isPostfixSuffixStart(tokens[next].kind)
-            }
-            scan += 1
-        }
-        return false
+        LeanParser.labeledLambdaBindsToPostfixExpression(
+            tokens: Array(tokens[index...]),
+            diagnostics: diagnostics
+        )
     }
 }
