@@ -649,6 +649,19 @@ extension IntegerLiteralInput: LeanScanRequest {
         IntegerLiteralResult(outcome: UInt8(words[start + 0]), bits: words[start + 1])
     }
 }
+struct ReifiedPatchPlanInput: Equatable {
+    let operation: UInt8
+    let placeholderOpcode: UInt8
+    let dimensions: UInt8
+    let hasTypeArgument: UInt8
+    let typeNullable: UInt8
+    let markerNullable: UInt8
+    let classCheckSupported: UInt8
+    let stackMapHasNull: UInt8
+}
+struct ReifiedPatchPlanResult: Equatable {
+    let action: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -896,6 +909,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct ReifiedPatchPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a6de0589930470a3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ReifiedPatchPlanInput) -> ReifiedPatchPlanResult? {
+        let raw = entry(row.operation, row.placeholderOpcode, row.dimensions, row.hasTypeArgument, row.typeNullable, row.markerNullable, row.classCheckSupported, row.stackMapHasNull)
+        guard raw != .max else { return nil }
+        return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -917,6 +943,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let reifiedPatchPlan: ReifiedPatchPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -956,5 +983,7 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
+        self.reifiedPatchPlan = reifiedPatchPlan
     }
 }

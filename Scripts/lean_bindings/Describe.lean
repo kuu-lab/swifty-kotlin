@@ -39,6 +39,7 @@ import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.ReifiedPatchPlan
 
 open Lean Meta Elab Command
 
@@ -107,3 +108,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
+#describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
