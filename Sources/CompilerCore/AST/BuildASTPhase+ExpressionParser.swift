@@ -533,30 +533,7 @@ extension BuildASTPhase {
         }
 
         func canStartExpression(_ token: Token) -> Bool {
-            switch token.kind {
-            case .identifier, .backtickedIdentifier,
-                 .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral, .charLiteral,
-                 .keyword(.true), .keyword(.false), .keyword(.null),
-                 .keyword(.if), .keyword(.when), .keyword(.try), .keyword(.throw), .keyword(.return),
-                 .keyword(.for), .keyword(.while), .keyword(.do),
-                 .keyword(.super), .keyword(.this), .keyword(.object),
-                 .symbol(.lParen), .symbol(.lBrace), .symbol(.lBracket),
-                 .symbol(.minus), .symbol(.plus), .symbol(.bang),
-                 .symbol(.doubleColon),
-                 .stringQuote, .rawStringQuote,
-                 .multiDollarStringQuote, .multiDollarRawStringQuote,
-                 .softKeyword:
-                true
-            case let .keyword(keyword):
-                // Declaration-modifier keywords (`value`, `data`, `open`, `const`, ...) are
-                // contextual: outside of a modifier-list position they are ordinary
-                // identifiers (e.g. a local variable named `value`). Without this, an infix
-                // call whose RHS starts with one of these names (e.g. `0 or value`) would
-                // fail this lookahead and silently truncate to just the LHS.
-                KotlinParser.isDeclarationModifierKeyword(keyword)
-            default:
-                false
-            }
+            LeanParser.canStartExpression(token, diagnostics: diagnostics)
         }
 
         @discardableResult
