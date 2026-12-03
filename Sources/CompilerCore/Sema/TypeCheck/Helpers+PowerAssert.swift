@@ -59,10 +59,8 @@ extension CallTypeChecker {
         )
 
         sema.powerAssertCalls[callExprID] = PowerAssertCallInfo(
-            originalCallee: chosenCallee,
             messageOverloadCallee: messageOverload,
             callLineText: callText,
-            argExprID: args[0].expr,
             captureExprs: captures
         )
     }

@@ -35,7 +35,6 @@ struct RestoredFunctionBodyBindings {
 }
 
 struct FunctionBodySemaScope {
-    let functionSymbol: SymbolID
     let exprIDs: [ExprID]
     let localSymbols: [SymbolID]
     private let exprSet: Set<ExprID>
@@ -52,7 +51,6 @@ struct FunctionBodySemaScope {
         guard case let .funDecl(function) = ast.arena.decl(declID),
               let symbol = sema.bindings.declSymbols[declID]
         else { return nil }
-        functionSymbol = symbol
         let range = function.range
         var exprs: [ExprID] = []
         let count = ast.arena.exprs.count

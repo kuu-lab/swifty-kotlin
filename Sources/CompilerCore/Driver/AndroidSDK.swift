@@ -1,7 +1,6 @@
 import Foundation
 
 package struct AndroidToolchain: Sendable {
-    package let sdkRoot: URL
     package let buildToolsDirectory: URL
     package let d8Path: String
     package let aapt2Path: String?
@@ -50,7 +49,6 @@ package enum AndroidSDKLocator {
             throw AndroidSDKError.toolMissing("d8")
         }
         return AndroidToolchain(
-            sdkRoot: root,
             buildToolsDirectory: buildTools,
             d8Path: d8,
             aapt2Path: optionalToolPath(in: buildTools, named: "aapt2"),

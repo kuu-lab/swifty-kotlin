@@ -605,7 +605,6 @@ final class RuntimeKConstructorBox {
     let nameRaw: Int
     let arity: Int
     let returnTypeRaw: Int
-    let fnPtr: Int
     let isPrimary: Bool
     let visibilityRaw: Int
     var jvmVisibilityOrdinal: Int = 0
@@ -617,7 +616,6 @@ final class RuntimeKConstructorBox {
         nameRaw: Int,
         arity: Int,
         returnTypeRaw: Int = 0,
-        fnPtr: Int = 0,
         isPrimary: Bool = false,
         visibilityRaw: Int = 0,
         declaringClassRaw: Int = 0,
@@ -626,7 +624,6 @@ final class RuntimeKConstructorBox {
         self.nameRaw = nameRaw
         self.arity = arity
         self.returnTypeRaw = returnTypeRaw
-        self.fnPtr = fnPtr
         self.isPrimary = isPrimary
         self.visibilityRaw = visibilityRaw
         self.declaringClassRaw = declaringClassRaw

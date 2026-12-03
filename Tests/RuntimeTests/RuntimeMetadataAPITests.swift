@@ -135,7 +135,6 @@ struct RuntimeMetadataAPITests {
             nameRaw: makeRuntimeString("<init>"),
             arity: 2,
             returnTypeRaw: makeRuntimeString("sample.Person"),
-            fnPtr: 0,
             isPrimary: true,
             visibilityRaw: makeRuntimeString("PUBLIC"),
             declaringClassRaw: kclassRaw,
