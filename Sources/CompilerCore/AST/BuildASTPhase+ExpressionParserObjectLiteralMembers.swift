@@ -228,12 +228,56 @@ extension BuildASTPhase.ExpressionParser {
         return blocks[0].body
     }
 
+    private func classifyObjectLiteralMemberToken(_ kind: TokenKind) -> UInt64 {
+        let cls: UInt64 = switch kind {
+        case .softKeyword(.get): 1
+        case .softKeyword(.set): 2
+        case .softKeyword(.by): 15
+        case .symbol(.semicolon): 16
+        case .softKeyword(.context): 17
+        case .symbol(.at): 18
+        case .symbol(.dot): 19
+        case let tokenKind where tokenKind.isLabelName: 20
+        default: classifyObjectAccessorToken(kind) % 256
+        }
+        var word = cls + (BuildASTPhase.isStatementContinuationAtLineEnd(kind) ? 256 : 0)
+        if case let .keyword(keyword) = kind, KotlinParser.isDeclarationModifierKeyword(keyword) {
+            word += 512
+        }
+        return word
+    }
+
+    private func leanObjectLiteralMemberRanges(
+        tokens: [Token], baseRanges: [(Int, Int)]
+    ) -> [(Int, Int)]? {
+        var input: [UInt64] = [UInt64(tokens.count), UInt64(baseRanges.count)]
+        input.reserveCapacity(2 + baseRanges.count * 2 + tokens.count)
+        for (start, end) in baseRanges {
+            input.append(UInt64(start))
+            input.append(UInt64(end))
+        }
+        for token in tokens {
+            input.append(classifyObjectLiteralMemberToken(token.kind))
+        }
+        return LeanParser.objectLiteralMemberRanges(input, maximumRanges: baseRanges.count)
+    }
+
     private func objectLiteralMemberRanges(in tokens: [Token]) -> [(Int, Int)] {
         let baseRanges = splitBlockTokensIntoStatementRanges(tokens)
         guard !baseRanges.isEmpty else {
             return []
         }
+        if tokens.count <= 4096,
+           let ranges = leanObjectLiteralMemberRanges(tokens: tokens, baseRanges: baseRanges)
+        {
+            return ranges
+        }
+        return legacyObjectLiteralMemberRanges(tokens: tokens, baseRanges: baseRanges)
+    }
 
+    private func legacyObjectLiteralMemberRanges(
+        tokens: [Token], baseRanges: [(Int, Int)]
+    ) -> [(Int, Int)] {
         var merged: [(Int, Int)] = []
         for (start, end) in baseRanges {
             guard start < end else {
