@@ -21,6 +21,7 @@ import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
+import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -31,10 +32,16 @@ private def describeRecord (name : Name) : MetaM Json := do
     | throwError "{name} must be a record"
   let fields ← info.fieldNames.mapM fun field => do
     let type := (← getConstInfo (name ++ field)).type.getForallBody
-    let .const scalar [] := type | throwError "unsupported field {field}: {type}"
-    unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
-      throwError "unsupported field {field}: {type}"
-    return Json.arr #[toJson field.toString, toJson scalar.toString]
+    match type with
+    | .const scalar [] =>
+      unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
+        throwError "unsupported field {field}: {type}"
+      return Json.arr #[toJson field.toString, toJson scalar.toString]
+    | .app (.const arr _) (.const elem []) =>
+      if arr == ``Array && elem == ``UInt64 then
+        return Json.arr #[toJson field.toString, toJson "Array UInt64"]
+      else throwError "unsupported field {field}: {type}"
+    | _ => throwError "unsupported field {field}: {type}"
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 
@@ -69,4 +76,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run

@@ -304,6 +304,25 @@ struct PoolPlacementResult: Equatable {
     let index: UInt16
     let slots: UInt8
 }
+struct MethodUpperBoundSetsInput: Equatable {
+    let words: [UInt64]
+}
+struct MethodUpperBoundSetsResult: Equatable {
+    let matched: UInt8
+    let valid: UInt8
+}
+extension MethodUpperBoundSetsInput: LeanScanRequest {
+    static let key: UInt64 = 345967369388628441
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> MethodUpperBoundSetsResult {
+        MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

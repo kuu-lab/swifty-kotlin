@@ -47,4 +47,20 @@ struct MethodUpperBoundSetPlannerTests {
         #expect(LeanMethodUpperBoundSetPlanner.matchSets([[9, 2]], [[1, 2]], equivalentPairs: cross))
         #expect(!LeanMethodUpperBoundSetPlanner.matchSets([[1]], [[1]], equivalentPairs: []))
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        // nPairs=1 (5,7), nBinders=1, countL=1 [5], countR=1 [7] -> match
+        let input = MethodUpperBoundSetsInput(words: [1, 5, 7, 1, 1, 5, 1, 7])
+        let result = LeanParser.runScan(input)
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.matched == 1)
+        // mismatched sets -> no match
+        let noMatch = MethodUpperBoundSetsInput(words: [1, 5, 7, 1, 1, 5, 1, 9])
+        #expect(LeanParser.runScan(noMatch)?.matched == 0)
+        // malformed trailing cursor -> invalid
+        let malformed = MethodUpperBoundSetsInput(words: [0, 2, 1, 5, 1, 5])
+        #expect(LeanParser.runScan(malformed)?.valid == 0)
+    }
+
 }
