@@ -1138,6 +1138,26 @@ extension SuspendArgumentReshapeInput: LeanScanRequest {
         SuspendArgumentReshapeResult(indices: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AdaptedReferenceRoutingInput: Equatable {
+    let values: [UInt64]
+}
+struct AdaptedReferenceRoutingResult: Equatable {
+    let valid: UInt8
+    let routes: [UInt64]
+}
+extension AdaptedReferenceRoutingInput: LeanScanRequest {
+    static let key: UInt64 = 4632581626650194045
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AdaptedReferenceRoutingResult {
+        AdaptedReferenceRoutingResult(valid: UInt8(words[start + 0]), routes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
