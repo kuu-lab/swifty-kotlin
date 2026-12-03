@@ -10,8 +10,4 @@ public enum LeanSpillSlotLayoutPlanner {
         }
         return raw.map { Int64(bitPattern: $0) }
     }
-
-    public static func fallback(count: Int) -> [Int64] {
-        (0..<count).map { Int64($0) }
-    }
 }

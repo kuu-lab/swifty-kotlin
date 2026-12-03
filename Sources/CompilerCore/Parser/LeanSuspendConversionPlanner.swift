@@ -29,30 +29,6 @@ public enum LeanSuspendConversionPlanner {
            let decision = Decision(rawValue: raw) {
             return decision
         }
-        return fallback(
-            targetIsSuspendFunction: targetIsSuspendFunction,
-            sourceKind: sourceKind,
-            sourceIsSuspend: sourceIsSuspend,
-            sourceNonNull: sourceNonNull
-        )
-    }
-
-    private static func fallback(
-        targetIsSuspendFunction: Bool,
-        sourceKind: SourceKind,
-        sourceIsSuspend: Bool,
-        sourceNonNull: Bool
-    ) -> Decision {
-        guard targetIsSuspendFunction else { return .reject }
-        switch sourceKind {
-        case .functionType:
-            return (!sourceIsSuspend && sourceNonNull) ? .useDirect : .reject
-        case .classDirectFunction:
-            return sourceNonNull ? .useDirect : .reject
-        case .classInheritedOnly:
-            return .useInherited
-        case .classNoFunction, .other:
-            return .reject
-        }
+        preconditionFailure("LeanSuspendConversionPlanner did not return a valid result")
     }
 }

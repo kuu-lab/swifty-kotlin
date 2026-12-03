@@ -22,26 +22,6 @@ public enum LeanMethodUpperBoundSetPlanner {
             input.append(UInt64(target[index].count))
             input.append(contentsOf: target[index])
         }
-        if let result = LeanParser.methodUpperBoundSets(input: input) {
-            return result
-        }
-        return fallback(source, target, equivalentPairs: equivalentPairs)
-    }
-
-    public static func fallback(
-        _ source: [[UInt64]],
-        _ target: [[UInt64]],
-        equivalentPairs: [(UInt64, UInt64)]
-    ) -> Bool {
-        guard source.count == target.count else { return false }
-        func eq(_ a: UInt64, _ b: UInt64) -> Bool {
-            equivalentPairs.contains { $0.0 == a && $0.1 == b }
-        }
-        func containment(_ l: [UInt64], _ r: [UInt64]) -> Bool {
-            l.allSatisfy { b in r.contains { eq(b, $0) } }
-        }
-        return zip(source, target).allSatisfy { l, r in
-            containment(l, r) && containment(r, l)
-        }
+        return requireLeanResult(LeanParser.methodUpperBoundSets(input: input))
     }
 }

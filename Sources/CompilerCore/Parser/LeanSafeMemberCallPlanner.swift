@@ -25,25 +25,6 @@ public enum LeanSafeMemberCallPlanner {
            let strategy = Strategy(rawValue: raw) {
             return strategy
         }
-        return fallback(
-            isLateinitForm: isLateinitForm,
-            isScopeFunction: isScopeFunction,
-            hasNoArgs: hasNoArgs,
-            isConstCallee: isConstCallee,
-            receiverNonNullable: receiverNonNullable
-        )
-    }
-
-    private static func fallback(
-        isLateinitForm: Bool,
-        isScopeFunction: Bool,
-        hasNoArgs: Bool,
-        isConstCallee: Bool,
-        receiverNonNullable: Bool
-    ) -> Strategy {
-        if isLateinitForm { return .lateinitIsInitialized }
-        if isScopeFunction { return .scopeFunction }
-        if hasNoArgs && isConstCallee && receiverNonNullable { return .constFold }
-        return .defaultDispatch
+        preconditionFailure("LeanSafeMemberCallPlanner did not return a valid result")
     }
 }

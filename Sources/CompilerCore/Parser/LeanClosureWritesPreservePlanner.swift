@@ -27,18 +27,6 @@ public enum LeanClosureWritesPreservePlanner {
             if write.subtypeOk { bits += 16 }
             return bits
         }
-        if let raw = LeanParser.closureWritesPreserve(flags: flags) {
-            return raw == 1
-        }
-        return fallback(writes: writes)
-    }
-
-    public static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
-        guard write.deferred else { return true }
-        return write.hasValue && write.capturesEmpty && write.typeOk && write.subtypeOk
-    }
-
-    public static func fallback(writes: [WriteEvidenceInput]) -> Bool {
-        writes.allSatisfy(writePreserves)
+        return requireLeanResult(LeanParser.closureWritesPreserve(flags: flags)) == 1
     }
 }

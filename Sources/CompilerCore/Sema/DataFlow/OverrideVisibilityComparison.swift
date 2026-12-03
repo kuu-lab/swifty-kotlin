@@ -5,7 +5,7 @@ enum OverrideVisibilityComparison: UInt8 {
     case incomparable = 3
 
     static func compare(_ child: Visibility, _ base: Visibility) -> Self {
-        compareInLean(child, base) ?? fallbackCompare(child, base)
+        requireLeanResult(compareInLean(child, base))
     }
 
     static func compareInLean(_ child: Visibility, _ base: Visibility) -> Self? {
@@ -22,13 +22,5 @@ enum OverrideVisibilityComparison: UInt8 {
         case .protected: 2
         case .public: 3
         }
-    }
-
-    // Preserve the comparison if the bundled Lean library cannot be loaded.
-    static func fallbackCompare(_ child: Visibility, _ base: Visibility) -> Self {
-        if child == base { return .equal }
-        if child == .private || base == .public { return .narrower }
-        if base == .private || child == .public { return .wider }
-        return .incomparable
     }
 }

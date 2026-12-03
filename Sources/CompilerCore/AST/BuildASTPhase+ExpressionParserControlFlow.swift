@@ -1383,9 +1383,9 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func leanFindDoWhileConditionKeyword(startingAt startIndex: Int) -> Int?? {
-        guard tokens.count <= 4096, startIndex >= 0 else { return nil }
+        guard (tokens.startIndex ... tokens.endIndex).contains(startIndex) else { return nil }
         let count = tokens.count
-        var input: [UInt64] = [UInt64(count), UInt64(startIndex)]
+        var input: [UInt64] = [UInt64(count), UInt64(startIndex - tokens.startIndex)]
         input.reserveCapacity(count + 2)
         for token in tokens {
             input.append(UInt64(doWhileScanClass(of: token.kind)))
@@ -1394,7 +1394,7 @@ extension BuildASTPhase.ExpressionParser {
         if encoded == 0 { return .some(nil) }
         let index = Int(encoded) - 1
         guard index >= 0, index < count else { return nil }
-        return .some(index)
+        return .some(tokens.startIndex + index)
     }
 
     private func doWhileScanClass(of kind: TokenKind) -> Int {
@@ -1415,22 +1415,11 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func findDoWhileConditionKeyword(startingAt startIndex: Int) -> Int? {
-        if let leanResult = leanFindDoWhileConditionKeyword(startingAt: startIndex) {
-            return leanResult
+        guard let result = leanFindDoWhileConditionKeyword(startingAt: startIndex) else {
+            if let diagnostics { LeanParser.reportUnavailable(diagnostics, at: current()?.range) }
+            return nil
         }
-        var scan = startIndex
-        var depth = BuildASTPhase.BracketDepth()
-        var sawBodyToken = false
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if token.kind == .keyword(.while), depth.isAtTopLevel, depth.template == 0, sawBodyToken {
-                return scan
-            }
-            depth.track(token.kind)
-            sawBodyToken = true
-            scan += 1
-        }
-        return nil
+        return result
     }
 
     func parseIfExpression() -> ExprID? {

@@ -4,6 +4,14 @@ import Testing
 
 @Suite("Closure capture planner")
 struct ClosureCapturePlannerTests {
+    @Test(arguments: [65_533, 65_534, 65_535, 65_536, 100_000])
+    func captureLayoutUsesFullWidthCounts(_ count: Int) {
+        let decision = LeanClosureCapturePlanner.authoritativeDecision(captureCount: count, captureIndex: count - 1)
+        #expect(decision.slotCount == Int64(count + 2))
+        #expect(decision.fieldOffset == Int64(count + 1))
+        #expect(decision.isValid)
+    }
+
     @Test("Lean decision matches legacy fallback across capture counts and indices")
     func leanDecisionMatchesLegacyFallback() {
         for captureCount in 0 ..< 24 {
@@ -66,5 +74,15 @@ struct ClosureCapturePlannerTests {
                 #expect(storeSide.fieldOffset == Int64(captureIndex + 2))
             }
         }
+    }
+}
+
+private extension LeanClosureCapturePlanner {
+    static func fallbackDecision(captureCount: Int, captureIndex: Int) -> Decision {
+        Decision(
+            slotCount: Int64(captureCount + 2),
+            fieldOffset: Int64(captureIndex + 2),
+            isValid: captureIndex < captureCount
+        )
     }
 }

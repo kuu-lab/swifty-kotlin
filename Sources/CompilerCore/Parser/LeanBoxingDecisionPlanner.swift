@@ -40,41 +40,7 @@ public enum LeanBoxingDecisionPlanner {
             targetIsPrimitiveNullable ? 1 : 0,
             targetIsNonNullStringStruct ? 1 : 0,
         ]
-        if let verdicts = LeanParser.boxingDecision(input: input) {
-            return (verdicts.unbox == 1, verdicts.boxForCopy == 1)
-        }
-        return fallback(
-            sourceCategory: sourceCategory, sourcePrimitive: sourcePrimitive,
-            targetIsPrimitiveNonNull: targetIsPrimitiveNonNull, targetPrimitive: targetPrimitive,
-            targetIsPrimitiveNullable: targetIsPrimitiveNullable,
-            targetIsNonNullStringStruct: targetIsNonNullStringStruct
-        )
-    }
-
-    public static func fallback(
-        sourceCategory: Int,
-        sourcePrimitive: Int,
-        targetIsPrimitiveNonNull: Bool,
-        targetPrimitive: Int,
-        targetIsPrimitiveNullable: Bool,
-        targetIsNonNullStringStruct: Bool
-    ) -> (unbox: Bool, boxForCopy: Bool) {
-        let unbox: Bool
-        switch sourceCategory {
-        case catAnyOrNullableAny:
-            unbox = targetIsPrimitiveNonNull || targetIsNonNullStringStruct
-        case catNonValueClassReference, catTypeParam:
-            unbox = targetIsPrimitiveNonNull
-        case catPrimitiveNullable:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-        case catPrimitiveNonNull:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-                && sourcePrimitive != 4 && sourcePrimitive != 5
-        default:
-            unbox = false
-        }
-        let boxForCopy = sourceCategory == catPrimitiveNonNull
-            && targetIsPrimitiveNullable && targetPrimitive == sourcePrimitive
-        return (unbox, boxForCopy)
+        let verdicts = requireLeanResult(LeanParser.boxingDecision(input: input))
+        return (verdicts.unbox == 1, verdicts.boxForCopy == 1)
     }
 }

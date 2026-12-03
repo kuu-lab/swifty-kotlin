@@ -9,6 +9,13 @@ package func loadBundledLeanRuntime() -> Bool {
     LeanParser.bindings != nil
 }
 
+package func requireLeanResult<T>(_ result: T?, file: StaticString = #fileID, line: UInt = #line) -> T {
+    guard let result else {
+        preconditionFailure("The bundled Lean library did not return a valid result. Rebuild it with Scripts/build_lean.sh.", file: file, line: line)
+    }
+    return result
+}
+
 enum LeanParser {
     typealias Initialize = @convention(c) () -> Int32
     typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
@@ -133,7 +140,7 @@ enum LeanParser {
     typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
     typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
+    typealias ClosureCaptureDecision = @convention(c) (UInt64, UInt64, UInt64) -> UInt64
     typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
@@ -611,7 +618,7 @@ enum LeanParser {
                   let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
                   let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
-                  let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
+                  let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_field"),
                   let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
@@ -1468,7 +1475,10 @@ enum LeanParser {
                 bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        guard let required = Int(exactly: count) else { return nil }
+        if required > output.count {
+            return signatureClassRefs(input, outputCapacity: required)
+        }
         return Array(output.prefix(Int(count)))
     }
 
@@ -1596,9 +1606,11 @@ enum LeanParser {
     }
 
 
-    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.closureCaptureDecision(flags)
+    static func closureCaptureDecision(count: UInt64, index: UInt64) -> LeanClosureCapturePlanner.Decision? {
+        guard let field = bindings?.closureCaptureDecision,
+              let slots = Int64(exactly: field(count, index, 0)),
+              let offset = Int64(exactly: field(count, index, 1)) else { return nil }
+        return .init(slotCount: slots, fieldOffset: offset, isValid: field(count, index, 2) == 1)
     }
 
 
@@ -2578,39 +2590,18 @@ enum LeanParser {
         scanDeclaration(parser, at: 0, mode: .enumBody) == 1
     }
 
-    static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch {
+    static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch? {
         let mode: DeclarationScanMode = entryListEnded ? .enumBodyListEnded : .enumBodyListOpen
         guard let result = scanDeclaration(parser, at: 0, mode: mode) else {
-            return fallbackEnumBodyDispatch(parser, entryListEnded: entryListEnded)
+            return nil
         }
         guard result <= 11, let action = EnumBodyAction(rawValue: Int(result >> 1)) else {
             parser.reportUnavailableLeanParser()
-            return fallbackEnumBodyDispatch(parser, entryListEnded: entryListEnded)
+            return nil
         }
         return EnumBodyDispatch(action: action, entryListEnded: result & 1 != 0)
     }
 
-    private static func fallbackEnumBodyDispatch(
-        _ parser: KotlinParser, entryListEnded: Bool
-    ) -> EnumBodyDispatch {
-        let token = parser.stream.peek()
-        if parser.stream.atEOF() {
-            return EnumBodyDispatch(action: .eof, entryListEnded: entryListEnded)
-        }
-        if case .symbol(.rBrace) = token.kind {
-            return EnumBodyDispatch(action: .close, entryListEnded: entryListEnded)
-        }
-        if !entryListEnded,
-           parser.isIdentifierLike(token.kind) || enumEntryStartsAfterLeadingAnnotations(parser)
-        {
-            return EnumBodyDispatch(action: .enumEntry, entryListEnded: entryListEnded)
-        }
-        if token.kind == .symbol(.comma) || token.kind == .symbol(.semicolon) {
-            let ended = entryListEnded || token.kind == .symbol(.semicolon)
-            return EnumBodyDispatch(action: .separator, entryListEnded: ended)
-        }
-        return EnumBodyDispatch(action: .statement, entryListEnded: entryListEnded)
-    }
 
     enum TopLevelDispatch: UInt64 {
         case packageHeader = 0, importHeader = 1, declaration = 2, statement = 3, eof = 4

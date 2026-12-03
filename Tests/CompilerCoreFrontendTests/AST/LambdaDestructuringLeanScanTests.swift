@@ -42,26 +42,20 @@ struct LambdaDestructuringLeanScanTests {
     }
 
     @Test
-    func bridgeClassifiesConsistentAndMixedForms() throws {
+    func bridgeIdentifiesNamedEntries() throws {
         // (val a, val b): tokens val a , val b — classes 2,16|text,0,2,16|text
         let name: UInt64 = 16 | (1 << 5)
-        let scan = try #require(LeanParser.lambdaDestructuringScan(
-            tokenWords: [2, name, 0, 2, name],
-            annotationEnds: [0, 0, 0, 0, 0],
-            typeBits: [UInt64](repeating: 0, count: 30)
-        ))
-        #expect(scan.valid)
-        #expect(scan.entries.count == 2)
-        #expect(scan.entries[0].nameIndex == 1)
-        #expect(scan.entries[0].hasValVar)
-        #expect(scan.entries[1].nameIndex == 4)
+        let entries = try #require(LeanParser.lambdaDestructuringEntries([2, name, 0, 2, name]))
+        #expect(entries.count == 2)
+        #expect(entries[0].nameIndex == 1)
+        #expect(entries[0].hasValVar)
+        #expect(entries[1].nameIndex == 4)
+    }
 
-        let mixed = try #require(LeanParser.lambdaDestructuringScan(
-            tokenWords: [2, name, 0, name],
-            annotationEnds: [0, 0, 0, 0],
-            typeBits: [UInt64](repeating: 0, count: 20)
-        ))
-        #expect(!mixed.valid)
+    @Test
+    func largeDestructuringGroupUsesLean() throws {
+        let parameters = (0..<40).map { "p\($0)" }.joined(separator: ", ")
+        #expect(try hasDestructuringParameter("(\(parameters))"))
     }
 
     @Test
@@ -71,16 +65,9 @@ struct LambdaDestructuringLeanScanTests {
         let name: UInt64 = 16 | (1 << 5)
         // tokens: name colon name lessThan name comma name greaterThan
         let words: [UInt64] = [name, 13, name, 10, name, 0, name, 11]
-        var typeBits = [UInt64](repeating: 0, count: 72)
-        // type range (2, 8) well-formed: index 2*9+8 = 26
-        typeBits[26] = 1
-        let scan = try #require(LeanParser.lambdaDestructuringScan(
-            tokenWords: words,
-            annotationEnds: [UInt64](repeating: 0, count: 8),
-            typeBits: typeBits
-        ))
-        #expect(scan.valid)
-        #expect(scan.entries.count == 1)
-        #expect(scan.entries[0].nameIndex == 0)
+        let entries = try #require(LeanParser.lambdaDestructuringEntries(words))
+        #expect(entries.count == 1)
+        #expect(entries[0].nameIndex == 0)
+        #expect(try hasDestructuringParameter("(a: Pair<Int, Int>, b)"))
     }
 }

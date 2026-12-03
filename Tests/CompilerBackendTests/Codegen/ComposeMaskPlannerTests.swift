@@ -49,3 +49,11 @@ struct ComposeMaskPlannerTests {
         #expect(LeanComposeMaskPlanner.authoritativePlan(paramCount: 4, hasDefault: false, maskCount: 0) == nil)
     }
 }
+
+private extension LeanComposeMaskPlanner {
+    static func fallbackPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)? {
+        let defaults = hasDefault ? (paramCount + 30) / 31 : 0
+        guard maskCount > defaults else { return nil }
+        return (changes: maskCount - defaults, defaults: defaults)
+    }
+}

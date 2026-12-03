@@ -26,25 +26,6 @@ public enum LeanGlbPlanner {
            let result = Result(rawValue: raw) {
             return result
         }
-        return fallback(
-            isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
-            containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll
-        )
-    }
-
-    private static func fallback(
-        isEmpty: Bool,
-        allEqual: Bool,
-        containsNothing: Bool,
-        containsNullableNothing: Bool,
-        nullableNothingSubsumesAll: Bool
-    ) -> Result {
-        if isEmpty { return .errorType }
-        if allEqual { return .singleType }
-        if containsNothing {
-            if containsNullableNothing && nullableNothingSubsumesAll { return .nullableNothing }
-            return .nothing
-        }
-        return .intersection
+        preconditionFailure("LeanGlbPlanner did not return a valid result")
     }
 }

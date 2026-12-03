@@ -19,30 +19,8 @@ public enum LeanInlineThrowRoutePlanner {
     public static func plan(kinds: [Kind]) -> [Action] {
         if let raw = LeanParser.inlineThrowRoute(kinds: kinds.map(\.rawValue)),
            raw.count == kinds.count {
-            return raw.map { Action(rawValue: $0) ?? .pass }
+            return raw.map { requireLeanResult(Action(rawValue: $0)) }
         }
-        return fallback(kinds: kinds)
-    }
-
-    private static func fallback(kinds: [Kind]) -> [Action] {
-        var depth = 0
-        return kinds.map { kind in
-            let action: Action
-            switch kind {
-            case .beginGuard:
-                depth += 1
-                action = .pass
-            case .endGuard:
-                depth -= 1
-                action = .pass
-            case .callUnprotected, .virtualUnprotected:
-                action = depth == 0 ? .routeCall : .pass
-            case .rethrow:
-                action = depth == 0 ? .routeRethrow : .pass
-            case .other:
-                action = .pass
-            }
-            return action
-        }
+        preconditionFailure("LeanInlineThrowRoutePlanner did not return a valid result")
     }
 }

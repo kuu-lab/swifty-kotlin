@@ -508,7 +508,9 @@ extension KotlinParser {
         var entryListEnded = false
         var closed = false
         bodyLoop: while true {
-            let decision = LeanParser.enumBodyDispatch(self, entryListEnded: entryListEnded)
+            guard let decision = LeanParser.enumBodyDispatch(self, entryListEnded: entryListEnded) else {
+                return arena.appendNode(kind: .block, range: range.value ?? invalidRange, children)
+            }
             entryListEnded = decision.entryListEnded
 
             switch decision.action {

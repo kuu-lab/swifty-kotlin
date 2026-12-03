@@ -27,18 +27,6 @@ public enum LeanSubstituteNullabilityPlanner {
            let outcome = Outcome(rawValue: raw) {
             return outcome
         }
-        return fallback(hasCapture: hasCapture, hasEntry: hasEntry, nullability: nullability, concreteNullable: concreteNullable)
-    }
-
-    public static func fallback(
-        hasCapture: Bool, hasEntry: Bool,
-        nullability: ParamNullability, concreteNullable: Bool
-    ) -> Outcome {
-        guard !hasCapture, hasEntry else { return .original }
-        switch nullability {
-        case .nullable: return .wrapNullable
-        case .platformType: return concreteNullable ? .useConcretePlain : .adjustToPlatform
-        case .nonNull: return .useConcreteNonNull
-        }
+        preconditionFailure("LeanSubstituteNullabilityPlanner did not return a valid result")
     }
 }

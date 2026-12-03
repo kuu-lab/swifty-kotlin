@@ -192,22 +192,14 @@ extension NativeEmitter.FunctionEmissionContext {
         thrown: LLVMCAPIBindings.LLVMValueRef? = nil,
         returnValue: LLVMCAPIBindings.LLVMValueRef
     ) {
-        let fallbackEvents: [LeanGCFrameExitPlanner.Event] = gcRootFrameActive
-            ? [.frameLeave, .shadowPop, .stackTraceExit, .returnValue]
-            : [.shadowPop, .stackTraceExit, .returnValue]
-        let expectedRootFrameExitCount = gcRootFrameActive ? 1 : 0
         let hasHandoff = handoff.map { !bindings.isAggregateStructValue($0) } ?? false
-        var events = fallbackEvents
-        if let plan = LeanGCFrameExitPlanner.plan(
+        let plan = requireLeanResult(LeanGCFrameExitPlanner.plan(
             rootFrameInstalled: gcRootFrameActive,
             handoffReturn: hasHandoff,
             exceptional: thrown != nil
-        ), plan.rootFrameExitCount == expectedRootFrameExitCount,
-           plan.handoffPendingRoot == hasHandoff,
-           plan.events == fallbackEvents {
-            events = plan.events
-        }
-        for event in events {
+        ))
+        precondition(plan.rootFrameExitCount == (gcRootFrameActive ? 1 : 0) && plan.handoffPendingRoot == hasHandoff)
+        for event in plan.events {
             switch event {
             case .frameLeave:
                 emitGCFrameLeave(returning: handoff)

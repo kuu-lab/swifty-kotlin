@@ -25,3 +25,13 @@ struct NullabilitySubtypePlannerTests {
         #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .nullable, rhs: .nullable))
     }
 }
+
+private extension LeanNullabilitySubtypePlanner {
+    static func fallback(lhs: Tag, rhs: Tag) -> Bool {
+        if lhs == rhs { return true }
+        if lhs == .nonNull, rhs == .nullable { return true }
+        if lhs == .platformType { return true }
+        if rhs == .platformType { return true }
+        return false
+    }
+}

@@ -47,17 +47,7 @@ public enum LeanNullAssertPlanner {
         return Decision(probeRoute: probe, resultRoute: result)
     }
 
-    public static func fallbackDecision(_ input: Input) -> Decision {
-        let probe: ProbeRoute = input.probeCannotBeNull
-            ? .skipProbe
-            : (input.hasMessage ? .notnullMsg : .notnull)
-        let result: ResultRoute = input.hasPrimitiveUnbox
-            ? .primitiveUnbox
-            : (input.hasValueClassUnbox ? .valueClassUnbox : .copyOperand)
-        return Decision(probeRoute: probe, resultRoute: result)
-    }
-
     public static func authoritativeDecision(_ input: Input) -> Decision {
-        decision(input) ?? fallbackDecision(input)
+        requireLeanResult(decision(input))
     }
 }

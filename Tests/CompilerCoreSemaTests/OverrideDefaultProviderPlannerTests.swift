@@ -92,3 +92,41 @@ struct OverrideDefaultProviderPlannerTests {
         #expect(LeanOverrideDefaultProviderPlanner.authoritativeResolve(graph: graph, roots: [0]) == [nil])
     }
 }
+
+private extension LeanOverrideDefaultProviderPlanner {
+    static func fallbackScan(
+        graph: Graph, inProgress: Set<Int>, fuel: Int, candidates: [Int]
+    ) -> Int? {
+        guard fuel > 0 else { return nil }
+        for candidate in candidates {
+            if graph.hasDefault[candidate] {
+                return candidate
+            }
+            if graph.isOverride[candidate], !inProgress.contains(candidate) {
+                if let hit = fallbackScan(
+                    graph: graph,
+                    inProgress: inProgress.union([candidate]),
+                    fuel: fuel - 1,
+                    candidates: graph.candidates[candidate]
+                ) {
+                    return hit
+                }
+            }
+        }
+        return nil
+    }
+
+    static func fallbackResolve(graph: Graph, roots: [Int]) -> [Int?] {
+        roots.map { root in
+            if graph.hasDefault[root] {
+                return nil
+            }
+            return fallbackScan(
+                graph: graph,
+                inProgress: [root],
+                fuel: graph.hasDefault.count + 1,
+                candidates: graph.candidates[root]
+            )
+        }
+    }
+}

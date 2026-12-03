@@ -16,13 +16,6 @@ public enum LeanNominalAlignmentPlanner {
            let decision = Decision(rawValue: raw) {
             return decision
         }
-        return fallback(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable)
-    }
-
-    private static func fallback(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> Decision {
-        guard nullabilityOk else { return .reject }
-        if sameSymbol { return .direct }
-        if reachable { return .lifted }
-        return .reject
+        preconditionFailure("LeanNominalAlignmentPlanner did not return a valid result")
     }
 }

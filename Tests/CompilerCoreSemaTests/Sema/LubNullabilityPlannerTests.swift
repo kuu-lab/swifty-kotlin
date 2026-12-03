@@ -24,3 +24,11 @@ struct LubNullabilityPlannerTests {
         #expect(LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: true, baseCapable: false))
     }
 }
+
+private extension LeanLubNullabilityPlanner {
+    static func fallback(anyMarked: Bool, anyCapable: Bool, baseCapable: Bool) -> Bool {
+        if !anyMarked && !anyCapable { return false }
+        if !anyMarked && baseCapable { return false }
+        return true
+    }
+}

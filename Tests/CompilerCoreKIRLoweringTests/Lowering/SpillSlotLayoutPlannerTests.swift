@@ -20,3 +20,9 @@ struct SpillSlotLayoutPlannerTests {
         #expect(slots == (0..<7).map { Int64($0) })
     }
 }
+
+private extension LeanSpillSlotLayoutPlanner {
+    static func fallback(count: Int) -> [Int64] {
+        (0..<count).map { Int64($0) }
+    }
+}
