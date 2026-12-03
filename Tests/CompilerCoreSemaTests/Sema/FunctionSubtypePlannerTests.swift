@@ -52,3 +52,17 @@ struct FunctionSubtypePlannerTests {
         ))
     }
 }
+
+private extension LeanFunctionSubtypePlanner {
+    static func fallback(
+        callableReferenceMismatch: Bool,
+        countsEqual: Bool,
+        suspendEqual: Bool,
+        nullabilityOk: Bool,
+        paramContravariant: [Bool],
+        returnCovariant: Bool
+    ) -> Bool {
+        !callableReferenceMismatch && countsEqual && suspendEqual && nullabilityOk
+            && paramContravariant.allSatisfy { $0 } && returnCovariant
+    }
+}
