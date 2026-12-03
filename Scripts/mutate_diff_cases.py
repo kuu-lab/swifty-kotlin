@@ -14,13 +14,15 @@ import os
 import random
 import re
 import signal
-import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+from lib.scriptkit import run_process  # noqa: E402
 
 
 ICE_PATTERN = re.compile(r"\bKSWIFTK-ICE-[A-Z0-9-]+\b")
@@ -407,38 +409,21 @@ def run_compiler(
     timeout_seconds: float,
     stdlib_library: Path | None,
 ) -> RunResult:
-    started = time.monotonic()
     command = [str(compiler)]
     if stdlib_library is not None:
         command.extend(["--no-stdlib", "--stdlib-library", str(stdlib_library)])
     command.extend([str(source_path), "-o", str(output_path)])
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        start_new_session=True,
-        text=False,
-    )
-    timed_out = False
-    try:
-        stdout, stderr = process.communicate(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired as error:
-        timed_out = True
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        stdout, stderr = process.communicate()
-        if error.stdout:
-            stdout = error.stdout + (stdout or b"")
-        if error.stderr:
-            stderr = error.stderr + (stderr or b"")
-
+    started = time.monotonic()
+    proc = run_process(command, timeout=timeout_seconds, term_grace_seconds=0)
+    if "spawnError" in proc:
+        raise OSError(proc["spawnError"])
+    timed_out = proc["timedOut"]
+    stdout, stderr = proc["stdout"], proc["stderr"]
     elapsed = time.monotonic() - started
-    output = (stdout or b"") + (stderr or b"")
+    output = stdout + stderr
     decoded = output.decode("utf-8", errors="replace")
     codes = tuple(sorted(set(ICE_PATTERN.findall(decoded))))
-    returncode = process.returncode
+    returncode = proc["returnCode"]
     signal_name = None
     if timed_out:
         kind = "timeout"
