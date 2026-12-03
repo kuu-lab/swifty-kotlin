@@ -837,6 +837,45 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct OverrideVisibilityInput: Equatable {
+    let child: UInt8
+    let base: UInt8
+}
+struct OverrideVisibilityResult: Equatable {
+    let comparison: UInt8
+}
+struct ExpressionStartInput: Equatable {
+    let token: UInt8
+}
+struct ExpressionStartResult: Equatable {
+    let canStart: UInt8
+}
+struct BinaryOperatorInput: Equatable {
+    let token: UInt8
+    let identifier: UInt8
+}
+struct BinaryOperatorResult: Equatable {
+    let operatorCode: UInt8
+}
+struct BinaryPrecedenceInput: Equatable {
+    let operator: UInt8
+}
+struct BinaryPrecedenceResult: Equatable {
+    let precedence: UInt8
+}
+struct AnnotationUseSiteTargetInput: Equatable {
+    let category: UInt8
+    let target: UInt8
+}
+struct AnnotationUseSiteTargetResult: Equatable {
+    let site: UInt8
+}
+struct BinaryRightAssociativeInput: Equatable {
+    let operator: UInt8
+}
+struct BinaryRightAssociativeResult: Equatable {
+    let rightAssociative: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -1123,6 +1162,84 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct OverrideVisibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1769727ea347ca6a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: OverrideVisibilityInput) -> OverrideVisibilityResult? {
+        let raw = entry(row.child, row.base)
+        guard raw != .max else { return nil }
+        return OverrideVisibilityResult(comparison: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct ExpressionStartScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_030ccdf12575dd55") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ExpressionStartInput) -> ExpressionStartResult? {
+        let raw = entry(row.token)
+        guard raw != .max else { return nil }
+        return ExpressionStartResult(canStart: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct BinaryOperatorScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_998a627192747edd") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BinaryOperatorInput) -> BinaryOperatorResult? {
+        let raw = entry(row.token, row.identifier)
+        guard raw != .max else { return nil }
+        return BinaryOperatorResult(operatorCode: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct BinaryPrecedenceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2098d7ce8a53684f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BinaryPrecedenceInput) -> BinaryPrecedenceResult? {
+        let raw = entry(row.operator)
+        guard raw != .max else { return nil }
+        return BinaryPrecedenceResult(precedence: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct AnnotationUseSiteTargetScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_11f16bf41536e6ab") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: AnnotationUseSiteTargetInput) -> AnnotationUseSiteTargetResult? {
+        let raw = entry(row.category, row.target)
+        guard raw != .max else { return nil }
+        return AnnotationUseSiteTargetResult(site: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct BinaryRightAssociativeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7ed052ed3cfecfa8") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BinaryRightAssociativeInput) -> BinaryRightAssociativeResult? {
+        let raw = entry(row.operator)
+        guard raw != .max else { return nil }
+        return BinaryRightAssociativeResult(rightAssociative: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -1147,6 +1264,12 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let overrideVisibility: OverrideVisibilityScalar
+    let expressionStart: ExpressionStartScalar
+    let binaryOperator: BinaryOperatorScalar
+    let binaryPrecedence: BinaryPrecedenceScalar
+    let annotationUseSiteTarget: AnnotationUseSiteTargetScalar
+    let binaryRightAssociative: BinaryRightAssociativeScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -1192,5 +1315,17 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
+        self.overrideVisibility = overrideVisibility
+        guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
+        self.expressionStart = expressionStart
+        guard let binaryOperator = BinaryOperatorScalar(resolve: resolve) else { return nil }
+        self.binaryOperator = binaryOperator
+        guard let binaryPrecedence = BinaryPrecedenceScalar(resolve: resolve) else { return nil }
+        self.binaryPrecedence = binaryPrecedence
+        guard let annotationUseSiteTarget = AnnotationUseSiteTargetScalar(resolve: resolve) else { return nil }
+        self.annotationUseSiteTarget = annotationUseSiteTarget
+        guard let binaryRightAssociative = BinaryRightAssociativeScalar(resolve: resolve) else { return nil }
+        self.binaryRightAssociative = binaryRightAssociative
     }
 }

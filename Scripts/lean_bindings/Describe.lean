@@ -48,6 +48,12 @@ import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.BinaryOperator
+import ParserProofs.Runtime.BinaryPrecedence
+import ParserProofs.Runtime.AnnotationUseSiteTarget
+import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -129,3 +135,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
+#describe scalar ParserProofs.Runtime.OverrideVisibility.run
+#describe scalar ParserProofs.Runtime.ExpressionStart.run
+#describe scalar ParserProofs.Runtime.BinaryOperator.run
+#describe scalar ParserProofs.Runtime.BinaryPrecedence.run
+#describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
+#describe scalar ParserProofs.Runtime.BinaryRightAssociative.run

@@ -80,7 +80,6 @@ enum LeanParser {
     ) -> Int32
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
     typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
-    typealias RouteAnnotationUseSite = @convention(c) (UInt8, UInt8) -> UInt8
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -155,7 +154,6 @@ enum LeanParser {
             self.tokens = tokens
         }
     }
-    typealias CompareOverrideVisibility = @convention(c) (UInt8, UInt8) -> UInt8
 
     /// The opened bundle. Feature files resolve their own entry points with `featureSymbol(_:as:)`.
     struct LibraryHandle: @unchecked Sendable {
@@ -213,7 +211,6 @@ enum LeanParser {
         let composeMaskPlan: ComputeComposeMaskPlan
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
-        let explicitAnnotationUsageSite: RouteAnnotationUseSite
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
@@ -230,7 +227,6 @@ enum LeanParser {
         let gcFrameExit: GCFrameExit
         let projectionCompositionTable: ProjectionCompositionTable
         let lambdaParameterRanges: ScanLambdaParameterRanges
-        let compareOverrideVisibility: CompareOverrideVisibility
     }
 
     private static let readToken: ReadToken = { state, index in
@@ -568,7 +564,6 @@ enum LeanParser {
                   let composeMaskPlan = dlsym(handle, "kswiftk_lean_parser_compose_mask_plan"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
-                  let explicitAnnotationUsageSite = dlsym(handle, "kswiftk_lean_parser_explicit_annotation_usage_site"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
@@ -584,7 +579,6 @@ enum LeanParser {
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
-                  let compareOverrideVisibility = dlsym(handle, "kswiftk_lean_parser_compare_override_visibility"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
                 return nil
@@ -640,7 +634,6 @@ enum LeanParser {
                 composeMaskPlan: unsafeBitCast(composeMaskPlan, to: ComputeComposeMaskPlan.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
-                explicitAnnotationUsageSite: unsafeBitCast(explicitAnnotationUsageSite, to: RouteAnnotationUseSite.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
                     unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
@@ -658,8 +651,7 @@ enum LeanParser {
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
                 projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
-                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self),
-                compareOverrideVisibility: unsafeBitCast(compareOverrideVisibility, to: CompareOverrideVisibility.self)
+                lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
         return nil
@@ -1190,10 +1182,6 @@ enum LeanParser {
         diagnostics: DiagnosticEngine,
         at range: SourceRange?
     ) -> ExplicitAnnotationUsageSite? {
-        guard let bindings else {
-            reportUnavailable(diagnostics, at: range)
-            return nil
-        }
         let targetCode: UInt8 = switch target.lowercased() {
         case "property": 1
         case "field": 2
@@ -1203,7 +1191,12 @@ enum LeanParser {
         case "receiver": 6
         default: 0
         }
-        let siteCode = bindings.explicitAnnotationUsageSite(category.rawValue, targetCode)
+        guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
+            AnnotationUseSiteTargetInput(category: category.rawValue, target: targetCode)
+        )?.site else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
         if siteCode == 0 { return nil }
         guard let site = ExplicitAnnotationUsageSite(rawValue: siteCode) else {
             reportUnavailable(diagnostics, at: range)
@@ -1515,8 +1508,16 @@ enum LeanParser {
         bindings?.projectionCompositionTable(0)
     }
 
+    private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = {
+        OverrideVisibilityScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    private static let annotationUseSiteTargetScalarBinding: AnnotationUseSiteTargetScalar? = {
+        AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
+    }()
+
     static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
-        bindings?.compareOverrideVisibility(child, base)
+        overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {

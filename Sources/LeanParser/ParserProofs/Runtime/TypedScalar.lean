@@ -1,3 +1,9 @@
+import ParserProofs.Runtime.BinaryRightAssociative
+import ParserProofs.Runtime.AnnotationUseSiteTarget
+import ParserProofs.Runtime.BinaryPrecedence
+import ParserProofs.Runtime.BinaryOperator
+import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
@@ -240,3 +246,63 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.OverrideVisibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
+  result.comparison.toUInt16
+@[export kswiftk_scalar_1769727ea347ca6a_compute]
+def scalar (child : UInt8) (base : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.OverrideVisibility.run { child := child, base := base })} from by
+    unfold ParserProofs.Runtime.OverrideVisibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.OverrideVisibility
+namespace ParserProofs.Runtime.ExpressionStart
+@[inline] private def packScalar (result : ParserProofs.Runtime.ExpressionStart.Result) : UInt16 :=
+  result.canStart.toUInt16
+@[export kswiftk_scalar_030ccdf12575dd55_compute]
+def scalar (token : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ExpressionStart.run { token := token })} from by
+    unfold ParserProofs.Runtime.ExpressionStart.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ExpressionStart
+namespace ParserProofs.Runtime.BinaryOperator
+@[inline] private def packScalar (result : ParserProofs.Runtime.BinaryOperator.Result) : UInt16 :=
+  result.operatorCode.toUInt16
+@[export kswiftk_scalar_998a627192747edd_compute]
+def scalar (token : UInt8) (identifier : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.BinaryOperator.run { token := token, identifier := identifier })} from by
+    unfold ParserProofs.Runtime.BinaryOperator.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.BinaryOperator
+namespace ParserProofs.Runtime.BinaryPrecedence
+@[inline] private def packScalar (result : ParserProofs.Runtime.BinaryPrecedence.Result) : UInt16 :=
+  result.precedence.toUInt16
+@[export kswiftk_scalar_2098d7ce8a53684f_compute]
+def scalar (operator : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.BinaryPrecedence.run { operator := operator })} from by
+    unfold ParserProofs.Runtime.BinaryPrecedence.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.BinaryPrecedence
+namespace ParserProofs.Runtime.AnnotationUseSiteTarget
+@[inline] private def packScalar (result : ParserProofs.Runtime.AnnotationUseSiteTarget.Result) : UInt16 :=
+  result.site.toUInt16
+@[export kswiftk_scalar_11f16bf41536e6ab_compute]
+def scalar (category : UInt8) (target : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.AnnotationUseSiteTarget.run { category := category, target := target })} from by
+    unfold ParserProofs.Runtime.AnnotationUseSiteTarget.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.AnnotationUseSiteTarget
+namespace ParserProofs.Runtime.BinaryRightAssociative
+@[inline] private def packScalar (result : ParserProofs.Runtime.BinaryRightAssociative.Result) : UInt16 :=
+  result.rightAssociative.toUInt16
+@[export kswiftk_scalar_7ed052ed3cfecfa8_compute]
+def scalar (operator : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.BinaryRightAssociative.run { operator := operator })} from by
+    unfold ParserProofs.Runtime.BinaryRightAssociative.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.BinaryRightAssociative

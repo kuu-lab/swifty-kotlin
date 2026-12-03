@@ -1,12 +1,19 @@
+/-
+Record-shaped annotation use-site target routing for the generated scalar binding.
+-/
 import ParserProofs.AnnotationUseSiteTarget
 
-set_option warningAsError true
-
-namespace ParserProofs.Runtime.AnnotationUseSiteTargetFFI
+namespace ParserProofs.Runtime.AnnotationUseSiteTarget
 
 open ParserProofs.AnnotationUseSiteTarget
 
--- The tags are shared with the Swift LeanParser binding.
+structure Input where
+  category : UInt8
+  target : UInt8
+
+structure Result where
+  site : UInt8
+
 def decodeCategory : UInt8 → Option Category
   | 0 => some .classLike
   | 1 => some .function
@@ -33,10 +40,9 @@ def encodeSite : Option Site → UInt8
   | some .setter => 5
   | some .extensionReceiver => 6
 
-@[export kswiftk_lean_parser_explicit_annotation_usage_site]
-def route (category target : UInt8) : UInt8 :=
-  match decodeCategory category with
-  | some category => encodeSite (resolve category (decodeTarget target))
-  | none => 255
+def run (input : Input) : Result :=
+  match decodeCategory input.category with
+  | some category => ⟨encodeSite (resolve category (decodeTarget input.target))⟩
+  | none => ⟨255⟩
 
-end ParserProofs.Runtime.AnnotationUseSiteTargetFFI
+end ParserProofs.Runtime.AnnotationUseSiteTarget

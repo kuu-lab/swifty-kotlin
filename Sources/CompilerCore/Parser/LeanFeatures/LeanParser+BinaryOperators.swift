@@ -66,18 +66,16 @@ extension BinaryOp {
 }
 
 extension LeanParser {
-    private typealias BinaryOperatorCall = @convention(c) (UInt8, UInt8) -> UInt8
-    private typealias BinaryPrecedenceCall = @convention(c) (UInt8) -> UInt8
 
-    private static let binaryOperatorEntry = featureSymbol(
-        "kswiftk_lean_parser_binary_operator", as: BinaryOperatorCall.self
-    )
-    private static let binaryPrecedenceEntry = featureSymbol(
-        "kswiftk_lean_parser_binary_precedence", as: BinaryPrecedenceCall.self
-    )
-    private static let binaryRightAssociativeEntry = featureSymbol(
-        "kswiftk_lean_parser_binary_right_associative", as: BinaryPrecedenceCall.self
-    )
+    private static let binaryOperatorScalarBinding: BinaryOperatorScalar? = {
+        BinaryOperatorScalar(resolve: resolveFeatureSymbol)
+    }()
+    private static let binaryPrecedenceScalarBinding: BinaryPrecedenceScalar? = {
+        BinaryPrecedenceScalar(resolve: resolveFeatureSymbol)
+    }()
+    private static let binaryRightAssociativeScalarBinding: BinaryRightAssociativeScalar? = {
+        BinaryRightAssociativeScalar(resolve: resolveFeatureSymbol)
+    }()
 
     private static func binaryInputCode(_ token: Token?) -> (UInt8, UInt8) {
         guard let token else { return (20, 0) }
@@ -109,32 +107,36 @@ extension LeanParser {
     }
 
     static func binaryOperator(at token: Token?, identifierCode: UInt8, diagnostics: DiagnosticEngine?) -> BinaryOp? {
-        guard let entry = binaryOperatorEntry else {
+        var (tokenCode, nameCode) = binaryInputCode(token)
+        if tokenCode == 19 { nameCode = identifierCode }
+        guard let result = binaryOperatorScalarBinding?.call(
+            BinaryOperatorInput(token: tokenCode, identifier: nameCode)
+        )?.operatorCode else {
             reportUnavailable(diagnostics, at: token?.range)
             return nil
         }
-        var (tokenCode, nameCode) = binaryInputCode(token)
-        if tokenCode == 19 { nameCode = identifierCode }
-        let result = entry(tokenCode, nameCode)
         guard result != UInt8.max, let op = BinaryOp(leanCode: result) else { return nil }
         return op
     }
 
     static func binaryPrecedence(of op: BinaryOp, diagnostics: DiagnosticEngine?) -> Int? {
-        guard let entry = binaryPrecedenceEntry else {
+        guard let result = binaryPrecedenceScalarBinding?.call(
+            BinaryPrecedenceInput(operator: op.leanCode)
+        )?.precedence else {
             reportUnavailable(diagnostics, at: nil)
             return nil
         }
-        let result = entry(op.leanCode)
         guard result != UInt8.max else { return nil }
         return Int(result)
     }
 
     static func binaryIsRightAssociative(_ op: BinaryOp, diagnostics: DiagnosticEngine?) -> Bool {
-        guard let entry = binaryRightAssociativeEntry else {
+        guard let result = binaryRightAssociativeScalarBinding?.call(
+            BinaryRightAssociativeInput(operator: op.leanCode)
+        )?.rightAssociative else {
             reportUnavailable(diagnostics, at: nil)
             return false
         }
-        return entry(op.leanCode) == 1
+        return result == 1
     }
 }
