@@ -9,6 +9,13 @@ package func loadBundledLeanRuntime() -> Bool {
     LeanParser.bindings != nil
 }
 
+package func requireLeanResult<T>(_ result: T?, file: StaticString = #fileID, line: UInt = #line) -> T {
+    guard let result else {
+        preconditionFailure("The bundled Lean library did not return a valid result. Rebuild it with Scripts/build_lean.sh.", file: file, line: line)
+    }
+    return result
+}
+
 enum LeanParser {
     typealias Initialize = @convention(c) () -> Int32
     typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
