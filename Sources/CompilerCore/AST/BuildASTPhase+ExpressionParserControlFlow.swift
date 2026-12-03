@@ -482,7 +482,166 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func findWhenBranchBodyEnd(startIndex: Int) -> Int {
+    func findWhenBranchBodyEnd(startIndex: Int) -> Int {
+        guard startIndex < tokens.endIndex else { return startIndex }
+        let suffix = Array(tokens[startIndex ..< tokens.endIndex])
+        var input: [UInt64] = [UInt64(suffix.count)]
+        input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
+        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
+            return startIndex + Int(endOffset)
+        }
+        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+    }
+
+    private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
+        if value { bits |= UInt64(1) << UInt64(bit) }
+    }
+
+    private func whenBranchBodyEndTokenWord(_ token: Token) -> UInt64 {
+        var bits: UInt64 = 0
+        func set(_ bit: Int, _ value: Bool) {
+            whenBranchBodyEndSetBit(bit, when: value, into: &bits)
+        }
+
+        switch token.kind {
+        case .symbol(.lParen): set(0, true)
+        case .symbol(.rParen): set(1, true)
+        case .symbol(.lBracket): set(2, true)
+        case .symbol(.rBracket): set(3, true)
+        case .symbol(.lBrace): set(4, true)
+        case .symbol(.rBrace): set(5, true)
+        case .templateExprStart: set(6, true)
+        case .templateExprEnd: set(7, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.semicolon): set(8, true)
+        case .symbol(.arrow): set(9, true)
+        case .symbol(.comma): set(10, true)
+        case .symbol(.lessThan): set(11, true)
+        case .symbol(.greaterThan): set(12, true)
+        case .symbol(.dot): set(13, true)
+        case .symbol(.questionDot): set(14, true)
+        case .symbol(.doubleColon): set(15, true)
+        case .symbol(.bang): set(16, true)
+        case .symbol(.bangBang): set(17, true)
+        case .symbol(.question): set(18, true)
+        case .symbol(.questionQuestion): set(19, true)
+        case .symbol(.questionColon): set(20, true)
+        case .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
+             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign):
+            set(21, true)
+        case .symbol(.plus): set(22, true)
+        case .symbol(.minus): set(23, true)
+        case .symbol(.star): set(24, true)
+        case .symbol(.slash): set(25, true)
+        case .symbol(.percent): set(26, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
+             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
+             .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterThan),
+             .symbol(.greaterOrEqual), .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt):
+            set(27, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash), .symbol(.percent),
+             .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.equalEqual), .symbol(.bangEqual), .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterOrEqual),
+             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt),
+             .symbol(.dot), .symbol(.questionDot), .symbol(.bang), .symbol(.doubleColon),
+             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign), .symbol(.starAssign),
+             .symbol(.slashAssign), .symbol(.percentAssign),
+             .symbol(.comma), .symbol(.colon), .symbol(.arrow),
+             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace):
+            set(28, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .identifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
+            set(29, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .keyword(.else): set(30, true)
+        case .keyword(.if): set(31, true)
+        case .keyword(.is): set(32, true)
+        case .keyword(.in): set(33, true)
+        case .keyword(.as): set(34, true)
+        default: break
+        }
+
+        if case let .identifier(name) = token.kind {
+            set(35, true)
+            let resolved = interner.resolve(name)
+            set(36, resolved == "downTo" || resolved == "step")
+        }
+        set(38, hasLeadingNewline(token))
+
+
+        switch token.kind {
+        case .identifier, .backtickedIdentifier,
+             .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral,
+             .charLiteral, .stringQuote, .rawStringQuote, .multiDollarStringQuote,
+             .multiDollarRawStringQuote, .softKeyword:
+            set(44, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .keyword(.true), .keyword(.false), .keyword(.null),
+             .keyword(.if), .keyword(.when), .keyword(.try), .keyword(.throw), .keyword(.return),
+             .keyword(.for), .keyword(.while), .keyword(.do),
+             .keyword(.super), .keyword(.this), .keyword(.object):
+            set(45, true)
+        case let .keyword(keyword):
+            set(46, KotlinParser.isDeclarationModifierKeyword(keyword))
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.plusPlus): set(39, true)
+        case .symbol(.minusMinus): set(40, true)
+        case .symbol(.at): set(41, true)
+        case .symbol(.hash): set(42, true)
+        default: break
+        }
+
+        switch token.kind {
+        case .symbol(.comma), .symbol(.arrow),
+             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace),
+             .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon),
+             .symbol(.bang), .symbol(.bangBang), .symbol(.question),
+             .symbol(.questionQuestion), .symbol(.questionColon),
+             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
+             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign),
+             .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
+             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
+             .symbol(.tripleEqual), .symbol(.notTripleEqual),
+             .symbol(.lessThan), .symbol(.lessOrEqual),
+             .symbol(.greaterThan), .symbol(.greaterOrEqual),
+             .symbol(.ampAmp), .symbol(.barBar),
+             .symbol(.dotDot), .symbol(.dotDotLt),
+             .symbol(.colon), .symbol(.at), .symbol(.hash),
+             .keyword(.is), .keyword(.in), .keyword(.as), .keyword(.else):
+            set(43, true)
+        default: break
+        }
+
+        return bits
+    }
+
+    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
         var scan = startIndex
         var parenDepth = 0
         var bracketDepth = 0
