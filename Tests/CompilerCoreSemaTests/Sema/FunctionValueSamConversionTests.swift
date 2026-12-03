@@ -147,7 +147,7 @@ struct FunctionValueSamConversionTests {
         \(declaration)
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0473"])
         #expect(try #require(ctx.sema).bindings.samConversionExprs.isEmpty)
     }
 
