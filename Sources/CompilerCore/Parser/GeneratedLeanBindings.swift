@@ -1223,6 +1223,50 @@ extension GCRootClearanceScanInput: LeanScanRequest {
         GCRootClearanceScanResult(valid: UInt8(words[start + 0]), plan: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct ConstantIntegerArithmeticInput: Equatable {
+    let widthCode: UInt8
+    let opCode: UInt8
+    let lhs: UInt64
+    let rhs: UInt64
+}
+struct ConstantIntegerArithmeticResult: Equatable {
+    let valid: UInt8
+    let value: UInt64
+}
+extension ConstantIntegerArithmeticInput: LeanWordRequest {
+    static let key: UInt64 = 10771543634227364679
+    static let inputWidth = 4
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.widthCode)
+        words[start + 1] = UInt64(self.opCode)
+        words[start + 2] = UInt64(self.lhs)
+        words[start + 3] = UInt64(self.rhs)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ConstantIntegerArithmeticResult {
+        ConstantIntegerArithmeticResult(valid: UInt8(words[start + 0]), value: words[start + 1])
+    }
+}
+struct InlineExpansionBudgetInput: Equatable {
+    let values: [UInt64]
+}
+struct InlineExpansionBudgetResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension InlineExpansionBudgetInput: LeanScanRequest {
+    static let key: UInt64 = 15228766566595348770
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineExpansionBudgetResult {
+        InlineExpansionBudgetResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

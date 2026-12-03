@@ -42,6 +42,8 @@ import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
+import ParserProofs.Runtime.ConstantIntegerArithmetic
+import ParserProofs.Runtime.InlineExpansionBudget
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -668,6 +670,35 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.plan.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.plan.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 10771543634227364679 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ConstantIntegerArithmetic.run {
+        widthCode := (readWord ctx (1 + i * 4 + 0).toUInt64).toUInt8
+        opCode := (readWord ctx (1 + i * 4 + 1).toUInt64).toUInt8
+        lhs := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        rhs := (readWord ctx (1 + i * 4 + 3).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.valid.toUInt64
+      writeWord ctx (i * 2 + 1).toUInt64 result.value
+    return (count * 2).toUInt64
+  | 15228766566595348770 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InlineExpansionBudget.run {
+      values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
