@@ -66,7 +66,12 @@ extension BuildASTPhase.ExpressionParser {
     private func parsePostfixSuffixes(_ initialExpr: ExprID, receiverStartIndex: Int) -> ExprID {
         var expr = initialExpr
         while true {
-            if matches(.symbol(.question)),
+            guard let postfixDispatch = LeanParser.postfixDispatch(
+                current: current(), next: peek(1), second: peek(2), diagnostics: diagnostics
+            ), postfixDispatch != .stop else {
+                break
+            }
+            if postfixDispatch == .questionCallableReference,
                let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex)
             {
                 guard let reference = parseCallableReference(
@@ -79,7 +84,7 @@ extension BuildASTPhase.ExpressionParser {
                 expr = reference
                 continue
             }
-            if matches(.symbol(.lessThan)) {
+            if postfixDispatch == .typeArguments {
                 if let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex) {
                     guard let reference = parseCallableReference(
                         receiver: typeReceiver.expr,
@@ -140,7 +145,7 @@ extension BuildASTPhase.ExpressionParser {
                 index = savedIndex
             }
 
-            if matches(.symbol(.lParen)) {
+            if postfixDispatch == .call {
                 if case .callableRef = astArena.expr(expr),
                    !astArena.isParenthesized(expr),
                    let lParenRange = current()?.range
@@ -166,7 +171,8 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if let trailingStart = current(),
+            if postfixDispatch == .trailingLambda || postfixDispatch == .labeledTrailingLambda,
+               let trailingStart = current(),
                let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr))
             {
                 let trailingRange = astArena.exprRange(trailingLambda) ?? trailingStart.range
@@ -180,14 +186,14 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if matches(.symbol(.lBracket)),
+            if postfixDispatch == .indexedAccess,
                let indexedExpr = tryParseIndexedAccess(receiver: expr)
             {
                 expr = indexedExpr
                 continue
             }
 
-            if matches(.symbol(.plusPlus)) || matches(.symbol(.minusMinus)) {
+            if postfixDispatch == .increment || postfixDispatch == .decrement {
                 guard let mutation = tryParseIncrementDecrement(operand: expr) else {
                     break
                 }
@@ -195,14 +201,14 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            if matches(.symbol(.bangBang)) {
+            if postfixDispatch == .nullAssert {
                 guard let bangBang = consume() else { break }
                 let range = mergeRanges(astArena.exprRange(expr), bangBang.range, fallback: bangBang.range)
                 expr = astArena.appendExpr(.nullAssert(expr: expr, range: range))
                 continue
             }
 
-            if matches(.symbol(.doubleColon)) {
+            if postfixDispatch == .callableReference {
                 guard let reference = parseCallableReference(receiver: expr) else {
                     break
                 }
@@ -210,8 +216,8 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
 
-            let isSafeDot = matches(.symbol(.questionDot))
-            let isDot = isSafeDot || matches(.symbol(.dot))
+            let isSafeDot = postfixDispatch == .safeMemberAccess
+            let isDot = isSafeDot || postfixDispatch == .memberAccess
             guard isDot else {
                 break
             }
@@ -447,15 +453,7 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func isPostfixSuffixStart(_ kind: TokenKind) -> Bool {
-        switch kind {
-        case .symbol(.lParen), .symbol(.lBrace), .symbol(.lBracket),
-             .symbol(.plusPlus), .symbol(.minusMinus), .symbol(.bangBang),
-             .symbol(.doubleColon), .symbol(.dot), .symbol(.questionDot),
-             .symbol(.lessThan):
-            true
-        default:
-            false
-        }
+        LeanParser.isPostfixSuffixStart(kind, diagnostics: diagnostics)
     }
 
     /// In Kotlin a `name@` label is a unary prefix on the whole postfix-unary
