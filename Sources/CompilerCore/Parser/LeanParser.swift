@@ -48,7 +48,6 @@ enum LeanParser {
     typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
-    typealias EncodeLEB128 = @convention(c) (UInt64, UnsafeMutablePointer<UInt8>, Int) -> Int
     typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
     typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
     typealias EncodeModifiedUTF8 = @convention(c) (
@@ -71,7 +70,6 @@ enum LeanParser {
     typealias ComputeValueClassCarrier = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias EvaluateConstantInteger = @convention(c) (UInt8, UInt8, UInt64, UInt64, UnsafeMutablePointer<UInt64>) -> UInt8
     typealias ComputeAdaptedReferenceRouting = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeDefaultMaskLayout = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
@@ -184,8 +182,6 @@ enum LeanParser {
         let coroutineLiveness: CoroutineLiveness
         let recognizeIdentifier: RecognizeIdentifier
         let gcRootFramePlan: GCRootFramePlan
-        let encodeUnsignedLEB128: EncodeLEB128
-        let encodeSignedLEB128: EncodeLEB128
         let placeWasmStaticData: PlaceWasmStaticData
         let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
@@ -205,7 +201,6 @@ enum LeanParser {
         let valueClassCarrier: ComputeValueClassCarrier
         let evaluateConstantInteger: EvaluateConstantInteger
         let adaptedReferenceRouting: ComputeAdaptedReferenceRouting
-        let defaultMaskLayout: ComputeDefaultMaskLayout
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
@@ -533,8 +528,6 @@ enum LeanParser {
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
                   let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
-                  let encodeUnsignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_unsigned"),
-                  let encodeSignedLEB128 = dlsym(handle, "kswiftk_lean_parser_leb128_signed"),
                   let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
                   let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
@@ -554,7 +547,6 @@ enum LeanParser {
                   let valueClassCarrier = dlsym(handle, "kswiftk_lean_parser_value_class_carrier"),
                   let evaluateConstantInteger = dlsym(handle, "kswiftk_lean_parser_constant_integer"),
                   let adaptedReferenceRouting = dlsym(handle, "kswiftk_lean_parser_adapted_reference_routing"),
-                  let defaultMaskLayout = dlsym(handle, "kswiftk_lean_parser_default_mask_layout"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
@@ -599,8 +591,6 @@ enum LeanParser {
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
                 gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
-                encodeUnsignedLEB128: unsafeBitCast(encodeUnsignedLEB128, to: EncodeLEB128.self),
-                encodeSignedLEB128: unsafeBitCast(encodeSignedLEB128, to: EncodeLEB128.self),
                 placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
                 finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
@@ -620,7 +610,6 @@ enum LeanParser {
                 valueClassCarrier: unsafeBitCast(valueClassCarrier, to: ComputeValueClassCarrier.self),
                 evaluateConstantInteger: unsafeBitCast(evaluateConstantInteger, to: EvaluateConstantInteger.self),
                 adaptedReferenceRouting: unsafeBitCast(adaptedReferenceRouting, to: ComputeAdaptedReferenceRouting.self),
-                defaultMaskLayout: unsafeBitCast(defaultMaskLayout, to: ComputeDefaultMaskLayout.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
@@ -863,17 +852,6 @@ enum LeanParser {
         return (parameterSlots, expressionSlots)
     }
 
-    private static func encodeLEB128(
-        _ value: UInt64, encoder: (Bindings) -> EncodeLEB128
-    ) -> [UInt8]? {
-        guard let bindings else { return nil }
-        var bytes = Array(repeating: UInt8(0), count: 10)
-        let count = bytes.withUnsafeMutableBufferPointer { buffer in
-            encoder(bindings)(value, buffer.baseAddress!, buffer.count)
-        }
-        guard bytes.indices.contains(count - 1) else { return nil }
-        return Array(bytes.prefix(count))
-    }
 
     static func gcRootClearancePlan(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
         guard let bindings, candidateCount >= 0, candidateCount <= Int.max - 1 else { return nil }
@@ -888,11 +866,19 @@ enum LeanParser {
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
-        encodeLEB128(value, encoder: \.encodeUnsignedLEB128)
+        guard let result = runWordBatch([LEB128UnsignedInput(value: value)])?.first else { return nil }
+        let count = Int(result.count)
+        guard count > 0, count <= 10 else { return nil }
+        let bytes: [UInt64] = [result.b0, result.b1, result.b2, result.b3, result.b4, result.b5, result.b6, result.b7, result.b8, result.b9]
+        return bytes.prefix(count).map { UInt8(truncatingIfNeeded: $0) }
     }
 
     static func signedLEB128(_ value: Int64) -> [UInt8]? {
-        encodeLEB128(UInt64(bitPattern: value), encoder: \.encodeSignedLEB128)
+        guard let result = runWordBatch([LEB128SignedInput(bits: UInt64(bitPattern: value))])?.first else { return nil }
+        let count = Int(result.count)
+        guard count > 0, count <= 10 else { return nil }
+        let bytes: [UInt64] = [result.b0, result.b1, result.b2, result.b3, result.b4, result.b5, result.b6, result.b7, result.b8, result.b9]
+        return bytes.prefix(count).map { UInt8(truncatingIfNeeded: $0) }
     }
 
     static func placeWasmStaticData(cursor: UInt64, length: UInt64) -> UInt64? {
@@ -1222,16 +1208,10 @@ enum LeanParser {
     }
 
     static func defaultMaskLayout(paramCount: Int, layoutCount: Int) -> [UInt64]? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [UInt64(paramCount), UInt64(layoutCount)]
-        var output = Array(repeating: UInt64.max, count: max(1 + layoutCount * 2, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.defaultMaskLayout(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        runScan(
+            DefaultMaskLayoutInput(paramCount: UInt64(paramCount), layoutCount: UInt64(layoutCount)),
+            capacityBoost: 2 * max(layoutCount, 0)
+        )?.output
     }
 
     static func composeMaskPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)?? {

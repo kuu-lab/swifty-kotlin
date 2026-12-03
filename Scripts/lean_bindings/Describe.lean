@@ -61,6 +61,9 @@ import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ComposeMaskPlan
+import ParserProofs.Runtime.LEB128Unsigned
+import ParserProofs.Runtime.LEB128Signed
+import ParserProofs.Runtime.DefaultMaskLayout
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 
@@ -155,3 +158,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
 #describe scalar ParserProofs.Runtime.AccessorVisibility.run
 #describe word ParserProofs.Runtime.ComposeMaskPlan.run
+#describe word ParserProofs.Runtime.LEB128Unsigned.run
+#describe word ParserProofs.Runtime.LEB128Signed.run
+#describe word ParserProofs.Runtime.DefaultMaskLayout.run

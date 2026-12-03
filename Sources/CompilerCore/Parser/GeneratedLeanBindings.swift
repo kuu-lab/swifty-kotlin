@@ -997,6 +997,81 @@ extension ComposeMaskPlanInput: LeanWordRequest {
         ComposeMaskPlanResult(valid: UInt8(words[start + 0]), changes: words[start + 1], defaults: words[start + 2])
     }
 }
+struct LEB128UnsignedInput: Equatable {
+    let value: UInt64
+}
+struct LEB128UnsignedResult: Equatable {
+    let b0: UInt64
+    let b1: UInt64
+    let b2: UInt64
+    let b3: UInt64
+    let b4: UInt64
+    let b5: UInt64
+    let b6: UInt64
+    let b7: UInt64
+    let b8: UInt64
+    let b9: UInt64
+    let count: UInt64
+}
+extension LEB128UnsignedInput: LeanWordRequest {
+    static let key: UInt64 = 16968313062170967476
+    static let inputWidth = 1
+    static let outputWidth = 11
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.value)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LEB128UnsignedResult {
+        LEB128UnsignedResult(b0: words[start + 0], b1: words[start + 1], b2: words[start + 2], b3: words[start + 3], b4: words[start + 4], b5: words[start + 5], b6: words[start + 6], b7: words[start + 7], b8: words[start + 8], b9: words[start + 9], count: words[start + 10])
+    }
+}
+struct LEB128SignedInput: Equatable {
+    let bits: UInt64
+}
+struct LEB128SignedResult: Equatable {
+    let b0: UInt64
+    let b1: UInt64
+    let b2: UInt64
+    let b3: UInt64
+    let b4: UInt64
+    let b5: UInt64
+    let b6: UInt64
+    let b7: UInt64
+    let b8: UInt64
+    let b9: UInt64
+    let count: UInt64
+}
+extension LEB128SignedInput: LeanWordRequest {
+    static let key: UInt64 = 12897882972493653605
+    static let inputWidth = 1
+    static let outputWidth = 11
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.bits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LEB128SignedResult {
+        LEB128SignedResult(b0: words[start + 0], b1: words[start + 1], b2: words[start + 2], b3: words[start + 3], b4: words[start + 4], b5: words[start + 5], b6: words[start + 6], b7: words[start + 7], b8: words[start + 8], b9: words[start + 9], count: words[start + 10])
+    }
+}
+struct DefaultMaskLayoutInput: Equatable {
+    let paramCount: UInt64
+    let layoutCount: UInt64
+}
+struct DefaultMaskLayoutResult: Equatable {
+    let output: [UInt64]
+}
+extension DefaultMaskLayoutInput: LeanScanRequest {
+    static let key: UInt64 = 16809554280500871807
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.paramCount))
+        words.append(UInt64(self.layoutCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DefaultMaskLayoutResult {
+        DefaultMaskLayoutResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

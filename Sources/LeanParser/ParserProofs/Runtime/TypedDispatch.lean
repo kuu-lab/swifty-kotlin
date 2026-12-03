@@ -32,6 +32,9 @@ import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.ComposeMaskPlan
+import ParserProofs.Runtime.LEB128Unsigned
+import ParserProofs.Runtime.LEB128Signed
+import ParserProofs.Runtime.DefaultMaskLayout
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -516,5 +519,53 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.changes
       writeWord ctx (i * 3 + 2).toUInt64 result.defaults
     return (count * 3).toUInt64
+  | 16968313062170967476 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.LEB128Unsigned.run {
+        value := (readWord ctx (1 + i * 1 + 0).toUInt64)
+      }
+      writeWord ctx (i * 11 + 0).toUInt64 result.b0
+      writeWord ctx (i * 11 + 1).toUInt64 result.b1
+      writeWord ctx (i * 11 + 2).toUInt64 result.b2
+      writeWord ctx (i * 11 + 3).toUInt64 result.b3
+      writeWord ctx (i * 11 + 4).toUInt64 result.b4
+      writeWord ctx (i * 11 + 5).toUInt64 result.b5
+      writeWord ctx (i * 11 + 6).toUInt64 result.b6
+      writeWord ctx (i * 11 + 7).toUInt64 result.b7
+      writeWord ctx (i * 11 + 8).toUInt64 result.b8
+      writeWord ctx (i * 11 + 9).toUInt64 result.b9
+      writeWord ctx (i * 11 + 10).toUInt64 result.count
+    return (count * 11).toUInt64
+  | 12897882972493653605 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.LEB128Signed.run {
+        bits := (readWord ctx (1 + i * 1 + 0).toUInt64)
+      }
+      writeWord ctx (i * 11 + 0).toUInt64 result.b0
+      writeWord ctx (i * 11 + 1).toUInt64 result.b1
+      writeWord ctx (i * 11 + 2).toUInt64 result.b2
+      writeWord ctx (i * 11 + 3).toUInt64 result.b3
+      writeWord ctx (i * 11 + 4).toUInt64 result.b4
+      writeWord ctx (i * 11 + 5).toUInt64 result.b5
+      writeWord ctx (i * 11 + 6).toUInt64 result.b6
+      writeWord ctx (i * 11 + 7).toUInt64 result.b7
+      writeWord ctx (i * 11 + 8).toUInt64 result.b8
+      writeWord ctx (i * 11 + 9).toUInt64 result.b9
+      writeWord ctx (i * 11 + 10).toUInt64 result.count
+    return (count * 11).toUInt64
+  | 16809554280500871807 =>
+    if size.toNat != 1 + 2 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.DefaultMaskLayout.run {
+      paramCount := (readWord ctx (1 + 0).toUInt64)
+      layoutCount := (readWord ctx (1 + 1).toUInt64)
+    }
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
