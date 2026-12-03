@@ -470,7 +470,7 @@ extension BuildASTPhase {
             )
         case let .call(arguments):
             let args = parseSuperTypeConstructorArgs(
-                Array(tokens[arguments]),
+                tokens[arguments],
                 interner: interner,
                 astArena: astArena
             )
@@ -508,18 +508,57 @@ extension BuildASTPhase {
         return .call(arguments: (tokens.startIndex + 1)..<(index - 1))
     }
 
+    private func splitSupertypeConstructorArgsInSwift(
+        _ tokens: ArraySlice<Token>
+    ) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var currentStart = tokens.startIndex
+        var depth = BracketDepth()
+        var isParsingObjectLiteralHeader = false
+        for index in tokens.indices {
+            let token = tokens[index]
+            if depth.isAtTopLevel, token.kind == .keyword(.object) {
+                isParsingObjectLiteralHeader = true
+            }
+            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
+                ranges.append(currentStart..<index)
+                currentStart = index + 1
+                continue
+            }
+            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
+                isParsingObjectLiteralHeader = false
+            }
+            depth.track(token.kind)
+        }
+        ranges.append(currentStart..<tokens.endIndex)
+        return ranges
+    }
+
     private func parseSuperTypeConstructorArgs(
-        _ tokens: [Token],
+        _ tokens: ArraySlice<Token>,
         interner: StringInterner,
         astArena: ASTArena
     ) -> [CallArgument] {
         var args: [CallArgument] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var isParsingObjectLiteralHeader = false
-
-        func flush() {
-            guard !current.isEmpty else { return }
+        var ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
+        if ranges.isEmpty, !tokens.isEmpty {
+            ranges = splitSupertypeConstructorArgsInSwift(tokens)
+        }
+        for range in ranges {
+            if range.isEmpty {
+                let diagnosticRange = range.lowerBound < tokens.endIndex
+                    ? tokens[range.lowerBound].range
+                    : tokens.last?.range
+                if let diagnosticRange {
+                    diagnostics?.error(
+                        "KSWIFTK-PARSE-0022",
+                        "Expected an argument.",
+                        range: diagnosticRange
+                    )
+                }
+                continue
+            }
+            let current = Array(tokens[range])
             let parser = ExpressionParser(
                 tokens: current, interner: interner, astArena: astArena, diagnostics: diagnostics
             )
@@ -542,32 +581,7 @@ extension BuildASTPhase {
                     range: current.last?.range
                 )
             }
-            current.removeAll(keepingCapacity: true)
         }
-
-        for token in tokens {
-            if depth.isAtTopLevel, token.kind == .keyword(.object) {
-                isParsingObjectLiteralHeader = true
-            }
-            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
-                if current.isEmpty {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0022",
-                        "Expected an argument.",
-                        range: token.range
-                    )
-                } else {
-                    flush()
-                }
-                continue
-            }
-            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
-                isParsingObjectLiteralHeader = false
-            }
-            depth.track(token.kind)
-            current.append(token)
-        }
-        flush()
         return args
     }
 
