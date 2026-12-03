@@ -1560,6 +1560,71 @@ extension RawStringQuoteRunInput: LeanWordRequest {
         RawStringQuoteRunResult(bodyEnd: words[start + 0])
     }
 }
+struct TailScanInput: Equatable {
+    let mode: UInt64
+    let tokenBits: UInt64
+    let nextTokenBits: UInt64
+    let stateBits: UInt64
+    let oracleBits: UInt64
+}
+struct TailScanResult: Equatable {
+    let encoded: UInt64
+}
+extension TailScanInput: LeanWordRequest {
+    static let key: UInt64 = 17182349986404703039
+    static let inputWidth = 5
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.mode)
+        words[start + 1] = UInt64(self.tokenBits)
+        words[start + 2] = UInt64(self.nextTokenBits)
+        words[start + 3] = UInt64(self.stateBits)
+        words[start + 4] = UInt64(self.oracleBits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> TailScanResult {
+        TailScanResult(encoded: words[start + 0])
+    }
+}
+struct StatementRangesInput: Equatable {
+    let tokens: [UInt64]
+}
+struct StatementRangesResult: Equatable {
+    let ranges: [UInt64]
+}
+extension StatementRangesInput: LeanScanRequest {
+    static let key: UInt64 = 16044527581573763000
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StatementRangesResult {
+        StatementRangesResult(ranges: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct StatementKindInput: Equatable {
+    let children: [UInt64]
+    let leadClass: UInt64
+}
+struct StatementKindResult: Equatable {
+    let encoded: UInt64
+}
+extension StatementKindInput: LeanScanRequest {
+    static let key: UInt64 = 3599184528723130398
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(children.count)]
+        words.append(contentsOf: self.children)
+        words.append(UInt64(self.leadClass))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StatementKindResult {
+        StatementKindResult(encoded: words[start + 0])
+    }
+}
 struct MangledTypeParameterIDsInput: Equatable {
     let bytes: [UInt8]
 }
