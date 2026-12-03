@@ -97,6 +97,10 @@ import ParserProofs.Runtime.StatementKind
 import ParserProofs.Runtime.CRC32
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.InnermostExpr
+import ParserProofs.Runtime.PostfixDispatch
+import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.AnonymousFunctionStart
+import ParserProofs.Runtime.ForHeaderBoundary
 
 open Lean Meta Elab Command
 
@@ -224,3 +228,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.CRC32.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.InnermostExpr.run
+#describe word ParserProofs.Runtime.PostfixDispatch.run
+#describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
+#describe word ParserProofs.Runtime.AnonymousFunctionStart.run
+#describe word ParserProofs.Runtime.ForHeaderBoundary.run

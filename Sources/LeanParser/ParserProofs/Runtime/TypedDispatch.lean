@@ -66,6 +66,10 @@ import ParserProofs.Runtime.StatementKind
 import ParserProofs.Runtime.CRC32
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.InnermostExpr
+import ParserProofs.Runtime.PostfixDispatch
+import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.AnonymousFunctionStart
+import ParserProofs.Runtime.ForHeaderBoundary
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1040,5 +1044,57 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.status
     writeWord ctx (1 : UInt64) result.exprID
     return (2 : UInt64)
+  | 4525367945330180129 =>
+    if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 3
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.PostfixDispatch.run {
+        current := (readWord ctx (1 + i * 3 + 0).toUInt64)
+        next := (readWord ctx (1 + i * 3 + 1).toUInt64)
+        third := (readWord ctx (1 + i * 3 + 2).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.action
+      writeWord ctx (i * 2 + 1).toUInt64 result.suffixStart
+    return (count * 2).toUInt64
+  | 12134759912211725400 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.PrefixUnaryDispatch.run {
+        current := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        next := (readWord ctx (1 + i * 2 + 1).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action
+    return (count * 1).toUInt64
+  | 1895075383454800444 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AnonymousFunctionStart.run {
+      tokens := byteArray
+    }
+    writeWord ctx (0 : UInt64) (if result.accepted then 1 else 0)
+    return (1 : UInt64)
+  | 4653884612121239021 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ForHeaderBoundary.run {
+      tokens := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.stopCode
+    writeWord ctx (1 : UInt64) result.stopOffset
+    let outCount := result.commas.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.commas.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
