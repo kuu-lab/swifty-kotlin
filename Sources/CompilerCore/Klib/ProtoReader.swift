@@ -17,29 +17,33 @@ package struct ProtoFields {
     private init() {}
 
     package init(_ bytes: ArraySlice<UInt8>) throws {
-        var cursor = ProtoCursor(bytes)
-        while !cursor.isAtEnd {
-            let tag = try cursor.readVarint()
-            let field = Int(tag >> 3)
-            let wire = tag & 7
-            guard field > 0, field <= 0x1FFF_FFFF else {
-                throw KlibFormatError.corruptProto("invalid field tag \(tag)")
+        guard let scanResult = LeanParser.scanProtoFields(bytes) else {
+            throw KlibFormatError.corruptProto("Lean protobuf field scanner unavailable")
+        }
+        for entry in try scanResult.get() {
+            guard entry.field <= UInt64(Int.max) else {
+                throw KlibFormatError.corruptProto("Lean protobuf field scanner returned an invalid field")
             }
-            switch wire {
+            let field = Int(entry.field)
+            switch entry.wire {
             case 0:
-                values[field, default: []].append(.varint(try cursor.readVarint()))
+                values[field, default: []].append(.varint(entry.value))
             case 1:
-                values[field, default: []].append(.fixed64(try cursor.readFixed64()))
+                values[field, default: []].append(.fixed64(entry.value))
             case 2:
-                let rawLength = try cursor.readVarint()
-                guard let length = Int(exactly: rawLength) else {
-                    throw KlibFormatError.corruptProto("length-delimited field is too large")
+                guard entry.payloadStart <= bytes.count,
+                      entry.payloadLength <= bytes.count - entry.payloadStart else {
+                    throw KlibFormatError.corruptProto("Lean protobuf field scanner returned an invalid byte range")
                 }
-                values[field, default: []].append(.bytes(try cursor.readBytes(length)))
+                let start = bytes.startIndex + entry.payloadStart
+                values[field, default: []].append(.bytes(bytes[start ..< start + entry.payloadLength]))
             case 5:
-                values[field, default: []].append(.fixed32(try cursor.readFixed32()))
+                guard let value = UInt32(exactly: entry.value) else {
+                    throw KlibFormatError.corruptProto("Lean protobuf field scanner returned an invalid fixed32")
+                }
+                values[field, default: []].append(.fixed32(value))
             default:
-                throw KlibFormatError.corruptProto("unsupported wire type \(wire) on field \(field)")
+                throw KlibFormatError.corruptProto("Lean protobuf field scanner returned an invalid wire type")
             }
         }
     }
