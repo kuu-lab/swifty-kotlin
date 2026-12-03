@@ -51,7 +51,7 @@ struct ComposeMaskPlannerTests {
 
     @Test("Generated word op resolves directly through the typed dispatch")
     func directGeneratedWordOp() {
-        let result = LeanParser.runWordBatch([ComposeMaskPlanInput(paramCount: 3, hasDefault: 1, maskCount: 1)])?.first
+        let result = LeanParser.runWordBatch([ComposeMaskPlanInput(paramCount: 3, hasDefault: 1, maskCount: 2)])?.first
         #expect(result != nil)
         #expect(result?.valid == 1)
     }
