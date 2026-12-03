@@ -1,9 +1,14 @@
 import ParserProofs.CoroutineReachability
-import ParserProofs.Runtime.ControlFlowBlocksFFI
 
 namespace ParserProofs.Runtime.CoroutineReachabilityFFI
 
-open ParserProofs.Runtime.ControlFlowBlocksFFI (readInput writeOutput)
+@[extern "kswiftk_lean_word_plan_read_input"]
+opaque readInput (context : USize) (index : UInt64) : UInt64
+
+@[extern "kswiftk_lean_word_plan_write_output"]
+opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
+
+
 
 -- The first word is the block count, followed by each row's length and successor IDs.
 private def readGraph (context : USize) (inputCount : Nat) : Option CoroutineReachability.Graph := do
