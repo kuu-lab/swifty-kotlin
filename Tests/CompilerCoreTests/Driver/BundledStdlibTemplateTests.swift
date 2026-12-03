@@ -161,9 +161,9 @@ struct BundledStdlibTemplateTests {
             return String(decoding: source.contents, as: UTF8.self)
         }
         let ints = try text(0), bytes = try text(1), unsignedSmall = try text(4), unsignedWide = try text(5)
-        // Only IntArray.forEach is inline; scanIndexed is shared by every type.
+        // forEach is inline for every type since KUU-4215; scanIndexed is shared.
         #expect(ints.contains("public inline fun IntArray.forEach("))
-        #expect(ints.contains("public fun LongArray.forEach(") && bytes.contains("public fun ByteArray.forEach("))
+        #expect(ints.contains("public inline fun LongArray.forEach(") && bytes.contains("public inline fun ByteArray.forEach("))
         #expect(ints.contains("IntArray.scanIndexed(") && ints.contains("LongArray.scanIndexed("))
         // IntArray.map alone has no blank line before mapIndexed.
         #expect(ints.contains("}\npublic fun <R> IntArray.mapIndexed("))
