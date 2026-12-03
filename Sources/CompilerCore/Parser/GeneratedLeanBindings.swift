@@ -974,25 +974,6 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
-struct TemplateScalarWidthInput: Equatable {
-    let scalar: UInt32
-    let isStart: UInt8
-}
-struct TemplateScalarWidthResult: Equatable {
-    let width: UInt64
-}
-extension TemplateScalarWidthInput: LeanWordRequest {
-    static let key: UInt64 = 15562696975092914348
-    static let inputWidth = 2
-    static let outputWidth = 1
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.scalar)
-        words[start + 1] = UInt64(self.isStart)
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> TemplateScalarWidthResult {
-        TemplateScalarWidthResult(width: words[start + 0])
-    }
-}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
