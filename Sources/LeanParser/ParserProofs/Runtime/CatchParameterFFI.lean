@@ -31,7 +31,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let mut tokens : List Nat := []
   for i in [0:count] do
     tokens := (readWord context (UInt64.ofNat (4 + i))).toNat :: tokens
-  let outcome := cpScan { tokens := tokens.reverse, annotationWidth, typeWidth, typeSuccess }
+  let outcome := catchParamScan { tokens := tokens.reverse, annotationWidth, typeWidth, typeSuccess }
   writeWord context (if outcome.hasOpenParen then 1 else 0)
   writeWord context (if outcome.namePresent then 1 else 0)
   writeWord context (if outcome.colonPresent then 1 else 0)

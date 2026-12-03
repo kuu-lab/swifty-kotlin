@@ -40,7 +40,7 @@ def cpSkipParens : Nat → List Nat → Nat → Nat
     if depth' == 0 then acc + 1
     else cpSkipParens depth' rest (acc + 1)
 
-def cpScan (input : CPInput) : CPOutcome :=
+def catchParamScan (input : CPInput) : CPOutcome :=
   let toks := input.tokens
   match toks with
   | t :: _ =>
