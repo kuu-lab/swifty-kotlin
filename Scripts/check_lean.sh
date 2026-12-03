@@ -55,68 +55,7 @@ lake_bin="$lean_prefix/bin/lake"
     cd Sources/LeanParser
     "$lake_bin" build
 )
-<<<<<<< HEAD
-<<<<<<< HEAD
 
 for registration in "${registrations[@]}"; do
     (source "$registration" "$@")
 done
-||||||| c663812acc
-KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/'
-KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE="$function_parameters_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/'
-KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreTests\.MavenVersionLeanParityTests/'
-=======
-KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/'
-KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.BlockDispatchLeanParityTests/'
-KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE="$function_parameters_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/'
-KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreTests\.MavenVersionLeanParityTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerTriviaLeanParityTests/'
->>>>>>> origin/master
-||||||| 4b374ecd1e
-KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/'
-KSWIFTK_TYPE_ARGUMENTS_ORACLE="$type_arguments_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.BlockDispatchLeanParityTests/'
-KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE="$function_parameters_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/'
-KSWIFTK_PENDING_INFIX_ORACLE="$pending_infix_oracle" \
-    bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreTests\.MavenVersionLeanParityTests/'
-bash Scripts/swift_test.sh "$@" --no-parallel \
-    --filter '^CompilerCoreFrontendTests\.LexerTriviaLeanParityTests/'
-=======
-
-for registration in "${registrations[@]}"; do
-    (source "$registration" "$@")
-done
->>>>>>> origin/master
