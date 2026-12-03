@@ -20,7 +20,7 @@ extension LeanParser {
     /// Removes semicolons at brace depth zero one span at a time, keeping
     /// semicolons inside braces. Mirrors the legacy brace-depth filter.
     /// Returns nil when the Lean scan is unavailable.
-    static func filterTopLevelSemicolonsLean(
+    static func filterTopLevelSemicolons(
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard !tokens.isEmpty else { return [] }

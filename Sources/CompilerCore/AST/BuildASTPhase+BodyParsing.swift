@@ -570,7 +570,7 @@ extension BuildASTPhase {
     }
 
     func filterTopLevelSemicolons(_ tokens: ArraySlice<Token>) -> [Token] {
-        if let filtered = LeanParser.filterTopLevelSemicolonsLean(tokens, diagnostics: diagnostics) {
+        if let filtered = LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics) {
             return filtered
         }
         var result: [Token] = []
