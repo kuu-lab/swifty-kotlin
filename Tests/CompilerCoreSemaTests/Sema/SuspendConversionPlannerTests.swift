@@ -66,4 +66,23 @@ struct SuspendConversionPlannerTests {
             sourceIsSuspend: false, sourceNonNull: true
         ) == .useInherited)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = SuspendConversionScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        #expect(scalar?.call(SuspendConversionInput(targetIsSuspendFunction: 1, kind: 2, isSuspend: 0, nonNull: 0))?.tag == 2)
+    }
+
 }

@@ -76,6 +76,62 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(encoded: words[start + 0])
     }
 }
+struct CoroutineResumePlanInput: Equatable {
+    let isFirstBlock: UInt8
+    let hasTransition: UInt8
+    let hasThrownResultSlot: UInt8
+    let isMutexAcquisition: UInt8
+    let hasOverrideSlot: UInt8
+    let hasPlanSlot: UInt8
+}
+struct CoroutineResumePlanResult: Equatable {
+    let needsDispatcherEntry: UInt8
+    let exceptionRoute: UInt8
+    let skipCancellationCheck: UInt8
+    let slotSource: UInt8
+}
+struct NullAssertPlanInput: Equatable {
+    let probeCannotBeNull: UInt8
+    let hasMessage: UInt8
+    let hasPrimitiveUnbox: UInt8
+    let hasValueClassUnbox: UInt8
+}
+struct NullAssertPlanResult: Equatable {
+    let probeRoute: UInt8
+    let resultRoute: UInt8
+}
+struct SubstituteNullabilityInput: Equatable {
+    let hasCapture: UInt8
+    let hasEntry: UInt8
+    let nullability: UInt8
+    let concreteNullable: UInt8
+}
+struct SubstituteNullabilityResult: Equatable {
+    let outcome: UInt8
+}
+struct SubtypeDecompositionInput: Equatable {
+    let rightIsNullable: UInt8
+    let shape: UInt8
+}
+struct SubtypeDecompositionResult: Equatable {
+    let tag: UInt8
+}
+struct SuspendConversionInput: Equatable {
+    let targetIsSuspendFunction: UInt8
+    let kind: UInt8
+    let isSuspend: UInt8
+    let nonNull: UInt8
+}
+struct SuspendConversionResult: Equatable {
+    let tag: UInt8
+}
+struct FlatStringReturnInput: Equatable {
+    let resultIsAggregate: UInt8
+    let bridgeable: UInt8
+}
+struct FlatStringReturnResult: Equatable {
+    let mode: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -167,6 +223,84 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct CoroutineResumePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_73464cb425e5a7cf") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CoroutineResumePlanInput) -> CoroutineResumePlanResult? {
+        let raw = entry(row.isFirstBlock, row.hasTransition, row.hasThrownResultSlot, row.isMutexAcquisition, row.hasOverrideSlot, row.hasPlanSlot)
+        guard raw != .max else { return nil }
+        return CoroutineResumePlanResult(needsDispatcherEntry: UInt8(truncatingIfNeeded: raw), exceptionRoute: UInt8(truncatingIfNeeded: raw >> 8), skipCancellationCheck: UInt8(truncatingIfNeeded: raw >> 16), slotSource: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
+struct NullAssertPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4ec81eaaca971c84") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NullAssertPlanInput) -> NullAssertPlanResult? {
+        let raw = entry(row.probeCannotBeNull, row.hasMessage, row.hasPrimitiveUnbox, row.hasValueClassUnbox)
+        guard raw != .max else { return nil }
+        return NullAssertPlanResult(probeRoute: UInt8(truncatingIfNeeded: raw), resultRoute: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct SubstituteNullabilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4dae71c30d2e8441") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SubstituteNullabilityInput) -> SubstituteNullabilityResult? {
+        let raw = entry(row.hasCapture, row.hasEntry, row.nullability, row.concreteNullable)
+        guard raw != .max else { return nil }
+        return SubstituteNullabilityResult(outcome: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct SubtypeDecompositionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_813a1d17ee4a8155") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SubtypeDecompositionInput) -> SubtypeDecompositionResult? {
+        let raw = entry(row.rightIsNullable, row.shape)
+        guard raw != .max else { return nil }
+        return SubtypeDecompositionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct SuspendConversionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_33e5142dd43d9058") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SuspendConversionInput) -> SuspendConversionResult? {
+        let raw = entry(row.targetIsSuspendFunction, row.kind, row.isSuspend, row.nonNull)
+        guard raw != .max else { return nil }
+        return SuspendConversionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct FlatStringReturnScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f0f174bb538a2312") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FlatStringReturnInput) -> FlatStringReturnResult? {
+        let raw = entry(row.resultIsAggregate, row.bridgeable)
+        guard raw != .max else { return nil }
+        return FlatStringReturnResult(mode: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -176,6 +310,12 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let coroutineResumePlan: CoroutineResumePlanScalar
+    let nullAssertPlan: NullAssertPlanScalar
+    let substituteNullability: SubstituteNullabilityScalar
+    let subtypeDecomposition: SubtypeDecompositionScalar
+    let suspendConversion: SuspendConversionScalar
+    let flatStringReturn: FlatStringReturnScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -191,5 +331,17 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
+        self.coroutineResumePlan = coroutineResumePlan
+        guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
+        self.nullAssertPlan = nullAssertPlan
+        guard let substituteNullability = SubstituteNullabilityScalar(resolve: resolve) else { return nil }
+        self.substituteNullability = substituteNullability
+        guard let subtypeDecomposition = SubtypeDecompositionScalar(resolve: resolve) else { return nil }
+        self.subtypeDecomposition = subtypeDecomposition
+        guard let suspendConversion = SuspendConversionScalar(resolve: resolve) else { return nil }
+        self.suspendConversion = suspendConversion
+        guard let flatStringReturn = FlatStringReturnScalar(resolve: resolve) else { return nil }
+        self.flatStringReturn = flatStringReturn
     }
 }

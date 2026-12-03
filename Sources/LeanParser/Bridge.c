@@ -158,11 +158,9 @@ extern lean_object *initialize_ParserProofs_Runtime_ConstructorDelegationFFI(uin
 extern lean_object *kswiftk_lean_constructor_delegation_compute(size_t context, uint64_t count,
                                                                 uint8_t has_primary_syntax, uint8_t has_superclass,
                                                                 lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_NullAssertPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ProjectionCompositionFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideVisibilityFFI(uint8_t builtin, lean_object *world);
 
-extern lean_object *initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_FinallyCleanupPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_finally_cleanup_compute(size_t context, uint64_t input_count, lean_object *world);
@@ -474,12 +472,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *nullassert_result = initialize_ParserProofs_Runtime_NullAssertPlanFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(nullassert_result);
-    lean_dec_ref(nullassert_result);
-    if (!ok) {
-        return 0;
-    }
 
     lean_object *projection_composition_result = initialize_ParserProofs_Runtime_ProjectionCompositionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(projection_composition_result);
@@ -495,12 +487,6 @@ int kswiftk_lean_parser_init(void) {
         return 0;
     }
 
-    lean_object *resume_plan_result = initialize_ParserProofs_Runtime_CoroutineResumePlanFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(resume_plan_result);
-    lean_dec_ref(resume_plan_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *finally_cleanup_result = initialize_ParserProofs_Runtime_FinallyCleanupPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(finally_cleanup_result);
     lean_dec_ref(finally_cleanup_result);

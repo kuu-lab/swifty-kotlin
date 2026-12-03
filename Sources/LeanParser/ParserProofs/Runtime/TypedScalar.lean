@@ -1,3 +1,9 @@
+import ParserProofs.Runtime.FlatStringReturn
+import ParserProofs.Runtime.SuspendConversion
+import ParserProofs.Runtime.SubtypeDecomposition
+import ParserProofs.Runtime.SubstituteNullability
+import ParserProofs.Runtime.NullAssertPlan
+import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -75,3 +81,63 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.CoroutineResumePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
+  result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)
+@[export kswiftk_scalar_73464cb425e5a7cf_compute]
+def scalar (isFirstBlock : UInt8) (hasTransition : UInt8) (hasThrownResultSlot : UInt8) (isMutexAcquisition : UInt8) (hasOverrideSlot : UInt8) (hasPlanSlot : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.CoroutineResumePlan.run { isFirstBlock := isFirstBlock, hasTransition := hasTransition, hasThrownResultSlot := hasThrownResultSlot, isMutexAcquisition := isMutexAcquisition, hasOverrideSlot := hasOverrideSlot, hasPlanSlot := hasPlanSlot })} from by
+    unfold ParserProofs.Runtime.CoroutineResumePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CoroutineResumePlan
+namespace ParserProofs.Runtime.NullAssertPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.NullAssertPlan.NullAssertScalarResult) : UInt32 :=
+  result.probeRoute.toUInt32 ||| (result.resultRoute.toUInt32 <<< 8)
+@[export kswiftk_scalar_4ec81eaaca971c84_compute]
+def scalar (probeCannotBeNull : UInt8) (hasMessage : UInt8) (hasPrimitiveUnbox : UInt8) (hasValueClassUnbox : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NullAssertPlan.run { probeCannotBeNull := probeCannotBeNull, hasMessage := hasMessage, hasPrimitiveUnbox := hasPrimitiveUnbox, hasValueClassUnbox := hasValueClassUnbox })} from by
+    unfold ParserProofs.Runtime.NullAssertPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NullAssertPlan
+namespace ParserProofs.Runtime.SubstituteNullability
+@[inline] private def packScalar (result : ParserProofs.Runtime.SubstituteNullability.SubstScalarResult) : UInt16 :=
+  result.outcome.toUInt16
+@[export kswiftk_scalar_4dae71c30d2e8441_compute]
+def scalar (hasCapture : UInt8) (hasEntry : UInt8) (nullability : UInt8) (concreteNullable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SubstituteNullability.run { hasCapture := hasCapture, hasEntry := hasEntry, nullability := nullability, concreteNullable := concreteNullable })} from by
+    unfold ParserProofs.Runtime.SubstituteNullability.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SubstituteNullability
+namespace ParserProofs.Runtime.SubtypeDecomposition
+@[inline] private def packScalar (result : ParserProofs.Runtime.SubtypeDecomposition.DecompScalarResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_813a1d17ee4a8155_compute]
+def scalar (rightIsNullable : UInt8) (shape : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SubtypeDecomposition.run { rightIsNullable := rightIsNullable, shape := shape })} from by
+    unfold ParserProofs.Runtime.SubtypeDecomposition.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SubtypeDecomposition
+namespace ParserProofs.Runtime.SuspendConversion
+@[inline] private def packScalar (result : ParserProofs.Runtime.SuspendConversion.ConversionScalarResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_33e5142dd43d9058_compute]
+def scalar (targetIsSuspendFunction : UInt8) (kind : UInt8) (isSuspend : UInt8) (nonNull : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SuspendConversion.run { targetIsSuspendFunction := targetIsSuspendFunction, kind := kind, isSuspend := isSuspend, nonNull := nonNull })} from by
+    unfold ParserProofs.Runtime.SuspendConversion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SuspendConversion
+namespace ParserProofs.Runtime.FlatStringReturn
+@[inline] private def packScalar (result : ParserProofs.Runtime.FlatStringReturn.RestoreScalarResult) : UInt16 :=
+  result.mode.toUInt16
+@[export kswiftk_scalar_f0f174bb538a2312_compute]
+def scalar (resultIsAggregate : UInt8) (bridgeable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FlatStringReturn.run { resultIsAggregate := resultIsAggregate, bridgeable := bridgeable })} from by
+    unfold ParserProofs.Runtime.FlatStringReturn.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FlatStringReturn
