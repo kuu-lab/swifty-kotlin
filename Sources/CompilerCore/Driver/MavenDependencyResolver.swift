@@ -221,13 +221,18 @@ package final class MavenDependencyResolver {
         guard let root = object as? [String: Any], let variants = root["variants"] as? [[String: Any]] else {
             throw MavenResolutionError.metadata(coordinate.description, detail: "no variants")
         }
-        guard let variant = variants.compactMap({ v in Self.runtimeScore(v).map { (v, $0) } })
-            .max(by: { $0.1 < $1.1 })?.0
-        else {
+        let selectedIndex: Int?
+        if let leanSelection = Self.leanRuntimeVariantSelection(variants) {
+            selectedIndex = leanSelection
+        } else {
+            selectedIndex = Self.legacyRuntimeVariantSelection(variants)
+        }
+        guard let selectedIndex else {
             throw MavenResolutionError.metadata(
                 coordinate.description, detail: "no Android or JVM runtime variant"
             )
         }
+        let variant = variants[selectedIndex]
         var descriptor = Descriptor()
         if let redirect = variant["available-at"] as? [String: Any],
            let group = redirect["group"] as? String, let artifact = redirect["module"] as? String,
@@ -262,6 +267,39 @@ package final class MavenDependencyResolver {
             return suffix
         }
         return descriptor
+    }
+
+
+    private static func runtimeAttributeClass(_ value: String?, expected: [String]) -> UInt64 {
+        guard let value else { return 0 }
+        guard let index = expected.firstIndex(of: value) else { return UInt64(expected.count + 1) }
+        return UInt64(index + 1)
+    }
+
+    /// Encodes Gradle attribute strings into the small exact-value classes used
+    /// by the Lean model. Unknown values are the class after the expected list.
+    static func leanRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int?? {
+        var input = [UInt64(variants.count)]
+        for variant in variants {
+            let attributes = variant["attributes"] as? [String: Any] ?? [:]
+            func value(_ key: String) -> String? { attributes[key] as? String }
+            input.append(runtimeAttributeClass(value("org.gradle.category"), expected: ["library"]))
+            input.append(runtimeAttributeClass(value("org.gradle.usage"), expected: ["java-runtime"]))
+            input.append(runtimeAttributeClass(value("org.jetbrains.kotlin.platform.type"), expected: ["androidJvm", "jvm"]))
+            input.append(runtimeAttributeClass(value("org.gradle.jvm.environment"), expected: ["android", "standard-jvm"]))
+            input.append(runtimeAttributeClass(value("org.gradle.libraryelements"), expected: ["jar", "aar"]))
+        }
+        guard let result = LeanParser.runtimeVariantSelection(input) else { return nil }
+        if !result.found { return .some(nil) }
+        guard variants.indices.contains(result.position) else { return nil }
+        return .some(result.position)
+    }
+
+
+    static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
+        variants.indices.compactMap { index in
+            runtimeScore(variants[index]).map { (index, $0) }
+        }.max(by: { $0.1 < $1.1 })?.0
     }
 
     /// Higher is better; nil means the variant is not a runtime library.
