@@ -184,6 +184,7 @@ struct IOFileAPIContractTests {
             let extraSymbol = try #require(found.first)
             retained.insert(extraSymbol.id)
         }
+        let retainedGetters = Set(retained.compactMap { symbols.extensionPropertyGetterAccessor(for: $0) })
         func hasPublicOwnerChain(_ symbol: SemanticSymbol) -> Bool {
             var current: SymbolID? = symbol.id
             var visited = Set<SymbolID>()
@@ -201,7 +202,8 @@ struct IOFileAPIContractTests {
                   !symbol.flags.contains(.extensionMemberAlias),
                   hasPublicOwnerChain(symbol),
                   symbols.propertySymbol(forAccessor: symbol.id) == nil,
-                  symbols.accessorOwnerProperty(for: symbol.id) == nil else { return false }
+                  symbols.accessorOwnerProperty(for: symbol.id) == nil,
+                  !retainedGetters.contains(symbol.id) else { return false }
             // Import reconstructs a companion initializer solely from the owner's metadata link.
             if symbol.flags == [.synthetic, .importedLibrary],
                let owner = symbols.parentSymbol(for: symbol.id), matched.contains(owner),
