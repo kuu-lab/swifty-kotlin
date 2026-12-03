@@ -7,7 +7,8 @@ public enum LeanLocalSlotPlanner {
     }
 
     public static func decide(nextSlot: Int, width: Int) -> Decision {
-        if let raw = LeanParser.allocateLocalSlotRaw(nextSlot: nextSlot, width: width) {
+        if let rows = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: UInt64(nextSlot), width: UInt64(width))]),
+           let raw = rows.first?.next {
             if raw == UInt64.max { return .rejected }
             return .allocated(Int(raw))
         }

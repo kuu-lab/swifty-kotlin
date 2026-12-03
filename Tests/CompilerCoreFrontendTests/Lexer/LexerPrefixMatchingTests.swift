@@ -196,4 +196,29 @@ struct LexerPrefixMatchingTests {
         #expect(lexer.offset == 0)
     }
 
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = SymbolRecognitionScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(SymbolRecognitionScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = SymbolRecognitionScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        let input = SymbolRecognitionInput(first: 0x3D, second: 0x3D, third: 0x3D, fourth: 0, fifth: 0, count: 3)
+        if let result = scalar?.call(input) {
+            #expect(result.matched == 1)
+            #expect(result.consumed == 3)
+        } else {
+            Issue.record("scalar binding unavailable")
+        }
+    }
+
 }
