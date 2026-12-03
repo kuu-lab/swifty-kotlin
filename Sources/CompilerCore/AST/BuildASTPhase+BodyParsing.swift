@@ -491,14 +491,7 @@ extension BuildASTPhase {
     }
 
     private static func hasUnclosedStatementDelimiter<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {
-        var depth = BracketDepth()
-        for token in tokens {
-            depth.track(token.kind)
-        }
-        // Deliberately ignores `depth.angle`: an unmatched `<`/`>` from a
-        // generic or comparison in the previous group must not affect the
-        // merge decision, unlike `BracketDepth.isAtTopLevel`.
-        return depth.paren > 0 || depth.bracket > 0 || depth.brace > 0 || depth.template > 0
+        LeanParser.unclosedStatementDelimiter(tokenKinds: tokens.map(\.kind)) ?? false
     }
 
     static func canAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
