@@ -562,12 +562,11 @@ struct UnsignedPrimitiveMemberCallTests {
 
 
 
-                // The bundled-source stdlib exposes the generic
-                // coerceIn(range: ClosedFloatingPointRange<T>) overload, so
-                // passing a scalar fails the chosen candidate's constraints
-                // — kotlinc likewise reports an argument type mismatch
-                // against ClosedRange — instead of SEMA-0002.
-                assertDiagnosticCount("KSWIFTK-TYPE-0001", expected: 2, in: ctx)
+                // The bundled-source stdlib exposes a generic range overload.
+                // Kotlin reports scalar arguments as argument type mismatches,
+                // so these calls produce SEMA-0473 rather than a bound failure.
+                let sample3Diagnostics = diagnosticsForPath(paths[3], in: ctx)
+                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 2, in: sample3Diagnostics)
 
             }
 
@@ -591,7 +590,7 @@ struct UnsignedPrimitiveMemberCallTests {
 
                 let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample0Diagnostics)
+                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample0Diagnostics)
 
             }
 
@@ -603,7 +602,7 @@ struct UnsignedPrimitiveMemberCallTests {
 
                 let sample1Diagnostics = diagnosticsForPath(sample1Path, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample1Diagnostics)
+                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample1Diagnostics)
 
             }
 

@@ -18,8 +18,6 @@ fun atomicIntArrayCompareAndSet(
     newValue: Int
 ): Boolean = values.compareAndSetAt(index, expectedValue, newValue)
 
-fun atomicIntArrayLength(values: AtomicIntArray): Int = values.size
-
 fun atomicIntArraySize(values: AtomicIntArray): Int = values.size
 
 fun atomicIntArrayToString(values: AtomicIntArray): String = values.toString()

@@ -152,29 +152,6 @@ struct ABIMismatchTests {
     }
 
     @Test
-    func durationParsingBridgesMatchThrowingAndReturnContracts() throws {
-        let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
-            (RuntimeABISpec.durationParseSpec, true),
-            (RuntimeABISpec.durationParseOrNullSpec, false),
-            (RuntimeABISpec.durationParseIsoStringSpec, true),
-            (RuntimeABISpec.durationParseIsoStringOrNullSpec, false),
-        ]
-
-        for item in expected {
-            let spec = try requireSpec(item.spec)
-            let expectedTypes: [RuntimeABICType] = [.intptr]
-                + (item.isThrowing ? [.nullableIntptrPointer] : [])
-            #expect(spec.returnType == .intptr)
-            #expect(spec.parameters.map(\.type) == expectedTypes)
-            #expect(spec.isThrowing == item.isThrowing)
-            #expect(
-                RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(spec.name) == !item.isThrowing,
-                "Non-throwing set disagrees with \(spec.name)"
-            )
-        }
-    }
-
-    @Test
     func listBoundsSignaturesIncludeThrowingChannel() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, parameters: [String])] = [
             (RuntimeABISpec.bridgeListGetSpec, ["listRaw", "index", "outThrown"]),

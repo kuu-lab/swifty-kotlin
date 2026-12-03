@@ -30,6 +30,17 @@ DEFAULT_CONTRACT_PAIRS = (
 ARTIFACT_MODES = ("source-injection", "stdlib-kklib")
 OPTIMIZATION_LEVELS = ("O0", "O2")
 
+
+def parse_shard(value: str) -> tuple[int, int]:
+    try:
+        index, count = map(int, value.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a zero-based INDEX/COUNT") from None
+    if not 0 <= index < count:
+        raise argparse.ArgumentTypeError("shard index must be between zero and count minus one")
+    return index, count
+
+
 # These exact observations keep marker, generic type argument, constructor, and default
 # argument metadata from being reduced to compile-only or same-output false positives.
 REQUIRED_SENTINELS: dict[str, dict[str, Any]] = {
@@ -531,6 +542,7 @@ def write_portable_evidence(path: Path, summary: dict[str, Any]) -> None:
             summary["artifactDirectory"], path.resolve().parent
         ),
         "recordedAt": summary["finishedAt"],
+        "shard": summary.get("shard", {"index": 0, "count": 1}),
         "gitRevision": summary["identity"].get("gitRevision"),
         "gitBranch": summary["identity"].get("gitBranch"),
         "compilerSourceTree": summary["identity"].get("compilerSourceTree"),
@@ -562,10 +574,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--record-summary", type=Path)
     parser.add_argument("--case", dest="case_ids", action="append", help="case id; repeatable")
+    parser.add_argument("--shard", type=parse_shard, default=(0, 1), metavar="INDEX/COUNT")
     parser.add_argument("--compile-timeout", type=candidate.positive_seconds, default=600.0)
     parser.add_argument("--run-timeout", type=candidate.positive_seconds, default=10.0)
     parser.add_argument("--stdlib-timeout", type=candidate.positive_seconds, default=1800.0)
     args = parser.parse_args(argv)
+    shard_index, shard_count = args.shard
+    if shard_count > 1 and args.case_ids is not None:
+        parser.error("--shard cannot be combined with --case")
 
     if args.expectations is None and args.diagnostic_map is None:
         contract_pairs = tuple((path.resolve(), mapping.resolve()) for path, mapping in DEFAULT_CONTRACT_PAIRS)
@@ -601,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
         "schemaVersion": 1,
         "runner": "js_annotations_source_artifact_o0_o2",
         "runId": run_id,
+        "shard": {"index": shard_index, "count": shard_count},
         "startedAt": datetime.now(timezone.utc).isoformat(),
         "expectationPaths": [str(path) for path, _ in contract_pairs],
         "diagnosticMapPaths": [str(mapping) for _, mapping in contract_pairs],
@@ -638,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if fatal_reason is None:
         selected, excluded, invalid = candidate.select_cases(document["cases"], args.case_ids)
+        selected = selected[shard_index::shard_count]
         summary["excluded"] = excluded
         summary["cases"].extend(invalid)
         if not selected:
@@ -655,6 +673,7 @@ def main(argv: list[str] | None = None) -> int:
     artifact_path = run_dir / "stdlib/KSwiftKStdlib.kklib"
     artifact_identity: dict[str, Any] | None = None
     if fatal_reason is None:
+        print("Building the candidate stdlib artifact", flush=True)
         build_command = [
             str(compiler),
             "--stdlib-only",
@@ -721,6 +740,7 @@ def main(argv: list[str] | None = None) -> int:
             for optimization in OPTIMIZATION_LEVELS:
                 row_records: list[dict[str, Any]] = []
                 for case in selected:
+                    print(f"START {case['id']} matrix={stdlib_mode}/{optimization}", flush=True)
                     case_dir = (
                         run_dir
                         / "cases"

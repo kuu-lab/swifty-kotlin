@@ -686,6 +686,73 @@ enum TypeRefParserCore {
         return false
     }
 
+    private static func classifyContextParamToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .softKeyword(.context): return 1
+        case .symbol(.lParen): return 2
+        case .symbol(.rParen): return 3
+        case .symbol(.comma): return 4
+        case .symbol(.lBracket): return 5
+        case .symbol(.rBracket): return 6
+        case .symbol(.lBrace): return 7
+        case .symbol(.rBrace): return 8
+        case .templateExprStart: return 9
+        case .templateExprEnd: return 10
+        default: return 0
+        }
+    }
+
+    /// Lean-driven scan: the comma boundaries and close position come from
+    /// the verified scan; each segment is validated by parsing it as a type
+    /// reference exactly covering the segment, as in the original.
+    private static func leanScanContextParams(
+        _ tokens: TokenBuffer,
+        from start: Int,
+        interner: StringInterner,
+        astArena: ASTArena,
+        options: Options,
+        diagnostics: DiagnosticEngine?,
+        recursionDepth: Int
+    ) -> (refs: [TypeRefID], next: Int)?? {
+        let count = tokens.count - start
+        var input: [UInt64] = [UInt64(count)]
+        input.reserveCapacity(1 + count)
+        for index in start ..< tokens.count {
+            input.append(classifyContextParamToken(tokens[index].kind))
+        }
+        guard let scanOutcome = LeanParser.contextParamsScan(input) else { return nil }
+        guard let outcome = scanOutcome else {
+            // The scan itself failed — the shape is invalid, matching the
+            // original's nil result.
+            return .some(nil)
+        }
+        var refs: [TypeRefID] = []
+        var segStart = 2
+        let boundaries = outcome.commas + [outcome.closeIndex]
+        for boundary in boundaries {
+            let absStart = start + segStart
+            let absEnd = start + boundary
+            guard absStart < absEnd,
+                  let parsed = parseTypeRefPrefix(
+                      tokens,
+                      from: absStart,
+                      interner: interner,
+                      astArena: astArena,
+                      options: options,
+                      diagnostics: diagnostics,
+                      recursionDepth: recursionDepth + 1
+                  ),
+                  parsed.next == absEnd
+            else {
+                return .some(nil)
+            }
+            refs.append(parsed.ref)
+            segStart = boundary + 1
+        }
+        guard !refs.isEmpty else { return .some(nil) }
+        return .some((refs, start + outcome.closeIndex + 1))
+    }
+
     private static func parseContextFunctionTypeParams(
         _ tokens: TokenBuffer,
         from start: Int,
@@ -709,6 +776,15 @@ enum TypeRefParserCore {
                 range: start < tokens.count ? tokens[start].range : nil
             )
             return nil
+        }
+
+        if tokens.count - start <= 512,
+           let leanResult = leanScanContextParams(
+               tokens, from: start, interner: interner, astArena: astArena,
+               options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+           )
+        {
+            return leanResult
         }
 
         var next = start + 2
@@ -892,7 +968,144 @@ enum TypeRefParserCore {
         }
     }
 
+    private static func classifyNamedTypeToken(
+        _ token: Token, interner: StringInterner, options: Options
+    ) -> UInt64 {
+        if identifier(from: token, interner: interner, options: options) != nil {
+            return 1
+        }
+        switch token.kind {
+        case .symbol(.dot): return 2
+        case .symbol(.lessThan): return 3
+        case .symbol(.question): return 4
+        default: return 0
+        }
+    }
+
     private static func parseNamedTypeOnly(
+        _ tokens: TokenBuffer,
+        from start: Int,
+        interner: StringInterner,
+        astArena: ASTArena,
+        options: Options,
+        diagnostics: DiagnosticEngine?,
+        recursionDepth: Int
+    ) -> (ref: TypeRefID, next: Int)? {
+        if options.allowQualifiedPath,
+           let lean = leanParseNamedTypeOnly(
+               tokens, from: start, interner: interner, astArena: astArena,
+               options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+           )
+        {
+            return lean
+        }
+        return parseNamedTypeOnlyFallback(
+            tokens, from: start, interner: interner, astArena: astArena,
+            options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+        )
+    }
+
+    /// Lean-driven implementation: token classes and type-argument widths are
+    /// precomputed host-side (the recursive type-argument parse stays in
+    /// Swift), while the segment boundary loop, nullable suffix consumption,
+    /// and final stop position come from the verified Lean scan.
+    private static func leanParseNamedTypeOnly(
+        _ tokens: TokenBuffer,
+        from start: Int,
+        interner: StringInterner,
+        astArena: ASTArena,
+        options: Options,
+        diagnostics: DiagnosticEngine?,
+        recursionDepth: Int
+    ) -> (ref: TypeRefID, next: Int)? {
+        guard recursionDepth <= maxRecursionDepth else {
+            reportTypeRecursionDepthExceeded(
+                diagnostics: diagnostics,
+                range: start < tokens.count ? tokens[start].range : nil
+            )
+            return nil
+        }
+        let scanCap = 512
+        let windowCount = min(scanCap, tokens.count - start)
+        guard windowCount > 0 else { return nil }
+
+        var input: [UInt64] = [UInt64(windowCount)]
+        input.reserveCapacity(1 + 2 * windowCount)
+        var cachedArgs: [Int: (args: [TypeArgRef], next: Int)] = [:]
+        for offset in 0 ..< windowCount {
+            let pos = start + offset
+            let cls = classifyNamedTypeToken(tokens[pos], interner: interner, options: options)
+            var width: UInt64 = 0
+            if cls == 3,
+               let parsedArgs = parseTypeArgRefsPrefix(
+                   tokens, from: pos, interner: interner, astArena: astArena,
+                   options: options, diagnostics: nil, recursionDepth: recursionDepth
+               )
+            {
+                width = UInt64(parsedArgs.next - pos)
+                cachedArgs[offset] = parsedArgs
+            }
+            input.append(cls)
+            input.append(width)
+        }
+        guard let outcome = LeanParser.namedTypeScan(input) else { return nil }
+        guard outcome.success else {
+            return parseNamedTypeOnlyFallback(
+                tokens, from: start, interner: interner, astArena: astArena,
+                options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+            )
+        }
+        guard outcome.consumed <= windowCount else { return nil }
+
+        // Replay the scan's decisions to build the real type reference.
+        var segments: [NamedTypeSegment] = []
+        var cursor = 0
+        var stepCount = 0
+        let maxSteps = outcome.segments
+        while stepCount < maxSteps {
+            guard cursor < outcome.consumed,
+                  let name = identifier(from: tokens[start + cursor], interner: interner, options: options)
+            else {
+                return nil
+            }
+            cursor += 1
+            var args: [TypeArgRef] = []
+            if cursor < outcome.consumed, cachedArgs[cursor] != nil,
+               let reparsed = parseTypeArgRefsPrefix(
+                   tokens, from: start + cursor, interner: interner, astArena: astArena,
+                   options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+               )
+            {
+                args = reparsed.args
+                cursor = reparsed.next - start
+            }
+            segments.append(NamedTypeSegment(name: name, args: args))
+            stepCount += 1
+            if cursor + 1 < outcome.consumed,
+               tokens[start + cursor].kind == .symbol(.dot)
+            {
+                cursor += 1
+            } else {
+                break
+            }
+        }
+        guard stepCount == outcome.segments, cursor <= outcome.consumed else {
+            return nil
+        }
+        if cursor != outcome.consumed - (outcome.nullable ? 1 : 0) {
+            return nil
+        }
+        let next = start + outcome.consumed
+        let typeRef: TypeRef = if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
+            .qualifiedNamed(segments: segments, nullable: outcome.nullable)
+        } else {
+            .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: outcome.nullable)
+        }
+        let ref = astArena.appendTypeRef(typeRef)
+        return (ref, next)
+    }
+
+    private static func parseNamedTypeOnlyFallback(
         _ tokens: TokenBuffer,
         from start: Int,
         interner: StringInterner,

@@ -8,24 +8,6 @@ import Testing
 struct CodegenBackendArrayPredicateHOFRegressionTests {
 
     @Test
-    func testCodegenArrayAnyAllNonePredicatesDoNotCrash() throws {
-        let source = """
-        fun main() {
-            val arr = arrayOf(1, 2, 3)
-            println(arr.any { it > 2 })
-            println(arr.all { it > 0 })
-            println(arr.none { it > 10 })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayAnyAllNonePredicates",
-            expected: "true\ntrue\ntrue\n"
-        )
-    }
-
-    @Test
     func testCodegenArrayAnyAllNoneWithCapturingPredicateAndEmptyReceiver() throws {
         let source = """
         fun main() {

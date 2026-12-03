@@ -65,7 +65,16 @@ grep_matches() {
   local pattern="$1"
   shift
 
-  printf '%s\0' "$@" | xargs -0 grep -hEo "$pattern" || true
+  local existing_files=()
+  for file in "$@"; do
+    [[ -f "$file" ]] && existing_files+=("$file")
+  done
+
+  if [[ ${#existing_files[@]} -eq 0 ]]; then
+    return
+  fi
+
+  printf '%s\0' "${existing_files[@]}" | xargs -0 grep -hEo "$pattern" || true
 }
 
 count_regex_occurrences() {

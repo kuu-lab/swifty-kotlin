@@ -20,20 +20,34 @@ final class LocalVariableStabilityAnalyzer {
         _ declaration: ExprID, type: TypeID, ast: ASTModule,
         sema: SemaModule, localSymbols: Set<SymbolID>
     ) -> Bool {
-        (mutationValues[declaration] ?? [:]).allSatisfy { _, mutation in
-            guard isDeferredMutation(mutation.scopes, sema: sema) else { return true }
-            guard let value = mutation.value else { return false }
-            // Lambda inference may retain declaration-time flow facts for a
-            // mutable capture, including immutable aliases derived from it. Local
-            // reads therefore cannot yet prove a deferred stored value.
-            guard CaptureAnalyzer().collectCapturedOuterSymbols(
-                in: value, ast: ast, sema: sema, outerSymbols: localSymbols,
-                skipNestedClosures: false
-            ).isEmpty else { return false }
-            guard let valueType = sema.bindings.exprType(for: value),
-                  valueType != sema.types.errorType else { return false }
-            return sema.types.isSubtype(valueType, type)
+        let writes = (mutationValues[declaration] ?? [:]).map { _, mutation in
+            let deferred = isDeferredMutation(mutation.scopes, sema: sema)
+            var hasValue = false
+            var capturesEmpty = false
+            var typeOk = false
+            var subtypeOk = false
+            if deferred, let value = mutation.value {
+                hasValue = true
+                // Lambda inference may retain declaration-time flow facts for a
+                // mutable capture, including immutable aliases derived from it. Local
+                // reads therefore cannot yet prove a deferred stored value.
+                capturesEmpty = CaptureAnalyzer().collectCapturedOuterSymbols(
+                    in: value, ast: ast, sema: sema, outerSymbols: localSymbols,
+                    skipNestedClosures: false
+                ).isEmpty
+                if capturesEmpty, let valueType = sema.bindings.exprType(for: value),
+                   valueType != sema.types.errorType
+                {
+                    typeOk = true
+                    subtypeOk = sema.types.isSubtype(valueType, type)
+                }
+            }
+            return LeanClosureWritesPreservePlanner.WriteEvidenceInput(
+                deferred: deferred, hasValue: hasValue, capturesEmpty: capturesEmpty,
+                typeOk: typeOk, subtypeOk: subtypeOk
+            )
         }
+        return LeanClosureWritesPreservePlanner.preserve(writes: writes)
     }
 
     private func isDeferredMutation(_ scopes: [ExprID], sema: SemaModule) -> Bool {

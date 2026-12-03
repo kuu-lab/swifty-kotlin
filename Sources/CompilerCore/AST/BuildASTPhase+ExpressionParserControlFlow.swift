@@ -1382,7 +1382,42 @@ extension BuildASTPhase.ExpressionParser {
         ).parse()
     }
 
+    private func leanFindDoWhileConditionKeyword(startingAt startIndex: Int) -> Int?? {
+        guard tokens.count <= 4096, startIndex >= 0 else { return nil }
+        let count = tokens.count
+        var input: [UInt64] = [UInt64(count), UInt64(startIndex)]
+        input.reserveCapacity(count + 2)
+        for token in tokens {
+            input.append(UInt64(doWhileScanClass(of: token.kind)))
+        }
+        guard let encoded = LeanParser.doWhileScan(input) else { return nil }
+        if encoded == 0 { return .some(nil) }
+        let index = Int(encoded) - 1
+        guard index >= 0, index < count else { return nil }
+        return .some(index)
+    }
+
+    private func doWhileScanClass(of kind: TokenKind) -> Int {
+        switch kind {
+        case .keyword(.while): return 1
+        case .symbol(.lessThan): return 2
+        case .symbol(.greaterThan): return 3
+        case .symbol(.lParen): return 4
+        case .symbol(.rParen): return 5
+        case .symbol(.lBracket): return 6
+        case .symbol(.rBracket): return 7
+        case .symbol(.lBrace): return 8
+        case .symbol(.rBrace): return 9
+        case .templateExprStart: return 10
+        case .templateExprEnd: return 11
+        default: return 0
+        }
+    }
+
     private func findDoWhileConditionKeyword(startingAt startIndex: Int) -> Int? {
+        if let leanResult = leanFindDoWhileConditionKeyword(startingAt: startIndex) {
+            return leanResult
+        }
         var scan = startIndex
         var depth = BuildASTPhase.BracketDepth()
         var sawBodyToken = false
@@ -1462,6 +1497,28 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.ifExpr(condition: condition, thenExpr: thenExpr, elseExpr: elseExpr, range: range))
     }
 
+    private func classifyTryHandlerToken(_ kind: TokenKind?) -> UInt64 {
+        guard let kind else { return 0 }
+        switch kind {
+        case .keyword(.catch): return 1
+        case .keyword(.finally): return 2
+        case .symbol(.at): return 3
+        default: return 0
+        }
+    }
+
+    /// Lean-decided handler acceptance: a `catch`/`finally` keyword starts a
+    /// handler only when the following token is not `@`. Falls back to the
+    /// inline condition when the Lean runtime is unavailable.
+    private func tryHandlerAccepts() -> Bool {
+        let cur = classifyTryHandlerToken(current()?.kind)
+        let next = classifyTryHandlerToken(peek(1)?.kind)
+        if let outcome = LeanParser.tryHandlerDecide(current: cur, next: next) {
+            return outcome.accepts
+        }
+        return (cur == 1 || cur == 2) && next != 3
+    }
+
     func parseTryExpression() -> ExprID? {
         guard let tryToken = consume() else {
             return nil
@@ -1470,8 +1527,7 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
 
-        let nextIsHandler = (matches(.keyword(.catch)) || matches(.keyword(.finally)))
-            && peek(1)?.kind != .symbol(.at)
+        let nextIsHandler = tryHandlerAccepts()
         if !nextIsHandler {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0016",
@@ -1481,7 +1537,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         var catchClauses: [CatchClause] = []
-        while matches(.keyword(.catch)), peek(1)?.kind != .symbol(.at) {
+        while matches(.keyword(.catch)), tryHandlerAccepts() {
             let catchToken = consume()!
             let (paramName, paramType) = parseCatchParameter()
             if let catchExpr = parseControlFlowBodyExpression() {
@@ -1494,7 +1550,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         var finallyExpr: ExprID?
-        if matches(.keyword(.finally)), peek(1)?.kind != .symbol(.at) {
+        if matches(.keyword(.finally)), tryHandlerAccepts() {
             _ = consume()
             finallyExpr = parseControlFlowBodyExpression()
         }
