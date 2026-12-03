@@ -7,16 +7,12 @@ extension BuildASTPhase.ExpressionParser {
         guard matches(.symbol(.lBrace)) else {
             return nil
         }
-        let savedIndex = index
         guard let openBrace = consume() else {
             return nil
         }
 
-        let (bodyTokens, end, balanced) = consumeBalancedBraceBody(fallbackEnd: openBrace.range.end)
-        guard balanced else {
-            index = savedIndex
-            return nil
-        }
+        let (bodyTokens, end, balanced) = consumeBalancedBraceBody(opening: openBrace, rewindIfUnclosed: true)
+        guard balanced else { return nil }
 
         if let arrowIndex = lambdaArrowIndex(in: bodyTokens) {
             let paramTokens = Array(bodyTokens[..<arrowIndex])
@@ -186,7 +182,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         if matches(.symbol(.lBrace)), let openBrace = consume() {
-            (bodyTokens, end, _) = consumeBalancedBraceBody(fallbackEnd: openBrace.range.end)
+            (bodyTokens, end, _) = consumeBalancedBraceBody(opening: openBrace, rewindIfUnclosed: false)
         }
 
         let range = SourceRange(start: objectToken.range.start, end: end)
@@ -245,28 +241,19 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func consumeBalancedBraceBody(
-        fallbackEnd: SourceLocation
+        opening: Token, rewindIfUnclosed: Bool
     ) -> (bodyTokens: [Token], end: SourceLocation, balanced: Bool) {
         let bodyStart = index
-        var depth = 1
-        var end = fallbackEnd
-        while let token = current() {
-            _ = consume()
-            end = token.range.end
-            switch token.kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                break
-            }
+        let openingIndex = bodyStart - 1
+        guard let scanned = LeanParser.scanBraceBody(
+            tokens[openingIndex...], rewindIfUnclosed: rewindIfUnclosed, diagnostics: diagnostics
+        ) else {
+            if rewindIfUnclosed { index = openingIndex }
+            return ([], opening.range.end, false)
         }
-        let bodyEnd = depth == 0 ? index - 1 : index
-        return (Array(tokens[bodyStart..<bodyEnd]), end, depth == 0)
+        index = scanned.cursor
+        let end = scanned.balanced ? tokens[scanned.bodyEnd].range.end : tokens[scanned.bodyEnd - 1].range.end
+        return (Array(tokens[bodyStart..<scanned.bodyEnd]), end, scanned.balanced)
     }
 
     func braceGroupStartsLambdaLiteral() -> Bool {
