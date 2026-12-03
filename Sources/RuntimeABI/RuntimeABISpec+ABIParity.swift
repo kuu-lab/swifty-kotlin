@@ -244,7 +244,6 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_string_toShort_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         abiParity.th("__kk_string_toShort", "strRaw outThrown"),
         abiParity.th("kk_suspend_coroutine", "fnPtr closureRaw continuation outThrown"),
-        abiParity.th("kk_transfer_object", "objectRaw modeRaw"),
         abiParity.th("__kk_uint_range_drop", "rangeRaw n outThrown"),
         abiParity.th("__kk_uint_range_take", "rangeRaw n outThrown"),
         abiParity.th("__kk_ulong_range_drop", "rangeRaw n outThrown"),

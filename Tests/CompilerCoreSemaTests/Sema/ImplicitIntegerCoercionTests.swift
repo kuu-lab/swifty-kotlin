@@ -163,7 +163,7 @@ struct ImplicitIntegerCoercionTests {
             try runSema(ctx)
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == 5, "Expected five rejected coercions, got: \(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected diagnostics: \(errors)")
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" }, "Unexpected diagnostics: \(errors)")
         }
     }
 

@@ -128,75 +128,6 @@ struct ListSearchPredicateLoweringRoutingTests {
 
     // MARK: - source-backed routing (the production path)
 
-    /// Every List overload stays a call to its canonical bundled declaration,
-    /// and no collection runtime bridge is substituted for it.
-    @Test
-    func sourceBackedListSearchCallsSurviveCollectionLiteralLowering() throws {
-        try withTemporaryFile(contents: Self.listSearchSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSearchRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-
-            let survivors = Set(
-                Self.calls(
-                    in: body,
-                    matching: Self.searchPredicateNames,
-                    sema: ctx.sema,
-                    interner: ctx.interner
-                )
-                .map { "\($0.name)/\($0.argumentCount)" }
-            )
-            #expect(
-                survivors == Self.preservedOverloads,
-                "every symbol-carrying List search/predicate overload must stay a source call; missing: \(Self.preservedOverloads.subtracting(survivors)), unexpected: \(survivors.subtracting(Self.preservedOverloads))"
-            )
-
-            let callees = extractCallees(from: body, interner: ctx.interner)
-
-            // A bare `count()` is the one member of the group that never
-            // reaches the preserve check: `CallLowerer+LegacyMemberLikeCalls`
-            // emits it with `symbol: nil`, so `+CallRewriteCollectionMember`
-            // rewrites it to the size bridge.  `ListSearchHOF.kt` defines
-            // `count(): Int = size`, so this is equivalent — but it is a live
-            // rewrite, not a dead one, and CALL-011 must not treat it as such.
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("list_size") }.count == 1,
-                "bare count() must still reach __kk_list_size exactly once; callees: \(Set(callees).sorted())"
-            )
-
-            // Every other List rewrite in this group is shadowed by the
-            // preserve check and must not appear.
-            for forbidden in ["set_contains", "map_count", "list_count"] {
-                #expect(
-                    !LoweringTestRuntime.operations(in: callees).contains(forbidden),
-                    "\(forbidden) must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
-                )
-            }
-
-            // The signature the deleted `count(predicate)` branch would have
-            // produced: a `symbol: nil` call to the literal name `count` with
-            // the receiver, lambda and closure word.  No runtime export of
-            // that name exists, so it must never be emitted.
-            let brokenCountRewrites = body.filter { instruction in
-                guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }
-                return symbol == nil
-                    && callee == KnownCompilerNames(interner: ctx.interner).count
-                    && arguments.count == 3
-            }
-            #expect(
-                brokenCountRewrites.isEmpty,
-                "the legacy List count(predicate) rewrite must stay deleted; found \(brokenCountRewrites.count)"
-            )
-        }
-    }
-
     /// Search members dispatch virtually to List; the remaining HOFs resolve
     /// to source-backed extensions in ListSearchHOF.kt.
     @Test
@@ -262,46 +193,69 @@ struct ListSearchPredicateLoweringRoutingTests {
                     #expect(sema.symbols.symbol(symbolID)?.flags.contains(.extensionMemberAlias) == false)
                 }
             }
+            let loweredModule = try runCollectionLiteralPassOnly(ctx)
+            try assertPostCollectionLiteralRouting(ctx, module: loweredModule)
         }
     }
 
-    /// `indexOf` / `lastIndexOf` / `indexOfFirst` / `indexOfLast` /
-    /// `containsAll` are no longer named in either preserve allowlist.  No
-    /// rewrite in the direct or virtual collection pass keys on them, so they
-    /// must still survive untouched — that equivalence is what allowed the
-    /// entries to go.
-    @Test
-    func namesWithoutAnyLoweringRewriteSurviveWithoutBeingPreservedByName() throws {
-        try withTemporaryFile(contents: Self.listSearchSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSearchRoutingUnpreserved",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let sema = try #require(ctx.sema)
-
-            let survivors = Self.calls(
+    private func assertPostCollectionLiteralRouting(
+        _ ctx: CompilationContext,
+        module: KIRModule
+    ) throws {
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let survivors = Set(
+            Self.calls(
                 in: body,
-                matching: Self.namesWithoutAnyLoweringRewrite,
+                matching: Self.searchPredicateNames,
                 sema: ctx.sema,
                 interner: ctx.interner
-            )
+            ).map { "\($0.name)/\($0.argumentCount)" }
+        )
+        #expect(
+            survivors == Self.preservedOverloads,
+            "every symbol-carrying List search/predicate overload must stay a source call; missing: \(Self.preservedOverloads.subtracting(survivors)), unexpected: \(survivors.subtracting(Self.preservedOverloads))"
+        )
+
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("list_size") }.count == 1,
+            "bare count() must still reach __kk_list_size exactly once; callees: \(Set(callees).sorted())"
+        )
+        for forbidden in ["set_contains", "map_count", "list_count"] {
             #expect(
-                Set(survivors.map(\.name)) == Self.namesWithoutAnyLoweringRewrite,
-                "all five must remain source calls; got \(Set(survivors.map(\.name)).sorted())"
+                !LoweringTestRuntime.operations(in: callees).contains(forbidden),
+                "\(forbidden) must not replace a source-backed List search call; callees: \(Set(callees).sorted())"
             )
-            for call in survivors {
-                let symbolID = try #require(call.symbol, "\(call.name): must keep its resolved symbol")
-                #expect(
-                    sema.symbols.isSourceBackedSymbol(symbolID),
-                    "\(call.name) must still resolve to its bundled Kotlin declaration"
-                )
-            }
+        }
+        let brokenCountRewrites = body.filter { instruction in
+            guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbol == nil
+                && callee == KnownCompilerNames(interner: ctx.interner).count
+                && arguments.count == 3
+        }
+        #expect(
+            brokenCountRewrites.isEmpty,
+            "the legacy List count(predicate) rewrite must stay deleted; found \(brokenCountRewrites.count)"
+        )
+
+        let sema = try #require(ctx.sema)
+        let unpreserved = Self.calls(
+            in: body,
+            matching: Self.namesWithoutAnyLoweringRewrite,
+            sema: ctx.sema,
+            interner: ctx.interner
+        )
+        #expect(
+            Set(unpreserved.map(\.name)) == Self.namesWithoutAnyLoweringRewrite,
+            "all five must remain source calls; got \(Set(unpreserved.map(\.name)).sorted())"
+        )
+        for call in unpreserved {
+            let symbolID = try #require(call.symbol, "\(call.name): must keep its resolved symbol")
+            #expect(
+                sema.symbols.isSourceBackedSymbol(symbolID),
+                "\(call.name) must still resolve to its bundled Kotlin declaration"
+            )
         }
     }
 

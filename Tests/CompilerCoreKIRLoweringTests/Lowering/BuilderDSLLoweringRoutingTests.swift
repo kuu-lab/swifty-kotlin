@@ -73,49 +73,12 @@ struct BuilderDSLLoweringRoutingTests {
             try runToKIR(ctx)
             #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
-
-            let survivors = Set(builderCalls.map { "\($0.name)/\($0.argumentCount)" })
-            #expect(
-                survivors == [
-                    "buildList/1", "buildList/2",
-                    "buildSet/1", "buildSet/2",
-                    "buildMap/1", "buildMap/2",
-                ],
-                "every capacity/no-capacity overload must stay a source call; got: \(survivors)"
-            )
-            #expect(
-                LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
-                "no __kk_build_* rewrite may reach production KIR; callees: \(callees)"
-            )
-        }
-    }
-
-    /// The reason the rewrite is skipped: the resolved callee misses every
-    /// old rewrite guard — the symbol is present (not `nil`), not `.synthetic`,
-    /// carries no `externalLinkName`, and is source-backed by
-    /// `CollectionBuilders.kt`.
-    @Test
-    func sourceBackedBuilderCalleesMissEveryRewriteBranch() throws {
-        try withTemporaryFile(contents: Self.builderDSLSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "BuilderDSLRoutingSymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
-            #expect(builderCalls.count == 6, "expected six builder calls; got \(builderCalls.count)")
-
             let sema = try #require(ctx.sema)
-            for call in builderCalls {
+            let initialModule = try #require(ctx.kir)
+            let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
+            let initialCalls = Self.builderCalls(in: initialBody, interner: ctx.interner)
+            #expect(initialCalls.count == 6, "expected six builder calls; got \(initialCalls.count)")
+            for call in initialCalls {
                 let label = "\(call.name)/\(call.argumentCount)"
                 let symbolID = try #require(call.symbol, "\(label): production KIR must carry a resolved symbol")
                 let symbol = try #require(sema.symbols.symbol(symbolID), "\(label): symbol must be in the table")
@@ -147,6 +110,25 @@ struct BuilderDSLLoweringRoutingTests {
                     "\(name) must have no synthetic overload alongside the bundled stdlib"
                 )
             }
+
+            let module = try runCollectionLiteralPassOnly(ctx)
+            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
+
+            let survivors = Set(builderCalls.map { "\($0.name)/\($0.argumentCount)" })
+            #expect(
+                survivors == [
+                    "buildList/1", "buildList/2",
+                    "buildSet/1", "buildSet/2",
+                    "buildMap/1", "buildMap/2",
+                ],
+                "every capacity/no-capacity overload must stay a source call; got: \(survivors)"
+            )
+            #expect(
+                LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
+                "no __kk_build_* rewrite may reach production KIR; callees: \(callees)"
+            )
         }
     }
 

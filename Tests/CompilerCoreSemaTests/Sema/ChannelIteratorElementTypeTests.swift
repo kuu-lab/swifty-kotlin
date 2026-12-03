@@ -46,11 +46,11 @@ struct ChannelIteratorElementTypeTests {
             """) { nextPath in
                 let ctx = makeCompilationContext(inputs: [loopPath, nextPath], stdlibLibraryPath: library)
                 try runSema(ctx)
-                for (path, code) in [(loopPath, "KSWIFTK-SEMA-0468"), (nextPath, "KSWIFTK-TYPE-0001")] {
+                for path in [loopPath, nextPath] {
                     let file = try #require(ctx.sourceManager.fileID(forPath: path))
                     #expect(ctx.diagnostics.diagnostics.contains {
-                        $0.severity == .error && $0.code == code && $0.primaryRange?.start.file == file
-                    }, "Expected \(code) in \(path): \(ctx.diagnostics.diagnostics)")
+                        $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468" && $0.primaryRange?.start.file == file
+                    }, "Expected an initializer type mismatch in \(path): \(ctx.diagnostics.diagnostics)")
                 }
             }
         }

@@ -6,6 +6,19 @@ public enum KIRInterpreterOutcome: Equatable, Sendable {
 }
 
 public enum KIRInterpreter {
+    private static let stdlibInitMarkers = [
+        "___companion_init_", "___object_init_",
+        "___enum_static_init_", "___kk_library_top_level_init_",
+    ]
+
+    /// Imported initializer link names can carry a file-facade qualifier
+    /// (`kk_fn_HexExtensionsKt___companion_init_...`). The triple underscore is
+    /// the qualifier separator plus the initializer's own `__` prefix.
+    static func isStdlibInitSymbolName(_ resolved: String) -> Bool {
+        resolved.hasPrefix("kk_fn_")
+            && Self.stdlibInitMarkers.contains(where: { resolved.contains($0) })
+    }
+
     public static func run(context ctx: CompilationContext) -> KIRInterpreterOutcome {
         guard let kir = ctx.kir, let ast = ctx.ast, let sema = ctx.sema else {
             return .fallback(reason: "frontend state unavailable")
@@ -61,11 +74,6 @@ private final class KIRInterpreterEngine {
         "__kk_string_concat_flat", "kk_any_to_string",
         "__kk_print_raw", "__kk_println_raw",
         "kk_coroutine_current_context", "kk_native_heap_get", "kk_coroutine_current_is_active",
-    ]
-
-    private static let stdlibInitPrefixes = [
-        "kk_fn___companion_init_", "kk_fn___object_init_",
-        "kk_fn___enum_static_init_", "kk_fn___kk_library_top_level_init_",
     ]
 
     private enum Callee {
@@ -126,7 +134,7 @@ private final class KIRInterpreterEngine {
         if Self.supportedBuiltins.contains(resolved) {
             return .builtin(resolved)
         }
-        if Self.stdlibInitPrefixes.contains(where: { resolved.hasPrefix($0) }) {
+        if KIRInterpreter.isStdlibInitSymbolName(resolved) {
             return .stdlibInit
         }
         return nil

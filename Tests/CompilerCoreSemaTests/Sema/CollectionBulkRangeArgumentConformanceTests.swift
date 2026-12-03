@@ -22,6 +22,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(ints.containsAll(42))
             println(ints.containsAll("x"))
             println(ints.containsAll(listOf("x")))
+            println(set.containsAll(listOf("x")))
             println(doubles.removeAll(1.5..2.5))
             println(floats.addAll(1.5f..2.5f))
             println(doubles.retainAll(1.5..2.5))
@@ -36,7 +37,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
         try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(errors.count == 17, "\(ctx.diagnostics.diagnostics)")
+        #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test

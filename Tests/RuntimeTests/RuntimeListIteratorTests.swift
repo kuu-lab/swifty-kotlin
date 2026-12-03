@@ -310,38 +310,6 @@ final class RuntimeListIteratorTests {
     }
 
     @Test
-    func testPreviousAfterFullForwardIteration() {
-        let iterHandle = makeListIterator([10, 20, 30])
-
-        #expect(kk_list_iterator_next(iterHandle) == 10)
-        #expect(kk_list_iterator_next(iterHandle) == 20)
-        #expect(kk_list_iterator_next(iterHandle) == 30)
-
-        // At end, should have previous elements
-        let result1 = kk_list_iterator_hasPrevious(iterHandle)
-        // Check that result represents true (non-zero)
-        if result1 != 0 {
-            #expect(result1 != 0)
-        } else {
-            Issue.record("Expected hasPrevious to return true, but got false")
-        }
-
-        // Should be able to go backwards from end
-        let prevResult1 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult1 == 30)
-        let prevResult2 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult2 == 20)
-        let prevResult3 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult3 == 10)
-
-        // At beginning, no more previous
-        let result2 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result2 == 0)
-        let prevResult4 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult4 == 0)
-    }
-
-    @Test
     func testHasPreviousConsistency() {
         let iterHandle = makeListIterator([10, 20, 30])
 

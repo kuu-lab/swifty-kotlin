@@ -35,6 +35,15 @@ def aggregate(evidence: dict[str, Any], stages: list[dict[str, Any]]) -> dict[st
     required = [case for case in document["cases"] if "native-compat" in case.get("lanes", [])]
     records = {case["id"]: case for case in evidence.get("cases", [])}
     failures = list(evidence.get("failureReasons", []))
+    shard = evidence.get("shard", {"index": 0, "count": 1})
+    shard_index = shard.get("index") if isinstance(shard, dict) else None
+    shard_count = shard.get("count") if isinstance(shard, dict) else None
+    if type(shard_index) is not int or type(shard_count) is not int or not 0 <= shard_index < shard_count:
+        failures.append("invalid_matrix_shard")
+    else:
+        required = required[shard_index::shard_count]
+        if records.keys() - {case["id"] for case in required}:
+            failures.append("unexpected_cases_in_matrix_shard")
     if len(records) != len(evidence.get("cases", [])):
         failures.append("duplicate_case_evidence")
     artifact = evidence.get("artifact") or {}
@@ -73,10 +82,11 @@ def aggregate(evidence: dict[str, Any], stages: list[dict[str, Any]]) -> dict[st
     counts = Counter(status for row in rows for status in row["cells"].values())
     runner_pass = {stage["id"] for stage in stages if stage.get("status") == "pass"}
     runner_ready = {"test_run_candidate", "test_run_matrix", "test_summarize_evidence"} <= runner_pass
-    ready = (counts["pass"] == len(required) * len(CELLS) and runner_ready
-             and evidence.get("status") == "pass" and not failures)
-    return {"schemaVersion": 1, "issue": "KUU-1617", "status": "pass" if ready else "fail",
-            "skipRemovalReady": ready, "migration": "dedicated-candidate-only-lane",
+    passed = (bool(required) and counts["pass"] == len(required) * len(CELLS) and runner_ready
+              and evidence.get("status") == "pass" and not failures)
+    return {"schemaVersion": 1, "issue": "KUU-1617", "status": "pass" if passed else "fail",
+            "skipRemovalReady": passed and shard_count == 1, "migration": "dedicated-candidate-only-lane",
+            "shard": shard,
             "matrixRunId": evidence.get("runId"), "gitRevision": evidence.get("gitRevision"),
             "compiler": evidence.get("compiler"), "swiftVersion": evidence.get("swiftVersion"),
             "platform": evidence.get("platform"), "artifact": evidence.get("artifact"),
@@ -96,6 +106,9 @@ def render_markdown(report: dict[str, Any]) -> str:
              f"Status: **{report['status']}**; SKIP removal ready: **{str(report['skipRemovalReady']).lower()}**.",
              "", f"Revision: `{report['gitRevision']}`; matrix run: `{report['matrixRunId']}`.",
              "", "| Result | Cells |", "|---|---:|"]
+    shard = report.get("shard")
+    if isinstance(shard, dict) and type(shard.get("count")) is int and type(shard.get("index")) is int and shard["count"] > 1:
+        lines[2:2] = [f"Shard {shard['index'] + 1} of {shard['count']}.", ""]
     lines.extend(f"| {status} | {count} |" for status, count in report["counts"].items())
     lines.extend(["", "| Fixture | source/O0 | source/O2 | artifact/O0 | artifact/O2 |",
                   "|---|---|---|---|---|"])

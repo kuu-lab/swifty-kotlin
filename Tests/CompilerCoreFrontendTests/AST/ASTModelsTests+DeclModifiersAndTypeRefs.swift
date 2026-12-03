@@ -5,123 +5,60 @@ import Testing
 
 extension ASTModelsTests {
     @Test
-    func testDeclVariantClassDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let classDecl = ClassDecl(range: r, name: interner.intern("MyClass"), modifiers: [.public], typeParams: [], primaryConstructorParams: [])
-        let decl = Decl.classDecl(classDecl)
-        if case let .classDecl(d) = decl {
-            #expect(d.name == interner.intern("MyClass"))
-        } else {
-            Issue.record("Expected .classDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantInterfaceDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let ifaceDecl = InterfaceDecl(range: r, name: interner.intern("MyInterface"), modifiers: [.abstract])
-        let decl = Decl.interfaceDecl(ifaceDecl)
-        if case let .interfaceDecl(d) = decl {
-            #expect(d.name == interner.intern("MyInterface"))
-            #expect(d.modifiers == [.abstract])
-        } else {
-            Issue.record("Expected .interfaceDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantFunDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let funDecl = FunDecl(range: r, name: interner.intern("doStuff"), modifiers: [.suspend])
-        let decl = Decl.funDecl(funDecl)
-        if case let .funDecl(d) = decl {
-            #expect(d.name == interner.intern("doStuff"))
-            #expect(d.modifiers.contains(.suspend))
-        } else {
-            Issue.record("Expected .funDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantPropertyDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let propDecl = PropertyDecl(range: r, name: interner.intern("count"), modifiers: [.private], type: TypeRefID(rawValue: 0))
-        let decl = Decl.propertyDecl(propDecl)
-        if case let .propertyDecl(d) = decl {
-            #expect(d.name == interner.intern("count"))
-            #expect(d.modifiers.contains(.private))
-        } else {
-            Issue.record("Expected .propertyDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantTypeAliasDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let alias = TypeAliasDecl(range: r, name: interner.intern("StringList"), modifiers: [.internal])
-        let decl = Decl.typeAliasDecl(alias)
-        if case let .typeAliasDecl(d) = decl {
-            #expect(d.name == interner.intern("StringList"))
-            #expect(d.modifiers == [.internal])
-        } else {
-            Issue.record("Expected .typeAliasDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantObjectDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let objDecl = ObjectDecl(range: r, name: interner.intern("Companion"), modifiers: [.public])
-        let decl = Decl.objectDecl(objDecl)
-        if case let .objectDecl(d) = decl {
-            #expect(d.name == interner.intern("Companion"))
-        } else {
-            Issue.record("Expected .objectDecl")
-        }
-    }
-
-    @Test
-    func testDeclVariantEnumEntryDecl() {
-        let interner = StringInterner()
-        let r = makeRange(start: 0, end: 5)
-        let entry = EnumEntryDecl(range: r, name: interner.intern("RED"))
-        let decl = Decl.enumEntryDecl(entry)
-        if case let .enumEntryDecl(d) = decl {
-            #expect(d.name == interner.intern("RED"))
-        } else {
-            Issue.record("Expected .enumEntryDecl")
-        }
-    }
-
-    @Test
     func testAllDeclVariantsInArena() {
         let interner = StringInterner()
         let r = makeRange(start: 0, end: 5)
         let arena = ASTArena()
 
-        let classID = arena.appendDecl(.classDecl(ClassDecl(range: r, name: interner.intern("C"), modifiers: [], typeParams: [], primaryConstructorParams: [])))
-        let ifaceID = arena.appendDecl(.interfaceDecl(InterfaceDecl(range: r, name: interner.intern("I"), modifiers: [])))
-        let funID = arena.appendDecl(.funDecl(FunDecl(range: r, name: interner.intern("f"), modifiers: [])))
-        let propID = arena.appendDecl(.propertyDecl(PropertyDecl(range: r, name: interner.intern("p"), modifiers: [], type: nil)))
-        let aliasID = arena.appendDecl(.typeAliasDecl(TypeAliasDecl(range: r, name: interner.intern("A"), modifiers: [])))
-        let objID = arena.appendDecl(.objectDecl(ObjectDecl(range: r, name: interner.intern("O"), modifiers: [])))
-        let enumID = arena.appendDecl(.enumEntryDecl(EnumEntryDecl(range: r, name: interner.intern("E"))))
+        let classID = arena.appendDecl(.classDecl(ClassDecl(range: r, name: interner.intern("MyClass"), modifiers: [.public], typeParams: [], primaryConstructorParams: [])))
+        let ifaceID = arena.appendDecl(.interfaceDecl(InterfaceDecl(range: r, name: interner.intern("MyInterface"), modifiers: [.abstract])))
+        let funID = arena.appendDecl(.funDecl(FunDecl(range: r, name: interner.intern("doStuff"), modifiers: [.suspend])))
+        let propID = arena.appendDecl(.propertyDecl(PropertyDecl(range: r, name: interner.intern("count"), modifiers: [.private], type: TypeRefID(rawValue: 0))))
+        let aliasID = arena.appendDecl(.typeAliasDecl(TypeAliasDecl(range: r, name: interner.intern("StringList"), modifiers: [.internal])))
+        let objID = arena.appendDecl(.objectDecl(ObjectDecl(range: r, name: interner.intern("Companion"), modifiers: [.public])))
+        let enumID = arena.appendDecl(.enumEntryDecl(EnumEntryDecl(range: r, name: interner.intern("RED"))))
 
         #expect(arena.declarations().count == 7)
 
-        if case .classDecl = arena.decl(classID) {} else { Issue.record("Expected classDecl") }
-        if case .interfaceDecl = arena.decl(ifaceID) {} else { Issue.record("Expected interfaceDecl") }
-        if case .funDecl = arena.decl(funID) {} else { Issue.record("Expected funDecl") }
-        if case .propertyDecl = arena.decl(propID) {} else { Issue.record("Expected propertyDecl") }
-        if case .typeAliasDecl = arena.decl(aliasID) {} else { Issue.record("Expected typeAliasDecl") }
-        if case .objectDecl = arena.decl(objID) {} else { Issue.record("Expected objectDecl") }
-        if case .enumEntryDecl = arena.decl(enumID) {} else { Issue.record("Expected enumEntryDecl") }
+        if case let .classDecl(decl) = arena.decl(classID) {
+            #expect(decl.name == interner.intern("MyClass"))
+        } else {
+            Issue.record("Expected classDecl")
+        }
+        if case let .interfaceDecl(decl) = arena.decl(ifaceID) {
+            #expect(decl.name == interner.intern("MyInterface"))
+            #expect(decl.modifiers == [.abstract])
+        } else {
+            Issue.record("Expected interfaceDecl")
+        }
+        if case let .funDecl(decl) = arena.decl(funID) {
+            #expect(decl.name == interner.intern("doStuff"))
+            #expect(decl.modifiers == [.suspend])
+        } else {
+            Issue.record("Expected funDecl")
+        }
+        if case let .propertyDecl(decl) = arena.decl(propID) {
+            #expect(decl.name == interner.intern("count"))
+            #expect(decl.modifiers == [.private])
+        } else {
+            Issue.record("Expected propertyDecl")
+        }
+        if case let .typeAliasDecl(decl) = arena.decl(aliasID) {
+            #expect(decl.name == interner.intern("StringList"))
+            #expect(decl.modifiers == [.internal])
+        } else {
+            Issue.record("Expected typeAliasDecl")
+        }
+        if case let .objectDecl(decl) = arena.decl(objID) {
+            #expect(decl.name == interner.intern("Companion"))
+        } else {
+            Issue.record("Expected objectDecl")
+        }
+        if case let .enumEntryDecl(decl) = arena.decl(enumID) {
+            #expect(decl.name == interner.intern("RED"))
+        } else {
+            Issue.record("Expected enumEntryDecl")
+        }
     }
 
     @Test

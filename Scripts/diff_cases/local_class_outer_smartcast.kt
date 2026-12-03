@@ -37,6 +37,19 @@ class Outer {
         }
     }
 
+    fun readFromLocalClass() {
+        if (stable != null) {
+            with("lambda") {
+                fun local() {
+                    class Local { fun read() = stable }
+                    val text: String = Local().read()
+                    println(text)
+                }
+                local()
+            }
+        }
+    }
+
     fun localValCapture() {
         val captured: String? = "local"
         if (captured != null) {
@@ -55,4 +68,5 @@ fun main() {
     outer.inferredReturn()
     outer.blockBody()
     outer.localValCapture()
+    outer.readFromLocalClass()
 }

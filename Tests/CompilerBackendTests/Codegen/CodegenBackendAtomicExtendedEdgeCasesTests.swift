@@ -248,24 +248,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     }
 
     @Test
-    func testCodegenAtomicBooleanBasicOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicBoolean
-
-        fun main() {
-            val a = AtomicBoolean(false)
-            println(a.load())
-            a.store(true)
-            println(a.load())
-            println(a.exchange(false))
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicBooleanBasic", expected: "false\ntrue\ntrue\nfalse\n")
-    }
-
-    @Test
     func testCodegenAtomicBooleanLoadStoreExchange() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
@@ -1579,6 +1561,5 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
                 """ + "\n"
         )
     }
-
 }
 #endif

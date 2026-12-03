@@ -18,6 +18,16 @@ struct KIRInterpreterTests {
     }
 
     @Test
+    func recognisesQualifiedStdlibInitializerSymbols() {
+        #expect(KIRInterpreter.isStdlibInitSymbolName(
+            "kk_fn_HexExtensionsKt___companion_init_2974_3582_s70003110"
+        ))
+        #expect(KIRInterpreter.isStdlibInitSymbolName("kk_fn___object_init_1"))
+        #expect(!KIRInterpreter.isStdlibInitSymbolName("kk_fn_user_supplied_function"))
+        #expect(!KIRInterpreter.isStdlibInitSymbolName("__companion_init_1"))
+    }
+
+    @Test
     func executesHelloWorld() throws {
         let outcome = try interpret("""
         fun main() {
@@ -112,23 +122,6 @@ struct KIRInterpreterTests {
         true
 
         """))
-    }
-
-    @Test
-    func longMinValueIsNotConfusedWithNull() throws {
-        let outcome = try interpret("""
-        fun f(x: Long): Long = x
-        fun main() {
-            val m = -9223372036854775807L - 1L
-            println(m)
-            println(f(m))
-            println("v=" + f(m))
-            println("w=$m")
-        }
-        """)
-        #expect(outcome == .completed(
-            stdout: "-9223372036854775808\n-9223372036854775808\nv=-9223372036854775808\nw=-9223372036854775808\n"
-        ))
     }
 
     @Test

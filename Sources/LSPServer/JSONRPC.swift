@@ -1,3 +1,4 @@
+import CompilerCore
 import Foundation
 
 /// `readChunk()` blocks until at least one byte is available and returns an
@@ -63,51 +64,66 @@ public final class JSONRPCConnection {
 
     /// Returns `nil` at end of stream. Malformed frames are skipped.
     public func receive() -> [String: Any]? {
+        var pendingBody: (bodyStart: Int, contentLength: Int, totalNeeded: Int)?
         while true {
-            guard let headerOffset = indexOfHeaderTerminator() else {
-                if buffer.count > maxHeaderBytes {
-                    buffer.removeAll(keepingCapacity: false)
-                    return nil
+            if let pending = pendingBody {
+                while buffer.count < pending.totalNeeded {
+                    if !readMore() { return nil }
                 }
-                if !readMore() { return nil }
+                pendingBody = nil
+                if let message = consumeFrameBody(
+                    bodyStart: pending.bodyStart,
+                    contentLength: pending.contentLength,
+                    totalNeeded: pending.totalNeeded
+                ) {
+                    return message
+                }
                 continue
             }
 
-            let headerData = Data(buffer.prefix(headerOffset))
-            guard let contentLength = parseContentLength(headerData) else {
-                buffer = Data(buffer.dropFirst(headerOffset + 4))
-                continue
-            }
-
-            if contentLength < 0 {
-                buffer = Data(buffer.dropFirst(headerOffset + 4))
-                continue
-            }
-
-            if contentLength > maxBodyBytes {
-                if !discard(headerOffset + 4) { return nil }
-                if !discard(contentLength) { return nil }
-                continue
-            }
-
-            let bodyStart = headerOffset + 4
-            let (totalNeeded, overflowed) = bodyStart.addingReportingOverflow(contentLength)
-            if overflowed {
+            guard let plan = LeanJSONRPCFrame.plan(
+                for: buffer, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes
+            ) else {
                 return nil
             }
-            while buffer.count < totalNeeded {
+
+            switch plan {
+            case .needMoreHeader:
                 if !readMore() { return nil }
-            }
-
-            let bodyData = Data(buffer.dropFirst(bodyStart).prefix(contentLength))
-            buffer = Data(buffer.dropFirst(totalNeeded))
-
-            if let object = try? JSONSerialization.jsonObject(with: bodyData),
-               let dict = object as? [String: Any]
-            {
-                return dict
+            case .terminate(let reason):
+                if reason == 1 {
+                    buffer.removeAll(keepingCapacity: false)
+                }
+                return nil
+            case .dropHeader(let byteCount):
+                buffer = Data(buffer.dropFirst(byteCount))
+            case .discardFrame(let headerBytes, let bodyBytes):
+                if !discard(headerBytes) { return nil }
+                if !discard(bodyBytes) { return nil }
+            case .needBody(let totalNeeded, let bodyStart, let contentLength):
+                pendingBody = (bodyStart, contentLength, totalNeeded)
+            case .consumeFrame(let bodyStart, let contentLength, let totalNeeded):
+                if let message = consumeFrameBody(
+                    bodyStart: bodyStart,
+                    contentLength: contentLength,
+                    totalNeeded: totalNeeded
+                ) {
+                    return message
+                }
             }
         }
+    }
+
+    private func consumeFrameBody(bodyStart: Int, contentLength: Int, totalNeeded: Int) -> [String: Any]? {
+        let bodyData = Data(buffer.dropFirst(bodyStart).prefix(contentLength))
+        buffer = Data(buffer.dropFirst(totalNeeded))
+
+        guard let object = try? JSONSerialization.jsonObject(with: bodyData),
+              let dict = object as? [String: Any]
+        else {
+            return nil
+        }
+        return dict
     }
 
     public func send(_ message: [String: Any]) {
@@ -145,35 +161,6 @@ public final class JSONRPCConnection {
             remaining -= toDrop
         }
         return true
-    }
-
-    private func indexOfHeaderTerminator() -> Int? {
-        buffer.withUnsafeBytes { raw -> Int? in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            guard bytes.count >= 4 else { return nil }
-            var i = 0
-            let end = bytes.count - 3
-            while i < end {
-                if bytes[i] == 0x0D, bytes[i + 1] == 0x0A, bytes[i + 2] == 0x0D, bytes[i + 3] == 0x0A {
-                    return i
-                }
-                i += 1
-            }
-            return nil
-        }
-    }
-
-    private func parseContentLength(_ headerData: Data) -> Int? {
-        let text = String(decoding: headerData, as: UTF8.self)
-        for rawLine in text.split(whereSeparator: { $0 == "\r" || $0 == "\n" }) {
-            let parts = rawLine.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2 else { continue }
-            let name = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
-            if name == "content-length" {
-                return Int(parts[1].trimmingCharacters(in: .whitespaces))
-            }
-        }
-        return nil
     }
 }
 

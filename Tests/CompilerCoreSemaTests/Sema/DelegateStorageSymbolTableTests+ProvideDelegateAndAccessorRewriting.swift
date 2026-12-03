@@ -180,6 +180,7 @@ extension DelegateStorageSymbolTableTests {
     @Test func testConstructorCallsProvideDelegateWhenTypeResolved() throws {
         let ctx = try sharedPropertyDelegationRawCtx()
         let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
         let interner = ctx.interner
 
         let constructors = findAllKIRFunctions(in: module).compactMap { fn -> KIRFunction? in
@@ -193,33 +194,6 @@ extension DelegateStorageSymbolTableTests {
                 "Constructor should initialize delegate storage"
             )
 
-            let callees = extractCallees(from: ctor.body, interner: interner)
-            if callees.contains("provideDelegate") {
-                let provideDelegateCalls = ctor.body.compactMap { instruction
-                    -> (symbol: SymbolID?, args: [KIRExprID])? in
-                    guard case let .call(sym, callee, args, _, _, _, _, _) = instruction,
-                          interner.resolve(callee) == "provideDelegate" else { return nil }
-                    return (symbol: sym, args: args)
-                }
-                if let call = provideDelegateCalls.first {
-                    #expect(call.symbol != nil)
-                    #expect(call.args.count == 3)
-                }
-            }
-        }
-    }
-    @Test func testProvideDelegateCallShapeWhenEmitted() throws {
-        let ctx = try sharedPropertyDelegationRawCtx()
-        let module = try #require(ctx.kir)
-        let sema = try #require(ctx.sema)
-        let interner = ctx.interner
-
-        let constructors = findAllKIRFunctions(in: module).compactMap { fn -> KIRFunction? in
-            interner.resolve(fn.name) == "Foo2" ? fn : nil
-        }
-        #expect(!constructors.isEmpty, "Expected Foo constructor")
-
-        if let ctor = constructors.first {
             let provideDelegateCalls = ctor.body.compactMap { instruction
                 -> (symbol: SymbolID?, args: [KIRExprID])? in
                 guard case let .call(sym, callee, args, _, _, _, _, _) = instruction,

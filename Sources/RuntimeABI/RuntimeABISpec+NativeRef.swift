@@ -26,8 +26,5 @@ public extension RuntimeABISpec {
         abi.nt("__kk_debugging_force_checked_shutdown_get"),
         abi.nt("__kk_debugging_force_checked_shutdown_set", "value"),
         abi.nt("__kk_debugging_dump_memory", "fd"),
-        abi.nt("kk_debugging_gc_suspend_count"),
-        abi.nt("kk_debugging_thread_count"),
-        abi.nt("kk_debugging_global_object_count"),
     ]
 }
