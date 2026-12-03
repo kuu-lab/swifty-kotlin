@@ -92,11 +92,6 @@ public struct JVMRawConstantPool: Sendable {
               let name = utf8(u2(nameAndType, 1)), let descriptor = utf8(u2(nameAndType, 3)) else { return nil }
         return (owner, name, descriptor)
     }
-
-    public func isInvokeDynamicOrDynamic(_ index: Int) -> Bool {
-        guard entries.indices.contains(index), let tag = entries[index].first else { return false }
-        return tag == 17 || tag == 18
-    }
 }
 
 /// Instruction-level reading of JVM bytecode.
