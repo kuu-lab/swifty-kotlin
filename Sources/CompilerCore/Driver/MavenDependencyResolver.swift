@@ -45,7 +45,7 @@ package final class MavenDependencyResolver {
             var next: [MavenModuleID: String] = [:]
             for module in order {
                 guard let versions = requests[module] else { continue }
-                next[module] = versions.strict ?? versions.newest
+                next[module] = versions.selected
             }
             // Selections only move when an upgrade changes the edge set; a
             // graph that keeps flipping is accepted as-is after the cap.
@@ -74,13 +74,66 @@ package final class MavenDependencyResolver {
         preconditionFailure("unbounded range loop exited")
     }
 
-    private struct Requests {
-        var newest: String
-        var strict: String?
+    struct VersionRequest {
+        let version: String
+        let strict: Bool
+    }
+
+    struct Requests {
+        private(set) var entries: [VersionRequest]
+
+        init(version: String, strict: Bool) {
+            entries = [VersionRequest(version: version, strict: strict)]
+        }
 
         mutating func add(_ version: String, strict isStrict: Bool) {
-            if MavenVersion.isNewer(version, than: newest) { newest = version }
-            if isStrict, strict.map({ MavenVersion.isNewer(version, than: $0) }) ?? true { strict = version }
+            entries.append(VersionRequest(version: version, strict: isStrict))
+        }
+
+        /// Newest request regardless of `strict`, used only as the traversal fallback.
+        var newest: String {
+            entries[selectedPosition(strictAware: false)].version
+        }
+
+        /// Gradle conflict selection: any strict request limits the pool to the
+        /// strict subsequence, then the first maximum in arrival order wins.
+        var selected: String {
+            entries[selectedPosition(strictAware: true)].version
+        }
+
+        func legacySelectedPosition(strictAware: Bool) -> Int {
+            let strictOnly = strictAware && entries.contains(where: \.strict)
+            var best: Int?
+            for (index, entry) in entries.enumerated() {
+                if strictOnly && !entry.strict { continue }
+                guard let current = best else {
+                    best = index
+                    continue
+                }
+                if MavenVersion.isNewer(entry.version, than: entries[current].version) {
+                    best = index
+                }
+            }
+            guard let best else { preconditionFailure("Requests always contain their initial request") }
+            return best
+        }
+
+        func leanSelectedPosition(strictAware: Bool) -> Int? {
+            var input = [UInt64(entries.count)]
+            for entry in entries {
+                let encoded = MavenVersion.encode(entry.version)
+                input.append(strictAware && entry.strict ? 1 : 0)
+                input.append(UInt64(encoded.count))
+                input.append(contentsOf: encoded)
+            }
+            guard let position = LeanParser.mavenRequestSelection(input), entries.indices.contains(position) else {
+                return nil
+            }
+            return position
+        }
+
+        private func selectedPosition(strictAware: Bool) -> Int {
+            leanSelectedPosition(strictAware: strictAware) ?? legacySelectedPosition(strictAware: strictAware)
         }
     }
 
@@ -99,7 +152,7 @@ package final class MavenDependencyResolver {
         func request(_ module: MavenModuleID, _ version: String, strict: Bool) {
             guard !Self.excludedModules.contains(module) else { return }
             if requests[module] == nil {
-                requests[module] = Requests(newest: version, strict: strict ? version : nil)
+                requests[module] = Requests(version: version, strict: strict)
                 for constrained in constraints[module] ?? [] { requests[module]?.add(constrained, strict: false) }
                 order.append(module)
                 queue.append(module)
