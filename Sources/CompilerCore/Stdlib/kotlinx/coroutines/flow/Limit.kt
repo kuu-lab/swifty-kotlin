@@ -17,11 +17,13 @@ import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.selects.select
@@ -50,11 +52,16 @@ public fun <T> Flow<T>.sample(periodMillis: Long): Flow<T> {
     return flow {
         coroutineScope {
             val sampleJob = currentCoroutineContext().job
+            // A cancelled scope may prevent the producer from entering its body.
+            val producerLifecycle = Channel<Unit>(1)
             val values = produce<T>(capacity = Channel.CONFLATED) {
+                val job = currentCoroutineContext().job
+                job.invokeOnCompletion { producerLifecycle.close() }
+                producerLifecycle.trySend(Unit)
                 // Upstream scopedFlow propagates a producer's cancellation.
                 // Observe cancellation start so suspended downstream cleanup
                 // can run before the producer's finally block finishes.
-                val registration = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { cause ->
+                val registration = job.invokeOnCompletion(onCancelling = true) { cause ->
                     if (cause is CancellationException) sampleJob.cancel(cause)
                 }
                 try { source.collect { send(it) } }
@@ -74,30 +81,36 @@ public fun <T> Flow<T>.sample(periodMillis: Long): Flow<T> {
             var open = true
             var pending = false
             var last: T? = null
-            while (open) {
-                select<Unit> {
-                    values.onReceiveCatching { result ->
-                        if (result.isSuccess) {
-                            last = result.getOrNull()
-                            pending = true
-                        } else {
-                            val failure = result.exceptionOrNull()
-                            if (failure != null) throw failure
-                            open = false
-                            // Normal completion drops the pending tail. Stop
-                            // the ticker Job even when its delay is enormous.
-                            ticks.cancel()
+            try {
+                while (open) {
+                    select<Unit> {
+                        values.onReceiveCatching { result ->
+                            if (result.isSuccess) {
+                                last = result.getOrNull()
+                                pending = true
+                            } else {
+                                val failure = result.exceptionOrNull()
+                                if (failure != null) throw failure
+                                open = false
+                                ticks.cancel()
+                            }
                         }
-                    }
-                    ticks.onReceive {
-                        if (pending) {
-                            pending = false
-                            val value = last as T
-                            last = null
-                            emit(value)
+                        ticks.onReceive {
+                            if (pending) {
+                                pending = false
+                                val value = last as T
+                                last = null
+                                emit(value)
+                            }
                         }
                     }
                 }
+            } catch (failure: Throwable) {
+                if (sampleJob.isCancelled && producerLifecycle.tryReceive().isSuccess) {
+                    // A synchronous scope join can be reentrant on the producer's stack.
+                    withContext(NonCancellable) { producerLifecycle.receiveCatching() }
+                }
+                throw failure
             }
         }
     }

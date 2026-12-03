@@ -13,14 +13,15 @@ extension JVMBackendTests {
         for path in paths { try #require(FileManager.default.fileExists(atPath: path), "Missing official Kotlin runtime: \(path)") }
         return paths.joined(separator: ":")
     }
-    func runM11(_ source: String, expected: String, mode: EmitMode, root: URL) throws {
-        let compiled = try compile(source, root: root, mode: mode)
+    func runM11(_ source: String, expected: String, mode: EmitMode, root: URL, useOfficialClasspath: Bool = false) throws {
+        let runtime = try m11Runtime()
+        let classpath = useOfficialClasspath ? runtime.components(separatedBy: ":") : []
+        let compiled = try compile(source, root: root, mode: mode, classpath: classpath)
         let diagnostics = compiled.1.map { diagnostic in
             let range = diagnostic.primaryRange.map { "\($0.start.offset)..<\($0.end.offset)" } ?? "unknown"
             return "\(range): \(diagnostic.message)"
         }
         try #require(compiled.0 == 0, "\(diagnostics)")
-        let runtime = try m11Runtime()
         let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
         let generated = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
         #expect(generated.stdout == expected)

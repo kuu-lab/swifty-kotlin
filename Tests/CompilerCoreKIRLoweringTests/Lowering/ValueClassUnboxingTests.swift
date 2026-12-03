@@ -112,11 +112,14 @@ struct ValueClassUnboxingTests {
             "ValueClassUnboxing pass should have been recorded"
         )
 
+        let interner = ctx.interner
+        let kk_object_new = LoweringTestRuntime.callee("object_new", interner: interner)
         var hasValueClassConstructorCall = false
+        var hasValueClassAlloc = false
         for function in findAllKIRFunctions(in: module) {
             for instruction in function.body {
                 switch instruction {
-                case let .call(symbol, _, _, _, _, _, _, _):
+                case let .call(symbol, callee, _, result, _, _, _, _):
                     if let symbol,
                        let sym = ctx.sema?.symbols.symbol(symbol),
                        sym.kind == .constructor,
@@ -129,6 +132,15 @@ struct ValueClassUnboxingTests {
                     {
                         hasValueClassConstructorCall = true
                     }
+                    if callee == kk_object_new,
+                       let result,
+                       let resultType = module.arena.exprType(result),
+                       case let .classType(classType) = ctx.sema?.types.kind(of: resultType),
+                       let sym = ctx.sema?.symbols.symbol(classType.classSymbol),
+                       sym.flags.contains(.valueType)
+                    {
+                        hasValueClassAlloc = true
+                    }
                 default:
                     break
                 }
@@ -138,6 +150,10 @@ struct ValueClassUnboxingTests {
         #expect(
             !hasValueClassConstructorCall,
             "Value class constructor call should be rewritten by ValueClassUnboxingPass"
+        )
+        #expect(
+            !hasValueClassAlloc,
+            "The object allocation for a value class should be eliminated by unboxing"
         )
     }
 
@@ -176,45 +192,6 @@ struct ValueClassUnboxingTests {
         #expect(
             !hasArrayGetOnValueClass,
             "The inbounds array read on a value class should be rewritten to copy"
-        )
-    }
-
-    @Test
-    func testValueClassNoHeapAllocation() throws {
-        let source = """
-        value class Meter(val amount: Int)
-
-        fun create(): Int {
-            val m = Meter(42)
-            return m.amount
-        }
-        """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
-
-        let module = try #require(ctx.kir)
-        let interner = ctx.interner
-        let kk_object_new = LoweringTestRuntime.callee("object_new", interner: interner)
-
-        var hasValueClassAlloc = false
-        for function in findAllKIRFunctions(in: module) {
-            for instruction in function.body {
-                if case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                   callee == kk_object_new,
-                   let result,
-                   let resultType = module.arena.exprType(result),
-                   case let .classType(classType) = ctx.sema?.types.kind(of: resultType),
-                   let sym = ctx.sema?.symbols.symbol(classType.classSymbol),
-                   sym.flags.contains(.valueType)
-                {
-                    hasValueClassAlloc = true
-                }
-            }
-        }
-
-        #expect(
-            !hasValueClassAlloc,
-            "The object allocation for a value class should be eliminated by unboxing"
         )
     }
 

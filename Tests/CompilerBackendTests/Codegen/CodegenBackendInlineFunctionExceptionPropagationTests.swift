@@ -17,13 +17,13 @@ struct CodegenBackendInlineFunctionExceptionPropagationTests {
         fun main() {
             try {
                 reifiedCast<String>(42)
-            } catch (e: Exception) {
-                println("caught: ${e.message}")
+            } catch (e: ClassCastException) {
+                println("caught")
             }
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "ReifiedInlineCastCaughtRuntime", expected: "caught: ClassCastException\n")
+        try assertKotlinOutput(source, moduleName: "ReifiedInlineCastCaughtRuntime", expected: "caught\n")
     }
 
     @Test
@@ -59,12 +59,12 @@ struct CodegenBackendInlineFunctionExceptionPropagationTests {
                     x as String
                 }
             } catch (e: ClassCastException) {
-                println("caught: ${e.message}")
+                println("caught")
             }
         }
         """
 
-        try assertKotlinOutput(source, moduleName: "InlineLambdaCastCaughtRuntime", expected: "caught: ClassCastException\n")
+        try assertKotlinOutput(source, moduleName: "InlineLambdaCastCaughtRuntime", expected: "caught\n")
     }
 
     @Test

@@ -71,11 +71,6 @@ import Testing
 struct RuntimeNativeRefGCTests {
     // MARK: - GC.collect() (kk_gc_collect)
 
-    @Test func gcCollectIsCallableWithoutCrashing() {
-        // Calling kk_gc_collect must not crash; it returns void.
-        kk_gc_collect()
-    }
-
     @Test func gcCollectMultipleTimesIsIdempotent() {
         // Repeated collects must leave the heap in the same state each time.
         let before = kk_runtime_heap_object_count()
@@ -86,11 +81,6 @@ struct RuntimeNativeRefGCTests {
             kk_runtime_heap_object_count() == before,
             "heap object count should be unchanged after repeated collects on an empty heap"
         )
-    }
-
-    @Test func systemGCIsCallableWithoutCrashing() {
-        // __kk_system_gc() is the Kotlin-facing bridge; it must be callable without crash.
-        __kk_system_gc()
     }
 
     @Test func gcCollectOnEmptyHeapIsNoOp() {

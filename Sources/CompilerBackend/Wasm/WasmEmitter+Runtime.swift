@@ -403,7 +403,6 @@ enum WasmRuntimeHelpers {
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
-        "kk_array_length",
         "kk_array_size",
         "kk_array_is_empty",
         "__kk_array_size",
@@ -420,13 +419,11 @@ enum WasmRuntimeHelpers {
         "__kk_uIntArray_size",
         "__kk_uLongArray_size",
         "kk_any_to_string",
-        "kk_any_to_string_nullable",
         "kk_structural_eq",
         "kk_structural_ne",
         "kk_nullable_primitive_eq",
         "kk_nullable_primitive_ne",
         "kk_tag_value_class_box",
-        "kk_tag_value_class_box_with_payload",
         "kk_value_class_box_primitive",
         "kk_value_class_box",
         "kk_value_class_unbox",
@@ -544,7 +541,6 @@ enum WasmRuntimeHelpers {
         "__kk_mutable_map_iterator_next",
         "__kk_wasm_map_entry",
         "__kk_map_freeze",
-        "__kk_set_freeze",
         "__kk_builder_set_freeze",
         "__kk_wasm_map_index_of",
         "__kk_mutable_map_putAll",
@@ -670,7 +666,6 @@ enum WasmRuntimeHelpers {
         "__kk_range_contains",
         "__kk_list_index_of",
         "__kk_list_last_index_of",
-        "__kk_list_first",
         "__kk_list_last",
         "__kk_list_is_empty",
         "__kk_string_joinToString",
@@ -739,7 +734,6 @@ enum WasmRuntimeHelpers {
         "__kk_string_get_flat", "kk_string_lowercase",
         "__kk_string_split", "__kk_string_split_limit",
         "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-        "__kk_char_titlecase_string",
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
         "__kk_wasm_compare_values",
@@ -754,7 +748,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_comparator_natural", "__kk_wasm_comparator_desc",
         "__kk_wasm_stable_sort_with", "stableSortWith",
         "__kk_wasm_stable_sort_by_selector", "stableSortBySelector",
-        "__kk_wasm_stable_sort_by_comparison", "stableSortByComparison",
+        "stableSortByComparison",
         "__kk_wasm_prim_array_sort", "stableSortImpl",
         "__kk_wasm_min_of", "minOf", "__kk_wasm_max_of", "maxOf",
         "__kk_wasm_indexed_value_new",
@@ -894,7 +888,7 @@ enum WasmRuntimeHelpers {
         case "kk_array_set":
             extraLocals = 0
             emitArraySetBody(&code, ctx: ctx)
-        case "kk_array_length", "kk_array_size",
+        case "kk_array_size",
              "__kk_array_size", "__kk_intArray_size", "__kk_longArray_size",
              "__kk_shortArray_size", "__kk_byteArray_size", "__kk_charArray_size",
              "__kk_booleanArray_size", "__kk_doubleArray_size",
@@ -908,7 +902,7 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
-        case "kk_any_to_string", "kk_any_to_string_nullable":
+        case "kk_any_to_string":
             // Body uses fixed locals 2...9; extras must cover index 9 for
             // whatever arity was requested first.
             extraLocals = max(0, 10 - argumentCount)
@@ -926,9 +920,6 @@ enum WasmRuntimeHelpers {
         case "kk_tag_value_class_box":
             extraLocals = 1
             emitValueClassTagBody(&code, ctx: ctx)
-        case "kk_tag_value_class_box_with_payload":
-            extraLocals = 0
-            emitValueClassPayloadTagBody(&code, ctx: ctx)
         case "kk_value_class_box_primitive":
             extraLocals = 0
             emitValueClassBoxBody(&code, ctx: ctx)
@@ -1263,9 +1254,6 @@ enum WasmRuntimeHelpers {
         case "__kk_map_set_access_order":
             extraLocals = 0
             code.i64Const(0)
-        case "__kk_set_freeze":
-            extraLocals = 0
-            code.localGet(0)
         case "__kk_builder_set_freeze":
             extraLocals = 0
             code.localGet(0)
@@ -1877,11 +1865,6 @@ enum WasmRuntimeHelpers {
             extraLocals = 4
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: -1)
             emitListLastIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_list_first":
-            extraLocals = 0
-            code.localGet(0)
-            code.i64Const(0)
-            code.call(ctx.emittedHelperIndex(for: "__kk_list_get", argumentCount: 2))
         case "__kk_list_last":
             extraLocals = 0
             code.localGet(0)
@@ -2232,8 +2215,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             emitCharCaseBody(&code, upper: !name.contains("lowercase"))
         case "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-             "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-             "__kk_char_titlecase_string":
+             "__kk_char_uppercase_string", "__kk_char_lowercase_string":
             extraLocals = 5
             emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
                                      upper: !name.contains("lowercase"))
@@ -2292,7 +2274,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 9
             emitStableSortBody(&code, ctx: ctx, mode: .selector,
                                argumentCount: argumentCount)
-        case "__kk_wasm_stable_sort_by_comparison", "stableSortByComparison":
+        case "stableSortByComparison":
             extraLocals = 9
             emitStableSortBody(&code, ctx: ctx, mode: .comparison,
                                argumentCount: argumentCount)
@@ -5049,17 +5031,6 @@ enum WasmRuntimeHelpers {
         emitValueClassBoxAllocation(&code, ctx: ctx)
         code.end()
         code.end()
-    }
-
-    private static func emitValueClassPayloadTagBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext
-    ) {
-        code.localGet(1)
-        code.localSet(0)
-        code.localGet(2)
-        code.localSet(1)
-        emitValueClassBoxBody(&code, ctx: ctx)
     }
 
     private static func emitValueClassBoxBody(

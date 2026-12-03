@@ -160,7 +160,7 @@ struct InheritedNestedClassConstructorTests {
         try withTemporaryFiles(contents: [declaration, usage]) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0040" })
+            #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0023"])
         }
     }
 

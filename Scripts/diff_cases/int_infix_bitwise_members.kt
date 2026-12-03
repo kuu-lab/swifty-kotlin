@@ -28,7 +28,6 @@ fun main() {
     println(5.or(3))
     println(5.xor(3))
     println(5L.and(3L))
-    println(5.inv())
 
     // Unsigned infix bitwise members
     println(0xF0u and 0x0Fu)

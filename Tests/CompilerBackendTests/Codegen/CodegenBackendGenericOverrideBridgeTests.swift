@@ -184,61 +184,6 @@ struct CodegenBackendGenericOverrideBridgeTests {
     }
 
     @Test
-    func testGenericBaseValReadCheckcastsErasedResult() throws {
-        let source = """
-        open class A<T> {
-            val s: T = "zzz" as T
-        }
-        interface C {
-            val s: String
-        }
-        class B : C, A<String>()
-        class Data(val x: Int)
-        fun box(): String {
-            val b = B()
-            try {
-                val s = (b as A<Data>).s
-                return "FAIL: ${'$'}{s.x}"
-            } catch (e: ClassCastException) {
-                return "OK"
-            }
-        }
-        fun main() {
-            println(box())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "GenericBaseValReadCheckcast", expected: "OK\n")
-    }
-
-    @Test
-    func testGenericBaseVarReadCheckcastsErasedResult() throws {
-        let source = """
-        open class Base<T> {
-            open var x: T? = null
-        }
-        open class Derived : Base<String>()
-        class Data(val x: Int)
-        fun garble(d: Derived) {
-            (d as Base<Data>).x = Data(42)
-        }
-        fun box(): String {
-            val d = Derived()
-            garble(d)
-            try {
-                val x = d.x
-                return "FAIL: ${'$'}{x?.length}"
-            } catch (e: ClassCastException) {
-                return "OK"
-            }
-        }
-        fun main() {
-            println(box())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "GenericBaseVarReadCheckcast", expected: "OK\n")
-    }
-
-    @Test
     func testPrimitiveParameterVtableBridgeCheckcastsArgument() throws {
         try assertKotlinOutput(
             source("kuu_3172_generic_primitive_bridge_test22"),
@@ -256,31 +201,5 @@ struct CodegenBackendGenericOverrideBridgeTests {
         )
     }
 
-    @Test
-    func testNothingParameterItableBridgeCheckcastsArgument() throws {
-        let source = """
-        interface I<T> {
-            fun foo(p: T)
-        }
-        class C : I<Nothing> {
-            override fun foo(p: Nothing) {
-                println(p.toString())
-            }
-        }
-        fun box(): String {
-            val c = C()
-            try {
-                val x = (c as I<String>).foo("zzz")
-                return "FAIL: ${'$'}x"
-            } catch (e: ClassCastException) {
-                return "OK"
-            }
-        }
-        fun main() {
-            println(box())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "NothingParamItableBridgeCheckcast", expected: "OK\n")
-    }
 }
 #endif

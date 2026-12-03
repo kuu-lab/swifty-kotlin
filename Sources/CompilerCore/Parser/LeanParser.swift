@@ -9,6 +9,13 @@ package func loadBundledLeanRuntime() -> Bool {
     LeanParser.bindings != nil
 }
 
+package func requireLeanResult<T>(_ result: T?, file: StaticString = #fileID, line: UInt = #line) -> T {
+    guard let result else {
+        preconditionFailure("The bundled Lean library did not return a valid result. Rebuild it with Scripts/build_lean.sh.", file: file, line: line)
+    }
+    return result
+}
+
 enum LeanParser {
     typealias Initialize = @convention(c) () -> Int32
     typealias ReadToken = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
@@ -59,7 +66,6 @@ enum LeanParser {
     ) -> Int32
     typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    typealias PlaceJVMConstant = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSuspendArgumentReshape = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -211,7 +217,7 @@ enum LeanParser {
         let computeConstructorDelegation: ComputeConstructorDelegation
         let gcRootClearance: GCRootClearance
         let computeStackMapFrames: ComputeStackMapFrames
-        let placeJVMConstant: PlaceJVMConstant
+        let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let suspendArgumentReshape: ComputeSuspendArgumentReshape
@@ -579,7 +585,7 @@ enum LeanParser {
                   let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
                   let gcRootClearance = dlsym(handle, "kswiftk_lean_parser_gcroot_clearance"),
                   let computeStackMapFrames = dlsym(handle, "kswiftk_lean_parser_stackmap_frames"),
-                  let placeJVMConstant = dlsym(handle, "kswiftk_lean_parser_jvm_constant_pool_place"),
+                  let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let suspendArgumentReshape = dlsym(handle, "kswiftk_lean_parser_suspend_argument_reshape"),
@@ -664,7 +670,7 @@ enum LeanParser {
                 computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
                 gcRootClearance: unsafeBitCast(gcRootClearance, to: GCRootClearance.self),
                 computeStackMapFrames: unsafeBitCast(computeStackMapFrames, to: ComputeStackMapFrames.self),
-                placeJVMConstant: unsafeBitCast(placeJVMConstant, to: PlaceJVMConstant.self),
+                scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 suspendArgumentReshape: unsafeBitCast(suspendArgumentReshape, to: ComputeSuspendArgumentReshape.self),
@@ -1108,10 +1114,6 @@ enum LeanParser {
         }
         guard count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
-    }
-
-    static func placeJVMConstant(occupied: UInt16, existing: UInt16, tag: UInt8) -> UInt32? {
-        bindings?.placeJVMConstant(occupied, existing, tag)
     }
 
     enum ConstructorDelegationDiagnostic: UInt8 {
@@ -1916,6 +1918,10 @@ enum LeanParser {
 
     static func isLabelStart(_ parser: KotlinParser) -> Bool {
         lookahead(parser, offset: 0, operation: .labelStart, reader: readLabelToken) == 1
+    }
+
+    static func isLabelStart(_ parser: KotlinParser, atOffset offset: Int) -> Bool {
+        lookahead(parser, offset: offset, operation: .labelStart, reader: readLabelToken) == 1
     }
 
     static func isLoopStart(_ parser: KotlinParser, kind: TokenKind) -> Bool {

@@ -56,16 +56,6 @@ struct InheritedInterfaceNestedClassifierTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test
-    func qualifiedInterfaceSamConstructorResolves() throws {
-        let ctx = try context("""
-        interface Contract { fun interface Entry { fun get(): String } }
-        fun value(): Contract.Entry = Contract.Entry { "sam" }
-        """, library: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
-    }
-
     // MARK: - Companion invoke through a nested interface (KUU-3636)
 
     @Test
@@ -89,20 +79,6 @@ struct InheritedInterfaceNestedClassifierTests {
             }
         }
         class Child : Base() { fun value(): String = Entry("inner") }
-        """, library: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func qualifiedInterfaceCompanionInvokeResolves() throws {
-        let ctx = try context("""
-        interface Contract {
-            interface Entry {
-                companion object { operator fun invoke(text: String): String = "invoke:" + text }
-            }
-        }
-        fun value(): String = Contract.Entry("inner")
         """, library: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")

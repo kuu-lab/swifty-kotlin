@@ -1,3 +1,40 @@
+extension DataFlowSemaPhase {
+    private func registerSyntheticCollectionType(
+        owner: SymbolID,
+        in ownerFQName: [InternedString],
+        variance: TypeVariance,
+        supertypes: [(parent: SymbolID, variance: TypeVariance)],
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> (symbol: SymbolID, type: TypeID) {
+        let typeParameter = ensureSyntheticTypeParameterSymbol(
+            named: "E",
+            in: ownerFQName,
+            symbols: symbols,
+            interner: interner
+        )
+        let type = types.make(.typeParam(TypeParamType(symbol: typeParameter, nullability: .nonNull)))
+        types.setNominalTypeParameterSymbols([typeParameter], for: owner)
+        types.setNominalTypeParameterVariances([variance], for: owner)
+
+        let parents = supertypes.map(\.parent)
+        symbols.setDirectSupertypes(parents, for: owner)
+        types.setNominalDirectSupertypes(parents, for: owner)
+        for supertype in supertypes {
+            let argument: TypeArg
+            switch supertype.variance {
+            case .invariant: argument = .invariant(type)
+            case .out: argument = .out(type)
+            case .in: argument = .in(type)
+            }
+            symbols.setSupertypeTypeArgs([argument], for: owner, supertype: supertype.parent)
+            types.setNominalSupertypeTypeArgs([argument], for: owner, supertype: supertype.parent)
+        }
+        return (typeParameter, type)
+    }
+}
+
 
 extension DataFlowSemaPhase {
     func registerSyntheticCollectionStub(
@@ -24,21 +61,15 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
+        let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
+            owner: collectionInterfaceSymbol,
             in: collectionFQName,
+            variance: .out,
+            supertypes: [(parent: iterableInterfaceSymbol, variance: .out)],
             symbols: symbols,
+            types: types,
             interner: interner
         )
-        let typeParamType = types.make(.typeParam(TypeParamType(
-            symbol: typeParamSymbol, nullability: .nonNull
-        )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: collectionInterfaceSymbol)
-        types.setNominalTypeParameterVariances([.out], for: collectionInterfaceSymbol)
-        symbols.setDirectSupertypes([iterableInterfaceSymbol], for: collectionInterfaceSymbol)
-        types.setNominalDirectSupertypes([iterableInterfaceSymbol], for: collectionInterfaceSymbol)
-        symbols.setSupertypeTypeArgs([.out(typeParamType)], for: collectionInterfaceSymbol, supertype: iterableInterfaceSymbol)
-        types.setNominalSupertypeTypeArgs([.out(typeParamType)], for: collectionInterfaceSymbol, supertype: iterableInterfaceSymbol)
 
         let collectionReceiverType = types.make(.classType(ClassType(
             classSymbol: collectionInterfaceSymbol,
@@ -224,18 +255,15 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
+        let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
+            owner: abstractCollectionSymbol,
             in: abstractCollectionFQName,
+            variance: .out,
+            supertypes: [(parent: collectionInterfaceSymbol, variance: .out)],
             symbols: symbols,
+            types: types,
             interner: interner
         )
-        let typeParamType = types.make(.typeParam(TypeParamType(
-            symbol: typeParamSymbol,
-            nullability: .nonNull
-        )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: abstractCollectionSymbol)
-        types.setNominalTypeParameterVariances([.out], for: abstractCollectionSymbol)
 
         let abstractCollectionType = types.make(.classType(ClassType(
             classSymbol: abstractCollectionSymbol,
@@ -243,10 +271,6 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(abstractCollectionType, for: abstractCollectionSymbol)
-        symbols.setDirectSupertypes([collectionInterfaceSymbol], for: abstractCollectionSymbol)
-        types.setNominalDirectSupertypes([collectionInterfaceSymbol], for: abstractCollectionSymbol)
-        symbols.setSupertypeTypeArgs([.out(typeParamType)], for: abstractCollectionSymbol, supertype: collectionInterfaceSymbol)
-        types.setNominalSupertypeTypeArgs([.out(typeParamType)], for: abstractCollectionSymbol, supertype: collectionInterfaceSymbol)
 
         // The JVM no-stdlib fallback uses this shell instead of the native
         // AbstractCollection body. Keep the JDK-provided concrete overrides
@@ -389,37 +413,17 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
+        let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
+            owner: mutableCollectionSymbol,
             in: mutableCollectionFQName,
+            variance: .invariant,
+            supertypes: [
+                (parent: collectionInterfaceSymbol, variance: .out),
+                (parent: mutableIterableInterfaceSymbol, variance: .invariant),
+            ],
             symbols: symbols,
+            types: types,
             interner: interner
-        )
-        let typeParamType = types.make(.typeParam(TypeParamType(
-            symbol: typeParamSymbol,
-            nullability: .nonNull
-        )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: mutableCollectionSymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: mutableCollectionSymbol)
-        symbols.setDirectSupertypes(
-            [collectionInterfaceSymbol, mutableIterableInterfaceSymbol],
-            for: mutableCollectionSymbol
-        )
-        types.setNominalDirectSupertypes(
-            [collectionInterfaceSymbol, mutableIterableInterfaceSymbol],
-            for: mutableCollectionSymbol
-        )
-        symbols.setSupertypeTypeArgs([.out(typeParamType)], for: mutableCollectionSymbol, supertype: collectionInterfaceSymbol)
-        types.setNominalSupertypeTypeArgs([.out(typeParamType)], for: mutableCollectionSymbol, supertype: collectionInterfaceSymbol)
-        symbols.setSupertypeTypeArgs(
-            [.invariant(typeParamType)],
-            for: mutableCollectionSymbol,
-            supertype: mutableIterableInterfaceSymbol
-        )
-        types.setNominalSupertypeTypeArgs(
-            [.invariant(typeParamType)],
-            for: mutableCollectionSymbol,
-            supertype: mutableIterableInterfaceSymbol
         )
 
         let mutableCollectionType = types.make(.classType(ClassType(
@@ -554,18 +558,20 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
+        let abstractCollectionFQName = kotlinCollectionsPkg + [interner.intern("AbstractCollection")]
+        let readonlyCollectionSupertype = symbols.lookup(fqName: abstractCollectionFQName) ?? collectionInterfaceSymbol
+        let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
+            owner: abstractMutableCollectionSymbol,
             in: abstractMutableCollectionFQName,
+            variance: .invariant,
+            supertypes: [
+                (parent: readonlyCollectionSupertype, variance: .out),
+                (parent: mutableCollectionInterfaceSymbol, variance: .invariant),
+            ],
             symbols: symbols,
+            types: types,
             interner: interner
         )
-        let typeParamType = types.make(.typeParam(TypeParamType(
-            symbol: typeParamSymbol,
-            nullability: .nonNull
-        )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: abstractMutableCollectionSymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: abstractMutableCollectionSymbol)
 
         let abstractMutableCollectionType = types.make(.classType(ClassType(
             classSymbol: abstractMutableCollectionSymbol,
@@ -573,15 +579,6 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(abstractMutableCollectionType, for: abstractMutableCollectionSymbol)
-
-        let abstractCollectionFQName = kotlinCollectionsPkg + [interner.intern("AbstractCollection")]
-        let readonlyCollectionSupertype = symbols.lookup(fqName: abstractCollectionFQName) ?? collectionInterfaceSymbol
-        symbols.setDirectSupertypes([readonlyCollectionSupertype, mutableCollectionInterfaceSymbol], for: abstractMutableCollectionSymbol)
-        types.setNominalDirectSupertypes([readonlyCollectionSupertype, mutableCollectionInterfaceSymbol], for: abstractMutableCollectionSymbol)
-        symbols.setSupertypeTypeArgs([.out(typeParamType)], for: abstractMutableCollectionSymbol, supertype: readonlyCollectionSupertype)
-        types.setNominalSupertypeTypeArgs([.out(typeParamType)], for: abstractMutableCollectionSymbol, supertype: readonlyCollectionSupertype)
-        symbols.setSupertypeTypeArgs([.invariant(typeParamType)], for: abstractMutableCollectionSymbol, supertype: mutableCollectionInterfaceSymbol)
-        types.setNominalSupertypeTypeArgs([.invariant(typeParamType)], for: abstractMutableCollectionSymbol, supertype: mutableCollectionInterfaceSymbol)
 
         let initName = interner.intern("<init>")
         let initFQName = abstractMutableCollectionFQName + [initName]

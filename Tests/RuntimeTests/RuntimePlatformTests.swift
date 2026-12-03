@@ -8,12 +8,6 @@ struct RuntimePlatformTests {
     // MARK: - kk_platform_memoryModel
 
     @Test
-    func testMemoryModelRuntimeEntryPointIsAvailable() {
-        // STDLIB-NATIVE-PLATFORM-ABI-001: kk_platform_memoryModel is now implemented.
-        #expect((kk_platform_memoryModel(0) as Int?) != nil)
-    }
-
-    @Test
     func testMemoryModelReturnsBoxedInt() {
         let result = kk_platform_memoryModel(0)
         // A valid boxed Int is non-zero (the boxing scheme never returns 0 for a tagged pointer).

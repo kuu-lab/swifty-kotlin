@@ -34,21 +34,22 @@ struct GenericMemberExtensionInferenceTests {
 
     @Test
     func inheritedExtensionUsesConcreteDispatchType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         open class GenericOffset<T>(private val offset: T) {
             fun Int.getOffset(): T = offset
         }
         class DerivedOffset : GenericOffset<String>("value") {
-            fun run(n: Int): String = n.getOffset()
+            fun run(n: Int) = n.getOffset()
         }
-        """)
-        try runToKIR(ctx)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let binding = try #require(sema.bindings.callBindings.values.first {
-            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("getOffset")
+        let call = try #require(sema.bindings.callBindings.first { _, binding in
+            sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("getOffset")
         })
-        #expect(binding.substitutedTypeArguments.contains(sema.types.stringType))
+        #expect(sema.bindings.exprType(for: call.key) == sema.types.stringType)
+        let module = try #require(ctx.kir)
+        let run = try findKIRFunction(named: "run", in: module, interner: ctx.interner)
+        #expect(run.returnType == sema.types.stringType)
     }
 
     @Test

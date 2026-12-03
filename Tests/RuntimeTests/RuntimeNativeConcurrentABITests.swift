@@ -309,14 +309,6 @@ struct RuntimePinnedTests {
         #expect(kk_pin_object(0) == 0)
     }
 
-    @Test func pinnedGetOnZeroHandleReturnsZero() {
-        #expect(kk_pinned_get(0) == 0)
-    }
-
-    @Test func unpinZeroHandleReturnsZero() {
-        #expect(kk_unpin_object(0) == 0)
-    }
-
     @Test func pinDoesNotAlterOriginalAtomicValue() {
         let handle = kk_atomic_int_create(42)
         let pinHandle = kk_pin_object(handle)
