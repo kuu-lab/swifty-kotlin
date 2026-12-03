@@ -94,26 +94,24 @@ package struct KlibManifest {
     /// ABI are independent: accepting an unimplemented future ABI would
     /// silently misread its declarations. The reader also retains ABI 2.3.
     package var compatibility: Compatibility {
-        guard let abiVersion else {
-            return .unsupported(reason: properties["abi_version"] == nil
-                ? "manifest is missing 'abi_version'"
-                : "manifest has invalid 'abi_version': \(properties["abi_version"] ?? "")")
-        }
-        guard abiVersion >= Version("2.3.0")!, abiVersion <= Version("2.4.0")! else {
+        switch LeanParser.klibCompatibility(
+            abiVersion: properties["abi_version"],
+            irSignatureVersions: properties["ir_signature_versions"]
+        ) {
+        case .supported:
+            return .supported
+        case .missingAbi:
+            return .unsupported(reason: "manifest is missing 'abi_version'")
+        case .invalidAbi:
+            return .unsupported(reason: "manifest has invalid 'abi_version': \(properties["abi_version"] ?? "")")
+        case .unsupportedAbi:
             return .unsupported(
-                reason: "klib '\(uniqueName)' has unsupported abi_version \(abiVersion) (supported: 2.3.0 through 2.4.0)"
+                reason: "klib '\(uniqueName)' has unsupported abi_version \(abiVersion?.description ?? (properties["abi_version"] ?? "")) (supported: 2.3.0 through 2.4.0)"
             )
-        }
-        let signatureTokens = (properties["ir_signature_versions"] ?? "1")
-            .split(whereSeparator: { $0 == "," || $0 == " " })
-        guard !signatureTokens.isEmpty,
-              signatureTokens.allSatisfy({ token in
-                  !token.isEmpty && token.allSatisfy { $0.isASCII && $0.isNumber } && Int(token) != nil
-              }), !irSignatureVersions.isDisjoint(with: [1, 2]) else {
+        case .unsupportedSignatures:
             return .unsupported(
                 reason: "klib '\(uniqueName)' has no supported IR signature version (supported: 1,2; ir_signature_versions=\(properties["ir_signature_versions"] ?? ""))"
             )
         }
-        return .supported
     }
 }
