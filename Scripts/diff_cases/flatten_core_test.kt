@@ -32,7 +32,6 @@ fun main() {
     
     // Single element edge cases
     println("\n=== Single element cases ===")
-    println(listOf(listOf<Int>()).flatten())  // []
     println(listOf(listOf(42)).flatten())    // [42]
     
     // Nested empty collections

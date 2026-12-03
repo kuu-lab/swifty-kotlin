@@ -152,42 +152,34 @@ extension CallTypeChecker {
         return finalType
     }
 
-    func tryBindSyntheticStringRangeSubSequenceFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
+    func tryBindStringSliceFallback(
+        _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
-        args: [CallArgument],
         argTypes: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        safeCall: Bool,
         existingCandidates: [SymbolID]
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard calleeName == knownNames.subSequence,
-              args.count == 1,
-              isSyntheticCharSequenceReceiverType(receiverType, sema: ctx.sema),
-              let rangeType = sourceLevelRangeMemberLookupType(
-                  receiverExpr: args[0].expr,
-                  receiverType: argTypes[0],
-                  sema: ctx.sema,
-                  interner: ctx.interner
-              )
-        else {
+        let isSubstring = request.calleeName == request.knownNames.substring
+        guard isSubstring || request.calleeName == request.knownNames.subSequence,
+              request.args.count == 1 || (isSubstring && request.args.count == 2),
+              isSyntheticCharSequenceReceiverType(receiverType, sema: request.sema)
+        else { return nil }
+
+        let ctx = request.ctx
+        var refinedArgTypes = argTypes
+        let rangeType = request.args.count == 1 ? sourceLevelRangeMemberLookupType(
+            receiverExpr: request.args[0].expr, receiverType: argTypes[0],
+            sema: ctx.sema, interner: ctx.interner
+        ) : nil
+        if let rangeType { refinedArgTypes[0] = rangeType }
+        if isSubstring {
+            let nonNullArgs = refinedArgTypes.map(ctx.sema.types.makeNonNullable)
+            guard rangeType != nil || nonNullArgs.allSatisfy({ $0 == ctx.sema.types.intType }) else { return nil }
+        } else if rangeType == nil {
             return nil
         }
-        var refinedArgTypes = argTypes
-        refinedArgTypes[0] = rangeType
 
-        // Member lookup can stop after finding CharSequence.subSequence(Int,
-        // Int), even when the source file also declares a visible extension
-        // with the same name and an IntRange parameter. Resolve that normal
-        // candidate set first so member and user-extension precedence remains
-        // intact; the source fallback is only the final recovery path.
         let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
-        let scopedCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible.filter { candidate in
+        let scopedCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(request.calleeName)).visible.filter { candidate in
             guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,
                   let signature = ctx.sema.symbols.functionSignature(for: candidate),
@@ -234,179 +226,45 @@ extension CallTypeChecker {
             ? [normalCandidates]
             : [concreteMemberCandidates, normalCandidates]
         for candidates in candidateGroups where !candidates.isEmpty {
-            let resolvedArgs = zip(args, refinedArgTypes).map { argument, type in
-                CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
+            let resolvedArgs = zip(request.args, refinedArgTypes).map { argument, type in
+                CallArg.source(argument, type: type, callRange: request.range, ast: ctx.ast)
             }
             let resolved = ctx.resolver.resolveCall(
                 candidates: candidates,
                 call: CallExpr(
-                    range: range,
-                    calleeName: calleeName,
+                    range: request.range,
+                    calleeName: request.calleeName,
                     args: resolvedArgs,
-                    explicitTypeArgs: explicitTypeArgs
+                    explicitTypeArgs: request.explicitTypeArgs
                 ),
-                expectedType: expectedType,
+                expectedType: request.expectedType,
                 implicitReceiverType: receiverType,
                 ctx: ctx.sema
             )
             if let chosen = resolved.chosenCallee {
                 let returnType = bindCallAndResolveReturnType(
-                    id,
+                    request.id,
                     chosen: chosen,
                     resolved: resolved,
                     sema: ctx.sema
                 )
-                let finalType = safeCall ? ctx.sema.types.makeNullable(returnType) : returnType
-                ctx.sema.bindings.bindExprType(id, type: finalType)
-                return finalType
-            }
-        }
-        return tryBindSyntheticStringMemberFallback(
-            id,
-            calleeName: calleeName,
-            receiverType: receiverType,
-            args: args,
-            argTypes: refinedArgTypes,
-            range: range,
-            ctx: ctx,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            safeCall: safeCall
-        )
-    }
-
-    func tryBindSyntheticStringSubstringFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverType: TypeID,
-        args: [CallArgument],
-        argTypes: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        safeCall: Bool,
-        existingCandidates: [SymbolID] = []
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard calleeName == knownNames.substring,
-              args.count == 1 || args.count == 2,
-              isSyntheticCharSequenceReceiverType(receiverType, sema: ctx.sema)
-        else {
-            return nil
-        }
-
-        var refinedArgTypes = argTypes
-        let rangeArgumentType: TypeID? = if args.count == 1 {
-            sourceLevelRangeMemberLookupType(
-                receiverExpr: args[0].expr,
-                receiverType: argTypes[0],
-                sema: ctx.sema,
-                interner: ctx.interner
-            )
-        } else {
-            nil
-        }
-        if let rangeType = rangeArgumentType {
-            refinedArgTypes[0] = rangeType
-        }
-
-        let isRangeCall = rangeArgumentType != nil
-        let nonNullArgs = refinedArgTypes.map { ctx.sema.types.makeNonNullable($0) }
-        let validShape = if isRangeCall {
-            true
-        } else {
-            nonNullArgs.allSatisfy { $0 == ctx.sema.types.intType }
-        }
-        guard validShape else { return nil }
-
-        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
-        let scopedCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible.filter { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: nonNullReceiver,
-                declaredReceiver: declaredReceiver,
-                sema: ctx.sema
-            )
-        }
-        var normalCandidates = existingCandidates
-        for candidate in scopedCandidates where !normalCandidates.contains(candidate) {
-            normalCandidates.append(candidate)
-        }
-        var memberOwnerFQNames = Set<[InternedString]>()
-        if let receiverNominal = driver.helpers.nominalSymbol(
-            of: nonNullReceiver,
-            types: ctx.sema.types
-        ) {
-            var pendingOwners = [receiverNominal]
-            while let owner = pendingOwners.first {
-                pendingOwners.removeFirst()
-                guard let ownerSymbol = ctx.sema.symbols.symbol(owner),
-                      memberOwnerFQNames.insert(ownerSymbol.fqName).inserted
-                else {
-                    continue
-                }
-                pendingOwners.append(contentsOf: ctx.sema.symbols.directSupertypes(for: owner))
-            }
-        }
-        let concreteMemberCandidates = normalCandidates.filter { candidate in
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  symbol.fqName.count > 1
-            else {
-                return false
-            }
-            return memberOwnerFQNames.contains(Array(symbol.fqName.dropLast()))
-        }
-        let candidateGroups = concreteMemberCandidates.isEmpty
-            ? [normalCandidates]
-            : [concreteMemberCandidates, normalCandidates]
-        for candidates in candidateGroups where !candidates.isEmpty {
-            let resolvedArgs = zip(args, refinedArgTypes).map { argument, type in
-                CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
-            }
-            let resolved = ctx.resolver.resolveCall(
-                candidates: candidates,
-                call: CallExpr(
-                    range: range,
-                    calleeName: calleeName,
-                    args: resolvedArgs,
-                    explicitTypeArgs: explicitTypeArgs
-                ),
-                expectedType: expectedType,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
-            if let chosen = resolved.chosenCallee {
-                let returnType = bindCallAndResolveReturnType(
-                    id,
-                    chosen: chosen,
-                    resolved: resolved,
-                    sema: ctx.sema
-                )
-                let finalType = safeCall ? ctx.sema.types.makeNullable(returnType) : returnType
-                ctx.sema.bindings.bindExprType(id, type: finalType)
+                let finalType = request.safeCall ? ctx.sema.types.makeNullable(returnType) : returnType
+                ctx.sema.bindings.bindExprType(request.id, type: finalType)
                 return finalType
             }
         }
 
         return tryBindSyntheticStringMemberFallback(
-            id,
-            calleeName: calleeName,
+            request.id,
+            calleeName: request.calleeName,
             receiverType: receiverType,
-            args: args,
+            args: request.args,
             argTypes: refinedArgTypes,
-            range: range,
+            range: request.range,
             ctx: ctx,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            safeCall: safeCall
+            expectedType: request.expectedType,
+            explicitTypeArgs: request.explicitTypeArgs,
+            safeCall: request.safeCall
         )
     }
 

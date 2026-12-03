@@ -1,16 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private typealias GlbSelect = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let glbDecisionScalarBinding: GlbDecisionScalar? = {
+        GlbDecisionScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let glbSelectEntry = featureSymbol(
-        "kswiftk_lean_parser_glb_select", as: GlbSelect.self
-    )
-
-    static func glbSelection(flags: UInt64) -> UInt64? {
-        guard let select = glbSelectEntry else { return nil }
-        let result = select(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func glbSelection(isEmpty: UInt8, allEqual: UInt8, containsNothing: UInt8, containsNullableNothing: UInt8, nullableNothingSubsumesAll: UInt8) -> UInt8? {
+        glbDecisionScalarBinding?.call(GlbDecisionInput(isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing, containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll))?.tag
     }
 }

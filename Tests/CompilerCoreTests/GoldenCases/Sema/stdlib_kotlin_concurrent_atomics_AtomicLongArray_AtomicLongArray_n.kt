@@ -18,8 +18,6 @@ fun atomicLongArrayCompareAndSet(
     newValue: Long
 ): Boolean = values.compareAndSetAt(index, expectedValue, newValue)
 
-fun atomicLongArrayLength(values: AtomicLongArray): Int = values.size
-
 fun atomicLongArraySize(values: AtomicLongArray): Int = values.size
 
 fun atomicLongArrayToString(values: AtomicLongArray): String = values.toString()

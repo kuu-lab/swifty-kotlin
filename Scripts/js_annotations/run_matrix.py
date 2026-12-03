@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import sys
 import uuid
 from typing import Any
 
@@ -29,6 +28,17 @@ DEFAULT_CONTRACT_PAIRS = (
 )
 ARTIFACT_MODES = ("source-injection", "stdlib-kklib")
 OPTIMIZATION_LEVELS = ("O0", "O2")
+
+
+def parse_shard(value: str) -> tuple[int, int]:
+    try:
+        index, count = map(int, value.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a zero-based INDEX/COUNT") from None
+    if not 0 <= index < count:
+        raise argparse.ArgumentTypeError("shard index must be between zero and count minus one")
+    return index, count
+
 
 # These exact observations keep marker, generic type argument, constructor, and default
 # argument metadata from being reduced to compile-only or same-output false positives.
@@ -125,10 +135,6 @@ REQUIRED_SENTINELS: dict[str, dict[str, Any]] = {
 }
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def source_tree_identity() -> dict[str, Any]:
     paths = [ROOT / "Package.swift", ROOT / "Package.resolved"]
     paths.extend(path for path in (ROOT / "Sources").rglob("*") if path.is_file())
@@ -191,7 +197,7 @@ def directory_digest(root: Path) -> dict[str, Any]:
         else:
             continue
         relative = path.relative_to(root).as_posix()
-        content_hash = sha256_bytes(content)
+        content_hash = candidate.sha256_bytes(content)
         entries.append({"path": relative, "size": len(content), "sha256": content_hash})
         relative_bytes = relative.encode("utf-8")
         digest.update(len(relative_bytes).to_bytes(8, "big"))
@@ -454,10 +460,10 @@ def run_matrix_case(
                             "expectedRunExitCode": run_contract["exitCode"],
                             "actualRunStdout": actual_stdout.decode("utf-8", errors="replace"),
                             "actualRunStderr": actual_stderr.decode("utf-8", errors="replace"),
-                            "actualRunStdoutSha256": sha256_bytes(actual_stdout),
-                            "actualRunStderrSha256": sha256_bytes(actual_stderr),
-                            "expectedRunStdoutSha256": sha256_bytes(expected_stdout),
-                            "expectedRunStderrSha256": sha256_bytes(expected_stderr),
+                            "actualRunStdoutSha256": candidate.sha256_bytes(actual_stdout),
+                            "actualRunStderrSha256": candidate.sha256_bytes(actual_stderr),
+                            "expectedRunStdoutSha256": candidate.sha256_bytes(expected_stdout),
+                            "expectedRunStderrSha256": candidate.sha256_bytes(expected_stderr),
                             "run": {"status": "compared"},
                         }
                     )
@@ -531,6 +537,7 @@ def write_portable_evidence(path: Path, summary: dict[str, Any]) -> None:
             summary["artifactDirectory"], path.resolve().parent
         ),
         "recordedAt": summary["finishedAt"],
+        "shard": summary.get("shard", {"index": 0, "count": 1}),
         "gitRevision": summary["identity"].get("gitRevision"),
         "gitBranch": summary["identity"].get("gitBranch"),
         "compilerSourceTree": summary["identity"].get("compilerSourceTree"),
@@ -562,10 +569,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--record-summary", type=Path)
     parser.add_argument("--case", dest="case_ids", action="append", help="case id; repeatable")
+    parser.add_argument("--shard", type=parse_shard, default=(0, 1), metavar="INDEX/COUNT")
     parser.add_argument("--compile-timeout", type=candidate.positive_seconds, default=600.0)
     parser.add_argument("--run-timeout", type=candidate.positive_seconds, default=10.0)
     parser.add_argument("--stdlib-timeout", type=candidate.positive_seconds, default=1800.0)
     args = parser.parse_args(argv)
+    shard_index, shard_count = args.shard
+    if shard_count > 1 and args.case_ids is not None:
+        parser.error("--shard cannot be combined with --case")
 
     if args.expectations is None and args.diagnostic_map is None:
         contract_pairs = tuple((path.resolve(), mapping.resolve()) for path, mapping in DEFAULT_CONTRACT_PAIRS)
@@ -601,6 +612,7 @@ def main(argv: list[str] | None = None) -> int:
         "schemaVersion": 1,
         "runner": "js_annotations_source_artifact_o0_o2",
         "runId": run_id,
+        "shard": {"index": shard_index, "count": shard_count},
         "startedAt": datetime.now(timezone.utc).isoformat(),
         "expectationPaths": [str(path) for path, _ in contract_pairs],
         "diagnosticMapPaths": [str(mapping) for _, mapping in contract_pairs],
@@ -638,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if fatal_reason is None:
         selected, excluded, invalid = candidate.select_cases(document["cases"], args.case_ids)
+        selected = selected[shard_index::shard_count]
         summary["excluded"] = excluded
         summary["cases"].extend(invalid)
         if not selected:
@@ -655,6 +668,7 @@ def main(argv: list[str] | None = None) -> int:
     artifact_path = run_dir / "stdlib/KSwiftKStdlib.kklib"
     artifact_identity: dict[str, Any] | None = None
     if fatal_reason is None:
+        print("Building the candidate stdlib artifact", flush=True)
         build_command = [
             str(compiler),
             "--stdlib-only",
@@ -721,6 +735,7 @@ def main(argv: list[str] | None = None) -> int:
             for optimization in OPTIMIZATION_LEVELS:
                 row_records: list[dict[str, Any]] = []
                 for case in selected:
+                    print(f"START {case['id']} matrix={stdlib_mode}/{optimization}", flush=True)
                     case_dir = (
                         run_dir
                         / "cases"

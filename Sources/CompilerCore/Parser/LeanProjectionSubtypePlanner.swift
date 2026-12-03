@@ -12,11 +12,11 @@ public enum LeanProjectionSubtypePlanner {
     public static func accepted(
         lhs: Kind, rhs: Kind, forward: Bool, backward: Bool
     ) -> Bool {
-        var flags = lhs.rawValue + (rhs.rawValue << 3)
-        if forward { flags += 64 }
-        if backward { flags += 128 }
-        if let raw = LeanParser.projectionSubtypeDecision(flags: flags) {
-            return raw == 1
+        if let tag = LeanParser.projectionSubtypeDecision(
+            lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue),
+            oracleForward: forward ? 1 : 0, oracleBackward: backward ? 1 : 0
+        ) {
+            return tag == 1
         }
         return fallback(lhs: lhs, rhs: rhs, forward: forward, backward: backward)
     }

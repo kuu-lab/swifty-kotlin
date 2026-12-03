@@ -1,0 +1,49 @@
+import Foundation
+
+struct ArgumentMappingOutcome {
+    let status: Int  // 0 failure, 1 missing, 2 success
+    let missingPlusOne: Int
+    let contextMapping: [(arg: Int, param: Int)]
+    let valueMapping: [(arg: Int, param: Int)]
+}
+
+extension LeanParser {
+    private static let argumentMappingEntry = featureSymbol("kswiftk_lean_parser_argument_mapping", as: ArgumentMappingPlan.self)
+
+    private typealias ArgumentMappingPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+
+    /// Runs the Lean argument mapping scan.
+    /// Input words: `[paramCount, argCount, vararg(P)..., hasDefault(P)..., callableType(P)..., per-arg (flags, valueParamRes, ctxParamRes)...]`.
+    static func argumentMapping(_ input: [UInt64]) -> ArgumentMappingOutcome? {
+        guard let call = argumentMappingEntry, input.count >= 2 else { return nil }
+        let capacity = 4 + 2 * Int(input[1]) * 2 + 8
+        var output = Array(repeating: UInt64.max, count: max(capacity, 16))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        guard count >= 4, count <= UInt64(output.count) else { return nil }
+        let status = Int(output[0])
+        let missingPlusOne = Int(output[1])
+        let ctxCount = Int(output[2])
+        var index = 3
+        var ctxMapping: [(arg: Int, param: Int)] = []
+        for _ in 0 ..< ctxCount {
+            guard index + 1 < Int(count) else { return nil }
+            ctxMapping.append((Int(output[index]), Int(output[index + 1])))
+            index += 2
+        }
+        guard index < Int(count) else { return nil }
+        let valueCount = Int(output[index])
+        index += 1
+        var valueMapping: [(arg: Int, param: Int)] = []
+        for _ in 0 ..< valueCount {
+            guard index + 1 < Int(count) else { return nil }
+            valueMapping.append((Int(output[index]), Int(output[index + 1])))
+            index += 2
+        }
+        guard index == Int(count) else { return nil }
+        return ArgumentMappingOutcome(status: status, missingPlusOne: missingPlusOne, contextMapping: ctxMapping, valueMapping: valueMapping)
+    }
+}

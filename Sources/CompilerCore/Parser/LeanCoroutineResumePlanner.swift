@@ -54,14 +54,18 @@ public enum LeanCoroutineResumePlanner {
     }
 
     public static func decision(_ input: Input) -> Decision? {
-        guard let encoded = LeanParser.coroutineResumeDecision(flags: input.flags),
-              let route = ExceptionRoute(rawValue: (encoded >> 1) & 1),
-              let source = SlotSource(rawValue: (encoded >> 3) & 3)
+        guard let encoded = LeanParser.coroutineResumeDecision(
+            isFirstBlock: input.isFirstBlock ? 1 : 0, hasTransition: input.hasTransition ? 1 : 0,
+            hasThrownResultSlot: input.hasThrownResultSlot ? 1 : 0, isMutexAcquisition: input.isMutexAcquisition ? 1 : 0,
+            hasOverrideSlot: input.hasOverrideSlot ? 1 : 0, hasPlanSlot: input.hasPlanSlot ? 1 : 0
+        ),
+              let route = ExceptionRoute(rawValue: UInt64(encoded.exceptionRoute)),
+              let source = SlotSource(rawValue: UInt64(encoded.slotSource))
         else { return nil }
         return Decision(
-            needsDispatcherEntry: encoded & 1 != 0,
+            needsDispatcherEntry: encoded.needsDispatcherEntry != 0,
             exceptionRoute: route,
-            skipCancellationCheck: encoded & 4 != 0,
+            skipCancellationCheck: encoded.skipCancellationCheck != 0,
             slotSource: source
         )
     }

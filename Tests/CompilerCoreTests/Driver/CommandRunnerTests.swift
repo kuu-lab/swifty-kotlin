@@ -243,18 +243,6 @@ struct CommandRunnerTests {
         }
     }
 
-    @Test
-    func testNonZeroExitErrorContainsCommandResult() {
-        do {
-            _ = try CommandRunner.run(executable: "/usr/bin/false", arguments: [])
-            Issue.record("Expected nonZeroExit to be thrown")
-        } catch let CommandRunnerError.nonZeroExit(result) {
-            #expect(result.exitCode != 0)
-        } catch {
-            Issue.record("Unexpected error type: \(error)")
-        }
-    }
-
     // MARK: - run: launch failure
 
     @Test

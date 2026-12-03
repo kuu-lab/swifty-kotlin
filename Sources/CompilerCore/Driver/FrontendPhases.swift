@@ -131,6 +131,11 @@ public final class LoadSourcesPhase: CompilerPhase {
             throw CompilerPipelineError.loadError
         }
 
+        guard loadBundledLeanRuntime() else {
+            LeanParser.reportUnavailable(ctx.diagnostics, at: nil)
+            throw CompilerPipelineError.loadError
+        }
+
         if let stdlibLibraryPath = ctx.options.stdlibLibraryPath {
             try validateStdlibLibraryPath(stdlibLibraryPath, ctx: ctx)
         }

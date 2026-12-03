@@ -2,18 +2,18 @@
 """Run pinned public Kotlin consumers against their recorded JVM outputs."""
 
 import argparse
-import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import re
 import shutil
-import signal
 import subprocess
 import sys
-import time
 import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.scriptkit import run_process, sha256_file  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,15 +29,11 @@ def default_compiler():
     return str(ROOT / ".build/debug/kswiftc")
 
 
-def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def checked_file(root, record):
     path = (root / record["path"]).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file():
         raise ValueError(f"Missing or invalid corpus path: {record['path']}")
-    if sha256(path) != record["sha256"]:
+    if sha256_file(path) != record["sha256"]:
         raise ValueError(f"Corpus hash mismatch: {record['path']}")
     return path
 
@@ -80,32 +76,21 @@ def executable(value):
 
 
 def run_command(command, directory, stage, timeout):
-    started = time.monotonic()
     stdout = directory / f"{stage}.stdout"
     stderr = directory / f"{stage}.stderr"
-    result = {"command": command, "timed_out": False}
-    with stdout.open("wb") as out, stderr.open("wb") as err:
-        process = subprocess.Popen(
-            command, cwd=ROOT, stdout=out, stderr=err, start_new_session=True
-        )
-        try:
-            result["exit_code"] = process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
-            result.update(exit_code=124, timed_out=True)
-        except BaseException:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
-            raise
-    result["seconds"] = round(time.monotonic() - started, 3)
-    return result
+    proc = run_process(
+        command, timeout=timeout, cwd=ROOT,
+        stdout_path=stdout, stderr_path=stderr,
+        term_grace_seconds=0,
+    )
+    if "spawnError" in proc:
+        raise OSError(proc["spawnError"])
+    return {
+        "command": command,
+        "timed_out": proc["timedOut"],
+        "exit_code": 124 if proc["timedOut"] else proc["exitCode"],
+        "seconds": proc["durationSeconds"],
+    }
 
 
 def artifact_hashes(path):
@@ -113,7 +98,7 @@ def artifact_hashes(path):
         raise ValueError(f"Compiler did not produce stdlib artifact: {path}")
     if not (path / "manifest.json").is_file():
         raise ValueError(f"Stdlib artifact has no manifest: {path}")
-    return {str(p.relative_to(path)): sha256(p)
+    return {str(p.relative_to(path)): sha256_file(p)
             for p in sorted(path.rglob("*")) if p.is_file()}
 
 
@@ -198,7 +183,7 @@ def main(argv=None):
         new_output.mkdir(parents=True, exist_ok=False)
         output = new_output
         report.update(
-            issue=manifest["issue"], corpus_sha256=sha256(root / "manifest.json"),
+            issue=manifest["issue"], corpus_sha256=sha256_file(root / "manifest.json"),
             total_cases=len(names), selected_cases=[c["name"] for c in cases],
             full_corpus=len(cases) == len(names), stdlib_mode=args.stdlib_mode,
         )
@@ -221,7 +206,7 @@ def main(argv=None):
         stdlib = None
         if args.lane in ["all", "native"]:
             native = executable(args.kswiftc)
-            report["compiler"] = {"path": native, "sha256": sha256(Path(native))}
+            report["compiler"] = {"path": native, "sha256": sha256_file(Path(native))}
             revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
             report["compiler"]["checkout_revision"] = revision.stdout.strip()
             dirty = subprocess.run(["git", "status", "--porcelain", "--", "Sources", "Package.swift"],
@@ -247,9 +232,9 @@ def main(argv=None):
                 (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         # Recheck shared inputs after execution so concurrent changes cannot produce a green report.
         load_corpus(root)
-        if sha256(root / "manifest.json") != report["corpus_sha256"]:
+        if sha256_file(root / "manifest.json") != report["corpus_sha256"]:
             raise ValueError("Corpus manifest changed during execution")
-        if native and sha256(Path(native)) != report["compiler"]["sha256"]:
+        if native and sha256_file(Path(native)) != report["compiler"]["sha256"]:
             raise ValueError("Compiler changed during execution")
         if stdlib and artifact_hashes(stdlib) != report["stdlib_hashes"]:
             raise ValueError("Shared stdlib changed during execution")
