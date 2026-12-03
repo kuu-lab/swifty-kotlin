@@ -1,22 +1,12 @@
 import Foundation
 
 extension LeanParser {
-    private typealias CRC32Plan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    private static let crc32Entry = featureSymbol("kswiftk_lean_parser_crc32", as: CRC32Plan.self)
-
-    /// Runs the Lean CRC-32 over the given byte words.
-    /// Input: `[count, byte0, ...]`; returns the 32-bit checksum.
     static func crc32(_ input: [UInt64]) -> UInt32? {
-        guard let call = crc32Entry, input.count >= 1 else { return nil }
-        var output = Array(repeating: UInt64.max, count: 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return UInt32(truncatingIfNeeded: output[0])
+        guard input.count >= 1 else { return nil }
+        guard let result = runScan(CRC32Input(
+            bytes: input.dropFirst().map { UInt8(truncatingIfNeeded: $0) }
+        )) else { return nil }
+        return UInt32(truncatingIfNeeded: result.checksum)
     }
 }
 

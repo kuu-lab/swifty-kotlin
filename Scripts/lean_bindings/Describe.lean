@@ -94,6 +94,9 @@ import ParserProofs.Runtime.RawStringQuoteRun
 import ParserProofs.Runtime.TailScan
 import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StatementKind
+import ParserProofs.Runtime.CRC32
+import ParserProofs.Runtime.ManifestWrap
+import ParserProofs.Runtime.InnermostExpr
 
 open Lean Meta Elab Command
 
@@ -218,3 +221,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.TailScan.run
 #describe word ParserProofs.Runtime.StatementRanges.run
 #describe word ParserProofs.Runtime.StatementKind.run
+#describe word ParserProofs.Runtime.CRC32.run
+#describe word ParserProofs.Runtime.ManifestWrap.run
+#describe word ParserProofs.Runtime.InnermostExpr.run

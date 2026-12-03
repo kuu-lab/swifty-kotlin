@@ -63,6 +63,9 @@ import ParserProofs.Runtime.RawStringQuoteRun
 import ParserProofs.Runtime.TailScan
 import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StatementKind
+import ParserProofs.Runtime.CRC32
+import ParserProofs.Runtime.ManifestWrap
+import ParserProofs.Runtime.InnermostExpr
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -993,5 +996,49 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     }
     writeWord ctx (0 : UInt64) result.encoded
     return (1 : UInt64)
+  | 7839061364571434028 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.CRC32.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.checksum
+    return (1 : UInt64)
+  | 5040675871388700524 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ManifestWrap.run {
+      bytes := byteArray
+      hasMain := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.manifest.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.manifest.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 1555798876263869849 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InnermostExpr.run {
+      entries := byteArray
+      offset := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.exprID
+    return (2 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
