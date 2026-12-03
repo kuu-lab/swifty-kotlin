@@ -195,7 +195,69 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
+    private func classifyStatementRangeToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.semicolon): return 1
+        case .keyword(.else): return 2
+        case .keyword(.if): return 3
+        case .symbol(.lParen): return 4
+        case .symbol(.rParen): return 5
+        case .symbol(.lBracket): return 6
+        case .symbol(.rBracket): return 7
+        case .symbol(.lBrace): return 8
+        case .symbol(.rBrace): return 9
+        case .templateExprStart: return 10
+        case .templateExprEnd: return 11
+        default: return 0
+        }
+    }
+
     func splitBlockTokensIntoStatementRanges(_ tokens: [Token]) -> [(Int, Int)] {
+        if tokens.count <= 2048, let ranges = leanStatementRanges(tokens) {
+            return ranges
+        }
+        return splitBlockTokensIntoStatementRangesFallback(tokens)
+    }
+
+    /// Lean-driven scan: token classes, newline trivia, and the continuation
+    /// oracle are host-encoded; the split structure, depth suppression, and
+    /// if/else pairing are decided by the verified Lean scan.
+    ///
+    /// The continuation oracle for a token is evaluated with the full prefix
+    /// as `previousTail` rather than the group slice. This is equivalent at
+    /// the positions where the scan consults it: those are always top-level
+    /// (all depths zero), and group boundaries are themselves top-level
+    /// zero-depth points, so every prefix-sensitive sub-check sees the same
+    /// effective state.
+    private func leanStatementRanges(_ tokens: [Token]) -> [(Int, Int)]? {
+        func hasLeadingNewline(_ token: Token) -> Bool {
+            token.leadingTrivia.contains { piece in
+                if case .newline = piece { return true }
+                return false
+            }
+        }
+        var input: [UInt64] = [UInt64(tokens.count)]
+        input.reserveCapacity(1 + tokens.count)
+        for (idx, token) in tokens.enumerated() {
+            var word = classifyStatementRangeToken(token.kind)
+            if hasLeadingNewline(token) {
+                word += 256
+                if idx > 0,
+                   BuildASTPhase.isContinuationBoundary(
+                       previousTail: tokens[0 ... (idx - 1)],
+                       nextHead: tokens[idx...],
+                       diagnostics: diagnostics
+                   )
+                {
+                    word += 512
+                }
+            }
+            input.append(word)
+        }
+        return LeanParser.lambdaBodyRangesScan(input)
+    }
+
+    private func splitBlockTokensIntoStatementRangesFallback(_ tokens: [Token]) -> [(Int, Int)] {
         var ranges: [(Int, Int)] = []
         var groupStart = 0
         var lastTokenIndex = -1

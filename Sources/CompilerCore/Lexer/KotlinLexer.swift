@@ -108,22 +108,40 @@ final class KotlinLexer {
 
         let start = offset
         offset += 2
+
+        var leanTerminated: Bool?
+        if byteCount() - offset <= 1_048_576 {
+            var input: [UInt64] = [UInt64(byteCount() - offset)]
+            input.reserveCapacity(1 + (byteCount() - offset))
+            for index in offset ..< byteCount() {
+                input.append(UInt64(byte(at: index)))
+            }
+            if let outcome = LeanParser.blockCommentScan(input) {
+                offset += outcome.consumed
+                leanTerminated = outcome.terminated
+            }
+        }
+
         var depth = 1
-        while offset < byteCount(), depth > 0 {
-            if starts(with: "/*") {
-                depth += 1
-                offset += 2
-                continue
-            }
-            if starts(with: "*/") {
-                depth -= 1
-                offset += 2
-                if depth == 0 {
-                    break
+        if let leanTerminated {
+            depth = leanTerminated ? 0 : 1
+        } else {
+            while offset < byteCount(), depth > 0 {
+                if starts(with: "/*") {
+                    depth += 1
+                    offset += 2
+                    continue
                 }
-                continue
+                if starts(with: "*/") {
+                    depth -= 1
+                    offset += 2
+                    if depth == 0 {
+                        break
+                    }
+                    continue
+                }
+                offset += 1
             }
-            offset += 1
         }
 
         if depth > 0 {

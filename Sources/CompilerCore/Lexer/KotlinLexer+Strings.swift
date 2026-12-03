@@ -8,7 +8,136 @@ private enum MultiDollarFollowingByteKind: UInt8 {
 extension KotlinLexer {
     private static let maximumTemplateExpressionNestingDepth = 64
 
+    /// Conservative precheck: the Lean body scan models `$`+identifier-start
+    /// with ASCII rules, so bodies containing `$` followed by a non-ASCII or
+    /// backtick byte fall back to the inline scan.
+    private func stringBodyNeedsFallback(from start: Int, to end: Int) -> Bool {
+        var cursor = start
+        while cursor < end {
+            if byte(at: cursor) == 0x24, cursor + 1 < end {
+                let next = byte(at: cursor + 1)
+                if next == 0x60 || next >= 0x80 { return true }
+            }
+            cursor += 1
+        }
+        return false
+    }
+
+    /// Replays the Lean string-body scan events into tokens and diagnostics,
+    /// recursing into template expressions between scan invocations.
+    private func leanScanStringBody(tokens: inout [Token], start: Int) -> Bool {
+        var segmentStart = offset
+        while true {
+            let windowStart = offset
+            let end = byteCount()
+            guard end - windowStart <= 65536 else { return false }
+            if stringBodyNeedsFallback(from: windowStart, to: end) { return false }
+            var input: [UInt64] = [UInt64(end - windowStart)]
+            input.reserveCapacity(end - windowStart + 1)
+            var cursor = windowStart
+            while cursor < end {
+                var word = UInt64(byte(at: cursor))
+                if byte(at: cursor) == 0x5C, cursor + 1 < end, byte(at: cursor + 1) == 0x75 {
+                    switch scanUnicodeEscape(escapeStart: cursor + 1) {
+                    case let .success(unicode):
+                        word |= 256
+                        word |= UInt64(1 + unicode.length) << 16
+                    case .invalidInput:
+                        word |= 512
+                    case .unavailable:
+                        return false
+                    }
+                }
+                input.append(word)
+                cursor += 1
+            }
+            guard let outcome = LeanParser.stringBodyScan(input) else { return false }
+            for event in outcome.events {
+                let evStart = windowStart + event.start
+                let evEnd = windowStart + event.end
+                switch event.type {
+                case 0:
+                    appendSegment(to: &tokens, from: evStart, to: evEnd, leadingTrivia: [])
+                    segmentStart = evEnd
+                case 1:
+                    tokens.append(Token(kind: .stringQuote, range: makeRange(start: evStart, end: evStart + 1), leadingTrivia: []))
+                    offset = evStart + 1
+                    return true
+                case 2, 3:
+                    if event.type == 2, evEnd - evStart == 1 {
+                        diagnostics.error(
+                            "KSWIFTK-LEX-0002",
+                            "Unterminated string escape.",
+                            range: makeRange(start: evStart, end: byteCount())
+                        )
+                    }
+                    if event.type == 3 {
+                        let isUnicode = evStart + 1 < byteCount() && byte(at: evStart + 1) == 0x75
+                        let diagEnd = isUnicode ? min(evStart + 12, byteCount()) : min(evStart + 2, byteCount())
+                        diagnostics.error(
+                            "KSWIFTK-LEX-0003",
+                            isUnicode
+                                ? "Invalid unicode escape sequence in string literal."
+                                : "Invalid escape sequence in string literal.",
+                            range: makeRange(start: evStart, end: diagEnd)
+                        )
+                        segmentStart = evEnd
+                    }
+                case 4:
+                    diagnostics.error(
+                        "KSWIFTK-LEX-0004",
+                        "Unescaped line break in string literal.",
+                        range: makeRange(start: evStart, end: evStart + 1)
+                    )
+                case 5:
+                    offset = evStart + 2
+                    tokens.append(Token(kind: .templateExprStart, range: makeRange(start: evStart, end: evStart + 2), leadingTrivia: []))
+                    let templateExpr = scanTemplateExpression()
+                    tokens.append(contentsOf: templateExpr.tokens)
+                    tokens.append(Token(kind: .templateExprEnd, range: templateExpr.closeRange, leadingTrivia: []))
+                    segmentStart = offset
+                case 6:
+                    offset = evStart
+                    if appendSingleDollarTemplateName(segmentStart: segmentStart, tokens: &tokens) {
+                        segmentStart = offset
+                    } else {
+                        return false
+                    }
+                case 7:
+                    diagnostics.error(
+                        "KSWIFTK-LEX-0002",
+                        "Unterminated string literal.",
+                        range: makeRange(start: start, end: byteCount())
+                    )
+                    offset = byteCount()
+                    return true
+                default:
+                    return false
+                }
+            }
+            if !outcome.terminated && outcome.events.isEmpty { return false }
+            if outcome.events.isEmpty { return false }
+            let lastType = outcome.events.last?.type ?? -1
+            if lastType != 5 && lastType != 6 { return false }
+        }
+    }
+
+    private func leanScanStringAttempt(leadingTrivia: [TriviaPiece], start: Int) -> [Token]? {
+        let openStart = offset
+        var tokens: [Token] = [
+            Token(kind: .stringQuote, range: makeRange(start: openStart, end: openStart + 1), leadingTrivia: leadingTrivia)
+        ]
+        offset += 1
+        guard leanScanStringBody(tokens: &tokens, start: start) else { return nil }
+        return tokens
+    }
+
     func scanString(leadingTrivia: [TriviaPiece], start: Int) -> [Token] {
+        let savedOffset = offset
+        if let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start) {
+            return leanTokens
+        }
+        offset = savedOffset
         let openStart = offset
         offset += 1
         var tokens: [Token] = []
@@ -147,6 +276,122 @@ extension KotlinLexer {
         return true
     }
 
+    /// Replays the Lean template-scan event stream: gaps between events are
+    /// lexed with the original trivia/`scanNextTokens` loop, brace events emit
+    /// brace tokens, and pause events delegate to the recursive string/char/
+    /// template scans before the Lean scan is resumed.  Returns nil when the
+    /// Lean runtime is unavailable or the input window exceeds the scan cap.
+    private func leanScanTemplateExpression(expressionStart: Int) -> (tokens: [Token], closeRange: SourceRange)? {
+        let scanCap = 65536
+        var scanPos = offset
+        var depth = 1
+        var tokens: [Token] = []
+
+        while true {
+            guard byteCount() - scanPos <= scanCap else { return nil }
+            var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
+            input.reserveCapacity(3 + (byteCount() - scanPos))
+            for index in scanPos ..< byteCount() {
+                input.append(UInt64(byte(at: index)))
+            }
+            guard let outcome = LeanParser.templateScan(input) else { return nil }
+            guard !outcome.events.isEmpty else { return nil }
+
+            var completed: (tokens: [Token], closeRange: SourceRange)?
+            var resume = false
+            var eventIndex = 0
+            for event in outcome.events {
+                eventIndex += 1
+                let isLast = eventIndex == outcome.events.count
+                // Gap processing: lex opaque content between the current offset
+                // and the event position exactly like the original loop.
+                var pendingTrivia: [TriviaPiece] = []
+                while offset < event.start {
+                    let trivia = consumeTrivia()
+                    if offset >= event.start {
+                        pendingTrivia = trivia
+                        break
+                    }
+                    let scanned = scanNextTokens(leadingTrivia: trivia)
+                    if scanned.isEmpty {
+                        diagnostics.error(
+                            "KSWIFTK-LEX-0001",
+                            "Invalid character in template expression.",
+                            range: makeRange(start: offset, end: min(offset + 1, byteCount()))
+                        )
+                        offset += 1
+                        continue
+                    }
+                    tokens.append(contentsOf: scanned)
+                }
+                guard offset == event.start else { return nil }
+
+                switch event.type {
+                case 1:
+                    tokens.append(Token(kind: .symbol(.lBrace), range: makeRange(start: event.start, end: event.end), leadingTrivia: pendingTrivia))
+                    offset = event.end
+                case 2:
+                    tokens.append(Token(kind: .symbol(.rBrace), range: makeRange(start: event.start, end: event.end), leadingTrivia: pendingTrivia))
+                    offset = event.end
+                case 3:
+                    guard isLast, outcome.terminal else { return nil }
+                    offset = event.end
+                    completed = (tokens, makeRange(start: event.start, end: event.end))
+                case 4:
+                    guard isLast, outcome.terminal else { return nil }
+                    diagnostics.error(
+                        "KSWIFTK-LEX-0002",
+                        "Unterminated template expression.",
+                        range: SourceRange(
+                            start: SourceLocation(file: file, offset: expressionStart),
+                            end: SourceLocation(file: file, offset: byteCount())
+                        )
+                    )
+                    completed = (tokens, SourceRange(
+                        start: SourceLocation(file: file, offset: expressionStart),
+                        end: SourceLocation(file: file, offset: byteCount())
+                    ))
+                case 5, 6:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    if event.type == 6 {
+                        tokens.append(contentsOf: scanRawString(leadingTrivia: pendingTrivia, start: event.start))
+                    } else {
+                        tokens.append(contentsOf: scanString(leadingTrivia: pendingTrivia, start: event.start))
+                    }
+                    resume = true
+                case 7:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    tokens.append(scanCharLiteral(leadingTrivia: pendingTrivia, start: event.start))
+                    resume = true
+                case 8:
+                    guard isLast, !outcome.terminal else { return nil }
+                    offset = event.start
+                    let templateRange = makeRange(start: event.start, end: event.end)
+                    offset = event.end
+                    var nestedTokens: [Token] = []
+                    nestedTokens.append(Token(kind: .templateExprStart, range: templateRange, leadingTrivia: pendingTrivia))
+                    let nested = scanTemplateExpression()
+                    nestedTokens.append(contentsOf: nested.tokens)
+                    nestedTokens.append(Token(kind: .templateExprEnd, range: nested.closeRange, leadingTrivia: []))
+                    tokens.append(contentsOf: nestedTokens)
+                    resume = true
+                default:
+                    return nil
+                }
+                if completed != nil || resume { break }
+            }
+
+            if let completed {
+                return completed
+            }
+            guard resume else { return nil }
+            scanPos = offset
+            depth = outcome.depthAtStop
+        }
+    }
+
     func scanTemplateExpression() -> (tokens: [Token], closeRange: SourceRange) {
         let expressionStart = offset
         guard templateExpressionNestingDepth < Self.maximumTemplateExpressionNestingDepth else {
@@ -160,6 +405,10 @@ extension KotlinLexer {
 
         templateExpressionNestingDepth += 1
         defer { templateExpressionNestingDepth -= 1 }
+
+        if let lean = leanScanTemplateExpression(expressionStart: expressionStart) {
+            return lean
+        }
 
         var depth = 1
         var tokens: [Token] = []

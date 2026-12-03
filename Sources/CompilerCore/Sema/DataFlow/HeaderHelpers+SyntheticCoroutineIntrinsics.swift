@@ -135,7 +135,7 @@ extension DataFlowSemaPhase {
                 args: [],
                 nullability: .nullable
             )))
-            registerSyntheticPlatformExceptionConstructor(
+            registerSyntheticConstructor(
                 ownerSymbol: cancellationSymbol,
                 ownerType: cancellationType,
                 parameters: [("cause", nullableThrowableType)],

@@ -156,7 +156,7 @@ public fun <@kotlin.internal.OnlyInputTypes T> List<T>.lastIndexOf(element: T): 
 
 public operator fun <@kotlin.internal.OnlyInputTypes T> List<T>.contains(element: T): Boolean = indexOf(element) >= 0
 
-public fun <T> List<T>.containsAll(elements: Collection<T>): Boolean {
+public fun <@kotlin.internal.OnlyInputTypes T> List<T>.containsAll(elements: Collection<T>): Boolean {
     for (element in elements) {
         if (!contains(element)) return false
     }

@@ -233,31 +233,17 @@ public struct FunctionSignature: Hashable, Sendable, Codable {
     }
 
     func replacingReturnType(_ returnType: TypeID) -> FunctionSignature {
-        FunctionSignature(
-            receiverType: receiverType,
-            contextReceiverTypes: contextReceiverTypes,
-            contextParameterSymbols: contextParameterSymbols,
-            contextParameterTypes: contextParameterTypes,
-            parameterTypes: parameterTypes,
-            returnType: returnType,
-            isSuspend: isSuspend,
-            canThrow: canThrow,
-            valueParameterSymbols: valueParameterSymbols,
-            valueParameterUnsafeVarianceTypeParameterSymbols: valueParameterUnsafeVarianceTypeParameterSymbols,
-            valueParameterHasDefaultValues: valueParameterHasDefaultValues,
-            valueParameterIsVararg: valueParameterIsVararg,
-            valueParameterAllowsNonLocalReturn: valueParameterAllowsNonLocalReturn,
-            hasExplicitInlineParameterMetadata: hasExplicitInlineParameterMetadata,
-            hasStableParameterNames: hasStableParameterNames,
-            typeParameterSymbols: typeParameterSymbols,
-            reifiedTypeParameterIndices: reifiedTypeParameterIndices,
-            typeParameterUpperBounds: typeParameterUpperBounds,
-            typeParameterUpperBoundsList: typeParameterUpperBoundsList,
-            classTypeParameterCount: classTypeParameterCount
-        )
+        copy(receiverType: receiverType, returnType: returnType)
     }
 
     func replacingReceiverType(_ receiverType: TypeID?) -> FunctionSignature {
+        copy(receiverType: receiverType, returnType: self.returnType)
+    }
+
+    private func copy(
+        receiverType: TypeID?,
+        returnType: TypeID
+    ) -> FunctionSignature {
         FunctionSignature(
             receiverType: receiverType,
             contextReceiverTypes: contextReceiverTypes,

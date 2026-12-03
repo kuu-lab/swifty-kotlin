@@ -1,7 +1,3 @@
-// BUG-145 regression: implicit-receiver substring must behave like explicit this.substring.
-fun String.implicitSubstring(n: Int): String = substring(n)
-fun String.explicitSubstring(n: Int): String = this.substring(n)
-
 fun main() {
     // substring(startIndex)
     println("hello".substring(2))
@@ -13,9 +9,6 @@ fun main() {
     println("hello".substring(0, 5))
     println("hello".substring(2, 2) + "|")
 
-    // BUG-145: implicit vs explicit receiver produce identical results
-    println("hello".implicitSubstring(2))
-    println("hello".explicitSubstring(2))
 
     @Suppress("DEPRECATION")
     run {

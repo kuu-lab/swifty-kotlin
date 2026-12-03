@@ -150,7 +150,7 @@ extension DataFlowSemaPhase {
             // parameters, and `Files.kt`'s `resolveSibling`/`normalize` (KSP-483)
             // build new `File` values from a path. Without a constructor, none
             // of that source-backed surface could ever be exercised.
-            registerFileConstructor(
+            registerSyntheticConstructor(
                 ownerSymbol: fileSymbol,
                 ownerType: fileType,
                 parameters: [("path", types.stringType)],
@@ -158,7 +158,7 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            registerFileConstructor(
+            registerSyntheticConstructor(
                 ownerSymbol: fileSymbol,
                 ownerType: fileType,
                 parameters: [("parent", types.stringType), ("child", types.stringType)],
@@ -580,7 +580,7 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         let nullableInputStreamType = types.makeNullable(inputStreamType)
 
-        registerFileConstructor(
+        registerSyntheticConstructor(
             ownerSymbol: sequenceInputStreamSymbol,
             ownerType: sequenceInputStreamType,
             parameters: [("first", inputStreamType), ("second", inputStreamType)],
@@ -591,7 +591,7 @@ extension DataFlowSemaPhase {
 
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
-            registerFileConstructor(
+            registerSyntheticConstructor(
                 ownerSymbol: byteArrayInputStreamSymbol,
                 ownerType: byteArrayInputStreamType,
                 parameters: [("buffer", arrayType)],
@@ -610,9 +610,9 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(ownerType, for: owner)
             symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
             types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
-            registerFileConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
+            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
                 externalLinkName: "__kk_bytearray_output_stream_new_default", symbols: symbols, interner: interner)
-            registerFileConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
+            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
                 externalLinkName: "__kk_bytearray_output_stream_new", symbols: symbols, interner: interner)
             for (name, link, result) in [
                 ("toByteArray", "__kk_bytearray_output_stream_to_byte_array", arrayType),
@@ -669,7 +669,7 @@ extension DataFlowSemaPhase {
                 ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
                 parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
                 returnType: intType, symbols: symbols, interner: interner)
-            registerFileConstructor(
+            registerSyntheticConstructor(
                 ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
                 parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearray_inputStream",
                 symbols: symbols, interner: interner)
@@ -965,7 +965,6 @@ extension DataFlowSemaPhase {
             }
         }
 
-
     }
 
     func resolveListSymbol(
@@ -992,86 +991,11 @@ extension DataFlowSemaPhase {
         return symbols.lookupNominal(fqName: sequenceFQName)
     }
 
-    private func registerFileConstructor(
-        ownerSymbol: SymbolID,
-        ownerType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        externalLinkName: String,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
-            return
-        }
-        let initName = interner.intern("<init>")
-        let ctorFQName = ownerInfo.fqName + [initName]
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: ctorFQName, work: { [self] in
-            registerFileConstructor(
-                ownerSymbol: ownerSymbol,
-                ownerType: ownerType,
-                parameters: parameters,
-                externalLinkName: externalLinkName,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        let hasMatchingConstructor = symbols.lookupAll(fqName: ctorFQName).contains { symbolID in
-            guard let symbol = symbols.symbol(symbolID),
-                  symbol.kind == .constructor,
-                  let signature = symbols.functionSignature(for: symbolID)
-            else {
-                return false
-            }
-            return signature.parameterTypes == parameters.map(\.type)
-        }
-        guard !hasMatchingConstructor else {
-            return
-        }
-
-        let ctorSymbol = symbols.define(
-            kind: .constructor,
-            name: initName,
-            fqName: ctorFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(ownerSymbol, for: ctorSymbol)
-        symbols.setExternalLinkName(externalLinkName, for: ctorSymbol)
-
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: ctorFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(ctorSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: parameters.map(\.type),
-                returnType: ownerType,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
-                valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count)
-            ),
-            for: ctorSymbol
-        )
-    }
 
     func registerJVMFileMembers(symbols: SymbolTable, types: TypeSystem, interner: StringInterner) {
         let fileName = ["java", "io", "File"].map(interner.intern)
         guard let owner = symbols.lookupNominal(fqName: fileName), let fileType = symbols.propertyType(for: owner) else { return }
-        registerFileConstructor(
+        registerSyntheticConstructor(
             ownerSymbol: owner, ownerType: fileType,
             parameters: [("parent", types.makeNullable(fileType)), ("child", types.stringType)],
             externalLinkName: "java/io/File.<init>", symbols: symbols, interner: interner

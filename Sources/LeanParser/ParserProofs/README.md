@@ -68,6 +68,14 @@ a missing result when they need that feature. Keep Swift reference implementatio
 used for parity checks in the test target. Existing features
 stay in `Bridge.c` and `LeanParser.swift` until someone touches them.
 
+## Generated record bindings
+
+Boxing decisions use the shared word-buffer entry point. JVM constant-pool placement uses a generated scalar entry point. Both use the record types of the Lean operation as their schema.
+
+Declare the operation under `ParserProofs.Runtime`, import its module in `Scripts/lean_bindings/Describe.lean`, and register the function with `#describe word` or `#describe scalar`. The word ABI accepts records of unsigned words, word-sized natural numbers and booleans. The scalar ABI accepts fixed-width unsigned integer fields and packs the result into a single integer with a spare value for runtime failure. Both symbol lookup and dispatch distinguish schema revisions.
+
+Run `bash Scripts/build_lean.sh --generate-bindings` after a schema change and commit the generated Swift, C and Lean sources. A regular `bash Scripts/build_lean.sh` checks those files against the elaborated types before linking. To compare the migrated operations with a built pre-migration checkout, run `bash Scripts/experiments/typed_lean/run.sh /path/to/baseline`.
+
 ## Batch ABI for Sema, KIR, and code generation
 
 Use `LeanBatchCall` in Swift and `ParserProofs.Runtime.LeanBatch` in Lean.
