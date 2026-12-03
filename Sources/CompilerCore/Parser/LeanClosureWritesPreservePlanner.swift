@@ -27,8 +27,9 @@ public enum LeanClosureWritesPreservePlanner {
             if write.subtypeOk { bits += 16 }
             return bits
         }
-        if let raw = LeanParser.closureWritesPreserve(flags: flags) {
-            return raw == 1
+        if let result = LeanParser.runScan(ClosureWritesPreserveInput(words: [UInt64(writes.count)] + flags)),
+           result.valid != 0 {
+            return result.preserve != 0
         }
         return fallback(writes: writes)
     }

@@ -85,6 +85,16 @@ struct LexerTriviaLeanParityTests {
         ).lexAll()
         return (tokens, interner.snapshotValues(), diagnostics.diagnostics)
     }
+    @Test("Generated scan resolves directly through the typed dispatch")
+    func directGeneratedScan() {
+        let result = LeanParser.runScan(LexerTriviaInput(bytes: [0x20, 0x20, 0x61], start: 0))
+        #expect(result != nil)
+        #expect(result?.endOffset == 2)
+        #expect(result?.kind == 1)
+        let stop = LeanParser.runScan(LexerTriviaInput(bytes: [0x61], start: 1))
+        #expect(stop?.kind == 0)
+    }
+
 }
 
 private func referenceTrivia(_ source: Data, at start: Int) -> (kind: LeanParser.TriviaKind, end: Int)? {

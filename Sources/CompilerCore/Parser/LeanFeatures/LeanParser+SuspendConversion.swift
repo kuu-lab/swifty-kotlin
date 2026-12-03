@@ -1,16 +1,13 @@
 import Foundation
 
 extension LeanParser {
-    private typealias SuspendConversionDecide = @convention(c) (UInt64) -> UInt64
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let suspendConversionScalarBinding: SuspendConversionScalar? = {
+        SuspendConversionScalar(resolve: resolveFeatureSymbol)
+    }()
 
-    private static let suspendConversionDecideEntry = featureSymbol(
-        "kswiftk_lean_parser_suspend_conversion_decide", as: SuspendConversionDecide.self
-    )
-
-    static func suspendConversionDecision(flags: UInt64) -> UInt64? {
-        guard let decide = suspendConversionDecideEntry else { return nil }
-        let result = decide(flags)
-        guard result != UInt64.max else { return nil }
-        return result
+    static func suspendConversionDecision(targetIsSuspendFunction: UInt8, kind: UInt8, isSuspend: UInt8, nonNull: UInt8) -> UInt8? {
+        suspendConversionScalarBinding?.call(SuspendConversionInput(targetIsSuspendFunction: targetIsSuspendFunction, kind: kind, isSuspend: isSuspend, nonNull: nonNull))?.tag
     }
 }

@@ -36,6 +36,10 @@ public extension CompilerDriver {
             interner: KklibSemaSession.makeInterner(options: options) ?? StringInterner()
         )
 
+        if !inMemorySources.isEmpty, !loadBundledLeanRuntime() {
+            LeanParser.reportUnavailable(context.diagnostics, at: nil)
+            return FrontendResult(context: context, diagnostics: context.diagnostics.diagnostics)
+        }
         for (path, data) in inMemorySources {
             _ = context.sourceManager.addFile(path: path, contents: data)
         }

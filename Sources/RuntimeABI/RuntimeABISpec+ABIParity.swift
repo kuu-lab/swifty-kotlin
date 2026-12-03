@@ -1,43 +1,7 @@
 private let abiParity = RuntimeABISectionBuilder("ABIParity")
 
 public extension RuntimeABISpec {
-    static let intToIntSpec: RuntimeABIFunctionSpec = abiParity.th("kk_int_to_int", "value")
-
-    static let callableRefCall0Spec: RuntimeABIFunctionSpec = abiParity.th("kk_callable_ref_call_0", "tagged outThrown")
-
-    static let callableRefCall1Spec: RuntimeABIFunctionSpec = abiParity.th("kk_callable_ref_call_1", "tagged arg outThrown")
-
-    static let callableRefCall2Spec: RuntimeABIFunctionSpec = abiParity.th("kk_callable_ref_call_2", "tagged arg1 arg2 outThrown")
-
-    static let callableRefCall3Spec: RuntimeABIFunctionSpec = abiParity.th("kk_callable_ref_call_3", "tagged arg1 arg2 arg3 outThrown")
-
-    static let channelSendSuspendingSpec: RuntimeABIFunctionSpec = abiParity.th("kk_channel_send_suspending", "handle value continuation")
-
-    static let flowCatchSpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_catch", "flowHandle handlerFnPtr arg2")
-
-    static let flowOnCompletionSpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_on_completion", "flowHandle handlerFnPtr arg2")
-
-    static let flowOnErrorResumeSpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_on_error_resume", "flowHandle fallbackFlowHandle arg2")
-
-    static let flowOnErrorReturnSpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_on_error_return", "flowHandle fallbackValue arg2")
-
-    static let flowRetrySpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_retry", "flowHandle retries arg2")
-
-    static let flowRetryWhenSpec: RuntimeABIFunctionSpec = abiParity.th("kk_flow_retry_when", "flowHandle predicateFnPtr arg2")
-
     static let iteratorNextSpec: RuntimeABIFunctionSpec = abiParity.th("kk_iterator_next", "iterRaw outThrown")
-
-    static let mathESpec: RuntimeABIFunctionSpec = abiParity.th("kk_math_e")
-
-    static let mathPiSpec: RuntimeABIFunctionSpec = abiParity.th("kk_math_pi")
-
-    static let memScopeAllocSpec: RuntimeABIFunctionSpec = abiParity.th("kk_mem_scope_alloc", "scopeHandle byteCount")
-
-    static let memScopeEnterSpec: RuntimeABIFunctionSpec = abiParity.th("kk_mem_scope_enter")
-
-    static let memScopeExitSpec: RuntimeABIFunctionSpec = abiParity.th("kk_mem_scope_exit", "handle")
-
-    static let nativeAllocBytesSpec: RuntimeABIFunctionSpec = abiParity.th("kk_native_alloc_bytes", "byteCount")
 
     static let abiParityFunctions: [RuntimeABIFunctionSpec] = [
         abiParity.nt("__kk_class_toString", "classRaw"),
@@ -58,7 +22,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_function_set_enclosing_class", "value enclosingClassNameRaw", ret: .void),
         abiParity.th("kk_future_getState", "futureRaw"),
         abiParity.th("kk_future_invoke", "fnPtr closureRaw valueRaw outThrown"),
-        intToIntSpec,
         abiParity.th("component1", "pairRaw"),
         abiParity.th("component2", "pairRaw"),
         abiParity.th("kk_atomic_ref_array_compareAndExchangeAt", "receiver index expect update"),
@@ -66,10 +29,6 @@ public extension RuntimeABISpec {
         abiParity.th("kk_atomic_ref_array_new", "size"),
         abiParity.th("kk_atomic_ref_array_size", "receiver"),
         abiParity.th("kk_atomic_ref_array_storeAt", "receiver index value"),
-        callableRefCall0Spec,
-        callableRefCall1Spec,
-        callableRefCall2Spec,
-        callableRefCall3Spec,
         abiParity.nt("kk_channel_is_closed_for_receive", "handle"),
         abiParity.nt("kk_channel_is_closed_for_send", "handle"),
         abiParity.nt("kk_channel_iterator", "handle"),
@@ -81,7 +40,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_channel_cancel_with_cause", "handle cause"),
         abiParity.nt("__kk_channel_result_cause", "boxRaw"),
         abiParity.nt("__kk_channel_result_create", "status value cause"),
-        channelSendSuspendingSpec,
         abiParity.th("kk_char_isISOControl", "value"),
         abiParity.th("kk_char_isTitleCase", "value"),
 
@@ -171,12 +129,6 @@ public extension RuntimeABISpec {
         abiParity.nt("kk_native_null_ptr"),
         abiParity.nt("kk_cinterop_sizeof", "typeToken"),
         abiParity.nt("kk_cinterop_alignof", "typeToken"),
-        flowCatchSpec,
-        flowOnCompletionSpec,
-        flowOnErrorResumeSpec,
-        flowOnErrorReturnSpec,
-        flowRetrySpec,
-        flowRetryWhenSpec,
         abiParity.th("kk_freeze_object", "objectRaw"),
         abiParity.th("kk_future_complete", "futureHandle valueRaw"),
         abiParity.th("kk_future_consume", "futureHandle"),
@@ -208,12 +160,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_match_result_next", "matchRaw"),
         abiParity.th("__kk_match_result_destructured", "matchRaw"),
         abiParity.th("__kk_match_result_destructured_match", "destructuredRaw"),
-        mathESpec,
-        mathPiSpec,
-        memScopeAllocSpec,
-        memScopeEnterSpec,
-        memScopeExitSpec,
-        nativeAllocBytesSpec,
         abiParity.th("kk_pin_object", "objectRaw"),
         abiParity.th("kk_pinned_get", "pinnedHandle"),
         abiParity.nt("__kk_range_average", "rangeRaw"),
@@ -244,7 +190,6 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_string_toShort_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         abiParity.th("__kk_string_toShort", "strRaw outThrown"),
         abiParity.th("kk_suspend_coroutine", "fnPtr closureRaw continuation outThrown"),
-        abiParity.th("kk_transfer_object", "objectRaw modeRaw"),
         abiParity.th("__kk_uint_range_drop", "rangeRaw n outThrown"),
         abiParity.th("__kk_uint_range_take", "rangeRaw n outThrown"),
         abiParity.th("__kk_ulong_range_drop", "rangeRaw n outThrown"),
