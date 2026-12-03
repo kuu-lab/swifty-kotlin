@@ -116,6 +116,12 @@ public enum CodeActionFeature {
             return nil
         }
 
+        if let leanRange = leanOverrideInsertion(
+            tokens: tokens, diagnosticRange: diagnosticRange
+        ) {
+            return leanRange
+        }
+
         for token in tokens where token.range.start.file == diagnosticRange.start.file {
             guard diagnosticRange.contains(token.range) else { continue }
             switch token.kind {
@@ -128,6 +134,70 @@ public enum CodeActionFeature {
         return nil
     }
 
+    private static func classifyLSPEditToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .keyword(.fun): return 1
+        case .keyword(.val): return 2
+        case .keyword(.var): return 3
+        case .keyword(.const): return 4
+        default: return 0
+        }
+    }
+
+    private static func buildLSPEditInput(
+        tokens: [Token],
+        diagnosticRange: SourceRange,
+        analysis: Analyzer.Analysis
+    ) -> [UInt64] {
+        var input: [UInt64] = [UInt64(tokens.count)]
+        input.reserveCapacity(1 + 4 * tokens.count)
+        for index in tokens.indices {
+            let token = tokens[index]
+            let fileMatch: UInt64 = token.range.start.file == diagnosticRange.start.file ? 1 : 0
+            let inRange: UInt64 = diagnosticRange.contains(token.range) ? 1 : 0
+            var gapWS: UInt64 = 0
+            let nextIndex = index + 1
+            if nextIndex < tokens.count {
+                let gap = SourceRange(start: token.range.end, end: tokens[nextIndex].range.start)
+                let gapText = analysis.context.sourceManager.slice(gap)
+                if gapText.unicodeScalars.allSatisfy(Self.isHorizontalWhitespace) {
+                    gapWS = 1
+                }
+            }
+            input.append(classifyLSPEditToken(token.kind))
+            input.append(fileMatch + 2 * inRange + 4 * gapWS)
+            input.append(UInt64(token.range.start.offset))
+            input.append(UInt64(token.range.end.offset))
+        }
+        return input
+    }
+
+    /// Lean-driven scan for the override insertion point: the first in-file,
+    /// in-range fun/val/var token start, matching the fallback loop.
+    private static func leanOverrideInsertion(
+        tokens: [Token],
+        diagnosticRange: SourceRange
+    ) -> SourceRange?? {
+        // The gap oracle is irrelevant for override insertion; flags reuse
+        // the same packing with gapWS zeroed by a trivially-empty analysis.
+        var input: [UInt64] = [UInt64(tokens.count)]
+        input.reserveCapacity(1 + 4 * tokens.count)
+        for token in tokens {
+            let fileMatch: UInt64 = token.range.start.file == diagnosticRange.start.file ? 1 : 0
+            let inRange: UInt64 = diagnosticRange.contains(token.range) ? 1 : 0
+            input.append(classifyLSPEditToken(token.kind))
+            input.append(fileMatch + 2 * inRange)
+            input.append(UInt64(token.range.start.offset))
+            input.append(UInt64(token.range.end.offset))
+        }
+        guard let outcome = LeanLSPEditRange.overrideInsertion(input) else { return nil }
+        guard let position = outcome else {
+            return .some(nil)
+        }
+        let location = SourceLocation(file: diagnosticRange.start.file, offset: Int(position))
+        return .some(SourceRange(start: location, end: location))
+    }
+
     private static func constModifierRemovalRange(
         for diagnostic: Diagnostic,
         analysis: Analyzer.Analysis
@@ -136,6 +206,12 @@ public enum CodeActionFeature {
               let tokens = tokens(for: diagnosticRange.start.file, in: analysis)
         else {
             return nil
+        }
+
+        if let leanRange = leanConstRemoval(
+            tokens: tokens, diagnosticRange: diagnosticRange, analysis: analysis
+        ) {
+            return leanRange
         }
 
         for index in tokens.indices {
@@ -161,6 +237,29 @@ public enum CodeActionFeature {
             return SourceRange(start: token.range.start, end: end)
         }
         return nil
+    }
+
+    /// Lean-driven scan for the const removal range. The scan picks the
+    /// first in-file, in-range `const` whose successor is an in-file `var`;
+    /// the gap whitespace oracle (precomputed per token pair) decides the
+    /// removal end.
+    private static func leanConstRemoval(
+        tokens: [Token],
+        diagnosticRange: SourceRange,
+        analysis: Analyzer.Analysis
+    ) -> SourceRange?? {
+        let input = buildLSPEditInput(
+            tokens: tokens, diagnosticRange: diagnosticRange, analysis: analysis
+        )
+        guard let outcome = LeanLSPEditRange.constRemoval(input) else { return nil }
+        guard let (start, end) = outcome else {
+            return .some(nil)
+        }
+        let file = diagnosticRange.start.file
+        return .some(SourceRange(
+            start: SourceLocation(file: file, offset: Int(start)),
+            end: SourceLocation(file: file, offset: Int(end))
+        ))
     }
 
     private static func tokens(for fileID: FileID, in analysis: Analyzer.Analysis) -> [Token]? {
