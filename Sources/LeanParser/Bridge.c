@@ -63,7 +63,6 @@ static uint64_t unpack_scan_result(lean_object *result);
 extern lean_object *kswiftk_lean_inline_budget_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_GCFrameExitPlanFFI(uint8_t builtin, lean_object *world);
 
 extern lean_object *kswiftk_lean_gc_root_frame_plan_compute(size_t context, size_t parameter_count,
                                                             size_t expression_count, lean_object *world);
@@ -126,7 +125,6 @@ typedef struct {
     int invalid;
 } stackmap_frames_io;
 
-extern lean_object *initialize_ParserProofs_Runtime_CoroutineReachabilityFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
                                                        lean_object *world);
@@ -145,7 +143,6 @@ extern lean_object *initialize_ParserProofs_Runtime_SuspendArgumentReshapeFFI(ui
 extern lean_object *initialize_ParserProofs_Runtime_VerificationTypeTagFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ValueClassCarrierFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_DefaultMaskLayoutFFI(uint8_t builtin, lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_GCRootClearanceFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_AdaptedReferenceRoutingFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
@@ -369,9 +366,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *reachability_result = initialize_ParserProofs_Runtime_CoroutineReachabilityFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(reachability_result);
-    lean_dec_ref(reachability_result);
 
     if (!ok) {
         return 0;
