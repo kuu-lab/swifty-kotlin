@@ -501,12 +501,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *closure_capture_result = initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(closure_capture_result);
-    lean_dec_ref(closure_capture_result);
-    if (!ok) {
-        return 0;
-    }
     lean_object *finally_cleanup_result = initialize_ParserProofs_Runtime_FinallyCleanupPlanFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(finally_cleanup_result);
     lean_dec_ref(finally_cleanup_result);
@@ -1236,6 +1230,13 @@ static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_
 uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
                                            size_t capacity, kswiftk_lean_word_plan_compute compute) {
     return run_word_plan(input, input_count, output, capacity, compute);
+}
+
+extern lean_object *kswiftk_typed_compute(size_t, uint64_t, lean_object *);
+
+uint64_t kswiftk_typed_word_batch(const uint64_t *input, size_t input_count,
+                                  uint64_t *output, size_t capacity) {
+    return run_word_plan(input, input_count, output, capacity, kswiftk_typed_compute);
 }
 
 uint64_t kswiftk_lean_parser_control_flow_blocks(const uint64_t *input, size_t input_count,

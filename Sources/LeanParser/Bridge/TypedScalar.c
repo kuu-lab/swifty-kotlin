@@ -29,3 +29,8 @@ uint16_t kswiftk_scalar_7afc8381eecaab44(uint8_t nullabilityOk, uint8_t sameSymb
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_7afc8381eecaab44_compute(nullabilityOk, sameSymbol, reachable);
 }
+extern uint16_t kswiftk_scalar_0d76e5d8c4e6e7a9_compute(uint8_t lateinitForm, uint8_t scopeFunction, uint8_t noArgs, uint8_t constCallee, uint8_t receiverNonNullable);
+uint16_t kswiftk_scalar_0d76e5d8c4e6e7a9(uint8_t lateinitForm, uint8_t scopeFunction, uint8_t noArgs, uint8_t constCallee, uint8_t receiverNonNullable) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_0d76e5d8c4e6e7a9_compute(lateinitForm, scopeFunction, noArgs, constCallee, receiverNonNullable);
+}

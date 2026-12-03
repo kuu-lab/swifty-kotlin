@@ -47,6 +47,35 @@ struct NominalAlignmentInput: Equatable {
 struct NominalAlignmentResult: Equatable {
     let tag: UInt8
 }
+struct SafeMemberCallInput: Equatable {
+    let lateinitForm: UInt8
+    let scopeFunction: UInt8
+    let noArgs: UInt8
+    let constCallee: UInt8
+    let receiverNonNullable: UInt8
+}
+struct SafeMemberCallResult: Equatable {
+    let tag: UInt8
+}
+struct ClosureCapturePlanInput: Equatable {
+    let captureCount: UInt16
+    let captureIndex: UInt16
+}
+struct ClosureCapturePlanResult: Equatable {
+    let encoded: UInt64
+}
+extension ClosureCapturePlanInput: LeanWordRequest {
+    static let key: UInt64 = 9763072383163148525
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.captureCount)
+        words[start + 1] = UInt64(self.captureIndex)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureCapturePlanResult {
+        ClosureCapturePlanResult(encoded: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -125,6 +154,19 @@ struct NominalAlignmentScalar: Sendable {
         return NominalAlignmentResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SafeMemberCallScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0d76e5d8c4e6e7a9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SafeMemberCallInput) -> SafeMemberCallResult? {
+        let raw = entry(row.lateinitForm, row.scopeFunction, row.noArgs, row.constCallee, row.receiverNonNullable)
+        guard raw != .max else { return nil }
+        return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -133,6 +175,7 @@ struct LeanScalarBindings: Sendable {
     let nullabilitySubtype: NullabilitySubtypeScalar
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
+    let safeMemberCall: SafeMemberCallScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -146,5 +189,7 @@ struct LeanScalarBindings: Sendable {
         self.projectionSubtype = projectionSubtype
         guard let nominalAlignment = NominalAlignmentScalar(resolve: resolve) else { return nil }
         self.nominalAlignment = nominalAlignment
+        guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
+        self.safeMemberCall = safeMemberCall
     }
 }

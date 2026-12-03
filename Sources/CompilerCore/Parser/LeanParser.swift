@@ -133,7 +133,6 @@ enum LeanParser {
     typealias PhysicalRepr = @convention(c) (UInt64) -> UInt64
     typealias PhysicalFieldIndex = @convention(c) (UInt64) -> UInt64
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ClosureCaptureDecision = @convention(c) (UInt64) -> UInt64
     typealias CoroutineResumeDecision = @convention(c) (UInt64) -> UInt64
     typealias NullAssertDecision = @convention(c) (UInt64) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
@@ -244,7 +243,6 @@ enum LeanParser {
         let physicalRepr: PhysicalRepr
         let physicalFieldIndex: PhysicalFieldIndex
         let gcFrameExit: GCFrameExit
-        let closureCaptureDecision: ClosureCaptureDecision
         let coroutineResumeDecision: CoroutineResumeDecision
         let nullAssertDecision: NullAssertDecision
         let projectionCompositionTable: ProjectionCompositionTable
@@ -611,7 +609,6 @@ enum LeanParser {
                   let physicalRepr = dlsym(handle, "kswiftk_lean_parser_physical_repr"),
                   let physicalFieldIndex = dlsym(handle, "kswiftk_lean_parser_physical_field_index"),
                   let gcFrameExit = dlsym(handle, "kswiftk_lean_parser_gcframe_exit"),
-                  let closureCaptureDecision = dlsym(handle, "kswiftk_lean_parser_closure_capture_decision"),
                   let coroutineResumeDecision = dlsym(handle, "kswiftk_lean_parser_coroutine_resume_decision"),
                   let nullAssertDecision = dlsym(handle, "kswiftk_lean_parser_nullassert_decision"),
                   let projectionCompositionTable = dlsym(handle, "kswiftk_lean_parser_projection_composition_table"),
@@ -699,7 +696,6 @@ enum LeanParser {
                 physicalRepr: unsafeBitCast(physicalRepr, to: PhysicalRepr.self),
                 physicalFieldIndex: unsafeBitCast(physicalFieldIndex, to: PhysicalFieldIndex.self),
                 gcFrameExit: unsafeBitCast(gcFrameExit, to: GCFrameExit.self),
-                closureCaptureDecision: unsafeBitCast(closureCaptureDecision, to: ClosureCaptureDecision.self),
                 coroutineResumeDecision: unsafeBitCast(coroutineResumeDecision, to: CoroutineResumeDecision.self),
                 nullAssertDecision: unsafeBitCast(nullAssertDecision, to: NullAssertDecision.self),
                 projectionCompositionTable: unsafeBitCast(projectionCompositionTable, to: ProjectionCompositionTable.self),
@@ -1600,12 +1596,6 @@ enum LeanParser {
     static func coroutineResumeDecision(flags: UInt64) -> UInt64? {
         guard let bindings else { return nil }
         return bindings.coroutineResumeDecision(flags)
-    }
-
-
-    static func closureCaptureDecision(flags: UInt64) -> UInt64? {
-        guard let bindings else { return nil }
-        return bindings.closureCaptureDecision(flags)
     }
 
 

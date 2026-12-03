@@ -59,4 +59,26 @@ struct SafeMemberCallPlannerTests {
             isConstCallee: true, receiverNonNullable: false
         ) == .defaultDispatch)
     }
+    @Test("Missing generated binding disables only this feature")
+    func missingSymbolResolution() {
+        var resolutions = 0
+        let scalar = SafeMemberCallScalar { _ in
+            resolutions += 1
+            return nil
+        }
+        #expect(scalar == nil)
+        #expect(resolutions == 1)
+        #expect(SafeMemberCallScalar(resolve: LeanParser.resolveFeatureSymbol) != nil)
+    }
+
+    @Test("Generated scalar binding resolves directly")
+    func directGeneratedBinding() {
+        let scalar = SafeMemberCallScalar(resolve: LeanParser.resolveFeatureSymbol)
+        #expect(scalar != nil)
+        let input = SafeMemberCallInput(lateinitForm: 1, scopeFunction: 0, noArgs: 0, constCallee: 0, receiverNonNullable: 0)
+        #expect(scalar?.call(input)?.tag == 0)
+        let fallbackInput = SafeMemberCallInput(lateinitForm: 0, scopeFunction: 0, noArgs: 0, constCallee: 0, receiverNonNullable: 0)
+        #expect(scalar?.call(fallbackInput)?.tag == 3)
+    }
+
 }
