@@ -328,6 +328,36 @@ extension BuildASTPhase {
             return call
         }
 
+        private func prefixUnaryTokenWord(_ token: Token?) -> UInt64 {
+            guard let token else { return 0 }
+            var word: UInt64 = 0
+            func set(_ bit: Int) { word |= UInt64(1) << UInt64(bit) }
+            switch token.kind {
+            case .symbol(.at): set(0)
+            case .symbol(.bangBang): set(1)
+            case .symbol(.bang): set(2)
+            case .symbol(.minus): set(3)
+            case .symbol(.plus): set(4)
+            case .symbol(.plusPlus): set(5)
+            case .symbol(.minusMinus): set(6)
+            case .keyword(.is): set(7)
+            case .keyword(.in): set(8)
+            case let .intLiteral(text):
+                if case .intMinOperand(true) = LeanParser.decodeIntegerLiteral(text, as: .intMinOperand) {
+                    set(9)
+                }
+            default:
+                break
+            }
+            return word
+        }
+
+        private func leanPrefixUnaryAction(current token: Token) -> UInt64? {
+            let input = [UInt64(2), prefixUnaryTokenWord(token), prefixUnaryTokenWord(peek(1))]
+            guard let action = LeanParser.prefixUnaryDispatch(input), action <= 7 else { return nil }
+            return action
+        }
+
         func parsePrefixUnary(implicitLambdaLabel: InternedString? = nil) -> ExprID? {
             defer { leaveRecursion() }
             guard enterRecursion() else { return nil }
@@ -339,6 +369,53 @@ extension BuildASTPhase {
             {
                 return lambda
             }
+            if let action = leanPrefixUnaryAction(current: token) {
+                switch action {
+                case 1:
+                    return parseAnnotatedExpression { self.parsePrefixUnary() }
+                case 2:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let secondBangStart = SourceLocation(file: token.range.start.file, offset: token.range.start.offset + 1)
+                    let secondBangRange = SourceRange(start: secondBangStart, end: token.range.end)
+                    let innerRange = mergeRanges(secondBangRange, astArena.exprRange(operand), fallback: secondBangRange)
+                    let inner = astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: innerRange))
+                    let firstBangRange = SourceRange(start: token.range.start, end: secondBangStart)
+                    let range = mergeRanges(firstBangRange, astArena.exprRange(inner), fallback: firstBangRange)
+                    return astArena.appendExpr(.unaryExpr(op: .not, operand: inner, range: range))
+                case 3:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: range))
+                case 4:
+                    guard let next = peek(1) else { return nil }
+                    _ = consume()
+                    _ = consume()
+                    let range = mergeRanges(token.range, next.range, fallback: token.range)
+                    return astArena.appendExpr(.intLiteral(Int64(Int32.min), range))
+                case 5:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .unaryMinus, operand: operand, range: range))
+                case 6:
+                    _ = consume()
+                    guard let operand = parsePrefixUnary() else { return nil }
+                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
+                    return astArena.appendExpr(.unaryExpr(op: .unaryPlus, operand: operand, range: range))
+                case 7:
+                    if let prefixMutation = tryParsePrefixIncrementDecrement() {
+                        return prefixMutation
+                    }
+                    return parsePostfixOrPrimary()
+                case 0:
+                    return parsePostfixOrPrimary()
+                default:
+                    break
+                }
+            }
+
             switch token.kind {
             case .symbol(.at):
                 return parseAnnotatedExpression { self.parsePrefixUnary() }
@@ -533,30 +610,7 @@ extension BuildASTPhase {
         }
 
         func canStartExpression(_ token: Token) -> Bool {
-            switch token.kind {
-            case .identifier, .backtickedIdentifier,
-                 .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral, .charLiteral,
-                 .keyword(.true), .keyword(.false), .keyword(.null),
-                 .keyword(.if), .keyword(.when), .keyword(.try), .keyword(.throw), .keyword(.return),
-                 .keyword(.for), .keyword(.while), .keyword(.do),
-                 .keyword(.super), .keyword(.this), .keyword(.object),
-                 .symbol(.lParen), .symbol(.lBrace), .symbol(.lBracket),
-                 .symbol(.minus), .symbol(.plus), .symbol(.bang),
-                 .symbol(.doubleColon),
-                 .stringQuote, .rawStringQuote,
-                 .multiDollarStringQuote, .multiDollarRawStringQuote,
-                 .softKeyword:
-                true
-            case let .keyword(keyword):
-                // Declaration-modifier keywords (`value`, `data`, `open`, `const`, ...) are
-                // contextual: outside of a modifier-list position they are ordinary
-                // identifiers (e.g. a local variable named `value`). Without this, an infix
-                // call whose RHS starts with one of these names (e.g. `0 or value`) would
-                // fail this lookahead and silently truncate to just the LHS.
-                KotlinParser.isDeclarationModifierKeyword(keyword)
-            default:
-                false
-            }
+            LeanParser.canStartExpression(token, diagnostics: diagnostics)
         }
 
         @discardableResult

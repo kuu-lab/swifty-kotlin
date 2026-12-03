@@ -2,7 +2,6 @@
 """Pinned Linux/x64 atomicfu Native oracle; never tests candidate behavior."""
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -10,12 +9,15 @@ import platform
 import posixpath
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tarfile
 import urllib.request
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.scriptkit import run_process, sha256_file as sha256  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent
 EXIT_CODES = {"PASS": 0, "DIFFERENCE": 1, "ERROR": 2, "UNSUPPORTED": 77, "TIMEOUT": 124}
@@ -26,14 +28,6 @@ class ReferenceFailure(Exception):
         super().__init__(message)
         self.status = status
         self.execution = execution
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def verify_file(path, artifact):
@@ -97,24 +91,20 @@ def manifest(path):
 def execute(command, output, name, timeout, env=None):
     stdout_path = output / (name + ".stdout")
     stderr_path = output / (name + ".stderr")
-    result = {"command": command, "exit_code": None,
+    proc = run_process(
+        command, timeout=timeout, env=env,
+        stdout_path=stdout_path, stderr_path=stderr_path,
+        term_grace_seconds=0,
+    )
+    if "spawnError" in proc:
+        raise OSError(proc["spawnError"])
+    result = {"command": command, "exit_code": proc["returnCode"],
               "stdout": stdout_path.name, "stderr": stderr_path.name}
-    with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
-        process = subprocess.Popen(command, stdout=stdout, stderr=stderr, env=env, start_new_session=True)
-        try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
-            result["exit_code"] = process.returncode
-            result["timeout_seconds"] = timeout
-            raise ReferenceFailure("TIMEOUT", name + " exceeded " + str(timeout) + " seconds", result)
-    result["exit_code"] = process.returncode
-    if process.returncode != 0:
-        raise ReferenceFailure("ERROR", name + " exited " + str(process.returncode) + "; see " + stderr_path.name, result)
+    if proc["timedOut"]:
+        result["timeout_seconds"] = timeout
+        raise ReferenceFailure("TIMEOUT", name + " exceeded " + str(timeout) + " seconds", result)
+    if proc["exitCode"] != 0:
+        raise ReferenceFailure("ERROR", name + " exited " + str(proc["exitCode"]) + "; see " + stderr_path.name, result)
     return result
 
 

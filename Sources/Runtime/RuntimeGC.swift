@@ -885,7 +885,6 @@ private final class RuntimeGCTuningState: @unchecked Sendable {
 
 private let runtimeGCTuningState = RuntimeGCTuningState()
 
-@_cdecl("kk_alloc")
 public func kk_alloc(_ size: UInt32, _ typeInfo: UnsafeRawPointer) -> UnsafeMutableRawPointer {
     let headerSize = MemoryLayout<KKObjHeader>.stride
     let alignment = max(MemoryLayout<KKObjHeader>.alignment, MemoryLayout<UInt64>.alignment)
@@ -1166,8 +1165,7 @@ public func kk_gc_store_thread_local_global(_ slot: UnsafeMutablePointer<Int>?, 
     return 0
 }
 
-// DEAD-CDECL-TEST-HOOK: GC-FRAME - Runtime tests register synthetic stack maps.
-@_cdecl("kk_register_frame_map")
+// RUNTIME-TEST-HOOK: GC-FRAME - Runtime tests register synthetic stack maps.
 public func kk_register_frame_map(_ functionID: UInt32, _ mapPtr: UnsafeRawPointer?) {
     runtimeStorage.withGCLock { state in
         guard let mapPtr else {
@@ -1185,8 +1183,7 @@ public func kk_register_frame_map(_ functionID: UInt32, _ mapPtr: UnsafeRawPoint
     }
 }
 
-// DEAD-CDECL-TEST-HOOK: GC-FRAME - Runtime tests exercise frame registration and scanning.
-@_cdecl("kk_push_frame")
+// RUNTIME-TEST-HOOK: GC-FRAME - Runtime tests exercise frame registration and scanning.
 public func kk_push_frame(_ functionID: UInt32, _ frameBase: UnsafeMutableRawPointer?) {
     let threadID = runtimeGCCurrentThreadID()
     runtimeGCSafepoints.enterFrame()
@@ -1207,8 +1204,7 @@ public func kk_push_frame(_ functionID: UInt32, _ frameBase: UnsafeMutableRawPoi
 /// Serializes a frame-root write with root scanning during collection.
 /// The caller must keep the slot allocated until its frame is popped and keep
 /// the value rooted until this write completes. This is not a safepoint protocol.
-// DEAD-CDECL-TEST-HOOK: GC-FRAME - Runtime tests exercise synchronized root writes.
-@_cdecl("kk_store_frame_root")
+// RUNTIME-TEST-HOOK: GC-FRAME - Runtime tests exercise synchronized root writes.
 public func kk_store_frame_root(
     _ slot: UnsafeMutablePointer<UnsafeMutableRawPointer?>?,
     _ value: UnsafeMutableRawPointer?
@@ -1219,8 +1215,7 @@ public func kk_store_frame_root(
     }
 }
 
-// DEAD-CDECL-TEST-HOOK: GC-FRAME - Runtime tests balance synthetic frames.
-@_cdecl("kk_pop_frame")
+// RUNTIME-TEST-HOOK: GC-FRAME - Runtime tests balance synthetic frames.
 public func kk_pop_frame() {
     let threadID = runtimeGCCurrentThreadID()
     let didPop = runtimeStorage.withGCLock { state -> Bool in
@@ -1269,7 +1264,6 @@ public func kk_gc_push_root_frame(_ rootSlots: UnsafeMutableRawPointer?, _ rootC
     return 0
 }
 
-@_cdecl("kk_gc_root_store")
 public func kk_gc_root_store(_ slot: UnsafeMutablePointer<Int>?, _ value: Int) -> Int {
     guard let slot else { return 0 }
     let threadID = runtimeGCCurrentThreadID()
@@ -1523,8 +1517,7 @@ private func runtimePopGCShadowFrame(
     return 0
 }
 
-// DEAD-CDECL-TEST-HOOK: GC-FRAME - Backend tests check generated frame balance.
-@_cdecl("kk_gc_shadow_depth")
+// RUNTIME-TEST-HOOK: GC-FRAME - Backend tests check generated frame balance.
 public func kk_gc_shadow_depth() -> Int {
     let threadID = runtimeGCCurrentThreadID()
     return runtimeStorage.withGCLock { state in
@@ -1552,16 +1545,14 @@ public func kk_unregister_coroutine_root(_ value: UnsafeMutableRawPointer?) {
     }
 }
 
-// DEAD-CDECL-TEST-HOOK: GC-METRICS - Runtime tests assert managed heap object counts.
-@_cdecl("kk_runtime_heap_object_count")
+// RUNTIME-TEST-HOOK: GC-METRICS - Runtime tests assert managed heap object counts.
 public func kk_runtime_heap_object_count() -> UInt32 {
     runtimeStorage.withGCLock { state in
         UInt32(state.heapObjects.count)
     }
 }
 
-// DEAD-CDECL-TEST-HOOK: RUNTIME-RESET - Runtime tests isolate process-global runtime state.
-@_cdecl("kk_runtime_force_reset")
+// RUNTIME-TEST-HOOK: RUNTIME-RESET - Runtime tests isolate process-global runtime state.
 public func kk_runtime_force_reset() {
     _ = runtimeTryForceReset()
 }

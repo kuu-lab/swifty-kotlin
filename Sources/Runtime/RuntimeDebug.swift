@@ -66,8 +66,7 @@ public func kk_assertions_set_enabled(_ enabled: Int) -> Int {
     return 0
 }
 
-// DEAD-CDECL-TEST-HOOK: ASSERTION-CONTROL - Runtime tests reset assertion state between cases.
-@_cdecl("kk_assertions_reset")
+// RUNTIME-TEST-HOOK: ASSERTION-CONTROL - Runtime tests reset assertion state between cases.
 public func kk_assertions_reset() -> Int {
     runtimeResetDebugState()
     return 0
@@ -112,20 +111,17 @@ public func __kk_debugging_dump_memory(_ fd: Int) -> Int {
     return written == bytes.count ? 1 : 0
 }
 
-// DEAD-CDECL-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect GC suspension state.
-@_cdecl("kk_debugging_gc_suspend_count")
+// RUNTIME-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect GC suspension state.
 public func kk_debugging_gc_suspend_count() -> Int {
     0
 }
 
-// DEAD-CDECL-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect runtime thread state.
-@_cdecl("kk_debugging_thread_count")
+// RUNTIME-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect runtime thread state.
 public func kk_debugging_thread_count() -> Int {
     1
 }
 
-// DEAD-CDECL-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect retained object counts.
-@_cdecl("kk_debugging_global_object_count")
+// RUNTIME-TEST-HOOK: RUNTIME-METRICS - Runtime tests inspect retained object counts.
 public func kk_debugging_global_object_count() -> Int {
     runtimeStorage.withGCLock { state in
         state.objectPointers.count + state.heapObjects.count
