@@ -454,23 +454,43 @@ extension BuildASTPhase {
 
         let typeEndIndex = max(parsed.consumed - 1, 0)
         let range = SourceRange(start: tokens[0].range.start, end: tokens[typeEndIndex].range.end)
-        let remainingStart = parsed.consumed
-        guard remainingStart < tokens.count else {
+        let tail = tokens[parsed.consumed...]
+        guard let scan = LeanParser.scanSupertypeConstructorTail(tail, diagnostics: diagnostics)
+            ?? scanSupertypeConstructorTailInSwift(tail)
+        else {
+            return nil
+        }
+        switch scan {
+        case .typeOnly:
             return ParsedSuperType(
                 ref: parsed.ref,
                 constructorArgs: [],
                 hasConstructorCallSyntax: false,
                 range: range
             )
+        case let .call(arguments):
+            let args = parseSuperTypeConstructorArgs(
+                Array(tokens[arguments]),
+                interner: interner,
+                astArena: astArena
+            )
+            return ParsedSuperType(
+                ref: parsed.ref,
+                constructorArgs: args,
+                hasConstructorCallSyntax: true,
+                range: range
+            )
         }
+    }
 
-        guard tokens[remainingStart].kind == .symbol(.lParen) else {
-            return nil
-        }
-
+    private func scanSupertypeConstructorTailInSwift(
+        _ tokens: ArraySlice<Token>
+    ) -> LeanParser.SupertypeConstructorTail? {
+        guard let first = tokens.first else { return .typeOnly }
+        guard first.kind == .symbol(.lParen) else { return nil }
         var parenDepth = 0
-        var index = remainingStart
-        while index < tokens.count {
+        var index = tokens.startIndex
+        while index < tokens.endIndex {
             let kind = tokens[index].kind
             if kind == .symbol(.lParen) {
                 parenDepth += 1
@@ -483,22 +503,9 @@ extension BuildASTPhase {
             }
             index += 1
         }
-
         guard parenDepth == 0 else { return nil }
-        let trailing = tokens[index...]
-        guard trailing.allSatisfy({ $0.kind == .symbol(.semicolon) }) else { return nil }
-
-        let args = parseSuperTypeConstructorArgs(
-            Array(tokens[(remainingStart + 1) ..< (index - 1)]),
-            interner: interner,
-            astArena: astArena
-        )
-        return ParsedSuperType(
-            ref: parsed.ref,
-            constructorArgs: args,
-            hasConstructorCallSyntax: true,
-            range: range
-        )
+        guard tokens[index...].allSatisfy({ $0.kind == .symbol(.semicolon) }) else { return nil }
+        return .call(arguments: (tokens.startIndex + 1)..<(index - 1))
     }
 
     private func parseSuperTypeConstructorArgs(
