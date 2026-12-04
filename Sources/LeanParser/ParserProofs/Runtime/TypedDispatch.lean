@@ -125,6 +125,7 @@ import ParserProofs.Runtime.WasmLocalSlots
 import ParserProofs.Runtime.NativeNameMangling
 import ParserProofs.Runtime.LinkerForceLoadPlan
 import ParserProofs.Runtime.InlineRecursiveCallees
+import ParserProofs.Runtime.InlineMandatoryExpansion
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -2029,6 +2030,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.positions.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 11149712947330518972 =>
+    if (size.toNat - 1) % 7 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 7
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.InlineMandatoryExpansion.run {
+        hasKnown := (readWord ctx (1 + i * 7 + 0).toUInt64)
+        knownBodyless := (readWord ctx (1 + i * 7 + 1).toUInt64)
+        declaredExists := (readWord ctx (1 + i * 7 + 2).toUInt64)
+        declaredMatches := (readWord ctx (1 + i * 7 + 3).toUInt64)
+        externalMatches := (readWord ctx (1 + i * 7 + 4).toUInt64)
+        candidateCount := (readWord ctx (1 + i * 7 + 5).toUInt64)
+        uniqueCandidateBodyless := (readWord ctx (1 + i * 7 + 6).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.valid
+      writeWord ctx (i * 2 + 1).toUInt64 result.result
+    return (count * 2).toUInt64
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

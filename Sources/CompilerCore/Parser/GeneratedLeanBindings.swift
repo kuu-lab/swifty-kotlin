@@ -3233,6 +3233,36 @@ extension InlineRecursiveCalleesInput: LeanScanRequest {
         InlineRecursiveCalleesResult(valid: words[start + 0], positions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct InlineMandatoryExpansionInput: Equatable {
+    let hasKnown: UInt64
+    let knownBodyless: UInt64
+    let declaredExists: UInt64
+    let declaredMatches: UInt64
+    let externalMatches: UInt64
+    let candidateCount: UInt64
+    let uniqueCandidateBodyless: UInt64
+}
+struct InlineMandatoryExpansionResult: Equatable {
+    let valid: UInt64
+    let result: UInt64
+}
+extension InlineMandatoryExpansionInput: LeanWordRequest {
+    static let key: UInt64 = 11149712947330518972
+    static let inputWidth = 7
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.hasKnown)
+        words[start + 1] = UInt64(self.knownBodyless)
+        words[start + 2] = UInt64(self.declaredExists)
+        words[start + 3] = UInt64(self.declaredMatches)
+        words[start + 4] = UInt64(self.externalMatches)
+        words[start + 5] = UInt64(self.candidateCount)
+        words[start + 6] = UInt64(self.uniqueCandidateBodyless)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> InlineMandatoryExpansionResult {
+        InlineMandatoryExpansionResult(valid: words[start + 0], result: words[start + 1])
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
