@@ -2046,6 +2046,29 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMValueGenericSignatureInput: Equatable {
+    let values: [UInt64]
+    let outputLimit: UInt64
+}
+struct JVMValueGenericSignatureResult: Equatable {
+    let valid: Bool
+    let count: UInt64
+    let output: [UInt64]
+}
+extension JVMValueGenericSignatureInput: LeanScanRequest {
+    static let key: UInt64 = 5320915391994253805
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        words.append(UInt64(self.outputLimit))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMValueGenericSignatureResult {
+        JVMValueGenericSignatureResult(valid: words[start + 0] == 1, count: words[start + 1], output: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
