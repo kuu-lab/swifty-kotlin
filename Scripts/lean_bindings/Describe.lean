@@ -85,16 +85,20 @@ import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 
 open Lean Meta Elab Command
@@ -164,6 +168,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
+#describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
 #describe word ParserProofs.Runtime.LambdaBodyRanges.run
@@ -217,7 +222,10 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
 #describe word ParserProofs.Runtime.DeprecationSeverity.run
+#describe word ParserProofs.Runtime.InterpreterGraph.run
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
+#describe word ParserProofs.Runtime.LombokPropertySelection.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
+#describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run

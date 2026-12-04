@@ -506,17 +506,8 @@ final class JVMMethodEmitter {
     func stackMaps(codeSize: Int) throws -> Data? {
         guard !assembler.frames.isEmpty else { return nil }
         let pcs = assembler.frames.map(UInt64.init)
-        let frames: [(pc: Int, delta: Int)]
-        if let leanFrames = LeanStackMapFramePlanner.frames(pcs) {
-            frames = leanFrames
-        } else {
-            let offsets = assembler.frames.sorted()
-            var previous = -1
-            frames = offsets.map { offset in
-                let delta = offset - previous - 1
-                previous = offset
-                return (pc: offset, delta: delta)
-            }
+        guard let frames = LeanStackMapFramePlanner.frames(pcs) else {
+            throw JVMEmissionError.limit("Lean JVM stack-map frame planner is unavailable.")
         }
         guard frames.count <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame count exceeds classfile capacity.") }
         var bytes = JVMBytes(); bytes.u2(UInt16(frames.count))

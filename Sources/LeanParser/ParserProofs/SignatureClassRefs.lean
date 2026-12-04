@@ -27,7 +27,7 @@ def tB : UInt8 := 84
   match st with
   | ⟨_, depth, name, stack, refs⟩ =>
     if name.isEmpty then ⟨nextMode, depth, [], stack, refs⟩
-    else ⟨nextMode, depth, [], stack, refs ++ [name.reverse]⟩
+    else ⟨nextMode, depth, [], stack, name.reverse :: refs⟩
 
 def scanStep (st : ScanState) (c : UInt8) : ScanState :=
   match st with
@@ -36,17 +36,16 @@ def scanStep (st : ScanState) (c : UInt8) : ScanState :=
     else if c == tB then ⟨.inTypeVar, depth, name, stack, refs⟩
     else if c == gtB then
       if depth == 0 then ⟨.outside, depth, name, stack, refs⟩
-      else if depth == 1 then ⟨.inClass, 0, name, stack, refs⟩
-      else ⟨.outside, depth - 1, name, stack, refs⟩
+      else ⟨.inClass, depth - 1, name, stack, refs⟩
     else ⟨.outside, depth, name, stack, refs⟩
   | ⟨.inTypeVar, depth, name, stack, refs⟩ =>
     if c == semiB || c == colonB then ⟨.outside, depth, name, stack, refs⟩ else ⟨.inTypeVar, depth, name, stack, refs⟩
   | ⟨.inClass, depth, name, stack, refs⟩ =>
     if c == semiB then
-      let refs' := if name.isEmpty then refs else refs ++ [name.reverse]
+      let refs' := if name.isEmpty then refs else name.reverse :: refs
       ⟨.outside, depth, stack.getD 0 [], stack.drop 1, refs'⟩
     else if c == ltB then
-      let refs' := if name.isEmpty then refs else refs ++ [name.reverse]
+      let refs' := if name.isEmpty then refs else name.reverse :: refs
       ⟨.outside, depth + 1, name, stack, refs'⟩
     else if c == dotB then ⟨.inClass, depth, dollarB :: name, stack, refs⟩
     else ⟨.inClass, depth, c :: name, stack, refs⟩
@@ -55,7 +54,7 @@ def finalizeScan (st : ScanState) : ScanState :=
   if st.mode == .inClass then emit st .outside else st
 
 def scanAll (bytes : List UInt8) : List (List UInt8) :=
-  (finalizeScan (bytes.foldl scanStep ⟨.outside, 0, [], [], []⟩)).refs
+  (finalizeScan (bytes.foldl scanStep ⟨.outside, 0, [], [], []⟩)).refs.reverse
 
 def scanStepInv : ScanState → Prop
   | ⟨_, _, name, stack, refs⟩ =>
@@ -95,11 +94,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
             · simp only [h0, ite_true]
               exact ⟨hn, hs, hr⟩
             · simp only [h0, ite_false]
-              by_cases h1 : (depth == 1) = true
-              · simp only [h1, ite_true]
-                exact ⟨hn, hs, hr⟩
-              · simp only [h1, ite_false]
-                exact ⟨hn, hs, hr⟩
+              exact ⟨hn, hs, hr⟩
           · simp only [hg, ite_false]
             exact ⟨hn, hs, hr⟩
     | inTypeVar =>
@@ -134,11 +129,11 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
             intro r hmem
             simp at hmem
             cases hmem with
-            | inl hh => exact hr r hh
-            | inr hh =>
+            | inl hh =>
               subst hh
               intro c' hc'
               exact hn c' (List.mem_reverse.mp hc')
+            | inr hh => exact hr r hh
       · simp only [hsb, ite_false]
         by_cases hlt : (c == ltB) = true
         · simp only [hlt, ite_true]
@@ -153,11 +148,11 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
               intro r hmem
               simp at hmem
               cases hmem with
-              | inl hh => exact hr r hh
-              | inr hh =>
+              | inl hh =>
                 subst hh
                 intro c' hc'
                 exact hn c' (List.mem_reverse.mp hc')
+              | inr hh => exact hr r hh
         · simp only [hlt, ite_false]
           by_cases hd : (c == dotB) = true
           · simp only [hd, ite_true]
@@ -202,11 +197,11 @@ theorem emit_inv (st : ScanState) (m : ScanMode) (h : scanStepInv st) : scanStep
       intro r hmem
       simp at hmem
       cases hmem with
-      | inl hh => exact hr r hh
-      | inr hh =>
+      | inl hh =>
         subst hh
         intro c' hc'
         exact hn c' (List.mem_reverse.mp hc')
+      | inr hh => exact hr r hh
 
 theorem finalizeScan_inv (st : ScanState) (h : scanStepInv st) : scanStepInv (finalizeScan st) := by
   unfold finalizeScan
@@ -220,6 +215,6 @@ theorem output_names_have_no_signature_syntax (bytes : List UInt8) :
   have hbase : scanStepInv (bytes.foldl scanStep ⟨.outside, 0, [], [], []⟩) :=
     foldl_inv ⟨.outside, 0, [], [], []⟩ ⟨emptyNameInv, (fun _ h' => nomatch h'), (fun _ hr' => nomatch hr')⟩ bytes
   have hf := finalizeScan_inv _ hbase
-  exact hf.2.2 r hr c hc
+  exact hf.2.2 r (List.mem_reverse.mp hr) c hc
 
 end ParserProofs
