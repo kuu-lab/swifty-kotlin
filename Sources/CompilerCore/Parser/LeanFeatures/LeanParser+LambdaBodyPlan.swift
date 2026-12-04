@@ -18,7 +18,38 @@ extension LeanParser {
         let isPlainExpressionParse: Bool
     }
 
-    enum LambdaBodyBlockAction: UInt64 {
+    enum BlockTailKind: UInt8 {
+        case missing = 0
+        case other = 1
+        case localDecl = 2
+        case localFunDecl = 3
+        case localNominalDecl = 4
+        case localAssign = 5
+        case memberAssign = 6
+        case safeMemberAssign = 7
+        case indexedAssign = 8
+        case compoundAssign = 9
+        case indexedCompoundAssign = 10
+        case memberCompoundAssign = 11
+        case callResultCompoundAssignment = 12
+        case destructuringDecl = 13
+    }
+
+    private static let blockTrailingExpressionScalar = BlockTrailingExpressionScalar(resolve: resolveFeatureSymbol)
+
+    static func blockHasTrailingExpression(
+        lastKind: BlockTailKind,
+        diagnostics: DiagnosticEngine?,
+        fallbackRange: SourceRange?
+    ) -> Bool? {
+        guard let result = blockTrailingExpressionScalar?.call(BlockTrailingExpressionInput(kind: lastKind.rawValue)) else {
+            reportUnavailable(diagnostics, at: fallbackRange)
+            return nil
+        }
+        return result.hasTrailingExpression == 1
+    }
+
+    enum LambdaBodyBlockAction: UInt8 {
         case rejectWithoutRollback = 1
         case rollbackAndReject = 2
         case adoptExpression = 3
@@ -63,29 +94,29 @@ extension LeanParser {
         return steps
     }
 
-    static func lambdaBodyBlockAction(
+    static func lambdaBodyBlockPlan(
         rangeCount: Int,
         statementCount: Int,
-        hasStatementOnlyBody: Bool,
+        lastKind: BlockTailKind,
         firstRangeAtZero: Bool,
         firstPlainExpression: Bool,
         diagnostics: DiagnosticEngine?,
         fallbackRange: SourceRange?
-    ) -> LambdaBodyBlockAction? {
+    ) -> (action: LambdaBodyBlockAction, hasTrailingExpression: Bool)? {
         guard let result = runWordBatch([LambdaBodyPlanBlockInput(
             rangeCount: UInt64(rangeCount),
             statementCount: UInt64(statementCount),
-            hasStatementOnly: hasStatementOnlyBody ? 1 : 0,
+            lastKind: lastKind.rawValue,
             firstRangeAtZero: firstRangeAtZero ? 1 : 0,
             firstPlainExpression: firstPlainExpression ? 1 : 0
         )])?.first else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
-        guard let action = LambdaBodyBlockAction(rawValue: UInt64(result.action)) else {
+        guard let action = LambdaBodyBlockAction(rawValue: result.action) else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
-        return action
+        return (action, result.hasTrailingExpression)
     }
 }

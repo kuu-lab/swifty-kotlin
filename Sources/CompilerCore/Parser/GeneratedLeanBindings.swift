@@ -696,27 +696,34 @@ extension LambdaBodyPlanStatementInput: LeanScanRequest {
 struct LambdaBodyPlanBlockInput: Equatable {
     let rangeCount: UInt64
     let statementCount: UInt64
-    let hasStatementOnly: UInt8
+    let lastKind: UInt8
     let firstRangeAtZero: UInt8
     let firstPlainExpression: UInt8
 }
 struct LambdaBodyPlanBlockResult: Equatable {
     let action: UInt8
+    let hasTrailingExpression: Bool
 }
 extension LambdaBodyPlanBlockInput: LeanWordRequest {
-    static let key: UInt64 = 1109888659837467762
+    static let key: UInt64 = 4660521971061056832
     static let inputWidth = 5
-    static let outputWidth = 1
+    static let outputWidth = 2
     func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
         words[start + 0] = UInt64(self.rangeCount)
         words[start + 1] = UInt64(self.statementCount)
-        words[start + 2] = UInt64(self.hasStatementOnly)
+        words[start + 2] = UInt64(self.lastKind)
         words[start + 3] = UInt64(self.firstRangeAtZero)
         words[start + 4] = UInt64(self.firstPlainExpression)
     }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> LambdaBodyPlanBlockResult {
-        LambdaBodyPlanBlockResult(action: UInt8(words[start + 0]))
+        LambdaBodyPlanBlockResult(action: UInt8(words[start + 0]), hasTrailingExpression: words[start + 1] == 1)
     }
+}
+struct BlockTrailingExpressionInput: Equatable {
+    let kind: UInt8
+}
+struct BlockTrailingExpressionResult: Equatable {
+    let hasTrailingExpression: UInt8
 }
 struct LambdaBodyRangesInput: Equatable {
     let words: [UInt64]
@@ -2341,6 +2348,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct BlockTrailingExpressionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a3d293dd05e78b90") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BlockTrailingExpressionInput) -> BlockTrailingExpressionResult? {
+        let raw = entry(row.kind)
+        guard raw != .max else { return nil }
+        return BlockTrailingExpressionResult(hasTrailingExpression: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2519,6 +2539,7 @@ struct LeanScalarBindings: Sendable {
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let blockTrailingExpression: BlockTrailingExpressionScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
@@ -2572,6 +2593,8 @@ struct LeanScalarBindings: Sendable {
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let blockTrailingExpression = BlockTrailingExpressionScalar(resolve: resolve) else { return nil }
+        self.blockTrailingExpression = blockTrailingExpression
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }

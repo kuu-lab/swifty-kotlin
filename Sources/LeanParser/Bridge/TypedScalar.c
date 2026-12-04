@@ -99,6 +99,11 @@ uint16_t kswiftk_scalar_a6de0589930470a3(uint8_t operation, uint8_t placeholderO
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_a6de0589930470a3_compute(operation, placeholderOpcode, dimensions, hasTypeArgument, typeNullable, markerNullable, classCheckSupported, stackMapHasNull);
 }
+extern uint16_t kswiftk_scalar_a3d293dd05e78b90_compute(uint8_t kind);
+uint16_t kswiftk_scalar_a3d293dd05e78b90(uint8_t kind) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a3d293dd05e78b90_compute(kind);
+}
 extern uint32_t kswiftk_scalar_0d8662100e79fff0_compute(uint8_t operation, uint8_t resultKind);
 uint32_t kswiftk_scalar_0d8662100e79fff0(uint8_t operation, uint8_t resultKind) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;

@@ -400,19 +400,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
-  | 1109888659837467762 =>
+  | 4660521971061056832 =>
     if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 5
     for i in [0:count] do
       let result := ParserProofs.Runtime.LambdaBodyPlanBlock.run {
         rangeCount := (readWord ctx (1 + i * 5 + 0).toUInt64)
         statementCount := (readWord ctx (1 + i * 5 + 1).toUInt64)
-        hasStatementOnly := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
+        lastKind := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
         firstRangeAtZero := (readWord ctx (1 + i * 5 + 3).toUInt64).toUInt8
         firstPlainExpression := (readWord ctx (1 + i * 5 + 4).toUInt64).toUInt8
       }
-      writeWord ctx (i * 1 + 0).toUInt64 result.action.toUInt64
-    return (count * 1).toUInt64
+      writeWord ctx (i * 2 + 0).toUInt64 result.action.toUInt64
+      writeWord ctx (i * 2 + 1).toUInt64 (if result.hasTrailingExpression then 1 else 0)
+    return (count * 2).toUInt64
   | 6116241429627070565 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
