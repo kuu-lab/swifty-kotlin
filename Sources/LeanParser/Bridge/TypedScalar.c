@@ -149,6 +149,11 @@ uint16_t kswiftk_scalar_61f91f42219adc76(uint8_t hasSlot, uint8_t hasResult, uin
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_61f91f42219adc76_compute(hasSlot, hasResult, hasCopyTarget);
 }
+extern uint32_t kswiftk_scalar_4a230a7b63ab8e0a_compute(uint8_t hasResultLocal, uint8_t canThrow, uint8_t hasThrownLocal);
+uint32_t kswiftk_scalar_4a230a7b63ab8e0a(uint8_t hasResultLocal, uint8_t canThrow, uint8_t hasThrownLocal) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_4a230a7b63ab8e0a_compute(hasResultLocal, canThrow, hasThrownLocal);
+}
 extern uint16_t kswiftk_scalar_e5b213bf67313166_compute(uint8_t property, uint8_t getter, uint8_t setter);
 uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8_t setter) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
