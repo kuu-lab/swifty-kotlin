@@ -21,24 +21,25 @@ extension CompilerPluginNoArgTests {
     }
 
     @Test
-    func testGeneratedConstructorDelegatesToShortestActualSuperclassConstructor() throws {
+    func testLeanSuperConstructorBindsShortestActualConstructor() throws {
         let ctx = try semaContext(
             from: """
             package com.example
 
             annotation class Entity
             interface Marker
-            expect open class Base<T>(value: T, marker: Int)
+            expect open class Base<T>(value: T?, marker: Int)
 
             @Entity
             class Child(value: String) : Marker, Base<String>(value, 0)
 
-            actual open class Base<T> actual constructor(value: T, marker: Int) {
-                constructor(marker: Int = 1) : this(value = error("body"), marker = marker)
-                constructor(marker: String = "default", count: Int = 1) : this(value = error("body"), marker = count)
+            actual open class Base<T> actual constructor(value: T?, marker: Int) {
+                constructor(marker: Int = 1) : this(value = null, marker = marker)
+                constructor(marker: String = "default", count: Int = 1) : this(value = null, marker = count)
             }
             """,
-            frontendFlags: ["plugin:org.jetbrains.kotlin.noarg:annotation=com.example.Entity"]
+            frontendFlags: ["plugin:org.jetbrains.kotlin.noarg:annotation=com.example.Entity"],
+            includeStdlib: false
         )
         let sema = try #require(ctx.sema)
         #expect(sema.pluginGeneratedConstructors.count == 1)

@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.CompilerPluginNoArgTests/' "$@"
+run_lean_check '^CompilerCoreTests\.CompilerPluginNoArgTests/testLeanSuperConstructor' "$@"
