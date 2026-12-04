@@ -1736,6 +1736,41 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct RangeMemberFallbackInput: Equatable {
+    let member: [UInt8]
+    let receiver: UInt8
+    let arity: UInt64
+}
+struct RangeMemberFallbackResult: Equatable {
+    let typedFallback: Bool
+    let sourceLookup: Bool
+    let resultFallback: Bool
+}
+extension RangeMemberFallbackInput: LeanScanRequest {
+    static let key: UInt64 = 2875994956033730130
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(member.count)]
+        var index = 0
+        while index < member.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < member.count, shift < 64 {
+                word |= UInt64(member[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.receiver))
+        words.append(UInt64(self.arity))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RangeMemberFallbackResult {
+        RangeMemberFallbackResult(typedFallback: words[start + 0] == 1, sourceLookup: words[start + 1] == 1, resultFallback: words[start + 2] == 1)
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64

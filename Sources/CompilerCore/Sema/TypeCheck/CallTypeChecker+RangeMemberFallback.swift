@@ -15,99 +15,32 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
-        let isRangeIteratorMigrationMember = knownNames.rangeMigrationMemberNames.contains(calleeName)
+        guard !isClassNameReceiver else { return nil }
 
         let receiverType = sema.bindings.exprType(for: receiverID) ?? ctx.implicitReceiverType
         let isOpenEndRangeReceiver = receiverType.map {
             driver.helpers.isOpenEndRangeType($0, sema: sema, interner: interner)
         } ?? false
+        let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverID,
+            receiverType: receiverType ?? sema.types.anyType,
+            sema: sema,
+            interner: interner
+        )
+        let typedReceiver = receiverType == nil ? nil : receiverKind
+        let hasRangeEvidence = sema.bindings.isRangeExpr(receiverID)
+            || isOpenEndRangeReceiver
+            || ControlFlowTypeChecker.isRangeExpression(receiverID, ast: ctx.ast)
+        guard hasRangeEvidence || typedReceiver != nil else { return nil }
 
-        let isTypedUIntRangeReceiver: Bool = {
-            guard let receiverType,
-                  let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: receiverID,
-                      receiverType: receiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return receiverKind == .uintRange || receiverKind == .uintProgression
-        }()
-        let isTypedULongProgressionReceiver: Bool = {
-            guard let receiverType,
-                  let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: receiverID,
-                      receiverType: receiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return receiverKind == .ulongProgression
-        }()
-        let isTypedIntRangeReceiver: Bool = {
-            guard let receiverType,
-                  let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: receiverID,
-                      receiverType: receiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return receiverKind == .intRange
-        }()
-        let isTypedLongRangeReceiver: Bool = {
-            guard let receiverType,
-                  let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: receiverID,
-                      receiverType: receiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return receiverKind == .longRange
-        }()
-        let isTypedULongRangeReceiver: Bool = {
-            guard let receiverType,
-                  let receiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: receiverID,
-                      receiverType: receiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return receiverKind == .ulongRange
-        }()
-        let isSyntacticRangeExpression = ControlFlowTypeChecker.isRangeExpression(receiverID, ast: ctx.ast)
-        guard !isClassNameReceiver,
-              (sema.bindings.isRangeExpr(receiverID)
-                  || isOpenEndRangeReceiver
-                  || isSyntacticRangeExpression
-                  || (isTypedUIntRangeReceiver && isRangeIteratorMigrationMember)
-                  || (isTypedULongProgressionReceiver
-                      && (isRangeIteratorMigrationMember
-                          || isUnsignedProgressionSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count)))
-                  || (isTypedIntRangeReceiver
-                      && isIntRangeSourceBackedHOF(calleeName, argCount: args.count, knownNames: knownNames))
-                  || (isTypedLongRangeReceiver
-                      && isLongRangeSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count))
-                  || (isTypedULongRangeReceiver
-                      && (isRangeIteratorMigrationMember
-                          || isUnsignedRangeSourceBackedHOF(calleeName, argCount: args.count, knownNames: knownNames))))
-        else {
-            return nil
-        }
+        let eligibility = requireLeanResult(LeanParser.rangeMemberEligibility(
+            receiver: typedReceiver,
+            member: interner.resolve(calleeName),
+            arity: args.count
+        ))
+        guard hasRangeEvidence || eligibility.typedFallback else { return nil }
 
-        if (isTypedIntRangeReceiver || isTypedLongRangeReceiver || isTypedUIntRangeReceiver),
+        if (typedReceiver == .intRange || typedReceiver == .longRange || typedReceiver?.isUIntRangeLike == true),
            calleeName == knownNames.contains,
            args.contains(where: { argument in
                guard let label = argument.label else { return false }
@@ -185,18 +118,9 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: openEndResult)
             return openEndResult
         }
-        guard isSupportedRangeMember(calleeName, knownNames: knownNames),
-              isValidRangeMemberArity(calleeName, knownNames: knownNames, argCount: args.count)
-        else {
-            return nil
-        }
+        guard eligibility.resultFallback else { return nil }
 
-        let rangeKind = MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: receiverID,
-            receiverType: receiverType ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        ) ?? .intRange
+        let rangeKind = receiverKind ?? .intRange
         let isCharRange = rangeKind.isCharRangeLike
         let isLongRange = rangeKind.isLongRangeLike
         // STDLIB-523: UIntRange / ULongRange support
@@ -406,71 +330,6 @@ extension CallTypeChecker {
         return safeCall ? ctx.sema.types.makeNullable(resultType) : resultType
     }
 
-    private func isIntRangeSourceBackedHOF(_ calleeName: InternedString, argCount: Int, knownNames: KnownCompilerNames) -> Bool {
-        if calleeName == knownNames.contains {
-            return argCount == 1
-        }
-        if calleeName == knownNames.first || calleeName == knownNames.last {
-            return argCount == 0 || argCount == 1
-        }
-        return knownNames.intRangeSourceBackedHOFNames.contains(calleeName)
-    }
-
-    private func isCharProgressionSourceBackedHOF(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        if calleeName == knownNames.mapMember {
-            return argCount == 1
-        }
-        guard argCount == 0 else { return false }
-        return calleeName == knownNames.first
-            || calleeName == knownNames.firstOrNull
-            || calleeName == knownNames.last
-            || calleeName == knownNames.lastOrNull
-    }
-
-    private func isCharRangeSourceBackedHOF(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        calleeName == knownNames.mapMember && argCount == 1
-    }
-
-    private func isUnsignedProgressionSourceBackedHOF(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        if calleeName == knownNames.iterator {
-            return argCount == 0
-        }
-        if calleeName == knownNames.step {
-            return argCount == 1
-        }
-        if calleeName == knownNames.first || calleeName == knownNames.firstOrNull
-            || calleeName == knownNames.last || calleeName == knownNames.lastOrNull
-        {
-            return calleeName == knownNames.first || calleeName == knownNames.last
-                ? argCount == 0
-                : argCount == 0 || argCount == 1
-        }
-        if calleeName == knownNames.windowed {
-            return (1...3).contains(argCount)
-        }
-        if calleeName == knownNames.isEmpty || calleeName == knownNames.toList
-            || calleeName == knownNames.count || calleeName == knownNames.sum
-            || calleeName == knownNames.reversed
-        {
-            return argCount == 0
-        }
-        guard argCount == 1 else { return false }
-        switch calleeName {
-        case knownNames.mapMember, knownNames.mapIndexed, knownNames.mapNotNull,
-             knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
-             knownNames.chunked, knownNames.take, knownNames.drop,
-             knownNames.contains, knownNames.isEmpty, knownNames.toList,
-             knownNames.count, knownNames.sum, knownNames.reversed:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func isLongRangeSourceBackedHOF(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        (calleeName == knownNames.contains || calleeName == knownNames.forEach || calleeName == knownNames.mapMember) && argCount == 1
-    }
-
     private func isLongRangeCrossTypeContains(
         _ argumentTypes: [TypeID]?,
         sema: SemaModule
@@ -482,35 +341,6 @@ extension CallTypeChecker {
         return argumentType == sema.types.byteType
             || argumentType == sema.types.intType
             || argumentType == sema.types.shortType
-    }
-
-    private func isUnsignedRangeSourceBackedHOF(_ calleeName: InternedString, argCount: Int, knownNames: KnownCompilerNames) -> Bool {
-        if calleeName == knownNames.contains {
-            return argCount == 1
-        }
-        if calleeName == knownNames.iterator {
-            return argCount == 0
-        }
-        if calleeName == knownNames.step {
-            return argCount == 1
-        }
-        if calleeName == knownNames.first || calleeName == knownNames.last
-            || calleeName == knownNames.firstOrNull || calleeName == knownNames.lastOrNull
-        {
-            return calleeName == knownNames.first || calleeName == knownNames.last
-                ? argCount > 0
-                : argCount == 0 || argCount == 1
-        }
-        if knownNames.unsignedRangeSourceBackedHOFNames.contains(calleeName) {
-            if [knownNames.isEmpty, knownNames.toList, knownNames.count, knownNames.sum, knownNames.reversed, knownNames.sorted].contains(calleeName) {
-                return argCount == 0
-            }
-            if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
-                return argCount == 2
-            }
-            return calleeName == knownNames.windowed ? (1...3).contains(argCount) : argCount == 1
-        }
-        return false
     }
 
     private func isULongRangeCrossTypeContains(
@@ -695,31 +525,6 @@ extension CallTypeChecker {
         } else {
             nil
         }
-
-        let isSourceBackedRangeCall =
-            ((rangeKind == .intRange || rangeKind == .intProgression)
-                && isIntRangeSourceBackedHOF(calleeName, argCount: args.count, knownNames: knownNames))
-            || (rangeKind == .uintRange
-                && isUnsignedRangeSourceBackedHOF(calleeName, argCount: args.count, knownNames: knownNames))
-            || ((rangeKind == .uintProgression || rangeKind == .ulongProgression)
-                && isUnsignedProgressionSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count))
-            || (rangeKind == .charProgression
-                && isCharProgressionSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count))
-            || (rangeKind == .charRange
-                && isCharRangeSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count))
-            || (rangeKind == .longProgression
-                && isCharProgressionSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count))
-            || (rangeKind == .longRange
-                && isLongRangeSourceBackedHOF(calleeName, knownNames: knownNames, argCount: args.count)
-                && (calleeName != knownNames.contains
-                    || isLongRangeCrossTypeContains(argumentTypesForSourceLookup, sema: sema)))
-            || (rangeKind == .ulongRange
-                && isUnsignedRangeSourceBackedHOF(calleeName, argCount: args.count, knownNames: knownNames)
-                && (calleeName != knownNames.contains
-                    || isULongRangeCrossTypeContains(argumentTypesForSourceLookup, sema: sema)))
-            || ((calleeName == knownNames.random || calleeName == knownNames.randomOrNull)
-                && (rangeKind == .longRange || rangeKind == .charRange
-                    || rangeKind == .uintRange || rangeKind == .ulongRange))
 
         let sourceLookupReceiverType = sourceLevelRangeMemberLookupType(
             receiverExpr: receiverID,
@@ -918,7 +723,20 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
         }
-        guard isSourceBackedRangeCall,
+        if calleeName == knownNames.contains {
+            if rangeKind == .longRange, !isLongRangeCrossTypeContains(argumentTypesForSourceLookup, sema: sema) {
+                return nil
+            }
+            if rangeKind == .ulongRange, !isULongRangeCrossTypeContains(argumentTypesForSourceLookup, sema: sema) {
+                return nil
+            }
+        }
+        let eligibility = requireLeanResult(LeanParser.rangeMemberEligibility(
+            receiver: rangeKind,
+            member: interner.resolve(calleeName),
+            arity: args.count
+        ))
+        guard eligibility.sourceLookup,
               let sourceSymbol = sourceRangeHOFSymbol(
                   calleeName: calleeName,
                   rangeKind: rangeKind,
@@ -1209,61 +1027,6 @@ extension CallTypeChecker {
             return [kotlin, ranges, interner.intern("ULongRange")]
         default:
             return nil
-        }
-    }
-
-    private func isSupportedRangeMember(_ calleeName: InternedString, knownNames: KnownCompilerNames) -> Bool {
-        // KSP-1523: `average`/`toUIntArray` were removed from this legacy
-        // allowlist — neither is a real UIntRange member in Kotlin
-        // (confirmed via diff_kotlinc.sh), and this fallback only binds a
-        // result *type* (see `rangeMemberResultType` below), never a callee
-        // symbol. With no bundled RangeHOF.kt declaration or Sema synthetic
-        // registration to resolve the actual call, keeping these names here
-        // let `(1u..5u).average()` type-check successfully and fall all the
-        // way through to a bare, unresolved `average` callee at link time
-        // (`Undefined symbols ... "_average"`) instead of being rejected at
-        // Sema, the way real kotlinc rejects it. `IntRange`/`LongRange`'s
-        // `average()` — genuine Kotlin members — do not depend on this
-        // allowlist entry: they resolve earlier via `bindSourceRangeHOFCall`
-        // (bundled Kotlin source); verified by probe that both still
-        // type-check and produce correct results with `average` absent from
-        // this set. `toUIntArray` was never valid for any other range type's
-        // receiver, and neither are `toIntArray`/`toLongArray`/`toULongArray`
-        // for their signed/ULong counterparts (BUG-259/KSP-1524) -- none of the
-        // four belong in this allowlist.
-        return knownNames.supportedRangeMemberNames.contains(calleeName)
-    }
-
-    private func isValidRangeMemberArity(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        switch calleeName {
-        case knownNames.count, knownNames.start, knownNames.end, knownNames.endInclusive,
-             knownNames.endExclusive, knownNames.toList, knownNames.reversed, knownNames.sum, knownNames.sorted:
-            argCount == 0
-        case knownNames.random:
-            argCount == 0 || argCount == 1
-        case knownNames.step:
-            argCount == 0 || argCount == 1
-        case knownNames.first, knownNames.last:
-            argCount == 0 || argCount == 1
-        case knownNames.forEach, knownNames.mapMember, knownNames.mapIndexed, knownNames.mapNotNull,
-             knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
-             knownNames.reduce, knownNames.reduceIndexed,
-             knownNames.find, knownNames.findLast,
-             knownNames.anyMember, knownNames.allMember, knownNames.noneMember,
-             knownNames.take, knownNames.drop:
-            argCount == 1
-        case knownNames.firstOrNull, knownNames.lastOrNull:
-            argCount == 0 || argCount == 1
-        case knownNames.randomOrNull:
-            argCount == 0 || argCount == 1
-        case knownNames.fold, knownNames.foldIndexed:
-            argCount == 2
-        case knownNames.chunked:
-            argCount == 1
-        case knownNames.windowed:
-            (1...3).contains(argCount)
-        default:
-            true
         }
     }
 
