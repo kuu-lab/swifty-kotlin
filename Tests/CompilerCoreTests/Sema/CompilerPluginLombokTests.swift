@@ -385,7 +385,6 @@ struct CompilerPluginLombokTests {
     }
 
     @Test
-    @Test
     func dynamicLombokJarInspectRecognizesPluginID() throws {
         let jarPath = "/opt/homebrew/Cellar/kotlin/2.4.21/libexec/lib/lombok-compiler-plugin.jar"
         guard FileManager.default.fileExists(atPath: jarPath),
