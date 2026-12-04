@@ -84,7 +84,8 @@ struct ConsolePrintPrimitiveLoweringTests {
         """
         try assertKotlinOutput(
             source, moduleName: "ConsolePrintPrimitive", expected: "Z\ntrue\n18446744073709551615\n",
-            optLevel: optimization == "O2" ? .O2 : .O0
+            optLevel: optimization == "O2" ? .O2 : .O0,
+            allowDefaultStdlibLibrary: false, prepareTestStdlibCache: false
         )
     }
 }
