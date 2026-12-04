@@ -73,7 +73,7 @@ struct VtableOverrideMatchingLeanMigrationTests {
         fun make(): Base = object : Base() {
             override fun pick(x: String): Int = 2
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let symbols = sema.symbols
@@ -110,14 +110,16 @@ struct VtableOverrideMatchingLeanMigrationTests {
     @Test
     func methodUpperBoundsDisambiguateTwoInheritedTypeParameters() throws {
         let ctx = try semaContext(from: """
+        interface FirstBound
+        interface SecondBound
         open class Base {
-            open fun <T : CharSequence> pick(x: T): T = x
-            open fun <T : Number> pick(x: T): T = x
+            open fun <T : FirstBound> pick(x: T): T = x
+            open fun <T : SecondBound> pick(x: T): T = x
         }
         class Named : Base() {
-            override fun <U : Number> pick(x: U): U = x
+            override fun <U : SecondBound> pick(x: U): U = x
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols
         let baseName = [ctx.interner.intern("Base")]
