@@ -49,6 +49,16 @@ uint16_t kswiftk_scalar_4dae71c30d2e8441(uint8_t hasCapture, uint8_t hasEntry, u
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_4dae71c30d2e8441_compute(hasCapture, hasEntry, nullability, concreteNullable);
 }
+extern uint16_t kswiftk_scalar_3a98627f8347e31e_compute(uint8_t kind, uint8_t nullable, uint8_t isClassParameter);
+uint16_t kswiftk_scalar_3a98627f8347e31e(uint8_t kind, uint8_t nullable, uint8_t isClassParameter) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_3a98627f8347e31e_compute(kind, nullable, isClassParameter);
+}
+extern uint16_t kswiftk_scalar_3aeb07341c9623d3_compute(uint8_t kind);
+uint16_t kswiftk_scalar_3aeb07341c9623d3(uint8_t kind) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_3aeb07341c9623d3_compute(kind);
+}
 extern uint16_t kswiftk_scalar_813a1d17ee4a8155_compute(uint8_t rightIsNullable, uint8_t shape);
 uint16_t kswiftk_scalar_813a1d17ee4a8155(uint8_t rightIsNullable, uint8_t shape) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
