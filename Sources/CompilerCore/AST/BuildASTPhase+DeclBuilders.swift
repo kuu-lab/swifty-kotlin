@@ -92,7 +92,7 @@ extension BuildASTPhase {
             initBlocks: initBlocks.map(\.body),
             initBlockRanges: initBlocks.map(\.keywordRange),
             classBodyInitOrder: declarationClassBodyInitOrder(
-                from: nodeID, in: arena, interner: interner,
+                from: nodeID, in: arena,
                 constructorPropertyCount: constructorProperties.count
             ),
             secondaryConstructors: declarationSecondaryConstructors(from: nodeID, in: arena, interner: interner, astArena: astArena),
@@ -210,7 +210,7 @@ extension BuildASTPhase {
             superTypeConstructorArgs: superTypeEntries.first { !$0.constructorArgs.isEmpty }?.constructorArgs ?? [],
             nestedTypeAliases: declarationNestedTypeAliases(from: nodeID, in: arena, interner: interner, astArena: astArena),
             initBlocks: declarationInitBlocks(from: nodeID, in: arena, interner: interner, astArena: astArena).map(\.body),
-            classBodyInitOrder: declarationClassBodyInitOrder(from: nodeID, in: arena, interner: interner),
+            classBodyInitOrder: declarationClassBodyInitOrder(from: nodeID, in: arena),
             memberFunctions: members.functions,
             memberProperties: members.properties,
             nestedClasses: members.nestedClasses,
