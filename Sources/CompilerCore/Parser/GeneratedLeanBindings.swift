@@ -58,22 +58,24 @@ struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
 struct ClosureCapturePlanInput: Equatable {
-    let captureCount: UInt16
-    let captureIndex: UInt16
+    let captureCount: UInt64
+    let captureIndex: UInt64
 }
 struct ClosureCapturePlanResult: Equatable {
-    let encoded: UInt64
+    let slotCount: UInt64
+    let fieldOffset: UInt64
+    let valid: Bool
 }
 extension ClosureCapturePlanInput: LeanWordRequest {
-    static let key: UInt64 = 9763072383163148525
+    static let key: UInt64 = 1294062907229134177
     static let inputWidth = 2
-    static let outputWidth = 1
+    static let outputWidth = 3
     func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
         words[start + 0] = UInt64(self.captureCount)
         words[start + 1] = UInt64(self.captureIndex)
     }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureCapturePlanResult {
-        ClosureCapturePlanResult(encoded: words[start + 0])
+        ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
 struct CoroutineResumePlanInput: Equatable {
