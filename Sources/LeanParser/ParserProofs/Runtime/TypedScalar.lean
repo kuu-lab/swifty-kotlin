@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMDataClassPropertyPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMDataClassPropertyPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMDataClassPropertyPlan.Result) : UInt32 :=
+  result.equality.toUInt32 ||| (result.hashing.toUInt32 <<< 8)
+@[export kswiftk_scalar_494fe9a22b3eabfe_compute]
+def scalar (descriptorHead : UInt8) (descriptorNext : UInt8) (isUnsigned : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMDataClassPropertyPlan.run { descriptorHead := descriptorHead, descriptorNext := descriptorNext, isUnsigned := isUnsigned })} from by
+    unfold ParserProofs.Runtime.JVMDataClassPropertyPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMDataClassPropertyPlan

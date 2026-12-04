@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMDataClassPropertyPlanInput: Equatable {
+    let descriptorHead: UInt8
+    let descriptorNext: UInt8
+    let isUnsigned: UInt8
+}
+struct JVMDataClassPropertyPlanResult: Equatable {
+    let equality: UInt8
+    let hashing: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMDataClassPropertyPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_494fe9a22b3eabfe") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMDataClassPropertyPlanInput) -> JVMDataClassPropertyPlanResult? {
+        let raw = entry(row.descriptorHead, row.descriptorNext, row.isUnsigned)
+        guard raw != .max else { return nil }
+        return JVMDataClassPropertyPlanResult(equality: UInt8(truncatingIfNeeded: raw), hashing: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jVMDataClassPropertyPlan: JVMDataClassPropertyPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jVMDataClassPropertyPlan = JVMDataClassPropertyPlanScalar(resolve: resolve) else { return nil }
+        self.jVMDataClassPropertyPlan = jVMDataClassPropertyPlan
     }
 }
