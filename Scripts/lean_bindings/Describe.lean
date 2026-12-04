@@ -100,6 +100,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.LinkerArgumentTokenize
 
 open Lean Meta Elab Command
 
@@ -230,3 +231,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.ContinuationBoundary.run
+#describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
