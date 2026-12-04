@@ -25,7 +25,9 @@ extension WasmCodegenTests {
             assert.deepEqual(mains, [{ name: "main", kind: "function" }]);
             assert.equal(new WebAssembly.Instance(module).exports.main(), undefined);
             """
-            let run = try #require(runUnderNode(Array(Data(contentsOf: output)), script: script))
+            let bytes = try Data(contentsOf: output)
+            let result = try runUnderNode(Array(bytes), script: script)
+            let run = try #require(result)
             #expect(run.status == 0, "\(run.stderr)")
         }
     }
@@ -97,7 +99,8 @@ extension WasmCodegenTests {
         assert.equal(api["e\\u0301"](), 27n);
         assert.equal(api["x_١$"](), 29n);
         """
-        let run = try #require(runUnderNode(bytes, script: script))
+        let result = try runUnderNode(bytes, script: script)
+        let run = try #require(result)
         #expect(run.status == 0, "\(run.stderr)")
     }
 }
