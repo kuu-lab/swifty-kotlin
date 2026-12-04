@@ -158,27 +158,25 @@ struct MavenDependencyResolverTests {
 
     @Test
     func requestAggregationMatchesLegacyForStrictAndTiedSpellings() {
-        var lowerStrict = MavenDependencyResolver.Requests(version: "2.0", strict: false)
-        lowerStrict.add("1.0", strict: true)
+        func requests(_ entries: [(String, Bool)]) -> MavenDependencyResolver.Requests {
+            .init(entries: entries.map { .init(version: $0.0, strict: $0.1) })
+        }
+
+        let lowerStrict = requests([("2.0", false), ("1.0", true)])
         #expect(lowerStrict.leanSelectedPosition(strictAware: true) == lowerStrict.legacySelectedPosition(strictAware: true))
         #expect(lowerStrict.selected == "1.0")
         #expect(lowerStrict.newest == "2.0")
 
-        var multipleStrict = MavenDependencyResolver.Requests(version: "3.0", strict: false)
-        multipleStrict.add("1.0", strict: true)
-        multipleStrict.add("2.0", strict: true)
-        multipleStrict.add("2.0", strict: true)
+        let multipleStrict = requests([("3.0", false), ("1.0", true), ("2.0", true), ("2.0", true)])
         #expect(multipleStrict.leanSelectedPosition(strictAware: true) == multipleStrict.legacySelectedPosition(strictAware: true))
         #expect(multipleStrict.selected == "2.0")
         #expect(multipleStrict.leanSelectedPosition(strictAware: true) == 2)
 
-        var tied = MavenDependencyResolver.Requests(version: "1", strict: false)
-        tied.add("01", strict: false)
+        let tied = requests([("1", false), ("01", false)])
         #expect(tied.leanSelectedPosition(strictAware: true) == tied.legacySelectedPosition(strictAware: true))
         #expect(tied.selected == "1")
 
-        var tiedReversed = MavenDependencyResolver.Requests(version: "01", strict: false)
-        tiedReversed.add("1", strict: false)
+        let tiedReversed = requests([("01", false), ("1", false)])
         #expect(tiedReversed.selected == "01")
     }
 
@@ -509,6 +507,25 @@ struct MavenDependencyResolverTests {
                 "org.gradle.usage":"java-runtime"},"files":[{"name":"x","url":"files-1/../../../../escape.jar"}]}]}
                 """])
             #expect(try repo.resolve(["g:files:1"]).isEmpty)
+        }
+    }
+
+    @Test
+    func continuesAfterMissingMetadataSoALaterRequestCanReplaceIt() throws {
+        try withRepository { repo in
+            try repo.publish("g:bridge:1", files: [
+                ".module": try module("g:bridge:1", file: ".jar", dependencies: [("g:core", "2")]),
+                ".jar": "bridge",
+            ])
+            try repo.publish("g:core:2", files: [
+                ".module": try module("g:core:2", file: ".jar", dependencies: [("g:child", "1")]),
+                ".jar": "core",
+            ])
+            try repo.publish("g:child:1", files: [".module": try module("g:child:1", file: ".jar"), ".jar": "child"])
+
+            #expect(try repo.resolve(["g:core:1", "g:bridge:1"]) == [
+                "g:core:2|core-2.jar", "g:bridge:1|bridge-1.jar", "g:child:1|child-1.jar",
+            ])
         }
     }
 
