@@ -17,14 +17,7 @@ public enum LeanValueClassCarrierPlanner {
         }
     }
 
-    public static func fallbackChoice(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Choice {
-        if !nullable { return .eraseUnderlying }
-        if underlyingIsReference && !underlyingIsNullable { return .nullableReferenceUnderlying }
-        return .keepBoxed
-    }
-
     public static func authoritativeChoice(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Choice {
-        choice(nullable: nullable, underlyingIsReference: underlyingIsReference, underlyingIsNullable: underlyingIsNullable)
-            ?? fallbackChoice(nullable: nullable, underlyingIsReference: underlyingIsReference, underlyingIsNullable: underlyingIsNullable)
+        requireLeanResult(choice(nullable: nullable, underlyingIsReference: underlyingIsReference, underlyingIsNullable: underlyingIsNullable))
     }
 }

@@ -282,40 +282,20 @@ final class WasmFunctionEmission {
             paramLocalBySymbol[param.symbol.rawValue] = index
         }
 
-        struct Span {
-            var first: Int
-            var last: Int
-        }
-
-        var defs: [Int32: Span] = [:]
-        var uses: [Int32: Span] = [:]
-        var orderedAssignedIDs: [Int32] = []
-        orderedAssignedIDs.reserveCapacity(function.body.count)
+        var definitions: [(expression: Int32, position: Int)] = []
+        var uses: [(expression: Int32, position: Int)] = []
+        definitions.reserveCapacity(function.body.count)
+        uses.reserveCapacity(function.body.count)
 
         func recordDef(_ id: KIRExprID, at pos: Int) {
-            let raw = id.rawValue
-            if var span = defs[raw] {
-                if pos < span.first { span.first = pos }
-                if pos > span.last { span.last = pos }
-                defs[raw] = span
-            } else {
-                defs[raw] = Span(first: pos, last: pos)
-                orderedAssignedIDs.append(raw)
-            }
+            definitions.append((expression: id.rawValue, position: pos))
         }
 
         func recordUse(_ id: KIRExprID, at pos: Int) {
-            let raw = id.rawValue
-            if var span = uses[raw] {
-                if pos < span.first { span.first = pos }
-                if pos > span.last { span.last = pos }
-                uses[raw] = span
-            } else {
-                uses[raw] = Span(first: pos, last: pos)
-            }
+            uses.append((expression: id.rawValue, position: pos))
         }
 
-        var branchOrLabelPrefix = Array(repeating: 0, count: function.body.count + 1)
+        var boundaries: [Int] = []
         for (pos, instruction) in function.body.enumerated() {
             var isControlFlowBoundary = false
             switch instruction {
@@ -367,74 +347,26 @@ final class WasmFunctionEmission {
                  .beginFinallyGuard, .endFinallyGuard:
                 break
             }
-            branchOrLabelPrefix[pos + 1] = branchOrLabelPrefix[pos] + (isControlFlowBoundary ? 1 : 0)
-        }
-
-        let bodyCount = function.body.count
-        let loops = intervals.filter(\.isLoop)
-        var startsAt = Array(repeating: [(end: Int, id: Int32)](), count: bodyCount + 1)
-
-        for raw in orderedAssignedIDs {
-            let def = defs[raw]!
-            var start = def.first
-            var end = def.last
-            var hasUseBeforeDef = false
-            if let use = uses[raw] {
-                if use.first < start { start = use.first }
-                if use.last > end { end = use.last }
-                if use.first < def.first { hasUseBeforeDef = true }
-            }
-            let crossesBranchOrLabel = branchOrLabelPrefix[end + 1] > branchOrLabelPrefix[start]
-            var coveredByLoop = false
-            for loop in loops {
-                if start <= loop.close && end >= loop.open {
-                    coveredByLoop = true
-                    if start < loop.open || hasUseBeforeDef || crossesBranchOrLabel {
-                        if loop.open < start { start = loop.open }
-                        if loop.close > end { end = loop.close }
-                    }
-                }
-            }
-            if hasUseBeforeDef && !coveredByLoop {
-                start = 0
-                end = bodyCount
-            }
-            startsAt[start].append((end: end, id: raw))
-        }
-
-        // Reuse dead locals across disjoint lifetime intervals so large
-        // synthetic reflection initializers stay under WebAssembly engines'
-        // 50,000-local limit.
-        if allowLocalReuse {
-            var expireAt = Array(repeating: [Int](), count: bodyCount + 1)
-            var freeLocals: [Int] = []
-            for pos in 0...bodyCount {
-                for interval in startsAt[pos] {
-                    let local: Int
-                    if let reused = freeLocals.popLast() {
-                        local = reused
-                    } else {
-                        local = nextLocal
-                        nextLocal += 1
-                    }
-                    localIndexByExpr[interval.id] = local
-                    expireAt[interval.end].append(local)
-                }
-                for expired in expireAt[pos] {
-                    freeLocals.append(expired)
-                }
-            }
-        } else {
-            for intervalsStartingAtPosition in startsAt {
-                for interval in intervalsStartingAtPosition {
-                    localIndexByExpr[interval.id] = nextLocal
-                    nextLocal += 1
-                }
+            if isControlFlowBoundary {
+                boundaries.append(pos)
             }
         }
 
-        scratchLocal = nextLocal
-        nextLocal += 8
+        // Lean extends the closed live intervals across loops/control-flow
+        // boundaries and reuses dead local slots without overlapping them.
+        let loopIntervals = intervals.filter(\.isLoop).map { (open: $0.open, close: $0.close) }
+        let plan = requireLeanResult(planWasmLocalSlotsWithLean(
+            parameterCount: function.params.count,
+            bodyCount: function.body.count,
+            allowReuse: allowLocalReuse,
+            definitions: definitions,
+            uses: uses,
+            boundaries: boundaries,
+            loops: loopIntervals
+        ))
+        localIndexByExpr = plan.localByExpression
+        scratchLocal = plan.scratchLocal
+        nextLocal = plan.nextLocal
     }
 
     private func branchDepth(to label: Int32) throws -> Int {

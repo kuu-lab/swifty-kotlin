@@ -457,5 +457,85 @@ struct NameManglerTests {
         )
         #expect(sig == "_")
     }
+
+    private func legacyMangle(
+        moduleName: String,
+        components: [String],
+        kindCode: String,
+        signature: String
+    ) -> String {
+        let fqPart = components.map { "\($0.count)\($0)" }.joined(separator: "_")
+        let base = "_KK_\(moduleName)__\(fqPart)__\(kindCode)__\(signature)"
+        let prime: UInt32 = 16_777_619
+        var hash: UInt32 = 2_166_136_261
+        for byte in base.utf8 {
+            hash ^= UInt32(byte)
+            hash &*= prime
+        }
+        return "\(base)__\(String(format: "%08x", hash))"
+    }
+
+    private func definedSymbol(
+        _ kind: SymbolKind,
+        fqName: [String],
+        interner: StringInterner,
+        symbols: SymbolTable
+    ) throws -> SemanticSymbol {
+        let id = symbols.define(
+            kind: kind,
+            name: interner.intern(fqName.last ?? ""),
+            fqName: fqName.map { interner.intern($0) },
+            declSite: nil,
+            visibility: .public
+        )
+        return try #require(symbols.symbol(id))
+    }
+
+    @Test
+    func testLeanManglingByteMatchesLegacyForGetterSetterAndUnicodeNames() throws {
+        let mangler = NameMangler()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let cases: [(SymbolKind, [String], MangledDeclKind, String, String)] = [
+            (.property, ["p"], .getter, "_", "G"),
+            (.property, ["p"], .setter, "_", "S"),
+            (.function, ["a1_", "e\u{0301}", "_2"], .automatic, "F0<I>", "F"),
+        ]
+        for (kind, fqName, declKind, signature, kindCode) in cases {
+            let symbol = try definedSymbol(kind, fqName: fqName, interner: interner, symbols: symbols)
+            let result = mangler.mangle(
+                moduleName: "M_1",
+                symbol: symbol,
+                signature: signature,
+                declKind: declKind,
+                nameResolver: { interner.resolve($0) }
+            )
+            #expect(result == legacyMangle(
+                moduleName: "M_1",
+                components: fqName,
+                kindCode: kindCode,
+                signature: signature
+            ))
+        }
+    }
+
+    @Test
+    func testLeanManglingByteMatchesLegacyForSameNameDifferentSignatures() throws {
+        let mangler = NameMangler()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let symbol = try definedSymbol(.function, fqName: ["same"], interner: interner, symbols: symbols)
+        let first = mangler.mangle(
+            moduleName: "M", symbol: symbol, signature: "F0<I>",
+            nameResolver: { interner.resolve($0) }
+        )
+        let second = mangler.mangle(
+            moduleName: "M", symbol: symbol, signature: "F0<J>",
+            nameResolver: { interner.resolve($0) }
+        )
+        #expect(first != second)
+        #expect(first == legacyMangle(moduleName: "M", components: ["same"], kindCode: "F", signature: "F0<I>"))
+        #expect(second == legacyMangle(moduleName: "M", components: ["same"], kindCode: "F", signature: "F0<J>"))
+    }
 }
 #endif

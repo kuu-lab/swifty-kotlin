@@ -109,3 +109,14 @@ struct SuppressionRangePlannerTests {
     }
 
 }
+
+private extension LeanSuppressionRangePlanner {
+    static func fallback(entries: [Entry], queryFile: Int, queryStart: Int, queryEnd: Int, querySeverity: UInt64) -> Bool {
+        entries.contains { entry in
+            entry.file == queryFile
+                && entry.startOffset <= queryStart
+                && queryEnd <= entry.endOffset
+                && (entry.severityConstraint == 0 || entry.severityConstraint == querySeverity)
+        }
+    }
+}

@@ -16,7 +16,7 @@ struct CodegenPhaseTimingTests {
         data class Pair<T>(val first: T, var second: Int)
         sealed class Event
         class Changed: Event()
-        @JvmInline value class Count(val value: Int)
+        @kotlin.jvm.JvmInline value class Count(val value: Int)
         inline fun identity(x: Int): Int = x
         suspend fun suspended(x: Int): Int = x
         fun Int.extension(y: Int): Int = this + y
@@ -41,9 +41,14 @@ struct CodegenPhaseTimingTests {
             _ = ctx.sourceManager.addFile(
                 path: "__bundled_projection_Enum.kt", contents: Data(enumHeader.utf8), origin: .bundledStdlib
             )
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_projection_JvmInline.kt",
+                contents: Data("package kotlin.jvm\nannotation class JvmInline".utf8),
+                origin: .bundledStdlib
+            )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
-            #expect(!ctx.diagnostics.hasError)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let kir = try #require(ctx.kir)
             let inlineSymbols = Set(kir.arena.declarations.compactMap { declaration -> SymbolID? in

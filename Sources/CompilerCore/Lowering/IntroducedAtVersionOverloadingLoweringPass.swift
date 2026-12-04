@@ -563,9 +563,11 @@ private struct ComparableVersion: Comparable, Equatable {
         case qualifier(String)
     }
 
+    private let source: String
     private let tokens: [Token]
 
     init(_ source: String) {
+        self.source = source
         var parsed: [Token] = []
         var current = ""
         var currentIsNumber: Bool?
@@ -599,11 +601,16 @@ private struct ComparableVersion: Comparable, Equatable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        compare(lhs.tokens, rhs.tokens) == 0
+        compare(lhs, rhs) == 0
     }
 
     static func < (lhs: Self, rhs: Self) -> Bool {
-        compare(lhs.tokens, rhs.tokens) < 0
+        compare(lhs, rhs) < 0
+    }
+
+    private static func compare(_ lhs: Self, _ rhs: Self) -> Int {
+        LeanParser.introducedAtVersionOrdering(lhs.source, rhs.source)
+            ?? compare(lhs.tokens, rhs.tokens)
     }
 
     private static func compare(_ lhs: [Token], _ rhs: [Token]) -> Int {
