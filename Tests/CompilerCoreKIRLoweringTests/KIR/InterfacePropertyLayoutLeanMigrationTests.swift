@@ -5,19 +5,39 @@ import Testing
 @Suite
 struct InterfacePropertyLayoutLeanMigrationTests {
     @Test
-    func bundledCollectionPropertiesMatchRuntimeSlots() throws {
-        let ctx = try semaContext(from: "fun main() {}")
-        let sema = try #require(ctx.sema)
-
-        for (owner, expectedNames, expectedSlots) in [
-            ("Collection", ["size"], [4]),
-            ("Map", ["entries", "keys", "size", "values"], [4, 5, 6, 7]),
+    func collectionPropertiesMatchRuntimeSlots() throws {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        for (owner, members, expectedNames, expectedSlots) in [
+            ("Collection", [], ["size"], [4]),
+            ("Map", ["values", "entries", "keys"], ["entries", "keys", "size", "values"], [4, 5, 6, 7]),
         ] {
-            let name = ["kotlin", "collections", owner].map(ctx.interner.intern)
-            let symbol = try #require(sema.symbols.lookup(fqName: name))
-            let slots = kirInterfacePropertyLayout(interfaceSymbol: symbol, sema: sema, interner: ctx.interner)
-            #expect(slots.getters.map { ctx.interner.resolve($0.propertyName) } == expectedNames)
+            let name = ["kotlin", "collections", owner].map(interner.intern)
+            let symbol = symbols.define(
+                kind: .interface, name: interner.intern(owner), fqName: name,
+                declSite: nil, visibility: .public
+            )
+            symbols.setNominalLayout(
+                NominalLayout(
+                    objectHeaderWords: 0, instanceFieldCount: 0, instanceSizeWords: 0,
+                    vtableSlots: [:], itableSlots: [:], vtableSize: 4, superClass: nil
+                ),
+                for: symbol
+            )
+            for member in members {
+                let propertyName = interner.intern(member)
+                let property = symbols.define(
+                    kind: .property, name: propertyName, fqName: name + [propertyName],
+                    declSite: nil, visibility: .public, flags: [.synthetic]
+                )
+                symbols.setParentSymbol(symbol, for: property)
+                symbols.setExternalLinkName("kk_map_\(member)", for: property)
+            }
+
+            let slots = kirInterfacePropertyLayout(interfaceSymbol: symbol, sema: sema, interner: interner)
+            #expect(slots.getters.map { interner.resolve($0.propertyName) } == expectedNames)
             #expect(slots.getters.map(\.slot) == expectedSlots)
+            let size = try #require(slots.getters.first { interner.resolve($0.propertyName) == "size" })
+            #expect(size.propertySymbol == nil)
             #expect(slots.setters.isEmpty)
         }
     }
