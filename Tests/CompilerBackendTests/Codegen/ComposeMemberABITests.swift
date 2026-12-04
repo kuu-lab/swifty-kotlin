@@ -53,14 +53,14 @@ struct ComposeMemberABITests {
         annotated: Bool = true,
         suffix: [JVMValueType]
     ) -> Bool {
-        let int = JVMKotlinType.named("kotlin/Int", [], false)
+        let int = JVMKotlinType.named("kotlin/Int", [], nullable: false)
         let function = JVMKotlinFunctionInfo(
             name: "render", jvmName: "render", descriptor: nil, flags: 6 | (isSuspend ? 1 << 13 : 0),
             typeParameters: [], receiver: hasReceiver ? int : nil,
             parameters: (0 ..< valueCount).map {
                 JVMKotlinParameterInfo(name: "arg\($0)", type: int, varargType: nil, hasDefault: hasDefault && $0 == 0)
             },
-            result: .named("kotlin/Unit", [], false)
+            result: .named("kotlin/Unit", [], nullable: false)
         )
         let index = JVMClasspathIndex()
         let parameterCount = index.kotlinFunctionParameterCount(function)
