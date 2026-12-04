@@ -51,6 +51,7 @@ import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.StdlibComparisonCall
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.BinaryPrecedence
@@ -241,3 +242,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe scalar ParserProofs.Runtime.StdlibComparisonCall.run

@@ -1,4 +1,3 @@
-
 extension CallTypeChecker {
     func comparisonSpecialCallKind(
         for calleeName: InternedString,
@@ -7,71 +6,69 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> StdlibSpecialCallKind? {
-        if locals[calleeName] != nil {
-            return nil
-        }
         let visibleCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
-        guard !visibleCandidates.isEmpty else {
-            return nil
-        }
-        let expectedPrefix = [ctx.interner.intern("kotlin"), ctx.interner.intern("comparisons")]
-        let topLevelCandidates = visibleCandidates.filter { symbolID in
-            guard let signature = ctx.sema.symbols.functionSignature(for: symbolID) else { return false }
-            return signature.receiverType == nil
-        }
-        let comparisonCandidates = topLevelCandidates.filter { symbolID in
-            guard let symbol = ctx.sema.symbols.symbol(symbolID) else { return false }
-            return symbol.fqName.count >= expectedPrefix.count
-                && Array(symbol.fqName.prefix(expectedPrefix.count)) == expectedPrefix
-        }
-        guard !comparisonCandidates.isEmpty, topLevelCandidates.count == comparisonCandidates.count else {
-            return nil
-        }
-        let resolvedName = ctx.interner.resolve(calleeName)
-        let types = ctx.sema.types
-        let supportedNumericTypes = [types.intType, types.longType, types.doubleType, types.floatType]
-            + (resolvedName == "minOf" ? [types.byteType, types.shortType] : [])
-        let numericParamType = resolvedParamType.flatMap { paramType in
-            supportedNumericTypes.first(where: { $0 == paramType })
-        }
-        guard let numericParamType else {
-            return nil
-        }
-
-        if argCount == 3 {
-            switch resolvedName {
-            case "maxOf":
-                if numericParamType == types.longType { return .maxOfLong3 }
-                if numericParamType == types.doubleType { return .maxOfDouble3 }
-                if numericParamType == types.floatType { return .maxOfFloat3 }
-                return .maxOfInt3
-            case "minOf":
-                if numericParamType == types.byteType { return .minOfByte3 }
-                if numericParamType == types.shortType { return .minOfShort3 }
-                if numericParamType == types.longType { return .minOfLong3 }
-                if numericParamType == types.doubleType { return .minOfDouble3 }
-                if numericParamType == types.floatType { return .minOfFloat3 }
-                return .minOfInt3
-            default:
-                return nil
+        let comparisonsPackage = [ctx.interner.intern("kotlin"), ctx.interner.intern("comparisons")]
+        let symbols = ctx.sema.symbols
+        var hasStdlibCandidate = false
+        var hasOtherTopLevelCandidate = false
+        for candidate in visibleCandidates {
+            guard let signature = symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil
+            else { continue }
+            if symbols.symbol(candidate)?.fqName.starts(with: comparisonsPackage) == true {
+                hasStdlibCandidate = true
+            } else {
+                hasOtherTopLevelCandidate = true
             }
         }
 
-        switch resolvedName {
-        case "maxOf":
-            if numericParamType == types.longType { return .maxOfLong }
-            if numericParamType == types.doubleType { return .maxOfDouble }
-            if numericParamType == types.floatType { return .maxOfFloat }
-            return .maxOfInt
-        case "minOf":
-            if numericParamType == types.byteType { return .minOfByte }
-            if numericParamType == types.shortType { return .minOfShort }
-            if numericParamType == types.longType { return .minOfLong }
-            if numericParamType == types.doubleType { return .minOfDouble }
-            if numericParamType == types.floatType { return .minOfFloat }
-            return .minOfInt
-        default:
-            return nil
+        let operation: UInt8 = switch ctx.interner.resolve(calleeName) {
+        case "maxOf": 1
+        case "minOf": 2
+        default: 0
+        }
+        let types = ctx.sema.types
+        let numericType: UInt8 = switch resolvedParamType {
+        case types.intType: 1
+        case types.longType: 2
+        case types.doubleType: 3
+        case types.floatType: 4
+        case types.byteType: 5
+        case types.shortType: 6
+        default: 0
+        }
+
+        let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
+            shadowed: locals[calleeName] != nil ? 1 : 0,
+            hasStdlibCandidate: hasStdlibCandidate ? 1 : 0,
+            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate ? 1 : 0,
+            operation: operation,
+            numericType: numericType,
+            arity: UInt64(argCount)
+        ))
+        switch kind {
+        case 0: return nil
+        case 1: return .maxOfInt
+        case 2: return .maxOfLong
+        case 3: return .maxOfDouble
+        case 4: return .maxOfFloat
+        case 5: return .maxOfInt3
+        case 6: return .maxOfLong3
+        case 7: return .maxOfDouble3
+        case 8: return .maxOfFloat3
+        case 9: return .minOfInt
+        case 10: return .minOfLong
+        case 11: return .minOfDouble
+        case 12: return .minOfFloat
+        case 13: return .minOfByte
+        case 14: return .minOfShort
+        case 15: return .minOfInt3
+        case 16: return .minOfLong3
+        case 17: return .minOfDouble3
+        case 18: return .minOfFloat3
+        case 19: return .minOfByte3
+        case 20: return .minOfShort3
+        default: preconditionFailure("Invalid Lean stdlib comparison call kind: \(kind)")
         }
     }
 }

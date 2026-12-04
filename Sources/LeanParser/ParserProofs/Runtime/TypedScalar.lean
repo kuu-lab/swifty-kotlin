@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.StdlibComparisonCall
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.StdlibComparisonCall
+@[inline] private def packScalar (result : ParserProofs.Runtime.StdlibComparisonCall.Result) : UInt16 :=
+  result.kind.toUInt16
+@[export kswiftk_scalar_e083aca633195fed_compute]
+def scalar (shadowed : UInt8) (hasStdlibCandidate : UInt8) (hasOtherTopLevelCandidate : UInt8) (operation : UInt8) (numericType : UInt8) (arity : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.StdlibComparisonCall.run { shadowed := shadowed, hasStdlibCandidate := hasStdlibCandidate, hasOtherTopLevelCandidate := hasOtherTopLevelCandidate, operation := operation, numericType := numericType, arity := arity })} from by
+    unfold ParserProofs.Runtime.StdlibComparisonCall.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.StdlibComparisonCall

@@ -2081,6 +2081,17 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct StdlibComparisonCallInput: Equatable {
+    let shadowed: UInt8
+    let hasStdlibCandidate: UInt8
+    let hasOtherTopLevelCandidate: UInt8
+    let operation: UInt8
+    let numericType: UInt8
+    let arity: UInt64
+}
+struct StdlibComparisonCallResult: Equatable {
+    let kind: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2508,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct StdlibComparisonCallScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e083aca633195fed") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: StdlibComparisonCallInput) -> StdlibComparisonCallResult? {
+        let raw = entry(row.shadowed, row.hasStdlibCandidate, row.hasOtherTopLevelCandidate, row.operation, row.numericType, row.arity)
+        guard raw != .max else { return nil }
+        return StdlibComparisonCallResult(kind: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let stdlibComparisonCall: StdlibComparisonCallScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2621,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let stdlibComparisonCall = StdlibComparisonCallScalar(resolve: resolve) else { return nil }
+        self.stdlibComparisonCall = stdlibComparisonCall
     }
 }
