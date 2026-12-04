@@ -1,25 +1,40 @@
 package enum StableFNV1a64 {
     private static let offsetBasis: UInt64 = 0xCBF2_9CE4_8422_2325
-    private static let prime: UInt64 = 0x100_0000_01B3
+    private static let leanChunkSize = 16 * 1024
 
     package struct Hasher {
         private var state = StableFNV1a64.offsetBasis
+        private var pending: [UInt8] = []
 
         package init() {}
 
         package mutating func update<S: Sequence>(bytes: S) where S.Element == UInt8 {
-            for byte in bytes {
-                state ^= UInt64(byte)
-                state &*= StableFNV1a64.prime
+            var iterator = bytes.makeIterator()
+            while let byte = iterator.next() {
+                pending.append(byte)
+                if pending.count == StableFNV1a64.leanChunkSize {
+                    flushPending()
+                }
             }
         }
 
         package func hexString(zeroPadded: Bool = true) -> String {
-            let digits = String(state, radix: 16)
+            let digest: UInt64
+            if pending.isEmpty {
+                digest = state
+            } else {
+                digest = requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
+            }
+            let digits = String(digest, radix: 16)
             guard zeroPadded, digits.count < 16 else {
                 return digits
             }
             return String(repeating: "0", count: 16 - digits.count) + digits
+        }
+
+        private mutating func flushPending() {
+            state = requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
+            pending.removeAll(keepingCapacity: true)
         }
     }
 

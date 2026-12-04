@@ -91,6 +91,7 @@ import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.FingerprintIDNormalization
+import ParserProofs.Runtime.FNV1a64
 
 open Lean Meta Elab Command
 
@@ -211,3 +212,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
+#describe word ParserProofs.Runtime.FNV1a64.run
