@@ -7,6 +7,7 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMScalarDivision
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
@@ -249,6 +250,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMScalarDivision
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMScalarDivision.Result) : UInt16 :=
+  result.plan.toUInt16
+@[export kswiftk_scalar_b4d7127b4004625a_compute]
+def scalar (operation : UInt8) (receiver : UInt8) (argument : UInt8) (argumentCount : UInt64) (isSpread : UInt8) (label : UInt8) (declaration : UInt8) (nameCount : UInt64) (isKotlinPackage : UInt8) (member : UInt8) (owner : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMScalarDivision.run { operation := operation, receiver := receiver, argument := argument, argumentCount := argumentCount, isSpread := isSpread, label := label, declaration := declaration, nameCount := nameCount, isKotlinPackage := isKotlinPackage, member := member, owner := owner })} from by
+    unfold ParserProofs.Runtime.JVMScalarDivision.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMScalarDivision
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
