@@ -3173,6 +3173,26 @@ extension WasmLocalSlotsInput: LeanScanRequest {
         WasmLocalSlotsResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct NativeNameManglingInput: Equatable {
+    let words: [UInt64]
+}
+struct NativeNameManglingResult: Equatable {
+    let valid: UInt64
+    let bytes: [UInt64]
+}
+extension NativeNameManglingInput: LeanScanRequest {
+    static let key: UInt64 = 4706188780455207040
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NativeNameManglingResult {
+        NativeNameManglingResult(valid: words[start + 0], bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
