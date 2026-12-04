@@ -51,11 +51,14 @@ struct JVMJarRecordsTests {
     func zipLimitsAndDuplicateNames() throws {
         let name = String(repeating: "é", count: 32_767) + "x"
         let maxNameArchive = try JVMJarArchive.emit(entries: [(name, Data())])
-        #expect(maxNameArchive[26 ..< 28] == Data([0xff, 0xff]))
-        #expect(maxNameArchive.suffix(22) == Data([
-            0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, 45, 0, 1, 0, 29, 0, 1, 0, 0, 0,
-        ]))
-        try checkReaders(maxNameArchive, expected: ["65535:0"], hasOverlongName: true)
+        let filename = Data(name.utf8)
+        let local = Data([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0,
+                          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0, 0])
+        let central = Data([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        let end = Data([0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, 45, 0, 1, 0, 29, 0, 1, 0, 0, 0])
+        #expect(maxNameArchive == local + filename + central + filename + end)
 
         let entries = (0 ..< Int(UInt16.max)).map { ("e\($0)", Data()) }
         let maxEntriesArchive = try JVMJarArchive.emit(entries: entries)
@@ -91,7 +94,7 @@ struct JVMJarRecordsTests {
         ]) == nil)
     }
 
-    private func checkReaders(_ archive: Data, expected: [String], hasOverlongName: Bool = false) throws {
+    private func checkReaders(_ archive: Data, expected: [String]) throws {
         let jvm = JVMBackendTests()
         try jvm.withWorkspace { root in
             let jar = root.appendingPathComponent("archive.jar")
@@ -107,8 +110,6 @@ struct JVMJarRecordsTests {
                 #expect(result.exitCode == 1)
                 if expected.isEmpty {
                     #expect(output.contains("zipfile is empty"))
-                } else if hasOverlongName {
-                    #expect(output.contains("filename too long"))
                 } else {
                     Issue.record("unzip failed: \(output)")
                 }
