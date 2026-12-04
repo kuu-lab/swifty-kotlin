@@ -2046,6 +2046,18 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct TailrecPositionStepInput: Equatable {
+    let role: UInt8
+    let resultPosition: UInt8
+    let nested: UInt8
+    let inTry: UInt8
+    let includeLabeledReturns: UInt8
+}
+struct TailrecPositionStepResult: Equatable {
+    let resultPosition: UInt8
+    let nested: UInt8
+    let inTry: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2449,6 +2461,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct TailrecPositionStepScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b998290b542e7dc4") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: TailrecPositionStepInput) -> TailrecPositionStepResult? {
+        let raw = entry(row.role, row.resultPosition, row.nested, row.inTry, row.includeLabeledReturns)
+        guard raw != .max else { return nil }
+        return TailrecPositionStepResult(resultPosition: UInt8(truncatingIfNeeded: raw), nested: UInt8(truncatingIfNeeded: raw >> 8), inTry: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2482,6 +2507,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let tailrecPositionStep: TailrecPositionStepScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2545,5 +2571,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let tailrecPositionStep = TailrecPositionStepScalar(resolve: resolve) else { return nil }
+        self.tailrecPositionStep = tailrecPositionStep
     }
 }

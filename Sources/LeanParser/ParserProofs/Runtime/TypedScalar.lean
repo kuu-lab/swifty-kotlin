@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.TailrecPositionStep
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +340,13 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.TailrecPositionStep
+@[inline] private def packScalar (result : ParserProofs.Runtime.TailrecPositionStep.Result) : UInt32 :=
+  result.resultPosition.toUInt32 ||| (result.nested.toUInt32 <<< 8) ||| (result.inTry.toUInt32 <<< 16)
+@[export kswiftk_scalar_b998290b542e7dc4_compute]
+def scalar (role : UInt8) (resultPosition : UInt8) (nested : UInt8) (inTry : UInt8) (includeLabeledReturns : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.TailrecPositionStep.run { role := role, resultPosition := resultPosition, nested := nested, inTry := inTry, includeLabeledReturns := includeLabeledReturns })} from by
+    unfold ParserProofs.Runtime.TailrecPositionStep.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.TailrecPositionStep
