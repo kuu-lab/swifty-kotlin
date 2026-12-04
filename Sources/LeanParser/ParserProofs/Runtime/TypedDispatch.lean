@@ -29,6 +29,7 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.JVMClassfileScalar
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
@@ -531,6 +532,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.operand
     return (count * 1).toUInt64
+  | 240061976021511614 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.JVMClassfileScalar.run {
+        width := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        value := (readWord ctx (1 + i * 2 + 1).toUInt64)
+      }
+      writeWord ctx (i * 5 + 0).toUInt64 result.count
+      writeWord ctx (i * 5 + 1).toUInt64 result.b0
+      writeWord ctx (i * 5 + 2).toUInt64 result.b1
+      writeWord ctx (i * 5 + 3).toUInt64 result.b2
+      writeWord ctx (i * 5 + 4).toUInt64 result.b3
+    return (count * 5).toUInt64
   | 182606473874823794 =>
     if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 1
