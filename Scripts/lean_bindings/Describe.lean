@@ -118,6 +118,7 @@ import ParserProofs.Runtime.JavaProperties
 import ParserProofs.Runtime.ProtoFields
 import ParserProofs.Runtime.SerializerMask
 import ParserProofs.Runtime.KlibCompatibility
+import ParserProofs.Runtime.RuntimeVariant
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -276,6 +277,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ProtoFields.run
 #describe word ParserProofs.Runtime.SerializerMask.run
 #describe word ParserProofs.Runtime.KlibCompatibility.run
+#describe word ParserProofs.Runtime.RuntimeVariant.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run

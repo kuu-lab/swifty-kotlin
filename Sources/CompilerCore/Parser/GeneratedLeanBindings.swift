@@ -2283,6 +2283,26 @@ extension KlibCompatibilityInput: LeanScanRequest {
         KlibCompatibilityResult(status: words[start + 0], reason: words[start + 1])
     }
 }
+struct RuntimeVariantInput: Equatable {
+    let words: [UInt64]
+}
+struct RuntimeVariantResult: Equatable {
+    let status: UInt64
+    let position: UInt64
+}
+extension RuntimeVariantInput: LeanScanRequest {
+    static let key: UInt64 = 17562269664671114564
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RuntimeVariantResult {
+        RuntimeVariantResult(status: words[start + 0], position: words[start + 1])
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64
