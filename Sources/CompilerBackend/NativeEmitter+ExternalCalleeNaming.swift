@@ -32,13 +32,8 @@ extension NativeEmitter {
 
     static func effectiveExternalCalleeNameForArity(_ calleeName: String, argumentCount: Int) -> String {
         let kind = LeanExternalCalleePlanner.kind(for: calleeName)
-        if let selection = LeanExternalCalleePlanner.selectEntry(kind: kind, argumentCount: argumentCount) {
-            return selection == .canonicalStringLength ? "__kk_string_struct_get_length" : calleeName
-        }
-        if isStringLengthAggregateAccessorName(calleeName), argumentCount == 1 {
-            return "__kk_string_struct_get_length"
-        }
-        return calleeName
+        let selection = requireLeanResult(LeanExternalCalleePlanner.selectEntry(kind: kind, argumentCount: argumentCount))
+        return selection == .canonicalStringLength ? "__kk_string_struct_get_length" : calleeName
     }
 
     static func isStringLengthAggregateAccessorName(_ calleeName: String) -> Bool {
@@ -57,26 +52,10 @@ extension NativeEmitter {
             false
         }
         let kind = LeanExternalCalleePlanner.kind(for: calleeName)
-        if let alias = LeanExternalCalleePlanner.primitiveAlias(
+        let alias = requireLeanResult(LeanExternalCalleePlanner.primitiveAlias(
             for: kind,
             hasValidResolvedSymbol: hasValidResolvedSymbol
-        ) {
-            return alias == .none ? nil : alias.runtimeName
-        }
-        if ["and", "or", "xor"].contains(calleeName), hasValidResolvedSymbol {
-            return nil
-        }
-        return switch calleeName {
-        case "and": "kk_bitwise_and"
-        case "or": "kk_bitwise_or"
-        case "xor": "kk_bitwise_xor"
-        case "__doubleRoundToInt": "kk_double_roundToInt"
-        case "__floatRoundToInt": "kk_float_roundToInt"
-        case "__doubleRoundToLong": "kk_double_roundToLong"
-        case "__floatRoundToLong": "kk_float_roundToLong"
-        case "__assert": "kk_precondition_assert"
-        case "__assertLazy": "kk_precondition_assert_lazy"
-        default: nil
-        }
+        ))
+        return alias == .none ? nil : alias.runtimeName
     }
 }
