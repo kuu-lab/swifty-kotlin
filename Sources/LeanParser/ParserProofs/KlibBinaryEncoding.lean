@@ -32,6 +32,25 @@ def decodeCoordinates (code : UInt64) (usesZigZag : Bool) : Coordinates :=
   let start := if usesZigZag then zigzagDecode32 decoded.first else decoded.first
   ⟨start, start + decoded.second⟩
 
+
+structure TypeProjection where
+  isStar : Bool
+  varianceOrdinal : UInt32
+  typeIndex : UInt32
+  deriving Repr, DecidableEq
+
+/-- `BinaryTypeProjection`: `0` encodes `*`; any other value is
+    `(typeIndex << 2) | (varianceOrdinal + 1)`. Low bits `0` in a nonzero
+    code are outside the valid encoding and fall back to `invariant`,
+    matching the legacy Swift reader. -/
+def decodeTypeProjection (code : UInt64) : TypeProjection :=
+  if code == 0 then
+    ⟨true, 2, 0⟩
+  else
+    let low := code &&& 3
+    let ordinal := if low == 0 then 2 else (low - 1).toUInt32
+    ⟨false, ordinal, (code >>> 2).toUInt32⟩
+
 example : decodeLattice 0 = ⟨0, 0⟩ := by native_decide
 example : decodeLattice 1 = ⟨1, 0⟩ := by native_decide
 example : decodeLattice 2 = ⟨0, 1⟩ := by native_decide
@@ -41,5 +60,19 @@ example : zigzagDecode32 0 = 0 := by native_decide
 example : zigzagDecode32 1 = 0xFFFFFFFF := by native_decide
 example : zigzagDecode32 2 = 1 := by native_decide
 example : zigzagDecode32 3 = 0xFFFFFFFE := by native_decide
+
+
+example : decodeTypeProjection 0 = ⟨true, 2, 0⟩ := by native_decide
+example : decodeTypeProjection 1 = ⟨false, 0, 0⟩ := by native_decide
+example : decodeTypeProjection 2 = ⟨false, 1, 0⟩ := by native_decide
+example : decodeTypeProjection 3 = ⟨false, 2, 0⟩ := by native_decide
+example : decodeTypeProjection 4 = ⟨false, 2, 1⟩ := by native_decide
+example : decodeTypeProjection 8 = ⟨false, 2, 2⟩ := by native_decide
+example : decodeTypeProjection 21 = ⟨false, 0, 5⟩ := by native_decide
+example : decodeTypeProjection 22 = ⟨false, 1, 5⟩ := by native_decide
+example : decodeTypeProjection 23 = ⟨false, 2, 5⟩ := by native_decide
+example : decodeTypeProjection 0xFFFFFFFFFFFFFFFF = ⟨false, 2, 0xFFFFFFFF⟩ := by native_decide
+example : decodeTypeProjection 0x8000000000000000 = ⟨false, 2, 0⟩ := by native_decide
+example : decodeTypeProjection 0x8000000000000003 = ⟨false, 2, 0⟩ := by native_decide
 
 end ParserProofs.KlibBinaryEncoding
