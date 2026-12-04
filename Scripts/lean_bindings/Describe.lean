@@ -152,6 +152,7 @@ import ParserProofs.Runtime.SignatureVariancePrefix
 import ParserProofs.Runtime.BlockNormalization
 import ParserProofs.Runtime.JVMNameHash
 import ParserProofs.Runtime.CompactMetadataIndex
+import ParserProofs.Runtime.InlineExprAliasResolution
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -345,6 +346,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BlockNormalization.run
 #describe word ParserProofs.Runtime.JVMNameHash.run
 #describe word ParserProofs.Runtime.CompactMetadataIndex.run
+#describe word ParserProofs.Runtime.InlineExprAliasResolution.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run

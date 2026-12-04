@@ -3111,6 +3111,26 @@ extension CompactMetadataIndexInput: LeanScanRequest {
         CompactMetadataIndexResult(valid: words[start + 0], recordCount: words[start + 1], stringCount: words[start + 2], tableStart: words[start + 3], bodyStart: words[start + 4], stringRanges: (0 ..< max(0, written - 5)).map { words[start + 5 + $0] })
     }
 }
+struct InlineExprAliasResolutionInput: Equatable {
+    let words: [UInt64]
+}
+struct InlineExprAliasResolutionResult: Equatable {
+    let valid: UInt64
+    let resolved: UInt64
+}
+extension InlineExprAliasResolutionInput: LeanScanRequest {
+    static let key: UInt64 = 2128449315747221573
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineExprAliasResolutionResult {
+        InlineExprAliasResolutionResult(valid: words[start + 0], resolved: words[start + 1])
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64

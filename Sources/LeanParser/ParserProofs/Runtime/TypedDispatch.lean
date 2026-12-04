@@ -119,6 +119,7 @@ import ParserProofs.Runtime.SignatureVariancePrefix
 import ParserProofs.Runtime.BlockNormalization
 import ParserProofs.Runtime.JVMNameHash
 import ParserProofs.Runtime.CompactMetadataIndex
+import ParserProofs.Runtime.InlineExprAliasResolution
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -132,6 +133,7 @@ import ParserProofs.Runtime.StdlibTemplate
 import ParserProofs.Runtime.TestInheritance
 import ParserProofs.Runtime.WhenCoverage
 namespace ParserProofs.Runtime.TypedDispatch
+set_option maxHeartbeats 0
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
@@ -1926,6 +1928,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (5 + j).toUInt64 (result.stringRanges.getD j 0)
     return ((5 + outCount) : Nat).toUInt64
+  | 2128449315747221573 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InlineExprAliasResolution.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    writeWord ctx (1 : UInt64) result.resolved
+    return (2 : UInt64)
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
