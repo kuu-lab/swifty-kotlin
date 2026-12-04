@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.ConstPropertyPosition
+import ParserProofs.Runtime.ConstPropertyHeader
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +341,23 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ConstPropertyHeader
+@[inline] private def packScalar (result : ParserProofs.Runtime.ConstPropertyHeader.Result) : UInt64 :=
+  result.mutableProperty.toUInt64 ||| (result.customGetter.toUInt64 <<< 8) ||| (result.missingInitializer.toUInt64 <<< 16) ||| (result.invalidType.toUInt64 <<< 24)
+@[export kswiftk_scalar_65b6586feea20c29_compute]
+def scalar (isVar : UInt8) (hasGetter : UInt8) (hasInitializer : UInt8) (annotation : UInt8) (isNonNull : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.ConstPropertyHeader.run { isVar := isVar, hasGetter := hasGetter, hasInitializer := hasInitializer, annotation := annotation, isNonNull := isNonNull })} from by
+    unfold ParserProofs.Runtime.ConstPropertyHeader.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ConstPropertyHeader
+namespace ParserProofs.Runtime.ConstPropertyPosition
+@[inline] private def packScalar (result : ParserProofs.Runtime.ConstPropertyPosition.Result) : UInt32 :=
+  result.invalidPosition.toUInt32 ||| (result.mutableProperty.toUInt32 <<< 8)
+@[export kswiftk_scalar_7c06cdedbae1badc_compute]
+def scalar (site : UInt8) (isVar : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.ConstPropertyPosition.run { site := site, isVar := isVar })} from by
+    unfold ParserProofs.Runtime.ConstPropertyPosition.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ConstPropertyPosition
