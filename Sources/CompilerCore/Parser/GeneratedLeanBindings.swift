@@ -2017,6 +2017,39 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct RangeRuntimeDispatchInput: Equatable {
+    let member: [UInt8]
+    let receiver: UInt64
+    let arityBits: UInt64
+}
+struct RangeRuntimeDispatchResult: Equatable {
+    let bytes: [UInt64]
+}
+extension RangeRuntimeDispatchInput: LeanScanRequest {
+    static let key: UInt64 = 3727685738293566400
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(member.count)]
+        var index = 0
+        while index < member.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < member.count, shift < 64 {
+                word |= UInt64(member[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.receiver))
+        words.append(UInt64(self.arityBits))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RangeRuntimeDispatchResult {
+        RangeRuntimeDispatchResult(bytes: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
