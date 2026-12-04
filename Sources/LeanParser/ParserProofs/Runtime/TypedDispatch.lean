@@ -29,6 +29,7 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.JVMJarRecords
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
@@ -531,6 +532,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.operand
     return (count * 1).toUInt64
+  | 6882509455387953479 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMJarRecords.run {
+      entries := byteArray
+    }
+    writeWord ctx (0 : UInt64) (if result.fits then 1 else 0)
+    let outCount := result.packedRecords.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.packedRecords.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 182606473874823794 =>
     if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 1
