@@ -2017,6 +2017,45 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SnapshotLambdaSymbolEncodeInput: Equatable {
+    let ownerBits: UInt32
+    let slotBits: UInt64
+}
+struct SnapshotLambdaSymbolEncodeResult: Equatable {
+    let valid: Bool
+    let symbolBits: UInt32
+}
+extension SnapshotLambdaSymbolEncodeInput: LeanWordRequest {
+    static let key: UInt64 = 17607035636773618418
+    static let inputWidth = 2
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.ownerBits)
+        words[start + 1] = UInt64(self.slotBits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SnapshotLambdaSymbolEncodeResult {
+        SnapshotLambdaSymbolEncodeResult(valid: words[start + 0] == 1, symbolBits: UInt32(words[start + 1]))
+    }
+}
+struct SnapshotLambdaSymbolDecodeInput: Equatable {
+    let symbolBits: UInt32
+}
+struct SnapshotLambdaSymbolDecodeResult: Equatable {
+    let valid: Bool
+    let owner: UInt32
+    let slot: UInt8
+}
+extension SnapshotLambdaSymbolDecodeInput: LeanWordRequest {
+    static let key: UInt64 = 699074528931521651
+    static let inputWidth = 1
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.symbolBits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SnapshotLambdaSymbolDecodeResult {
+        SnapshotLambdaSymbolDecodeResult(valid: words[start + 0] == 1, owner: UInt32(words[start + 1]), slot: UInt8(words[start + 2]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -1,4 +1,6 @@
 import Lean
+import ParserProofs.Runtime.SnapshotLambdaSymbolEncode
+import ParserProofs.Runtime.SnapshotLambdaSymbolDecode
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -235,3 +237,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe word ParserProofs.Runtime.SnapshotLambdaSymbolEncode.run
+#describe word ParserProofs.Runtime.SnapshotLambdaSymbolDecode.run
