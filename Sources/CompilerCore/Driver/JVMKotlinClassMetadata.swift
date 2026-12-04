@@ -140,44 +140,19 @@ extension JVMKotlinClassMetadata {
     }
 
     private static func resolveStrings(_ strings: [String], table: JVMMetadataMessage) throws -> [String] {
-        // The predefined indices are part of Kotlin's JVM metadata format.
-        let builtin = [
-            "Any", "Nothing", "Unit", "Throwable", "Number", "Byte", "Double", "Float", "Int",
-            "Long", "Short", "Boolean", "Char", "CharSequence", "String", "Comparable", "Enum",
-            "Array", "ByteArray", "DoubleArray", "FloatArray", "IntArray", "LongArray", "ShortArray",
-            "BooleanArray", "CharArray", "Cloneable", "Annotation", "collections/Iterable",
-            "collections/MutableIterable", "collections/Collection", "collections/MutableCollection",
-            "collections/List", "collections/MutableList", "collections/Set", "collections/MutableSet",
-            "collections/Map", "collections/MutableMap", "collections/Map.Entry", "collections/MutableMap.MutableEntry",
-            "collections/Iterator", "collections/MutableIterator", "collections/ListIterator", "collections/MutableListIterator",
-        ]
-        var names: [String] = []
-        for record in try table.messages(1) {
-            let count = record.integer(1) ?? 1
-            guard count > 0, count <= strings.count - names.count else { throw JVMClassReader.Invalid() }
-            let substring = try record.integers(4)
-            let replacements = try record.integers(5)
-            for _ in 0..<count {
-                let source: String
-                if let literal = record.bytes(6) { source = String(decoding: literal, as: UTF8.self) }
-                else if let index = record.integer(2), builtin.indices.contains(index) { source = "kotlin/" + builtin[index] }
-                else { source = strings[names.count] }
-                var units = Array(source.utf16)
-                if substring.count >= 2, substring[0] <= substring[1], substring[1] <= units.count {
-                    units = Array(units[substring[0]..<substring[1]])
-                }
-                if replacements.count >= 2, let old = UInt16(exactly: replacements[0]),
-                   let new = UInt16(exactly: replacements[1]) {
-                    units = units.map { $0 == old ? new : $0 }
-                }
-                let operation = record.integer(3) ?? 0
-                if operation == 2, units.count >= 2 { units = Array(units.dropFirst().dropLast()) }
-                var resolved = String(decoding: units, as: UTF16.self)
-                if operation == 1 || operation == 2 { resolved = resolved.replacingOccurrences(of: "$", with: ".") }
-                names.append(resolved)
-            }
+        let records = try table.messages(1).map { record in
+            LeanParser.JVMMetadataStringRecord(
+                count: record.integer(1) ?? 1,
+                literal: record.bytes(6),
+                predefined: record.integer(2),
+                substring: try record.integers(4),
+                replacement: try record.integers(5),
+                operation: record.integer(3) ?? 0
+            )
         }
-        names.append(contentsOf: strings.dropFirst(names.count))
+        guard let names = LeanParser.resolveJVMMetadataStrings(strings, records: records) else {
+            throw JVMClassReader.Invalid()
+        }
         return names
     }
 }
