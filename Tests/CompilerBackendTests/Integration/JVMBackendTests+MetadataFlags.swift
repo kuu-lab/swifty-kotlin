@@ -96,7 +96,8 @@ extension JVMBackendTests {
             }
             let chunks = try strings("d1")
             let limit = chunks.reduce(0) { $0 + $1.utf16.count }
-            let data = try #require(LeanParser.decodeKotlinMetadata(chunks, limit: limit))
+            let decoded = try LeanParser.decodeKotlinMetadata(chunks, limit: limit)
+            let data = try #require(decoded)
             var cursor = ProtoCursor(data[...])
             let size = try Int(cursor.readVarint())
             _ = try cursor.readBytes(size)
@@ -104,7 +105,8 @@ extension JVMBackendTests {
         }
 
         func named(_ name: String, in container: ProtoFields, field: Int, names: [String]) throws -> ProtoFields {
-            try #require(container.messages(field).first { record in
+            let records = try container.messages(field)
+            return try #require(records.first { record in
                 guard let index = record.int32(2).map(Int.init), names.indices.contains(index) else { return false }
                 return names[index] == name
             })
