@@ -2,6 +2,7 @@ import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.WhenCoverage
 import ParserProofs.Runtime.DeflateHuffman
 import ParserProofs.Runtime.KotlinMetadata
+import ParserProofs.Runtime.SourceLineStarts
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -173,6 +174,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.bytes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 6777414324960773492 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.SourceLineStarts.run {
+      bytes := byteArray
+    }
+    let outCount := result.starts.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.starts.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2
