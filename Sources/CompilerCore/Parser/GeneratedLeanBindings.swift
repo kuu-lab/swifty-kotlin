@@ -2081,6 +2081,51 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMAtomicMethodInput: Equatable {
+    let bytes: [UInt8]
+    let ownerSize: UInt64
+    let ownerIsCalleeParent: Bool
+    let isUserDeclaration: Bool
+    let java8: Bool
+    let hasLabels: Bool
+    let hasSpread: Bool
+    let arity: UInt64
+}
+struct JVMAtomicMethodResult: Equatable {
+    let hasMethod: Bool
+    let resultCarrier: UInt8
+    let words: [UInt64]
+}
+extension JVMAtomicMethodInput: LeanScanRequest {
+    static let key: UInt64 = 17771444326210299062
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.ownerSize))
+        words.append(self.ownerIsCalleeParent ? 1 : 0)
+        words.append(self.isUserDeclaration ? 1 : 0)
+        words.append(self.java8 ? 1 : 0)
+        words.append(self.hasLabels ? 1 : 0)
+        words.append(self.hasSpread ? 1 : 0)
+        words.append(UInt64(self.arity))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMAtomicMethodResult {
+        JVMAtomicMethodResult(hasMethod: words[start + 0] == 1, resultCarrier: UInt8(words[start + 1]), words: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
