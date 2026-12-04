@@ -72,6 +72,7 @@ import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
+import ParserProofs.Runtime.JVMLocalFunctionCapture
 import ParserProofs.Runtime.LinkerArgumentTokenize
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
@@ -1170,6 +1171,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 6688061394506070603 =>
+    if size.toNat != 1 + 7 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.JVMLocalFunctionCapture.run {
+      hasLocal := ((readWord ctx (1 + 0).toUInt64) == 1)
+      hasLocalSymbol := ((readWord ctx (1 + 1).toUInt64) == 1)
+      receiverCount := (readWord ctx (1 + 2).toUInt64)
+      hasExtensionReceiver := ((readWord ctx (1 + 3).toUInt64) == 1)
+      hasReifiedClass := ((readWord ctx (1 + 4).toUInt64) == 1)
+      hasReifiedNullable := ((readWord ctx (1 + 5).toUInt64) == 1)
+      hasReifiedMutableKind := ((readWord ctx (1 + 6).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.localLookup.toUInt64
+    let outCount := result.sources.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.sources.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 16989377432427935423 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
