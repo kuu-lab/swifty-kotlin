@@ -307,35 +307,14 @@ final class WasmModule {
             out.append(contentsOf: payload)
         }
 
-        var typeSection: [UInt8] = []
-        writeULEB(UInt64(types.count), to: &typeSection)
-        for type in types {
-            typeSection.append(0x60)
-            writeULEB(UInt64(type.params.count), to: &typeSection)
-            for param in type.params { typeSection.append(param.rawValue) }
-            writeULEB(UInt64(type.results.count), to: &typeSection)
-            for result in type.results { typeSection.append(result.rawValue) }
-        }
-        writeSection(1, payload: typeSection)
+        let typeBytes = types.map { (params: $0.params.map(\.rawValue), results: $0.results.map(\.rawValue)) }
+        writeSection(1, payload: requireLeanResult(LeanWasmSectionEncoder.types(typeBytes)))
 
         if !imports.isEmpty {
-            var importSection: [UInt8] = []
-            writeULEB(UInt64(imports.count), to: &importSection)
-            for entry in imports {
-                importSection.append(contentsOf: wasmEncodeName(entry.module))
-                importSection.append(contentsOf: wasmEncodeName(entry.name))
-                importSection.append(WasmExternalKind.function.rawValue)
-                writeULEB(UInt64(entry.typeIndex), to: &importSection)
-            }
-            writeSection(2, payload: importSection)
+            writeSection(2, payload: requireLeanResult(LeanWasmSectionEncoder.imports(imports)))
         }
 
-        var functionSection: [UInt8] = []
-        writeULEB(UInt64(functionEntries.count), to: &functionSection)
-        for entry in functionEntries {
-            writeULEB(UInt64(entry.typeIndex), to: &functionSection)
-        }
-        writeSection(3, payload: functionSection)
+        writeSection(3, payload: requireLeanResult(LeanWasmSectionEncoder.functions(functionEntries.map(\.typeIndex))))
 
         var tableSection: [UInt8] = []
         writeULEB(1, to: &tableSection)

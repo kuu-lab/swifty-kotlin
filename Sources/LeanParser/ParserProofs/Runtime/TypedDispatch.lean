@@ -48,6 +48,7 @@ import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
+import ParserProofs.Runtime.WasmTypeImportFunctionScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.JVMClassSignatureScan
@@ -799,6 +800,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.output.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 3932378943695951840 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WasmTypeImportFunctionScan.run {
+      words := byteArray
+      sectionID := (readWord ctx (2 + packedWords + 0).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.bytes.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.bytes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | 11832405168233213330 =>
     let byteCount := (readWord ctx 1).toNat
