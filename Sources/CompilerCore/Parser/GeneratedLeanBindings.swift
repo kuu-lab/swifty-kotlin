@@ -300,6 +300,42 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
+struct ValueClassABIConversionInput: Equatable {
+    let isCopy: Bool
+    let symbolRepresentation: UInt8
+    let symbolClass: UInt32
+    let nameRepresentation: UInt8
+    let nameClass: UInt32
+    let targetRepresentation: UInt8
+    let targetClass: UInt32
+    let rawRuntimeResult: Bool
+    let boxedRuntimeResult: Bool
+}
+struct ValueClassABIConversionResult: Equatable {
+    let signatureSource: UInt8
+    let hasConversion: Bool
+    let boxing: Bool
+    let classSymbol: UInt32
+}
+extension ValueClassABIConversionInput: LeanWordRequest {
+    static let key: UInt64 = 2106222406090694074
+    static let inputWidth = 9
+    static let outputWidth = 4
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.isCopy ? 1 : 0
+        words[start + 1] = UInt64(self.symbolRepresentation)
+        words[start + 2] = UInt64(self.symbolClass)
+        words[start + 3] = UInt64(self.nameRepresentation)
+        words[start + 4] = UInt64(self.nameClass)
+        words[start + 5] = UInt64(self.targetRepresentation)
+        words[start + 6] = UInt64(self.targetClass)
+        words[start + 7] = self.rawRuntimeResult ? 1 : 0
+        words[start + 8] = self.boxedRuntimeResult ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ValueClassABIConversionResult {
+        ValueClassABIConversionResult(signatureSource: UInt8(words[start + 0]), hasConversion: words[start + 1] == 1, boxing: words[start + 2] == 1, classSymbol: UInt32(words[start + 3]))
+    }
+}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
