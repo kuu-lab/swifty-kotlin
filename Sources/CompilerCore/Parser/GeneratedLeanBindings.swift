@@ -1637,6 +1637,55 @@ extension ErasedBridgeChecksInput: LeanScanRequest {
         ErasedBridgeChecksResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ErasedBridgeCastPlanInput: Equatable {
+    let bytes: [UInt8]
+    let nodeCount: UInt64
+    let implementationRaw: UInt64
+    let dispatchRaw: UInt64
+    let implementationStartRaw: UInt64
+    let dispatchStartRaw: UInt64
+    let nullableAnyRaw: UInt64
+    let allowNonTypeParameterDispatch: Bool
+}
+struct ErasedBridgeCastPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension ErasedBridgeCastPlanInput: LeanScanRequest {
+    static let key: UInt64 = 4209538105496118984
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.nodeCount))
+        words.append(UInt64(self.implementationRaw))
+        words.append(UInt64(self.dispatchRaw))
+        words.append(UInt64(self.implementationStartRaw))
+        words.append(UInt64(self.dispatchStartRaw))
+        words.append(UInt64(self.nullableAnyRaw))
+        words.append(self.allowNonTypeParameterDispatch ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ErasedBridgeCastPlanResult {
+        ErasedBridgeCastPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct ErasedBridgeCastDecisionInput: Equatable {
+    let dispatchIsSubtype: UInt8
+}
+struct ErasedBridgeCastDecisionResult: Equatable {
+    let needsCast: UInt8
+}
 struct IntroducedAtPlansInput: Equatable {
     let bytes: [UInt8]
     let parameterCount: UInt64
@@ -2484,6 +2533,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ErasedBridgeCastDecisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_06136b76d0967ddc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ErasedBridgeCastDecisionInput) -> ErasedBridgeCastDecisionResult? {
+        let raw = entry(row.dispatchIsSubtype)
+        guard raw != .max else { return nil }
+        return ErasedBridgeCastDecisionResult(needsCast: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2592,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let erasedBridgeCastDecision: ErasedBridgeCastDecisionScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2657,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let erasedBridgeCastDecision = ErasedBridgeCastDecisionScalar(resolve: resolve) else { return nil }
+        self.erasedBridgeCastDecision = erasedBridgeCastDecision
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

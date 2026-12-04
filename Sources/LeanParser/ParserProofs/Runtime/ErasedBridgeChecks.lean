@@ -15,9 +15,8 @@ structure ScanResult where
 
 def run (input : ScanInput) : ScanResult :=
   let nodes := parseNodes input.bytes.toList input.nodeCount.toNat
-  let result := step (input.mode == 0) nodes [] input.startRaw.toNat (nodes.length + 1)
-  let accepts : UInt64 := if result.acceptsNull then 1 else 0
-  let hasType : UInt64 := if result.hasCheckType then 1 else 0
-  ⟨#[accepts, hasType, UInt64.ofNat result.checkTypeRaw]⟩
+  match checkBound nodes input.startRaw.toNat (input.mode == 0) with
+  | none => ⟨#[1, 0, 0]⟩
+  | some raw => ⟨#[0, 1, UInt64.ofNat raw]⟩
 
 end ParserProofs.Runtime.ErasedBridgeChecks
