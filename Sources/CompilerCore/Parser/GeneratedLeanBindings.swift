@@ -259,6 +259,29 @@ extension ConstructorDelegationInput: LeanScanRequest {
         ConstructorDelegationResult(diagnostics: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct GCRootFramePlanInput: Equatable {
+    let words: [UInt64]
+    let parameterCount: UInt64
+    let expressionCount: UInt64
+}
+struct GCRootFramePlanResult: Equatable {
+    let assignments: [UInt64]
+}
+extension GCRootFramePlanInput: LeanScanRequest {
+    static let key: UInt64 = 12995246945659156292
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.expressionCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> GCRootFramePlanResult {
+        GCRootFramePlanResult(assignments: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8

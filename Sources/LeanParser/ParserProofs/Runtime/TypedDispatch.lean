@@ -8,6 +8,7 @@ import ParserProofs.Runtime.KlibOverlapCopy
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.LocalDestructuring
 import ParserProofs.Runtime.ConstructorDelegation
+import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -283,6 +284,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.diagnostics.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.diagnostics.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 12995246945659156292 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.GCRootFramePlan.run {
+      words := byteArray
+      parameterCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      expressionCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    let outCount := result.assignments.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.assignments.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff

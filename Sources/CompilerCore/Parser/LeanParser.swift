@@ -102,11 +102,6 @@ enum LeanParser {
             }
         }
     }
-    typealias GCRootFramePlan = @convention(c) (
-        UnsafePointer<UInt32>?, Int,
-        UnsafePointer<UInt32>?, Int,
-        UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
-    ) -> UInt64
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -163,7 +158,6 @@ enum LeanParser {
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeIdentifier: RecognizeIdentifier
-        let gcRootFramePlan: GCRootFramePlan
         let placeWasmStaticData: PlaceWasmStaticData
         let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
@@ -456,7 +450,6 @@ enum LeanParser {
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
-                  let gcRootFramePlan = dlsym(handle, "kswiftk_lean_gc_root_frame_plan"),
                   let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
                   let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
@@ -502,7 +495,6 @@ enum LeanParser {
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
-                gcRootFramePlan: unsafeBitCast(gcRootFramePlan, to: GCRootFramePlan.self),
                 placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
                 finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
@@ -700,27 +692,23 @@ enum LeanParser {
         parameterIndices: [Int],
         expressionIDs: [Int32]
     ) -> (parameterSlots: [Int], expressionSlots: [Int])? {
-        guard let bindings,
-              parameterIndices.allSatisfy({ $0 >= 0 && UInt64($0) <= UInt64(UInt32.max) })
+        guard parameterIndices.allSatisfy({ $0 >= 0 && UInt64($0) <= UInt64(UInt32.max) })
         else { return nil }
         let parameterValues = parameterIndices.map { UInt32($0) }
         let expressionValues = expressionIDs.map { UInt32(bitPattern: $0) }
-        var parameterAssignments = Array(repeating: UInt64.max, count: parameterValues.count)
-        var expressionAssignments = Array(repeating: UInt64.max, count: expressionValues.count)
-        let result = parameterValues.withUnsafeBufferPointer { parameters in
-            expressionValues.withUnsafeBufferPointer { expressions in
-                parameterAssignments.withUnsafeMutableBufferPointer { parameterOutput in
-                    expressionAssignments.withUnsafeMutableBufferPointer { expressionOutput in
-                        bindings.gcRootFramePlan(
-                            parameters.baseAddress, parameters.count,
-                            expressions.baseAddress, expressions.count,
-                            parameterOutput.baseAddress, expressionOutput.baseAddress
-                        )
-                    }
-                }
-            }
-        }
-        guard result == 1 else { return nil }
+        let scanWords = (parameterValues + expressionValues).map(UInt64.init)
+        guard let scanResult = runScan(
+            GCRootFramePlanInput(
+                words: scanWords,
+                parameterCount: UInt64(parameterValues.count),
+                expressionCount: UInt64(expressionValues.count)
+            ),
+            capacityBoost: scanWords.count + 4
+        ) else { return nil }
+        let allAssignments = scanResult.assignments
+        guard allAssignments.count == scanWords.count else { return nil }
+        let parameterAssignments = Array(allAssignments.prefix(parameterValues.count))
+        let expressionAssignments = Array(allAssignments.dropFirst(parameterValues.count))
 
         func decodeSlots(
             _ assignments: [UInt64], targets: [UInt32], offset: Int, totalCount: Int
