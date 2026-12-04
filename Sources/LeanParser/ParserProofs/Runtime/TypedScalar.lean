@@ -19,6 +19,7 @@ import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.FlatStringReturn
 import ParserProofs.Runtime.SuspendConversion
+import ParserProofs.Runtime.InferredPropertyPrecheck
 import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
@@ -140,6 +141,16 @@ def scalar (rightIsNullable : UInt8) (shape : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SubtypeDecomposition
+namespace ParserProofs.Runtime.InferredPropertyPrecheck
+@[inline] private def packScalar (result : ParserProofs.Runtime.InferredPropertyPrecheck.Result) : UInt16 :=
+  result.probe.toUInt16
+@[export kswiftk_scalar_4a5856aa3e896764_compute]
+def scalar (hasDeclaredType : UInt8) (hasBackingField : UInt8) (hasReceiver : UInt8) (hasResolvedReceiver : UInt8) (isVar : UInt8) (hasTypeParameters : UInt8) (hasContextReceivers : UInt8) (getter : UInt8) (getterHasReturnType : UInt8) (setter : UInt8) (hasInitializer : UInt8) (hasDelegate : UInt8) (isLazyDelegate : UInt8) (hasDelegateParameters : UInt8) (hasDelegateExpressionBody : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InferredPropertyPrecheck.run { hasDeclaredType := hasDeclaredType, hasBackingField := hasBackingField, hasReceiver := hasReceiver, hasResolvedReceiver := hasResolvedReceiver, isVar := isVar, hasTypeParameters := hasTypeParameters, hasContextReceivers := hasContextReceivers, getter := getter, getterHasReturnType := getterHasReturnType, setter := setter, hasInitializer := hasInitializer, hasDelegate := hasDelegate, isLazyDelegate := isLazyDelegate, hasDelegateParameters := hasDelegateParameters, hasDelegateExpressionBody := hasDelegateExpressionBody })} from by
+    unfold ParserProofs.Runtime.InferredPropertyPrecheck.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InferredPropertyPrecheck
 namespace ParserProofs.Runtime.SuspendConversion
 @[inline] private def packScalar (result : ParserProofs.Runtime.SuspendConversion.ConversionScalarResult) : UInt16 :=
   result.tag.toUInt16
