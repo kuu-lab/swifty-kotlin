@@ -66,7 +66,10 @@ extension CompactMetadataIndexTests {
             LeanParser.scanCompactMetadataIndex($0.bindMemory(to: UInt8.self))
         })
         let file = try #require(IndexedMetadataFile(data: data))
-        let lines = encoder.serialize(records).split(whereSeparator: .isNewline).dropFirst()
+        let lines = encoder.serialize(records).split { $0.isNewline }.dropFirst()
+
+        try #require(file.entries.count == records.count)
+        try #require(lines.count == records.count)
 
         var legacy = Data()
         func append<T: FixedWidthInteger>(_ value: T) {
