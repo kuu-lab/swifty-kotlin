@@ -23,7 +23,8 @@ struct JVMMetadataStringsTests {
         let expected = ["雪.😀", "kotlin/Nothing", "kotlin/Nothing", "pkg/A.B", "�", "", nestedSeparator, "$", "末尾"]
         let functions = strings.indices.map { index in bytes(9, integer(2, index) + integer(7, 0)) }.flatMap { $0 }
         let classMessage = functions + bytes(30, bytes(1, integer(6, 2)))
-        let metadata = try #require(JVMKotlinClassMetadata.read(annotation(records, strings, classMessage)))
+        let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, classMessage))
+        let metadata = try #require(decoded)
         #expect(metadata.functions.map(\.name) == expected)
         for function in metadata.functions {
             guard case .named(let name, _, false) = function.result else {
@@ -40,9 +41,8 @@ struct JVMMetadataStringsTests {
         let strings = ["zero", "one", "two"]
         let expected = ["kotlin/Nothing", "kotlin/Any", "kotlin/Unit"]
         for index in strings.indices {
-            let metadata = try #require(JVMKotlinClassMetadata.read(
-                annotation(records, strings, integer(4, index))
-            ))
+            let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, integer(4, index)))
+            let metadata = try #require(decoded)
             #expect(metadata.companion == expected[index])
         }
     }
@@ -78,7 +78,8 @@ struct JVMMetadataStringsTests {
         var reader = JVMClassReader(bytes: Array(try Data(contentsOf: fixture)))
         let info = try reader.read()
         let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
-        let metadata = try #require(JVMKotlinClassMetadata.read(annotation))
+        let decoded = try JVMKotlinClassMetadata.read(annotation)
+        let metadata = try #require(decoded)
         let function = try #require(metadata.functions.first { $0.name == "renderTopLevel" })
         #expect(function.jvmName == "renderTopLevel")
         #expect(function.parameters.count == 32)
