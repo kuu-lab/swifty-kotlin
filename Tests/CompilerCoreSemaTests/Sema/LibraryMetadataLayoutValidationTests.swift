@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -16,6 +17,10 @@ struct LibraryMetadataLayoutValidationTests {
         "fieldOffsets=fixture.C.field@1000001",
         "vtableSlots=fixture.C.call#0#0@9223372036854775808",
         "itableSlots=fixture.I@-1",
+        "vtableSlots=v2:fixture.C.first@-1|fixture.C.second@2",
+        "vtableSlots=v2:fixture.C.first#F2<I,I>@1|fixture.C.second@1000001",
+        "vtableSlots=fixture.C.first@1,fixture.C.second@",
+        "fieldOffsets=fixture.C.field@1@1000001",
     ])
     func rejectsOutOfRangeLayoutMetadata(layoutValue: String) throws {
         try withTemporaryFile(contents: "class _ fq=fixture.C schema=v1 \(layoutValue)\n") { path in
@@ -27,7 +32,93 @@ struct LibraryMetadataLayoutValidationTests {
             )
 
             #expect(records == nil)
-            #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0003" })
+            let diagnostic = try #require(diagnostics.diagnostics.first)
+            #expect(diagnostics.diagnostics.count == 1)
+            #expect(diagnostic.severity == .warning)
+            #expect(diagnostic.code == "KSWIFTK-LIB-0003")
+            #expect(diagnostic.message.hasSuffix("\(layoutValue) (expected 0...1000000)"))
+        }
+    }
+
+    @Test func rejectsOnlyTheFirstInvalidLayoutField() throws {
+        let metadata = """
+        function _ fq=fixture.skipped fields=-1
+        class _ fq=fixture.C vtableSlots=v2:key@bad@1|second@2 fields=-1 vtable=1000001
+        """
+        try withTemporaryFile(contents: metadata) { path in
+            let diagnostics = DiagnosticEngine()
+            let records = DataFlowSemaPhase().parseLibraryMetadata(
+                path: path,
+                diagnostics: diagnostics,
+                interner: StringInterner()
+            )
+
+            #expect(records == nil)
+            #expect(diagnostics.diagnostics.map(\.message) == [
+                "Invalid nominal layout value in metadata at \(path): fields=-1 (expected 0...1000000)",
+            ])
+        }
+    }
+
+    @Test(arguments: [
+        "a@\u{301}1",
+        "b@9,\u{301}c@1",
+        "v2:\u{301}a@bad|b@1",
+        "v2:a@9|\u{301}b@1",
+    ])
+    func preservesCharacterBoundariesInLayoutSlots(value: String) {
+        #expect(LeanParser.validateImportedNominalLayoutValue(
+            value[...], kind: .vtableSlots, maximum: 2
+        ) == true)
+    }
+
+    @Test func countsOnlyNonemptyLayoutEntriesEvenWhenTheyHaveNoIndex() {
+        let value = String(repeating: "x,,", count: maximumImportedNominalLayoutValue)
+        #expect(LeanParser.validateImportedNominalLayoutValue(
+            value[...], kind: .legacySlots, maximum: maximumImportedNominalLayoutValue
+        ) == true)
+        #expect(LeanParser.validateImportedNominalLayoutValue(
+            (value + "x")[...], kind: .legacySlots, maximum: maximumImportedNominalLayoutValue
+        ) == false)
+    }
+
+    @Test(arguments: ["legacy", "v2", "compact"])
+    func restoresVtableSlotsFromKklibSearchPath(format: String) throws {
+        let libDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
+        try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: libDir) }
+        try """
+        {"formatVersion": 1, "moduleName": "LayoutFixture", "metadata": "metadata.bin"}
+        """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+
+        let slots = format == "legacy"
+            ? "fixture.C.first#0#0@0,fixture.C.second#0#0@1"
+            : "v2:fixture.C.first#0#0@0|fixture.C.second#0#0@1"
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C",
+                           declaredVtableSize: 2, vtableSlots: slots),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.C.first", typeSignature: "F0<I>"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.C.second", typeSignature: "F0<I>"),
+        ]
+        let encoder = MetadataEncoder()
+        let metadata = format == "compact"
+            ? encoder.serializeCompactIndexed(records)
+            : Data(encoder.serialize(records).utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"))
+
+        try withTemporaryFile(contents: "import fixture.C\nfun take(value: C): C = value") { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.diagnostics.isEmpty)
+            let symbols = try #require(ctx.sema?.symbols)
+            let owner = try #require(symbols.lookup(fqName: ["fixture", "C"].map(ctx.interner.intern)))
+            let first = try #require(symbols.lookup(fqName: ["fixture", "C", "first"].map(ctx.interner.intern)))
+            let second = try #require(symbols.lookup(fqName: ["fixture", "C", "second"].map(ctx.interner.intern)))
+            let layout = try #require(symbols.nominalLayout(for: owner))
+            #expect(layout.vtableSize == 2)
+            #expect(layout.vtableSlots[first] == 0)
+            #expect(layout.vtableSlots[second] == 1)
         }
     }
 
