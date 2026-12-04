@@ -3,6 +3,7 @@ import ParserProofs.Runtime.WhenCoverage
 import ParserProofs.Runtime.DeflateHuffman
 import ParserProofs.Runtime.KotlinMetadata
 import ParserProofs.Runtime.SourceLineStarts
+import ParserProofs.Runtime.KlibStoredBlock
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -189,6 +190,27 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.starts.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 11550580916147375984 =>
+    if (size.toNat - 1) % 8 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 8
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.KlibStoredBlock.run {
+        bitCount := (readWord ctx (1 + i * 8 + 0).toUInt64)
+        index := (readWord ctx (1 + i * 8 + 1).toUInt64)
+        inputCount := (readWord ctx (1 + i * 8 + 2).toUInt64)
+        outputRemaining := (readWord ctx (1 + i * 8 + 3).toUInt64)
+        lenLo := (readWord ctx (1 + i * 8 + 4).toUInt64)
+        lenHi := (readWord ctx (1 + i * 8 + 5).toUInt64)
+        nlenLo := (readWord ctx (1 + i * 8 + 6).toUInt64)
+        nlenHi := (readWord ctx (1 + i * 8 + 7).toUInt64)
+      }
+      writeWord ctx (i * 6 + 0).toUInt64 result.status
+      writeWord ctx (i * 6 + 1).toUInt64 result.alignedPosition
+      writeWord ctx (i * 6 + 2).toUInt64 result.length
+      writeWord ctx (i * 6 + 3).toUInt64 result.copyStart
+      writeWord ctx (i * 6 + 4).toUInt64 result.copyEnd
+      writeWord ctx (i * 6 + 5).toUInt64 result.nextPosition
+    return (count * 6).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2

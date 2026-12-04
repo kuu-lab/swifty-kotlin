@@ -121,6 +121,42 @@ extension SourceLineStartsInput: LeanScanRequest {
         SourceLineStartsResult(starts: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibStoredBlockInput: Equatable {
+    let bitCount: UInt64
+    let index: UInt64
+    let inputCount: UInt64
+    let outputRemaining: UInt64
+    let lenLo: UInt64
+    let lenHi: UInt64
+    let nlenLo: UInt64
+    let nlenHi: UInt64
+}
+struct KlibStoredBlockResult: Equatable {
+    let status: UInt64
+    let alignedPosition: UInt64
+    let length: UInt64
+    let copyStart: UInt64
+    let copyEnd: UInt64
+    let nextPosition: UInt64
+}
+extension KlibStoredBlockInput: LeanWordRequest {
+    static let key: UInt64 = 11550580916147375984
+    static let inputWidth = 8
+    static let outputWidth = 6
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.bitCount)
+        words[start + 1] = UInt64(self.index)
+        words[start + 2] = UInt64(self.inputCount)
+        words[start + 3] = UInt64(self.outputRemaining)
+        words[start + 4] = UInt64(self.lenLo)
+        words[start + 5] = UInt64(self.lenHi)
+        words[start + 6] = UInt64(self.nlenLo)
+        words[start + 7] = UInt64(self.nlenHi)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibStoredBlockResult {
+        KlibStoredBlockResult(status: words[start + 0], alignedPosition: words[start + 1], length: words[start + 2], copyStart: words[start + 3], copyEnd: words[start + 4], nextPosition: words[start + 5])
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8
