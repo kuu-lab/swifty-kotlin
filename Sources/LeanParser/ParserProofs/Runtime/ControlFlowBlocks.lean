@@ -20,9 +20,10 @@ private def kindFromNat (kind : Nat) : ParserProofs.ControlFlowBlocks.FlowKind :
   | 2 => .jump
   | 3 => .conditionalJump
   | 4 => .terminal
+  | 5 => .blockMarker
   | _ => .other
 
-private def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFlowBlocks.FlowInstruction :=
+def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFlowBlocks.FlowInstruction :=
   {
     kind := kindFromNat (natAt values (1 + index * 2))
     target := natAt values (2 + index * 2)
