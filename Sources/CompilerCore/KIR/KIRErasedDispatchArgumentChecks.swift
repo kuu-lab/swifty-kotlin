@@ -1,3 +1,43 @@
+private func encodeUInt32LE(_ value: UInt32, into bytes: inout [UInt8]) {
+    bytes.append(UInt8(value & 0xff))
+    bytes.append(UInt8((value >> 8) & 0xff))
+    bytes.append(UInt8((value >> 16) & 0xff))
+    bytes.append(UInt8((value >> 24) & 0xff))
+}
+
+private func erasedBridgeTypeNodes(start: TypeID, sema: SemaModule) -> (bytes: [UInt8], count: Int)? {
+    var pending = [start]
+    var emitted: Set<TypeID> = []
+    var nodes: [(type: TypeID, isTypeParam: Bool, nullable: Bool, symbol: SymbolID?, bound: TypeID?)] = []
+    var index = 0
+    while index < pending.count {
+        let type = pending[index]
+        index += 1
+        guard emitted.insert(type).inserted else { continue }
+        if case let .typeParam(parameter) = sema.types.kind(of: type) {
+            let bound = sema.symbols.typeParameterUpperBound(for: parameter.symbol)
+            nodes.append((type, true, sema.types.nullability(of: type) == .nullable, parameter.symbol, bound))
+            if let bound, !emitted.contains(bound) { pending.append(bound) }
+        } else {
+            nodes.append((type, false, sema.types.nullability(of: type) == .nullable, nil, nil))
+        }
+        guard nodes.count < 100_000 else { return nil }
+    }
+
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(nodes.count * 16)
+    for node in nodes {
+        encodeUInt32LE(UInt32(bitPattern: node.type.rawValue), into: &bytes)
+        bytes.append(node.isTypeParam ? 1 : 0)
+        bytes.append(node.nullable ? 1 : 0)
+        bytes.append(node.bound == nil ? 0 : 1)
+        bytes.append(0)
+        encodeUInt32LE(UInt32(bitPattern: node.symbol?.rawValue ?? 0), into: &bytes)
+        encodeUInt32LE(UInt32(bitPattern: node.bound?.rawValue ?? 0), into: &bytes)
+    }
+    return (bytes, nodes.count)
+}
+
 func kirErasedDispatchArgumentCastTarget(
     implementationType: TypeID,
     dispatchType: TypeID,
@@ -63,6 +103,22 @@ func kirErasedDispatchImplementationAcceptsNull(
     _ implementationType: TypeID,
     sema: SemaModule
 ) -> Bool {
+    if let graph = erasedBridgeTypeNodes(start: implementationType, sema: sema),
+       let result = LeanParser.erasedBridgeCheck(
+           bytes: graph.bytes,
+           nodeCount: graph.count,
+           startRaw: UInt32(bitPattern: implementationType.rawValue),
+           acceptsNullMode: true
+       ) {
+        return result.acceptsNull
+    }
+    return kirErasedDispatchImplementationAcceptsNullLegacy(implementationType, sema: sema)
+}
+
+private func kirErasedDispatchImplementationAcceptsNullLegacy(
+    _ implementationType: TypeID,
+    sema: SemaModule
+) -> Bool {
     var current = implementationType
     var visited: Set<SymbolID> = []
     while case let .typeParam(parameter) = sema.types.kind(of: current) {
@@ -125,6 +181,23 @@ func kirErasedDispatchBarrierCheckType(
     guard sema.types.kind(of: implementationParamType) != .error else {
         return nil
     }
+    if let graph = erasedBridgeTypeNodes(start: implementationParamType, sema: sema),
+       let result = LeanParser.erasedBridgeCheck(
+           bytes: graph.bytes,
+           nodeCount: graph.count,
+           startRaw: UInt32(bitPattern: implementationParamType.rawValue),
+           acceptsNullMode: false
+       ) {
+        guard let raw = result.checkTypeRaw else { return nil }
+        return TypeID(rawValue: Int32(bitPattern: raw))
+    }
+    return kirErasedDispatchBarrierCheckTypeLegacy(implementationParamType: implementationParamType, sema: sema)
+}
+
+private func kirErasedDispatchBarrierCheckTypeLegacy(
+    implementationParamType: TypeID,
+    sema: SemaModule
+) -> TypeID? {
     var current = implementationParamType
     var visited: Set<SymbolID> = []
     while case let .typeParam(parameter) = sema.types.kind(of: current) {
