@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
+import ParserProofs.Runtime.WasmCallResultPlan
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.AnnotationUseSiteTarget
@@ -330,6 +331,16 @@ def scalar (hasSlot : UInt8) (hasResult : UInt8) (hasCopyTarget : UInt8) : UInt1
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ThrownChannelPlan
+namespace ParserProofs.Runtime.WasmCallResultPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.WasmCallResultPlan.Result) : UInt32 :=
+  result.resultCode.toUInt32 ||| (result.thrownCode.toUInt32 <<< 8)
+@[export kswiftk_scalar_4a230a7b63ab8e0a_compute]
+def scalar (hasResultLocal : UInt8) (canThrow : UInt8) (hasThrownLocal : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.WasmCallResultPlan.run { hasResultLocal := hasResultLocal, canThrow := canThrow, hasThrownLocal := hasThrownLocal })} from by
+    unfold ParserProofs.Runtime.WasmCallResultPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WasmCallResultPlan
 namespace ParserProofs.Runtime.AccessorVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.AccessorVisibility.Result) : UInt16 :=
   result.violations.toUInt16

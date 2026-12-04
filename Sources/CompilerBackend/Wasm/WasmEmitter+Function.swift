@@ -542,34 +542,39 @@ final class WasmFunctionEmission {
         return offset
     }
 
-    private func emitThrownCheck(thrownResult: KIRExprID?) {
-        if let thrownResult, let local = localIndexByExpr[thrownResult.rawValue] {
+    private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
+        let resultLocal = result.flatMap { localIndexByExpr[$0.rawValue] }
+        let thrownLocal = thrownResult.flatMap { localIndexByExpr[$0.rawValue] }
+        let plan = LeanWasmCallResultPlanner.plan(
+            hasResultLocal: resultLocal != nil,
+            canThrow: canThrow,
+            hasThrownLocal: thrownLocal != nil
+        )
+        switch plan.result {
+        case .drop:
+            code.op(WasmOpcode.drop)
+        case .store:
+            code.localSet(resultLocal!)
+        }
+        switch plan.thrown {
+        case .none:
+            break
+        case .clearLocal:
+            code.i64Const(0)
+            code.localSet(thrownLocal!)
+        case .captureAndClearGlobal:
             code.globalGet(ctx.thrownGlobal)
-            code.localSet(local)
+            code.localSet(thrownLocal!)
             code.i64Const(0)
             code.globalSet(ctx.thrownGlobal)
-            return
-        }
-        code.globalGet(ctx.thrownGlobal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.elseBranch()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
-    }
-
-    private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
-        if let result, let local = localIndexByExpr[result.rawValue] {
-            code.localSet(local)
-        } else {
-            code.op(WasmOpcode.drop)
-        }
-        if canThrow {
-            emitThrownCheck(thrownResult: thrownResult)
-        } else if let thrownResult, let local = localIndexByExpr[thrownResult.rawValue] {
+        case .returnZeroIfThrown:
+            code.globalGet(ctx.thrownGlobal)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.elseBranch()
             code.i64Const(0)
-            code.localSet(local)
+            code.op(WasmOpcode.return)
+            code.end()
         }
     }
 

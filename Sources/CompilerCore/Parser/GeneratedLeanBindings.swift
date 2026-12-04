@@ -947,6 +947,15 @@ struct ThrownChannelPlanInput: Equatable {
 struct ThrownChannelPlanResult: Equatable {
     let planCode: UInt8
 }
+struct WasmCallResultPlanInput: Equatable {
+    let hasResultLocal: UInt8
+    let canThrow: UInt8
+    let hasThrownLocal: UInt8
+}
+struct WasmCallResultPlanResult: Equatable {
+    let resultCode: UInt8
+    let thrownCode: UInt8
+}
 struct ProjectionCompositionInput: Equatable {
     let unused: UInt8
 }
@@ -2471,6 +2480,19 @@ struct ThrownChannelPlanScalar: Sendable {
         return ThrownChannelPlanResult(planCode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct WasmCallResultPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4a230a7b63ab8e0a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WasmCallResultPlanInput) -> WasmCallResultPlanResult? {
+        let raw = entry(row.hasResultLocal, row.canThrow, row.hasThrownLocal)
+        guard raw != .max else { return nil }
+        return WasmCallResultPlanResult(resultCode: UInt8(truncatingIfNeeded: raw), thrownCode: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct AccessorVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2529,6 +2551,7 @@ struct LeanScalarBindings: Sendable {
     let annotationUseSiteTarget: AnnotationUseSiteTargetScalar
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
+    let wasmCallResultPlan: WasmCallResultPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
@@ -2592,6 +2615,8 @@ struct LeanScalarBindings: Sendable {
         self.binaryRightAssociative = binaryRightAssociative
         guard let thrownChannelPlan = ThrownChannelPlanScalar(resolve: resolve) else { return nil }
         self.thrownChannelPlan = thrownChannelPlan
+        guard let wasmCallResultPlan = WasmCallResultPlanScalar(resolve: resolve) else { return nil }
+        self.wasmCallResultPlan = wasmCallResultPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
