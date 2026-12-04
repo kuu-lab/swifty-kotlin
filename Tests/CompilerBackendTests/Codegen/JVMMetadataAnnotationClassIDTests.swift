@@ -13,6 +13,7 @@ struct JVMMetadataAnnotationClassIDTests {
             ("[I", "kotlin/Int", 1), ("[[V", "kotlin/Unit", 2),
             ("[[Lpkg/Outer$Inner$Nested;", "pkg/Outer.Inner.Nested", 2),
             ("Lpkg/外$内;", "pkg/外.内", 0),
+            ("Lpkg/C$\u{200D}$D;", "pkg/C.\u{200D}.D", 0),
             ("Lpkg/C$\u{301}$D;", "pkg/C$\u{301}.D", 0),
             ("L;", "", 0), ("Lpkg/C;tail;", "pkg/C;tail", 0),
             (String(repeating: "[", count: 256) + "I", "kotlin/Int", 256),
