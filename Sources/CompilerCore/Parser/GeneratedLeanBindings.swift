@@ -877,6 +877,13 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct JVMMetadataMemberSignatureInput: Equatable {
+    let flags: UInt32
+    let hasReceiver: UInt8
+}
+struct JVMMetadataMemberSignatureResult: Equatable {
+    let eligibility: UInt8
+}
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
     let base: UInt8
@@ -2380,6 +2387,19 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMMetadataMemberSignatureScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_fead6aa751eadcd5") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataMemberSignatureInput) -> JVMMetadataMemberSignatureResult? {
+        let raw = entry(row.flags, row.hasReceiver)
+        guard raw != .max else { return nil }
+        return JVMMetadataMemberSignatureResult(eligibility: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct OverrideVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2522,6 +2542,7 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMMetadataMemberSignature: JVMMetadataMemberSignatureScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2578,6 +2599,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMMetadataMemberSignature = JVMMetadataMemberSignatureScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataMemberSignature = jVMMetadataMemberSignature
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
