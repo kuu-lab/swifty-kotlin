@@ -10,6 +10,7 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.InPlaceParameter
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
@@ -219,6 +220,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.InPlaceParameter
+@[inline] private def packScalar (result : ParserProofs.Runtime.InPlaceParameter.InPlaceParameterResult) : UInt16 :=
+  result.isInPlace.toUInt16
+@[export kswiftk_scalar_3a112f78cb96a801_compute]
+def scalar (hasParameter : UInt8) (isInline : UInt8) (allowsNonLocalReturn : UInt8) (hasCallsInPlaceEffect : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InPlaceParameter.run { hasParameter := hasParameter, isInline := isInline, allowsNonLocalReturn := allowsNonLocalReturn, hasCallsInPlaceEffect := hasCallsInPlaceEffect })} from by
+    unfold ParserProofs.Runtime.InPlaceParameter.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InPlaceParameter
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16

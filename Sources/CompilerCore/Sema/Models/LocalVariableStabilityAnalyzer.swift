@@ -51,33 +51,43 @@ final class LocalVariableStabilityAnalyzer {
     }
 
     private func isDeferredMutation(_ scopes: [ExprID], sema: SemaModule) -> Bool {
-        if let currentLocalFunctionScope, scopes.last == currentLocalFunctionScope { return false }
-        return scopes.contains { scope in
-            if scope == currentLocalFunctionScope { return false }
-            if inPlaceLambdaScopes.contains(scope) { return false }
+        let words = scopes.map { scope -> UInt64 in
+            if scope == currentLocalFunctionScope { return 1 }
+            if inPlaceLambdaScopes.contains(scope) { return 2 }
             guard let site = lambdaCalls[scope],
                   let binding = sema.bindings.callBinding(for: site.call),
-                  let parameterIndex = binding.parameterMapping[site.argument],
-                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
-                  signature.valueParameterSymbols.indices.contains(parameterIndex)
-            else { return true }
-            return !isInPlaceParameter(parameterIndex, function: binding.chosenCallee, sema: sema)
+                  let parameterIndex = binding.parameterMapping[site.argument]
+            else { return 0 }
+            let parameter = inPlaceParameterEvidence(parameterIndex, function: binding.chosenCallee, sema: sema)
+            return UInt64(parameter.hasParameter) << 2
+                | UInt64(parameter.isInline) << 3
+                | UInt64(parameter.allowsNonLocalReturn) << 4
+                | UInt64(parameter.hasCallsInPlaceEffect) << 5
         }
+        return requireLeanResult(LeanParser.runScan(DeferredMutationInput(words: words))).isDeferred != 0
     }
 
     func isInPlaceParameter(_ index: Int, function: SymbolID, sema: SemaModule) -> Bool {
+        let input = inPlaceParameterEvidence(index, function: function, sema: sema)
+        return requireLeanResult(LeanParser.bindings?.scalars.inPlaceParameter.call(input)).isInPlace != 0
+    }
+
+    private func inPlaceParameterEvidence(_ index: Int, function: SymbolID, sema: SemaModule) -> InPlaceParameterInput {
         guard let signature = sema.symbols.functionSignature(for: function),
               signature.valueParameterSymbols.indices.contains(index)
-        else { return false }
-        if sema.symbols.symbol(function)?.flags.contains(.inlineFunction) == true,
-           signature.valueParameterAllowsNonLocalReturn.indices.contains(index),
-           signature.valueParameterAllowsNonLocalReturn[index]
-        {
-            return true
+        else {
+            return InPlaceParameterInput(hasParameter: 0, isInline: 0, allowsNonLocalReturn: 0, hasCallsInPlaceEffect: 0)
         }
+        let isInline = sema.symbols.symbol(function)?.flags.contains(.inlineFunction) == true
+        let allowsNonLocalReturn = signature.valueParameterAllowsNonLocalReturn.indices.contains(index)
+            && signature.valueParameterAllowsNonLocalReturn[index]
         let parameter = signature.valueParameterSymbols[index]
-        return sema.symbols.contractCallsInPlaceEffects(for: function)
+        let hasCallsInPlaceEffect = sema.symbols.contractCallsInPlaceEffects(for: function)
             .contains { $0.parameterSymbol == parameter }
+        return InPlaceParameterInput(
+            hasParameter: 1, isInline: isInline ? 1 : 0, allowsNonLocalReturn: allowsNonLocalReturn ? 1 : 0,
+            hasCallsInPlaceEffect: hasCallsInPlaceEffect ? 1 : 0
+        )
     }
 
     func isNeverReassigned(_ declaration: ExprID) -> Bool {
