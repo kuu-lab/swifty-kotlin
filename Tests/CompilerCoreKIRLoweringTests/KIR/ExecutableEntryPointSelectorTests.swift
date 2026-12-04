@@ -1,5 +1,6 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 @Suite
@@ -14,7 +15,7 @@ struct ExecutableEntryPointSelectorTests {
         fun helper() { fun main() {} }
         \(argsFirst ? args : noargs)
         \(argsFirst ? noargs : args)
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let ast = try #require(context.ast)
@@ -37,7 +38,7 @@ struct ExecutableEntryPointSelectorTests {
         package entrycontrols
         fun main() {}
         fun launch(args: Array<String>) {}
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runToKIR(context)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -55,11 +56,74 @@ struct ExecutableEntryPointSelectorTests {
     }
 
     @Test
+    func scriptEntryPointWinsOverMainInAnotherFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let mainPath = directory.appendingPathComponent("input0.kt").path
+        let scriptPath = directory.appendingPathComponent("input1.kts").path
+        let context = makeCompilationContext(
+            inputs: [mainPath, scriptPath],
+            moduleName: "ScriptEntrySelection",
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        _ = context.sourceManager.addFile(path: mainPath, contents: Data("fun main() {}\n".utf8))
+        _ = context.sourceManager.addFile(path: scriptPath, contents: Data("""
+        var scriptValue = 1
+        scriptValue += 1
+        """.utf8))
+        try runToKIR(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let kir = try #require(context.kir)
+        let symbol = try #require(ExecutableEntryPointSelector.firstFileLevelSymbol(
+            ast: ast, bindings: sema.bindings, arena: kir.arena, interner: context.interner,
+            symbols: sema.symbols, entryPointFQName: nil
+        ))
+        let selectedDecl = ast.sortedFiles.lazy.flatMap { $0.topLevelDecls }.first {
+            sema.bindings.declSymbols[$0] == symbol
+        }
+        let declID = try #require(selectedDecl)
+        guard case let .funDecl(funDecl)? = ast.arena.decl(declID) else {
+            Issue.record("selected entry point is not a function declaration")
+            return
+        }
+        #expect(funDecl.isScriptEntryPoint)
+    }
+
+    @Test
+    func candidateWithoutKIRBodyIsSkipped() throws {
+        let context = makeContextFromSource("""
+        fun main(value: Int) {}
+        fun main(args: Array<String>) {}
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try runToKIR(context)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let kir = try #require(context.kir)
+        let first = try #require(ExecutableEntryPointSelector.firstFileLevelSymbol(
+            ast: ast, bindings: sema.bindings, arena: kir.arena, interner: context.interner,
+            symbols: sema.symbols, entryPointFQName: nil
+        ))
+        let partialArena = KIRArena()
+        for declaration in kir.arena.declarations {
+            if case let .function(function) = declaration, function.symbol == first { continue }
+            _ = partialArena.appendDecl(declaration)
+        }
+        let selected = try #require(ExecutableEntryPointSelector.firstFileLevelSymbol(
+            ast: ast, bindings: sema.bindings, arena: partialArena, interner: context.interner,
+            symbols: sema.symbols, entryPointFQName: nil
+        ))
+        #expect(selected != first)
+        #expect(partialArena.function(for: selected) != nil)
+    }
+
+    @Test
     func unsupportedFirstMatchingFunctionIsNotSkipped() throws {
         let context = makeContextFromSource("""
         fun main(value: Int) {}
         fun main(args: Array<String>) {}
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let ast = try #require(context.ast)

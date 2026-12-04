@@ -39,41 +39,10 @@ public enum LeanBoxingDecisionPlanner {
             targetIsPrimitiveNonNull: targetIsPrimitiveNonNull, targetPrimitive: UInt64(targetPrimitive),
             targetIsPrimitiveNullable: targetIsPrimitiveNullable, targetIsNonNullStringStruct: targetIsNonNullStringStruct
         )
-        if let verdicts = try? LeanParser.wordTransport?.call(input) {
-            return (verdicts.unbox, verdicts.boxForCopy)
+        guard let verdicts = try? LeanParser.wordTransport?.call(input) else {
+            preconditionFailure("LeanBoxingDecisionPlanner did not return a valid result")
         }
-        return fallback(
-            sourceCategory: sourceCategory, sourcePrimitive: sourcePrimitive,
-            targetIsPrimitiveNonNull: targetIsPrimitiveNonNull, targetPrimitive: targetPrimitive,
-            targetIsPrimitiveNullable: targetIsPrimitiveNullable,
-            targetIsNonNullStringStruct: targetIsNonNullStringStruct
-        )
+        return (verdicts.unbox, verdicts.boxForCopy)
     }
 
-    public static func fallback(
-        sourceCategory: Int,
-        sourcePrimitive: Int,
-        targetIsPrimitiveNonNull: Bool,
-        targetPrimitive: Int,
-        targetIsPrimitiveNullable: Bool,
-        targetIsNonNullStringStruct: Bool
-    ) -> (unbox: Bool, boxForCopy: Bool) {
-        let unbox: Bool
-        switch sourceCategory {
-        case catAnyOrNullableAny:
-            unbox = targetIsPrimitiveNonNull || targetIsNonNullStringStruct
-        case catNonValueClassReference, catTypeParam:
-            unbox = targetIsPrimitiveNonNull
-        case catPrimitiveNullable:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-        case catPrimitiveNonNull:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-                && sourcePrimitive != 4 && sourcePrimitive != 5
-        default:
-            unbox = false
-        }
-        let boxForCopy = sourceCategory == catPrimitiveNonNull
-            && targetIsPrimitiveNullable && targetPrimitive == sourcePrimitive
-        return (unbox, boxForCopy)
-    }
 }

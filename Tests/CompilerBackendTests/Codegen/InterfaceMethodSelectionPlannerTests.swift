@@ -63,3 +63,11 @@ struct InterfaceMethodSelectionPlannerTests {
         #expect(selection == [nil, 0])
     }
 }
+
+private extension LeanInterfaceMethodSelectionPlanner {
+    static func fallbackSelection(presenceMatrix rows: [[Bool]], ownerCount: Int) -> [Int?] {
+        rows.map { row in
+            row.firstIndex(of: true)
+        }
+    }
+}
