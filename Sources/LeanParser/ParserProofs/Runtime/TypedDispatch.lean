@@ -68,6 +68,7 @@ import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.MetroEntrySelection
+import ParserProofs.Runtime.LinkerArgumentTokenize
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -76,16 +77,18 @@ opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit
 @[export kswiftk_typed_compute]
 def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
   match readWord ctx 0 with
-  | 9763072383163148525 =>
+  | 1294062907229134177 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2
     for i in [0:count] do
       let result := ParserProofs.Runtime.ClosureCapturePlan.run {
-        captureCount := (readWord ctx (1 + i * 2 + 0).toUInt64).toUInt16
-        captureIndex := (readWord ctx (1 + i * 2 + 1).toUInt64).toUInt16
+        captureCount := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        captureIndex := (readWord ctx (1 + i * 2 + 1).toUInt64)
       }
-      writeWord ctx (i * 1 + 0).toUInt64 result.encoded
-    return (count * 1).toUInt64
+      writeWord ctx (i * 3 + 0).toUInt64 result.slotCount
+      writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
+      writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
+    return (count * 3).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
@@ -1096,6 +1099,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
     let byteArray := ByteArray.mk arr
     let result := ParserProofs.Runtime.MetroEntrySelection.run {
+      bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 16989377432427935423 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.LinkerArgumentTokenize.run {
       bytes := byteArray
     }
     let outCount := result.words.size
