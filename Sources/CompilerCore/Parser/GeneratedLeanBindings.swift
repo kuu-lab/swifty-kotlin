@@ -1037,6 +1037,31 @@ extension ComposeMaskPlanInput: LeanWordRequest {
         ComposeMaskPlanResult(valid: UInt8(words[start + 0]), changes: words[start + 1], defaults: words[start + 2])
     }
 }
+struct ComposeLoweringPlanInput: Equatable {
+    let instructions: [UInt64]
+    let hasInjected: Bool
+    let hasExplicit: Bool
+}
+struct ComposeLoweringPlanResult: Equatable {
+    let composer: UInt8
+    let preambleIndex: UInt64
+    let rewrites: [UInt64]
+}
+extension ComposeLoweringPlanInput: LeanScanRequest {
+    static let key: UInt64 = 17610797289154712123
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(instructions.count)]
+        words.append(contentsOf: self.instructions)
+        words.append(self.hasInjected ? 1 : 0)
+        words.append(self.hasExplicit ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ComposeLoweringPlanResult {
+        ComposeLoweringPlanResult(composer: UInt8(words[start + 0]), preambleIndex: words[start + 1], rewrites: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct LEB128UnsignedInput: Equatable {
     let value: UInt64
 }
