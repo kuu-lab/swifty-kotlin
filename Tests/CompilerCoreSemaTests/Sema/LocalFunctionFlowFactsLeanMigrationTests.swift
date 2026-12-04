@@ -45,7 +45,7 @@ struct LocalFunctionFlowFactsLeanMigrationTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: false)
     }
 
     @Test(arguments: [
@@ -62,7 +62,7 @@ struct LocalFunctionFlowFactsLeanMigrationTests {
                 nested()
             }
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")])
+        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")], includeStdlib: false)
     }
 
     @Test func rejectsMemberFactsAfterACapturedReceiverWrite() throws {
@@ -78,7 +78,7 @@ struct LocalFunctionFlowFactsLeanMigrationTests {
                 nested()
             }
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")])
+        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")], includeStdlib: false)
     }
 
     @Test func rejectsAReadOfAnUninitializedCapturedLocal() throws {
@@ -90,6 +90,6 @@ struct LocalFunctionFlowFactsLeanMigrationTests {
             nested()
             box = Box()
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0031", containing: "'box' must be initialized")])
+        """, expecting: [.error("KSWIFTK-SEMA-0031", containing: "'box' must be initialized")], includeStdlib: false)
     }
 }
