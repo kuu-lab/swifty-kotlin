@@ -1,13 +1,7 @@
 extension LeanParser {
-    static func parseMavenCoordinate(_ text: String) -> (group: Substring, artifact: Substring, version: Substring)? {
-        // A colon or slash joined to a combining mark is a different Swift Character.
-        let characters = text.map { character -> UInt8 in
-            switch character {
-            case ":": 0x3A
-            case "/": 0x2F
-            default: 0
-            }
-        }
+    static func splitMavenCoordinate(_ text: String) -> (group: Substring, artifact: Substring, version: Substring)? {
+        // A colon joined to a combining mark is a different Swift Character.
+        let characters: [UInt8] = text.map { $0 == ":" ? 0x3A : 0 }
         guard let result = runScan(MavenCoordinateInput(characters: characters)) else {
             preconditionFailure("Lean Maven coordinate parser is unavailable")
         }

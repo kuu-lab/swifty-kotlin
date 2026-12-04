@@ -30,6 +30,6 @@ def run (input : Input) : Result := Id.run do
 
 example : run ⟨⟨#[0, 0, 58, 0, 58, 0]⟩⟩ = ⟨true, 2, 4⟩ := by native_decide
 example : run ⟨⟨#[0, 58, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by native_decide
-example : run ⟨⟨#[0, 58, 0, 47, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by native_decide
+example : run ⟨⟨#[0, 58, 0, 58, 0, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by native_decide
 
 end ParserProofs.Runtime.MavenCoordinate
