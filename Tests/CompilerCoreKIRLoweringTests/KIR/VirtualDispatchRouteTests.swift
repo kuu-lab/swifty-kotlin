@@ -4,19 +4,78 @@
 import Testing
 
 @Suite struct VirtualDispatchRouteTests {
-    @Test(arguments: ["Job", "Deferred<Int>"])
-    func opaqueCoroutineCompletionUsesDirectCall(receiverType: String) throws {
-        let ctx = try kirContext(from: """
-        import kotlinx.coroutines.*
+    @Test(arguments: ["Job", "Deferred"])
+    func opaqueCoroutineCompletionUsesDirectCall(receiverName: String) {
+        let fixture = makeKIRDirectLoweringFixture()
+        let jobName = ["kotlinx", "coroutines", "Job"]
+        let job = defineSemanticSymbol(in: fixture, kind: .interface, fqName: jobName)
+        let method = defineSemanticSymbol(in: fixture, kind: .function, fqName: jobName + ["invokeOnCompletion"])
+        fixture.symbols.setParentSymbol(job, for: method)
+        fixture.symbols.setNominalLayout(
+            NominalLayout(
+                objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+                vtableSlots: [method: 3], itableSlots: [:], superClass: nil
+            ),
+            for: job
+        )
 
-        fun registerCompletion(job: \(receiverType), handler: (Throwable?) -> Unit) =
-            job.invokeOnCompletion(handler)
-        """)
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "registerCompletion", in: module, interner: ctx.interner)
+        let receiverSymbol: SymbolID
+        if receiverName == "Job" {
+            receiverSymbol = job
+        } else {
+            receiverSymbol = defineSemanticSymbol(
+                in: fixture, kind: .interface, fqName: ["kotlinx", "coroutines", receiverName]
+            )
+            fixture.symbols.setDirectSupertypes([job], for: receiverSymbol)
+        }
+        let receiverType = fixture.types.make(
+            .classType(ClassType(classSymbol: receiverSymbol, args: [], nullability: .nonNull))
+        )
+        let handlerType = fixture.types.make(
+            .functionType(FunctionType(
+                params: [fixture.types.makeNullable(fixture.types.anyType)],
+                returnType: fixture.types.unitType, isSuspend: false, nullability: .nonNull
+            ))
+        )
+        let parameter = defineSemanticSymbol(
+            in: fixture, kind: .valueParameter, fqName: jobName + ["invokeOnCompletion", "handler"]
+        )
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(
+                parameterTypes: [handlerType], returnType: fixture.types.unitType,
+                valueParameterSymbols: [parameter]
+            ),
+            for: method
+        )
 
-        #expect(extractCallees(from: body, interner: ctx.interner).contains("invokeOnCompletion"))
-        #expect(extractVirtualCallees(from: body, interner: ctx.interner).isEmpty)
+        let range = makeRange()
+        let callee = fixture.interner.intern("invokeOnCompletion")
+        let receiver = appendTypedExpr(
+            .nameRef(fixture.interner.intern("job"), range), type: receiverType, fixture: fixture
+        )
+        let handler = appendTypedExpr(
+            .nameRef(fixture.interner.intern("handler"), range), type: handlerType, fixture: fixture
+        )
+        let args = [CallArgument(expr: handler)]
+        let call = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: callee, typeArgs: [], args: args, range: range),
+            type: fixture.types.unitType, fixture: fixture
+        )
+        fixture.bindings.bindCall(
+            call,
+            binding: CallBinding(chosenCallee: method, substitutedTypeArguments: [], parameterMapping: [0: 0])
+        )
+
+        var emit = KIRLoweringEmitContext()
+        _ = fixture.driver.callLowerer.lowerMemberCallExpr(
+            call, receiverExpr: receiver, calleeName: callee, args: args, shared: fixture.makeShared(), emit: &emit
+        )
+
+        #expect(emit.instructions.contains {
+            if case let .call(symbol, _, _, _, _, _, _, _) = $0 { return symbol == method }
+            return false
+        })
+        #expect(extractVirtualCallees(from: emit.instructions, interner: fixture.interner).isEmpty)
     }
 
     @Test func nominalCallsKeepVtableAndInterfaceCallsKeepDynamicItable() throws {
