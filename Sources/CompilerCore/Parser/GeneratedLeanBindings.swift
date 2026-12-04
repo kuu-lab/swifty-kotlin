@@ -877,6 +877,14 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct JVMValueCoroutineReturnPlanInput: Equatable {
+    let isAbstract: UInt8
+    let hasInitialBox: UInt8
+    let boxIsNullable: UInt8
+}
+struct JVMValueCoroutineReturnPlanResult: Equatable {
+    let plan: UInt8
+}
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
     let base: UInt8
@@ -2345,6 +2353,19 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMValueCoroutineReturnPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_05594aa8c4cee65d") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMValueCoroutineReturnPlanInput) -> JVMValueCoroutineReturnPlanResult? {
+        let raw = entry(row.isAbstract, row.hasInitialBox, row.boxIsNullable)
+        guard raw != .max else { return nil }
+        return JVMValueCoroutineReturnPlanResult(plan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct OverrideVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2474,6 +2495,7 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMValueCoroutineReturnPlan: JVMValueCoroutineReturnPlanScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2529,6 +2551,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMValueCoroutineReturnPlan = JVMValueCoroutineReturnPlanScalar(resolve: resolve) else { return nil }
+        self.jVMValueCoroutineReturnPlan = jVMValueCoroutineReturnPlan
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
