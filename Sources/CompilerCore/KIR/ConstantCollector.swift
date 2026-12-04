@@ -1,15 +1,9 @@
 import Foundation
 
 struct ConstantCollector {
-    /// kotlinc evaluates floating-point comparisons with two different rules.
-    /// Its constant evaluator (`const val`, annotation arguments) uses
-    /// `equals`/`compareTo`: `NaN == NaN`, `-0.0 != 0.0`, `-0.0 < 0.0`, and
-    /// NaN orders above every other value. Every other expression — plain
-    /// `val` initializers and the String concatenations the lowering folds —
-    /// follows IEEE 754, so `-0.0 == 0.0` and `0.0 < NaN` is false.
-    enum FloatingPointComparisonSemantics {
-        case constantEvaluation
-        case ieee754
+    enum FloatingPointComparisonSemantics: UInt8 {
+        case ieee754 = 0
+        case constantEvaluation = 1
     }
 
     var resolvedConstant: ((ExprID) -> KIRExprKind?)? = nil
@@ -390,26 +384,22 @@ struct ConstantCollector {
         }
     }
 
-    private func floatingPointComparison<T: BinaryFloatingPoint>(_ op: BinaryOp, _ lhs: T, _ rhs: T) -> KIRExprKind? {
-        guard floatingPointComparisonSemantics == .constantEvaluation else {
-            return comparison(op, lhs, rhs)
+    private func floatingPointComparison<T: ConstantComparisonFloat>(_ op: BinaryOp, _ lhs: T, _ rhs: T) -> KIRExprKind? {
+        let operation: LeanParser.ConstantFloatingPointOperation? = switch op {
+        case .equal: .equal
+        case .notEqual: .notEqual
+        case .lessThan: .lessThan
+        case .lessOrEqual: .lessOrEqual
+        case .greaterThan: .greaterThan
+        case .greaterOrEqual: .greaterOrEqual
+        default: nil
         }
-        let order = compareFloatingPoint(lhs, rhs)
-        switch op {
-        case .equal: return .boolLiteral(kotlinConstantFloatingPointEquals(lhs, rhs))
-        case .notEqual: return .boolLiteral(!kotlinConstantFloatingPointEquals(lhs, rhs))
-        case .lessThan: return .boolLiteral(order < 0)
-        case .lessOrEqual: return .boolLiteral(order <= 0)
-        case .greaterThan: return .boolLiteral(order > 0)
-        case .greaterOrEqual: return .boolLiteral(order >= 0)
-        default: return nil
-        }
-    }
-
-    private func kotlinConstantFloatingPointEquals<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> Bool {
-        if lhs.isNaN || rhs.isNaN { return lhs.isNaN && rhs.isNaN }
-        if lhs == 0, rhs == 0 { return lhs.sign == rhs.sign }
-        return lhs == rhs
+        guard let operation else { return nil }
+        let result = LeanParser.evaluateConstantFloatingPoint(
+            width: T.comparisonWidth, semantics: floatingPointComparisonSemantics.rawValue,
+            operation: operation, lhs: lhs.comparisonBits, rhs: rhs.comparisonBits
+        )
+        return .boolLiteral(result == 1)
     }
 
     private func integerBinaryOp(_ op: BinaryOp, _ lhs: Int64, _ rhs: Int64, width: UInt8 = 64) -> Int64? {
@@ -659,16 +649,12 @@ struct ConstantCollector {
         return Int64(lhsUnits.count - rhsUnits.count)
     }
 
-    private func compareFloatingPoint<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> Int64 {
-        if lhs.isNaN { return rhs.isNaN ? 0 : 1 }
-        if rhs.isNaN { return -1 }
-        if lhs == rhs {
-            if lhs == 0, lhs.sign != rhs.sign {
-                return lhs.sign == .minus ? -1 : 1
-            }
-            return 0
-        }
-        return lhs < rhs ? -1 : 1
+    private func compareFloatingPoint<T: ConstantComparisonFloat>(_ lhs: T, _ rhs: T) -> Int64 {
+        let result = LeanParser.evaluateConstantFloatingPoint(
+            width: T.comparisonWidth, semantics: FloatingPointComparisonSemantics.constantEvaluation.rawValue,
+            operation: .compareTo, lhs: lhs.comparisonBits, rhs: rhs.comparisonBits
+        )
+        return Int64(result) - 1
     }
 
     private func trimIndentString(_ text: String) -> String {
@@ -1325,4 +1311,19 @@ struct ConstantCollector {
             return bodies
         }
     }
+}
+
+private protocol ConstantComparisonFloat {
+    static var comparisonWidth: UInt8 { get }
+    var comparisonBits: UInt64 { get }
+}
+
+extension Float: ConstantComparisonFloat {
+    fileprivate static var comparisonWidth: UInt8 { 32 }
+    fileprivate var comparisonBits: UInt64 { UInt64(bitPattern) }
+}
+
+extension Double: ConstantComparisonFloat {
+    fileprivate static var comparisonWidth: UInt8 { 64 }
+    fileprivate var comparisonBits: UInt64 { bitPattern }
 }
