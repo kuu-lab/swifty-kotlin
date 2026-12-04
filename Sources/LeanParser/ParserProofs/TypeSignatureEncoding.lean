@@ -13,6 +13,25 @@ def applyNullability (preservePlatform : Bool) (nullability : Nullability) (body
   | .nullable => wrap "Q" body
   | .platform => wrap (if preservePlatform then "P" else "Q") body
 
+def nullabilityOfTag : UInt64 → Option Nullability
+  | 0 => some .nonNull
+  | 1 => some .nullable
+  | 2 => some .platform
+  | _ => none
+
+def usesUnderlyingType (nullability : Nullability) (unbox preservePlatform : Bool) : Bool :=
+  unbox && match nullability with
+    | .nonNull => true
+    | .nullable => false
+    | .platform => preservePlatform
+
+theorem nullable_value_class_stays_boxed (unbox preservePlatform : Bool) :
+    usesUnderlyingType .nullable unbox preservePlatform = false := by
+  cases unbox <;> rfl
+
+theorem platform_value_class_uses_underlying_only_if_preserved (preservePlatform : Bool) :
+    usesUnderlyingType .platform true preservePlatform = preservePlatform := rfl
+
 def primitive (tag : UInt64) : Option String :=
   #["Z", "C", "I", "J", "UI", "UJ", "UB", "US", "B", "S", "F", "D"][tag.toNat]?
 

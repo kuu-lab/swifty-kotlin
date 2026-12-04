@@ -10,3 +10,14 @@ int32_t kswiftk_lean_parser_type_signature_encoding(
         version, input, input_count, output, output_capacity, written_count,
         kswiftk_lean_type_signature_encoding_compute);
 }
+
+extern uint8_t kswiftk_lean_type_signature_value_class_policy(
+    uint8_t nullability_tag, uint8_t unbox, uint8_t preserve_platform);
+
+uint8_t kswiftk_lean_parser_type_signature_value_class_policy(
+    uint8_t nullability_tag, uint8_t unbox, uint8_t preserve_platform) {
+    if (!kswiftk_lean_bridge_prepare_thread()) {
+        return 2;
+    }
+    return kswiftk_lean_type_signature_value_class_policy(nullability_tag, unbox, preserve_platform);
+}

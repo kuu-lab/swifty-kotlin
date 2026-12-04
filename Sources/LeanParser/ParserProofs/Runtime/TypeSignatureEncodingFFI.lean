@@ -24,11 +24,9 @@ private def bit (context : USize) : Decoder Bool := do
   | _ => invalid
 
 private def nullability (context : USize) : Decoder Nullability := do
-  match ← word context with
-  | 0 => return .nonNull
-  | 1 => return .nullable
-  | 2 => return .platform
-  | _ => invalid
+  match nullabilityOfTag (← word context) with
+  | some value => return value
+  | none => invalid
 
 private def symbol (context : USize) : Decoder Int := do
   let raw ← word context
@@ -132,5 +130,11 @@ def compute (context inputCount : USize) : IO Unit := do
   let (signature, _) ← (decode context inputCount).run 0
   for byte in signature.toUTF8 do
     LeanBatch.append context byte.toUInt64
+
+@[export kswiftk_lean_type_signature_value_class_policy]
+def valueClassPolicy (nullabilityTag : UInt8) (unbox preservePlatform : Bool) : UInt8 :=
+  match nullabilityOfTag nullabilityTag.toUInt64 with
+  | some marker => if usesUnderlyingType marker unbox preservePlatform then 1 else 0
+  | none => 2
 
 end ParserProofs.Runtime.TypeSignatureEncodingFFI

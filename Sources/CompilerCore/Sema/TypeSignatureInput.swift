@@ -74,9 +74,12 @@ struct TypeSignatureInput {
 
     private mutating func appendClass(_ type: ClassType) {
         let symbol = symbols.symbol(type.classSymbol)
-        if unboxValueClasses,
-           type.nullability == .nonNull || (preservePlatformNullability && type.nullability == .platformType),
-           symbol?.flags.contains(.valueType) == true,
+        if symbol?.flags.contains(.valueType) == true,
+           requireLeanResult(LeanParser.typeSignatureUsesValueClassUnderlyingType(
+               nullabilityTag: Self.nullabilityTag(type.nullability),
+               unboxValueClasses: unboxValueClasses,
+               preservePlatformNullability: preservePlatformNullability
+           )),
            let underlyingType = symbols.effectiveValueClassUnderlyingType(for: type.classSymbol)
         {
             append(underlyingType)
@@ -119,11 +122,15 @@ struct TypeSignatureInput {
 
     private mutating func append(_ operation: Operation, _ nullability: Nullability = .nonNull) {
         words.append(operation.rawValue)
-        words.append(switch nullability {
+        words.append(UInt64(Self.nullabilityTag(nullability)))
+    }
+
+    private static func nullabilityTag(_ nullability: Nullability) -> UInt8 {
+        switch nullability {
         case .nonNull: 0
         case .nullable: 1
         case .platformType: 2
-        })
+        }
     }
 
     private mutating func appendSymbolID(_ symbol: SymbolID) {
