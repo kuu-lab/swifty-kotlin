@@ -1901,6 +1901,12 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMInverseBranchInput: Equatable {
+    let opcode: UInt8
+}
+struct JVMInverseBranchResult: Equatable {
+    let inverse: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2304,6 +2310,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMInverseBranchScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_eb31efc109921687") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMInverseBranchInput) -> JVMInverseBranchResult? {
+        let raw = entry(row.opcode)
+        guard raw != .max else { return nil }
+        return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2337,6 +2356,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2400,5 +2420,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
+        self.jVMInverseBranch = jVMInverseBranch
     }
 }
