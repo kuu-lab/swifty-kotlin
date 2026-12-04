@@ -279,6 +279,40 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func pomPropertyExpansionMatchesLegacyBoundaryCases() {
+        func legacyExpand(_ text: String, properties: [String: String]) -> String {
+            var result = text
+            for _ in 0..<8 {
+                guard let start = result.range(of: "${"),
+                      let end = result.range(of: "}", range: start.upperBound..<result.endIndex) else { break }
+                let key = String(result[start.upperBound..<end.lowerBound])
+                guard let value = properties[key] else { break }
+                result.replaceSubrange(start.lowerBound..<end.upperBound, with: value)
+            }
+            return result
+        }
+        func expectExpansion(_ text: String, properties: [String: String], sourceLocation: Testing.SourceLocation = #_sourceLocation) {
+            #expect(
+                LeanParser.mavenPOMExpansion(text, properties: properties) == legacyExpand(text, properties: properties),
+                sourceLocation: sourceLocation
+            )
+        }
+
+        expectExpansion("prefix-${unknown}-${known}", properties: ["known": "x"])
+        expectExpansion("${c0}", properties: [
+            "c0": "${c1}", "c1": "${c2}", "c2": "${c3}", "c3": "${c4}",
+            "c4": "${c5}", "c5": "${c6}", "c6": "${c7}", "c7": "done",
+        ])
+        expectExpansion("${d0}", properties: [
+            "d0": "${d1}", "d1": "${d2}", "d2": "${d3}", "d3": "${d4}",
+            "d4": "${d5}", "d5": "${d6}", "d6": "${d7}", "d7": "${d8}", "d8": "done",
+        ])
+        expectExpansion("${cycleA}", properties: ["cycleA": "${cycleB}", "cycleB": "${cycleA}"])
+        expectExpansion("${self}", properties: ["self": "${self}"])
+        expectExpansion("unclosed-${known", properties: ["known": "x"])
+    }
+
+    @Test
     func pomFallbackInheritsParentPropertiesAndManagedVersions() throws {
         try withRepository { repo in
             try repo.publish("g:parent:3", files: [".pom": """
@@ -367,6 +401,68 @@ struct MavenDependencyResolverTests {
             #expect(Set(try repo.resolve(["g:widget:1"])) == [
                 "g:widget:1|widget-1.jar", "g:inherited:1|inherited-1.jar", "g:overridden:2|overridden-2.jar",
                 "g:helper:2|helper-2.jar", "g:pinned:3|pinned-3.jar",
+            ])
+        }
+    }
+
+    @Test
+    func managedVersionsUseChildParentAndFirstBOMPrecedence() throws {
+        try withRepository { repo in
+            try repo.publish("g:parent:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>parent</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>1</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>2</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:bom1:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom1</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>5</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>6</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>7</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:bom2:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>8</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>9</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>10</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:widget:1", files: [
+                ".pom": """
+                    <project>
+                      <parent><groupId>g</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                      <artifactId>widget</artifactId><version>1</version>
+                      <dependencyManagement><dependencies>
+                        <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>3</version></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom1</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                      </dependencies></dependencyManagement>
+                      <dependencies>
+                        <dependency><groupId>g</groupId><artifactId>contest</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>parent-only</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>helper</artifactId></dependency>
+                      </dependencies>
+                    </project>
+                    """,
+                ".jar": "widget",
+            ])
+            for coordinate in ["g:contest:3", "g:parent-only:2", "g:helper:7"] {
+                let artifact = try #require(MavenCoordinate(parsing: coordinate)).module.artifact
+                try repo.publish(coordinate, files: [
+                    ".pom": "<project><groupId>g</groupId><artifactId>\(artifact)</artifactId><version>0</version></project>",
+                    ".jar": artifact,
+                ])
+            }
+            #expect(Set(try repo.resolve(["g:widget:1"])) == [
+                "g:widget:1|widget-1.jar", "g:contest:3|contest-3.jar",
+                "g:parent-only:2|parent-only-2.jar", "g:helper:7|helper-7.jar",
             ])
         }
     }

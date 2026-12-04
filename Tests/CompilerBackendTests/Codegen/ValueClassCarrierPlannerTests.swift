@@ -49,3 +49,11 @@ struct ValueClassCarrierPlannerTests {
         #expect("\(choice)" == "keepBoxed")
     }
 }
+
+private extension LeanValueClassCarrierPlanner {
+    static func fallbackChoice(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Choice {
+        if !nullable { return .eraseUnderlying }
+        if underlyingIsReference && !underlyingIsNullable { return .nullableReferenceUnderlying }
+        return .keepBoxed
+    }
+}

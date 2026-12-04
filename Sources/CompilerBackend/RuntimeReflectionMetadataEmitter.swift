@@ -37,86 +37,8 @@ struct RuntimeReflectionMetadataEmitter {
 
     static let recordSize = 24
 
-    static func kindOrdinal(_ kind: SymbolKind) -> UInt8 {
-        switch kind {
-        case .package: return 0
-        case .class: return 1
-        case .interface: return 2
-        case .object: return 3
-        case .enumClass: return 4
-        case .annotationClass: return 5
-        case .typeAlias: return 6
-        case .function: return 7
-        case .constructor: return 8
-        case .property: return 9
-        case .field: return 10
-        case .backingField: return 11
-        case .typeParameter: return 12
-        case .valueParameter: return 13
-        case .local: return 14
-        case .label: return 15
-        }
-    }
-
-    static func encodeFlags(_ record: MetadataRecord) -> UInt8 {
-        var flags: UInt8 = 0
-        if record.isDataClass { flags |= 1 << 0 }
-        if record.isSealedClass { flags |= 1 << 1 }
-        if record.isValueClass { flags |= 1 << 2 }
-        if record.isSuspend { flags |= 1 << 3 }
-        if record.isInline { flags |= 1 << 4 }
-        return flags
-    }
-
     static func serialize(_ records: [MetadataRecord]) -> Data {
-        var stringTable = StringTable()
-
-        struct RecordIndices {
-            let fqNameIndex: UInt32
-            let simpleNameIndex: UInt32
-            let superFqNameIndex: UInt32
-        }
-
-        let indices: [RecordIndices] = records.map { record in
-            let fqIdx = stringTable.intern(record.fqName)
-            let simpleName = record.fqName.split(separator: ".").last.map(String.init) ?? record.fqName
-            let simpleIdx = stringTable.intern(simpleName)
-            let superIdx: UInt32
-            if let superFq = record.superFQName {
-                superIdx = stringTable.intern(superFq)
-            } else {
-                superIdx = sentinel
-            }
-            return RecordIndices(fqNameIndex: fqIdx, simpleNameIndex: simpleIdx, superFqNameIndex: superIdx)
-        }
-
-        let headerSize = 16
-        let recordsSize = records.count * recordSize
-        let stringTableOffset = UInt32(headerSize + recordsSize)
-
-        var data = Data()
-        data.reserveCapacity(headerSize + recordsSize + stringTable.estimatedSize)
-
-        appendU32(&data, magic)
-        appendU32(&data, version)
-        appendU32(&data, UInt32(records.count))
-        appendU32(&data, stringTableOffset)
-
-        for (i, record) in records.enumerated() {
-            let idx = indices[i]
-            data.append(kindOrdinal(record.kind))
-            data.append(encodeFlags(record))
-            appendU16(&data, saturatingUInt16(record.arity))
-            appendU32(&data, idx.fqNameIndex)
-            appendU32(&data, idx.simpleNameIndex)
-            appendU32(&data, idx.superFqNameIndex)
-            appendU32(&data, record.declaredFieldCount.map(saturatingUInt32) ?? sentinel)
-            appendU32(&data, record.declaredInstanceSizeWords.map(saturatingUInt32) ?? sentinel)
-        }
-
-        stringTable.appendTo(&data)
-
-        return data
+        requireLeanResult(serializeReflectionMetadataWithLean(records: records))
     }
 
     static func emitGlobals(
@@ -207,23 +129,7 @@ struct RuntimeReflectionMetadataEmitter {
         }
     }
 
-    private static func appendU16(_ data: inout Data, _ value: UInt16) {
-        var v = value.littleEndian
-        withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
-    }
 
-    private static func appendU32(_ data: inout Data, _ value: UInt32) {
-        var v = value.littleEndian
-        withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
-    }
-
-    private static func saturatingUInt16(_ value: Int) -> UInt16 {
-        return UInt16(min(max(0, value), Int(UInt16.max)))
-    }
-
-    private static func saturatingUInt32(_ value: Int) -> UInt32 {
-        return UInt32(min(max(0, value), Int(UInt32.max)))
-    }
 
     private static func metadataSymbolPrefix(_ moduleName: String?) -> String {
         guard let moduleName, !moduleName.isEmpty else { return "" }
@@ -233,35 +139,5 @@ struct RuntimeReflectionMetadataEmitter {
         let stripped = normalized.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
         guard !stripped.isEmpty else { return "" }
         return "\(stripped)__"
-    }
-
-    struct StringTable {
-        private var strings: [String] = []
-        private var indexMap: [String: UInt32] = [:]
-
-        var estimatedSize: Int {
-            4 + strings.reduce(0) { $0 + 4 + $1.utf8.count }
-        }
-
-        mutating func intern(_ string: String) -> UInt32 {
-            if let existing = indexMap[string] {
-                return existing
-            }
-            let index = UInt32(strings.count)
-            strings.append(string)
-            indexMap[string] = index
-            return index
-        }
-
-        func appendTo(_ data: inout Data) {
-            var count = UInt32(strings.count).littleEndian
-            withUnsafeBytes(of: &count) { data.append(contentsOf: $0) }
-
-            for string in strings {
-                var length = UInt32(string.utf8.count).littleEndian
-                withUnsafeBytes(of: &length) { data.append(contentsOf: $0) }
-                data.append(contentsOf: string.utf8)
-            }
-        }
     }
 }

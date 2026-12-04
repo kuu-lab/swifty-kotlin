@@ -1065,7 +1065,7 @@ enum JVMDescriptor {
     static func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
         var descriptor = descriptor
         return try descriptor.withUTF8 { bytes in
-            guard let ends = LeanParser.methodDescriptorEnds(bytes) else { return try fallbackParse(bytes) }
+            guard let ends = LeanParser.methodDescriptorEnds(bytes) else { throw JVMFrontendError(message: "Unable to run the bundled Lean method descriptor parser.") }
             guard let resultEnd = ends.last, resultEnd == bytes.count else { throw JVMClassReader.Invalid() }
             var start = 1
             var parameters: [JVMValueType] = []
@@ -1096,54 +1096,5 @@ enum JVMDescriptor {
         case 76: return .reference(String(decoding: slice.dropFirst().dropLast(), as: UTF8.self), nullable: true)
         default: throw JVMClassReader.Invalid()
         }
-    }
-
-    static func fallbackParse(_ bytes: UnsafeBufferPointer<UInt8>) throws -> ([JVMValueType], JVMValueType) {
-        var i = 0
-        var arrayDepth = 0
-        func type() throws -> JVMValueType {
-            guard i < bytes.count else { throw JVMClassReader.Invalid() }
-            let byte = bytes[i]; i += 1
-            switch byte {
-            case 66: return .byte
-            case 83: return .short
-            case 67: return .char
-            case 73: return .int
-            case 74: return .long
-            case 70: return .float
-            case 68: return .double
-            case 90: return .boolean
-            case 86: return .unit
-            case 91:
-                guard arrayDepth < 255 else { throw JVMClassReader.Invalid() }
-                arrayDepth += 1; defer { arrayDepth -= 1 }
-                let component = try type()
-                guard component != .unit else { throw JVMClassReader.Invalid() }
-                return .reference("[" + component.descriptor, nullable: true)
-            case 76:
-                let start = i
-                while i < bytes.count, bytes[i] != 59 { i += 1 }
-                guard i < bytes.count, i > start else { throw JVMClassReader.Invalid() }
-                let name = String(decoding: bytes[start..<i], as: UTF8.self); i += 1
-                // Binary names may nest with '$' (a/b/C$D); each segment
-                // must still be a valid identifier so anonymous classes
-                // (C$1) and other unnameable shapes stay rejected.
-                guard name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ segment in
-                    segment.split(separator: "$", omittingEmptySubsequences: false)
-                        .allSatisfy { JVMProgramBuilder.isIdentifier(String($0)) }
-                }) else { throw JVMClassReader.Invalid() }
-                return .reference(name, nullable: true)
-            default: throw JVMClassReader.Invalid()
-            }
-        }
-        guard bytes.first == 40 else { throw JVMClassReader.Invalid() }; i += 1
-        var parameters: [JVMValueType] = []
-        while i < bytes.count, bytes[i] != 41 {
-            let t = try type(); guard t != .unit else { throw JVMClassReader.Invalid() }; parameters.append(t)
-        }
-        guard i < bytes.count else { throw JVMClassReader.Invalid() }; i += 1
-        let result = try type()
-        guard i == bytes.count else { throw JVMClassReader.Invalid() }
-        return (parameters, result)
     }
 }

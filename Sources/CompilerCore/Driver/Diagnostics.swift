@@ -83,8 +83,6 @@ public final class DiagnosticEngine: @unchecked Sendable {
         return suppressionMatches(entries: entries, diagnosticRange: range, severity: severity)
     }
 
-    /// The suppression matching decision (KUU-4878): the verified Lean
-    /// decision through the planner, with the same logic as the fallback.
     private func suppressionMatches(entries: [(range: SourceRange, severity: DiagnosticSeverity?)], diagnosticRange: SourceRange, severity: DiagnosticSeverity?) -> Bool {
         let plannerEntries = entries.map { entry in
             LeanSuppressionRangePlanner.Entry(

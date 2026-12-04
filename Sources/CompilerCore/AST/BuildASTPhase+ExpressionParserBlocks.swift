@@ -213,10 +213,11 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     func splitBlockTokensIntoStatementRanges(_ tokens: [Token]) -> [(Int, Int)] {
-        if tokens.count <= 2048, let ranges = leanStatementRanges(tokens) {
-            return ranges
+        guard let ranges = leanStatementRanges(tokens) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return []
         }
-        return splitBlockTokensIntoStatementRangesFallback(tokens)
+        return ranges
     }
 
     /// Lean-driven scan: token classes, newline trivia, and the continuation
@@ -255,75 +256,6 @@ extension BuildASTPhase.ExpressionParser {
             input.append(word)
         }
         return LeanParser.lambdaBodyRangesScan(input)
-    }
-
-    private func splitBlockTokensIntoStatementRangesFallback(_ tokens: [Token]) -> [(Int, Int)] {
-        var ranges: [(Int, Int)] = []
-        var groupStart = 0
-        var lastTokenIndex = -1
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        var unpairedTopLevelIfCount = 0
-        for (idx, token) in tokens.enumerated() {
-            let isTopLevel = parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
-                && templateDepth == 0
-            if isTopLevel {
-                if token.kind == .symbol(.semicolon) {
-                    if unpairedTopLevelIfCount > 0,
-                       tokens.indices.contains(idx + 1),
-                       tokens[idx + 1].kind == .keyword(.else)
-                    {
-                        lastTokenIndex = idx
-                        continue
-                    }
-                    if lastTokenIndex >= groupStart {
-                        ranges.append((groupStart, lastTokenIndex + 1))
-                    }
-                    groupStart = idx + 1
-                    unpairedTopLevelIfCount = 0
-                    continue
-                }
-                let hasNewline = token.leadingTrivia.contains { piece in
-                    if case .newline = piece { return true }
-                    return false
-                }
-                if hasNewline, lastTokenIndex >= groupStart,
-                   !(token.kind == .keyword(.else) && unpairedTopLevelIfCount > 0),
-                   !BuildASTPhase.isContinuationBoundary(
-                       previousTail: tokens[groupStart ... lastTokenIndex],
-                       nextHead: tokens[idx...],
-                       diagnostics: diagnostics
-                   )
-                {
-                    ranges.append((groupStart, lastTokenIndex + 1))
-                    groupStart = idx
-                    unpairedTopLevelIfCount = 0
-                }
-                if token.kind == .keyword(.if) {
-                    unpairedTopLevelIfCount += 1
-                } else if token.kind == .keyword(.else) {
-                    unpairedTopLevelIfCount = max(0, unpairedTopLevelIfCount - 1)
-                }
-            }
-            switch token.kind {
-            case .symbol(.lParen): parenDepth += 1
-            case .symbol(.rParen): parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket): bracketDepth += 1
-            case .symbol(.rBracket): bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart: templateDepth += 1
-            case .templateExprEnd: templateDepth = max(0, templateDepth - 1)
-            default: break
-            }
-            lastTokenIndex = idx
-        }
-        if lastTokenIndex >= groupStart {
-            ranges.append((groupStart, lastTokenIndex + 1))
-        }
-        return ranges
     }
 
     func parseLocalDeclFromSlice(
