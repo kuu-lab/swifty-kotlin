@@ -2017,6 +2017,25 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct RuntimeReflectionRecordInput: Equatable {
+    let kindCount: UInt64
+}
+struct RuntimeReflectionRecordResult: Equatable {
+    let words: [UInt64]
+}
+extension RuntimeReflectionRecordInput: LeanScanRequest {
+    static let key: UInt64 = 9065791912851318283
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.kindCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RuntimeReflectionRecordResult {
+        RuntimeReflectionRecordResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct AllOpenSelectionInput: Equatable {
     let bytes: [UInt8]
 }
