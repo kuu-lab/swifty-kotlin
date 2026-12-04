@@ -59,7 +59,9 @@ extension CodegenBackendPropertyDelegateEdgeCasesTests {
             4
             ready
 
-            """
+            """,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
         )
     }
 }
