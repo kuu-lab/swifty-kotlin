@@ -1,3 +1,6 @@
+import ParserProofs.Runtime.VirtualDispatchItable
+import ParserProofs.Runtime.VirtualDispatchVtable
+import ParserProofs.Runtime.VirtualDispatchOwner
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +353,33 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.VirtualDispatchOwner
+@[inline] private def packScalar (result : ParserProofs.Runtime.VirtualDispatchOwner.Result) : UInt16 :=
+  result.route.toUInt16
+@[export kswiftk_scalar_a4121ede340deb9e_compute]
+def scalar (ownerKind : UInt8) (memberExtensionProperty : UInt8) (unownedExtension : UInt8) (privateMember : UInt8) (rangeReceiver : UInt8) (rangeOwner : UInt8) (jobCompletion : UInt8) (opaqueCoroutineReceiver : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.VirtualDispatchOwner.run { ownerKind := ownerKind, memberExtensionProperty := memberExtensionProperty, unownedExtension := unownedExtension, privateMember := privateMember, rangeReceiver := rangeReceiver, rangeOwner := rangeOwner, jobCompletion := jobCompletion, opaqueCoroutineReceiver := opaqueCoroutineReceiver })} from by
+    unfold ParserProofs.Runtime.VirtualDispatchOwner.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.VirtualDispatchOwner
+namespace ParserProofs.Runtime.VirtualDispatchVtable
+@[inline] private def packScalar (result : ParserProofs.Runtime.VirtualDispatchVtable.Result) : UInt16 :=
+  result.useVtable.toUInt16
+@[export kswiftk_scalar_0ef1f683ec8a7329_compute]
+def scalar (extensionAccessor : UInt8) (anyRuntimeBridge : UInt8) (internalMember : UInt8) (finalMember : UInt8) (virtualMemberFlag : UInt8) (ownerHasSubtypes : UInt8) (ownerAbstract : UInt8) (ownerOpen : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.VirtualDispatchVtable.run { extensionAccessor := extensionAccessor, anyRuntimeBridge := anyRuntimeBridge, internalMember := internalMember, finalMember := finalMember, virtualMemberFlag := virtualMemberFlag, ownerHasSubtypes := ownerHasSubtypes, ownerAbstract := ownerAbstract, ownerOpen := ownerOpen })} from by
+    unfold ParserProofs.Runtime.VirtualDispatchVtable.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.VirtualDispatchVtable
+namespace ParserProofs.Runtime.VirtualDispatchItable
+@[inline] private def packScalar (result : ParserProofs.Runtime.VirtualDispatchItable.Result) : UInt16 :=
+  result.route.toUInt16
+@[export kswiftk_scalar_2f13c0651c7cc3c9_compute]
+def scalar (receiverKind : UInt8) (layoutStatus : UInt8) (hasSubtypes : UInt8) (abstractMember : UInt8) (synthetic : UInt8) (hasInterfaceSlot : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.VirtualDispatchItable.run { receiverKind := receiverKind, layoutStatus := layoutStatus, hasSubtypes := hasSubtypes, abstractMember := abstractMember, synthetic := synthetic, hasInterfaceSlot := hasInterfaceSlot })} from by
+    unfold ParserProofs.Runtime.VirtualDispatchItable.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.VirtualDispatchItable
