@@ -36,24 +36,28 @@ struct FunctionValueSAMWrapperExecutionTests {
                 if (action == null) record(5) else action.run()
             }
 
+            fun verifyTrace(expected: Int) {
+                val matching: Int? = if (trace == expected) trace else null
+                matching!!
+            }
+
             fun main() {
                 accept(argument(1), nullableAction(false), argument(3))
-                println(trace)
+                verifyTrace(12345)
 
                 trace = 0
                 accept(argument(1), nullableAction(true), argument(3))
-                println(trace)
+                verifyTrace(12346)
 
                 trace = 0
                 accept(argument(1), directAction(), argument(3))
-                println(trace)
+                verifyTrace(12347)
             }
             """,
             moduleName: "FunctionValueSAMWrapperOrder",
-            expected: "12345\n12346\n12347\n",
+            expected: "",
             optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: false,
-            prepareTestStdlibCache: false
+            includeStdlib: false
         )
     }
 }
