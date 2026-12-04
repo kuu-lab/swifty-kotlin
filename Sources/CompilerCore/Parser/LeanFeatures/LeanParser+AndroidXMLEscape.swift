@@ -16,7 +16,7 @@ extension LeanParser {
             var count = 0
             guard let escaped = escape(bytes.baseAddress, bytes.count, &count) else { return nil }
             defer { free(escaped) }
-            return String(validating: UnsafeBufferPointer(start: escaped, count: count), as: UTF8.self)
+            return String(bytes: UnsafeBufferPointer(start: escaped, count: count), encoding: .utf8)
         }
     }
 }
