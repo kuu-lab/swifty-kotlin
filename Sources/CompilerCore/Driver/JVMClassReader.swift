@@ -603,33 +603,38 @@ struct JVMClassReader {
         for _ in 0..<methodCount {
             let access = try u2(), nameIndex = try u2(), descriptorIndex = try u2()
             let methodName = try text(Int(nameIndex)), descriptor = try text(Int(descriptorIndex))
-            let isDefaultArgumentMethod = access & 0x1009 == 0x1009 && methodName.hasSuffix("$default")
-            let isSyntheticConstructor = hasKotlinMetadata && access & 0x1001 == 0x1001 && methodName == "<init>"
-                && descriptor.hasSuffix("Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
-            let isValueAdapter = hasKotlinMetadata && ["box-impl", "unbox-impl", "constructor-impl"].contains(methodName)
-            let isReifiedGlanceAction = hasKotlinMetadata && name == "androidx/glance/action/StartActivityActionKt"
-                && methodName == "actionStartActivity" && descriptor == "(Landroidx/glance/action/ActionParameters;)Landroidx/glance/action/Action;"
-            let isReifiedWorkBuilder = hasKotlinMetadata && name == "androidx/work/OneTimeWorkRequestKt"
-                && methodName == "OneTimeWorkRequestBuilder" && descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
-            let isKotlinMetadataSynthetic = hasKotlinMetadata && access & 0x1000 != 0 && access & 0x0040 == 0
-                && !isDefaultArgumentMethod && !isValueAdapter && !isSyntheticConstructor
-                && !isReifiedGlanceAction && !isReifiedWorkBuilder
-            let isReifiedContextService = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMAndroidXContextService.isEntry(owner: name, name: methodName, descriptor: descriptor)
-            let isReifiedActivityViewModel = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMAndroidXActivityViewModel.isEntry(owner: name, name: methodName, descriptor: descriptor)
-            let isReifiedHiltViewModel = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMClasspathIndex.isReifiedHiltViewModel(owner: name, name: methodName, descriptor: descriptor)
+            guard let accessDecision = LeanParser.jvmClassfileAccessDecision(
+                access: Int(access),
+                hasKotlinMetadata: hasKotlinMetadata,
+                hasMetroAnnotation: hasMetroAnnotation,
+                owner: name,
+                name: methodName,
+                descriptor: descriptor
+            ) else {
+                preconditionFailure("Lean JVM classfile access planner is unavailable")
+            }
+            func accessBit(_ position: Int) -> Bool {
+                LeanParser.jvmClassfileAccessBit(accessDecision, position)
+            }
+            let isDefaultArgumentMethod = accessBit(0)
+            let isSyntheticConstructor = accessBit(1)
+            let isValueAdapter = accessBit(2)
+            let isReifiedGlanceAction = accessBit(3)
+            let isReifiedWorkBuilder = accessBit(4)
+            let isReifiedContextService = accessBit(5)
+            let isReifiedActivityViewModel = accessBit(6)
+            let isReifiedHiltViewModel = accessBit(7)
+            let isKotlinMetadataSynthetic = accessBit(8)
             let methodInfo = try methodAttributes(
                 parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
                 parseParameters: hasMetroAnnotation,
                 captureCode: rawPool != nil
             )
-            let isMetroAccessor = hasMetroAnnotation && ((methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides } || methodName == "<init>") && access & 0x0002 != 0
-                || access & 0x1009 == 0x1009 && methodName.hasPrefix("access$"))
-            let isPackageConstructor = methodName == "<init>" && access & 0x0007 == 0
-            let isPackagePrivate = !hasKotlinMetadata && access & 0x0007 == 0
-            if isMetroAccessor || ((access & 0x0005 != 0 || isPackageConstructor || isPackagePrivate) && (access & 0x1040 == 0 || access & 0x0040 != 0 || hasKotlinMetadata || isDefaultArgumentMethod || isValueAdapter || isSyntheticConstructor || isReifiedGlanceAction || isReifiedWorkBuilder || isReifiedContextService || isReifiedActivityViewModel || isReifiedHiltViewModel)), methodName != "<clinit>",
+            let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
+            let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
+            let isPackageConstructor = accessBit(11)
+            let isPackagePrivate = accessBit(12)
+            if accessBit(hasProvidesAnnotation ? 14 : 13), methodName != "<clinit>",
                let signature = try? (descriptorCache?.parse(descriptor) ?? JVMDescriptor.parse(descriptor)),
                signature.0.reduce(0, { $0 + $1.width }) <= (access & 8 != 0 ? 255 : 254) {
                 var method = JVMForeignMethod(owner: name, name: methodName, descriptor: descriptor,
