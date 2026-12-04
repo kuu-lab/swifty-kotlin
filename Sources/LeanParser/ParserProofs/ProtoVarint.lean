@@ -14,28 +14,30 @@ inductive Result where
   | overflow (next : Nat)
   deriving DecidableEq, Repr
 
-def widthLimit : Nat → Nat
-  | 0 => 2
-  | slots + 1 => 128 * widthLimit slots
+def widthLimit (lastByteLimit : Nat) : Nat → Nat
+  | 0 => lastByteLimit
+  | slots + 1 => 128 * widthLimit lastByteLimit slots
 
-def decodeFrom (input : Input) (offset : Nat) : Nat → Result
+def decodeFrom (input : Input) (lastByteLimit offset : Nat) : Nat → Result
   | 0 =>
     if offset < input.count then
       let byte := input.read offset
-      if byte < 2 then .success byte (offset + 1) else .overflow (offset + 1)
+      if byte < lastByteLimit then .success byte (offset + 1) else .overflow (offset + 1)
     else .truncated offset
   | slots + 1 =>
     if offset < input.count then
       let byte := input.read offset
       if byte < 128 then .success byte (offset + 1)
       else
-        match decodeFrom input (offset + 1) slots with
+        match decodeFrom input lastByteLimit (offset + 1) slots with
         | .success tail next => .success (byte % 128 + 128 * tail) next
         | .truncated next => .truncated next
         | .overflow next => .overflow next
     else .truncated offset
 
-def decode (input : Input) : Result := decodeFrom input 0 9
+def decode (input : Input) : Result := decodeFrom input 2 0 9
+
+def decodeUInt32 (input : Input) : Result := decodeFrom input 16 0 4
 
 inductive Reads (input : Input) : Nat → List Nat → Prop where
   | empty : Reads input offset []
@@ -56,34 +58,36 @@ theorem Reads.split (path : Reads input offset (byte :: rest)) :
   cases path with
   | step inBounds tail => exact ⟨inBounds, rfl, tail⟩
 
-def Specification (input : Input) (offset slots : Nat) : Result → Prop
+def Specification (input : Input) (lastByteLimit offset slots : Nat) : Result → Prop
   | .success value next =>
     ∃ continuedBytes last, Reads input offset (continuedBytes ++ [last]) ∧
       (∀ b ∈ continuedBytes, 128 ≤ b) ∧ continuedBytes.length ≤ slots ∧
-      last < (if continuedBytes.length = slots then 2 else 128) ∧
+      last < (if continuedBytes.length = slots then lastByteLimit else 128) ∧
       value = LEB128.decodeUnsigned (continuedBytes ++ [last]) ∧
-      value < widthLimit slots ∧ next = offset + continuedBytes.length + 1
+      value < widthLimit lastByteLimit slots ∧ next = offset + continuedBytes.length + 1
   | .truncated next =>
     ∃ continuedBytes, Reads input offset continuedBytes ∧ (∀ b ∈ continuedBytes, 128 ≤ b) ∧
       continuedBytes.length ≤ slots ∧ next = offset + continuedBytes.length ∧ next = input.count
   | .overflow next =>
     ∃ continuedBytes last, Reads input offset (continuedBytes ++ [last]) ∧
       (∀ b ∈ continuedBytes, 128 ≤ b) ∧ continuedBytes.length = slots ∧
-      2 ≤ last ∧ next = offset + slots + 1
+      lastByteLimit ≤ last ∧ next = offset + slots + 1
 
-theorem widthLimit_ge_two (slots : Nat) : 2 ≤ widthLimit slots := by
+private theorem widthLimit_pos (lastByteLimit slots : Nat) (positive : 0 < lastByteLimit) :
+    0 < widthLimit lastByteLimit slots := by
   induction slots with
-  | zero => decide
+  | zero => exact positive
   | succ slots ih =>
     simp only [widthLimit]
     omega
 
-theorem decodeFrom_spec (input : Input) (offset slots : Nat) (start : offset ≤ input.count) :
-    Specification input offset slots (decodeFrom input offset slots) := by
+theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
+    (positive : 0 < lastByteLimit) (terminalBound : lastByteLimit ≤ 128) (start : offset ≤ input.count) :
+    Specification input lastByteLimit offset slots (decodeFrom input lastByteLimit offset slots) := by
   induction slots generalizing offset with
   | zero =>
     by_cases inBounds : offset < input.count
-    · by_cases valid : input.read offset < 2
+    · by_cases valid : input.read offset < lastByteLimit
       · have terminal : ¬ 128 ≤ input.read offset := by omega
         simp only [decodeFrom, inBounds, if_true, valid, Specification]
         refine ⟨[], input.read offset, .step inBounds .empty, ?_⟩
@@ -95,8 +99,8 @@ theorem decodeFrom_spec (input : Input) (offset slots : Nat) (start : offset ≤
   | succ slots ih =>
     by_cases inBounds : offset < input.count
     · by_cases terminal : input.read offset < 128
-      · have valueBound : input.read offset < widthLimit (slots + 1) := by
-          have := widthLimit_ge_two slots
+      · have valueBound : input.read offset < widthLimit lastByteLimit (slots + 1) := by
+          have := widthLimit_pos lastByteLimit slots positive
           simp only [widthLimit]
           omega
         have notContinued : ¬ 128 ≤ input.read offset := by omega
@@ -105,7 +109,7 @@ theorem decodeFrom_spec (input : Input) (offset slots : Nat) (start : offset ≤
         simp [terminal, LEB128.decodeUnsigned, notContinued, valueBound]
       · have continued : 128 ≤ input.read offset := by omega
         have tailSpec := ih (offset + 1) (by omega)
-        cases result : decodeFrom input (offset + 1) slots with
+        cases result : decodeFrom input lastByteLimit (offset + 1) slots with
         | success tail next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, last, path, allContinued, lengthBound, lastBound, value, bound, atNext⟩ := tailSpec
@@ -135,8 +139,11 @@ theorem decodeFrom_spec (input : Input) (offset slots : Nat) (start : offset ≤
     · simp only [decodeFrom, inBounds, if_false, Specification]
       exact ⟨[], .empty, by simp, by simp, by simp, by omega⟩
 
-theorem decode_spec (input : Input) : Specification input 0 9 (decode input) :=
-  decodeFrom_spec input 0 9 (Nat.zero_le _)
+theorem decode_spec (input : Input) : Specification input 2 0 9 (decode input) :=
+  decodeFrom_spec input 2 0 9 (by decide) (by decide) (Nat.zero_le _)
+
+theorem decodeUInt32_spec (input : Input) : Specification input 16 0 4 (decodeUInt32 input) :=
+  decodeFrom_spec input 16 0 4 (by decide) (by decide) (Nat.zero_le _)
 
 theorem decode_success_uint64 (success : decode input = .success value next) : value < 2^64 := by
   have spec := decode_spec input
@@ -170,8 +177,8 @@ theorem decode_read_bound (input : Input) :
     omega
 
 theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsigned n))
-    (fits : n < widthLimit slots) :
-    decodeFrom input offset slots = .success n (offset + (LEB128.encodeUnsigned n).length) := by
+    (fits : n < widthLimit 2 slots) :
+    decodeFrom input 2 offset slots = .success n (offset + (LEB128.encodeUnsigned n).length) := by
   induction slots generalizing offset n with
   | zero =>
     have small : n < 2 := fits
@@ -187,7 +194,7 @@ theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsig
         rw [LEB128.encodeUnsigned.eq_1, if_neg small]
       rw [encoded] at path ⊢
       obtain ⟨inBounds, byte, tail⟩ := path.split
-      have tailFits : n / 128 < widthLimit slots := by
+      have tailFits : n / 128 < widthLimit 2 slots := by
         simp only [widthLimit] at fits
         omega
       have continued : 128 ≤ n % 128 + 128 := by omega
