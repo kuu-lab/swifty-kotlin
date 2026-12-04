@@ -252,6 +252,12 @@ func abstractMemberViewFromClass(
     }
 }
 
+private enum DelegationResultMatch: UInt8 {
+    case reject = 0
+    case accept = 1
+    case checkSubtype = 2
+}
+
 private func delegationProvides(
     _ provided: DelegatedProvidedMember,
     forAbstractMember view: (parameterTypes: [TypeID], resultType: TypeID, extensionReceiverType: TypeID?, isSuspend: Bool, isMutable: Bool),
@@ -259,11 +265,24 @@ private func delegationProvides(
     kind: SymbolKind,
     types: TypeSystem
 ) -> Bool {
-    guard provided.name == name, provided.kind == kind,
-          (provided.extensionReceiverType != nil) == (view.extensionReceiverType != nil),
-          provided.isSuspend == view.isSuspend,
-          provided.isMutable || !view.isMutable
-    else { return false }
+    let shape = AbstractMemberDelegationShapeInput(
+        providedName: UInt32(bitPattern: provided.name.rawValue),
+        requiredName: UInt32(bitPattern: name.rawValue),
+        providedKind: provided.kind == .property ? 1 : 0,
+        requiredKind: kind == .property ? 1 : 0,
+        providedParameterCount: UInt64(provided.parameterTypes.count),
+        requiredParameterCount: UInt64(view.parameterTypes.count),
+        providedHasExtensionReceiver: provided.extensionReceiverType == nil ? 0 : 1,
+        requiredHasExtensionReceiver: view.extensionReceiverType == nil ? 0 : 1,
+        providedSuspend: provided.isSuspend ? 1 : 0,
+        requiredSuspend: view.isSuspend ? 1 : 0,
+        providedMutable: provided.isMutable ? 1 : 0,
+        requiredMutable: view.isMutable ? 1 : 0
+    )
+    let bindings = requireLeanResult(LeanParser.bindings).scalars
+    guard requireLeanResult(bindings.abstractMemberDelegationShape.call(shape)).eligible == 1 else {
+        return false
+    }
     if let providedReceiver = provided.extensionReceiverType,
        let abstractReceiver = view.extensionReceiverType,
        !methodIdentityParameterTypesMatch(
@@ -279,15 +298,23 @@ private func delegationProvides(
         interfaceParameterTypes: view.parameterTypes,
         types: types
     ) else { return false }
-    if view.isMutable {
-        return provided.resultType == view.resultType
+
+    let resultsEqual = provided.resultType == view.resultType
+    let hasTypeParameters = !resultsEqual && !view.isMutable && (
+        types.typeContainsAnyTypeParam(provided.resultType) || types.typeContainsAnyTypeParam(view.resultType)
+    )
+    let result = requireLeanResult(bindings.abstractMemberDelegationResult.call(
+        AbstractMemberDelegationResultInput(
+            resultsEqual: resultsEqual ? 1 : 0,
+            requiredMutable: view.isMutable ? 1 : 0,
+            hasTypeParameters: hasTypeParameters ? 1 : 0
+        )
+    ))
+    switch requireLeanResult(DelegationResultMatch(rawValue: result.matchPlan)) {
+    case .reject: return false
+    case .accept: return true
+    case .checkSubtype: return types.isSubtype(provided.resultType, view.resultType)
     }
-    if types.typeContainsAnyTypeParam(provided.resultType)
-        || types.typeContainsAnyTypeParam(view.resultType)
-    {
-        return provided.resultType == view.resultType
-    }
-    return types.isSubtype(provided.resultType, view.resultType)
 }
 
 func unimplementedAbstractMembers(

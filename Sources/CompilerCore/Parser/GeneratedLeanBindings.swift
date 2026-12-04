@@ -2081,6 +2081,31 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct AbstractMemberDelegationShapeInput: Equatable {
+    let providedName: UInt32
+    let requiredName: UInt32
+    let providedKind: UInt8
+    let requiredKind: UInt8
+    let providedParameterCount: UInt64
+    let requiredParameterCount: UInt64
+    let providedHasExtensionReceiver: UInt8
+    let requiredHasExtensionReceiver: UInt8
+    let providedSuspend: UInt8
+    let requiredSuspend: UInt8
+    let providedMutable: UInt8
+    let requiredMutable: UInt8
+}
+struct AbstractMemberDelegationShapeResult: Equatable {
+    let eligible: UInt8
+}
+struct AbstractMemberDelegationResultInput: Equatable {
+    let resultsEqual: UInt8
+    let requiredMutable: UInt8
+    let hasTypeParameters: UInt8
+}
+struct AbstractMemberDelegationResultResult: Equatable {
+    let matchPlan: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2522,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct AbstractMemberDelegationShapeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32, UInt32, UInt8, UInt8, UInt64, UInt64, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_998f92d14b15dd78") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: AbstractMemberDelegationShapeInput) -> AbstractMemberDelegationShapeResult? {
+        let raw = entry(row.providedName, row.requiredName, row.providedKind, row.requiredKind, row.providedParameterCount, row.requiredParameterCount, row.providedHasExtensionReceiver, row.requiredHasExtensionReceiver, row.providedSuspend, row.requiredSuspend, row.providedMutable, row.requiredMutable)
+        guard raw != .max else { return nil }
+        return AbstractMemberDelegationShapeResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct AbstractMemberDelegationResultScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_41d24394c1963507") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: AbstractMemberDelegationResultInput) -> AbstractMemberDelegationResultResult? {
+        let raw = entry(row.resultsEqual, row.requiredMutable, row.hasTypeParameters)
+        guard raw != .max else { return nil }
+        return AbstractMemberDelegationResultResult(matchPlan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2582,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let abstractMemberDelegationShape: AbstractMemberDelegationShapeScalar
+    let abstractMemberDelegationResult: AbstractMemberDelegationResultScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2649,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let abstractMemberDelegationShape = AbstractMemberDelegationShapeScalar(resolve: resolve) else { return nil }
+        self.abstractMemberDelegationShape = abstractMemberDelegationShape
+        guard let abstractMemberDelegationResult = AbstractMemberDelegationResultScalar(resolve: resolve) else { return nil }
+        self.abstractMemberDelegationResult = abstractMemberDelegationResult
     }
 }

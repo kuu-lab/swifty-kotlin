@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.AbstractMemberDelegationResult
+import ParserProofs.Runtime.AbstractMemberDelegationShape
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +352,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.AbstractMemberDelegationShape
+@[inline] private def packScalar (result : ParserProofs.Runtime.AbstractMemberDelegationShape.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_998f92d14b15dd78_compute]
+def scalar (providedName : UInt32) (requiredName : UInt32) (providedKind : UInt8) (requiredKind : UInt8) (providedParameterCount : UInt64) (requiredParameterCount : UInt64) (providedHasExtensionReceiver : UInt8) (requiredHasExtensionReceiver : UInt8) (providedSuspend : UInt8) (requiredSuspend : UInt8) (providedMutable : UInt8) (requiredMutable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.AbstractMemberDelegationShape.run { providedName := providedName, requiredName := requiredName, providedKind := providedKind, requiredKind := requiredKind, providedParameterCount := providedParameterCount, requiredParameterCount := requiredParameterCount, providedHasExtensionReceiver := providedHasExtensionReceiver, requiredHasExtensionReceiver := requiredHasExtensionReceiver, providedSuspend := providedSuspend, requiredSuspend := requiredSuspend, providedMutable := providedMutable, requiredMutable := requiredMutable })} from by
+    unfold ParserProofs.Runtime.AbstractMemberDelegationShape.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.AbstractMemberDelegationShape
+namespace ParserProofs.Runtime.AbstractMemberDelegationResult
+@[inline] private def packScalar (result : ParserProofs.Runtime.AbstractMemberDelegationResult.Result) : UInt16 :=
+  result.matchPlan.toUInt16
+@[export kswiftk_scalar_41d24394c1963507_compute]
+def scalar (resultsEqual : UInt8) (requiredMutable : UInt8) (hasTypeParameters : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.AbstractMemberDelegationResult.run { resultsEqual := resultsEqual, requiredMutable := requiredMutable, hasTypeParameters := hasTypeParameters })} from by
+    unfold ParserProofs.Runtime.AbstractMemberDelegationResult.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.AbstractMemberDelegationResult
