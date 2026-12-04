@@ -52,7 +52,7 @@ private struct InterpreterBail: Error {
     let reason: String
 }
 
-private final class KIRInterpreterEngine {
+final class KIRInterpreterEngine {
     private static let maxCallDepth = 5000
 
     private static let supportedBuiltins: Set<String> = [
@@ -164,6 +164,10 @@ private final class KIRInterpreterEngine {
         case success
         case failure(String)
         case unavailable
+    }
+
+    func analyzeForTesting(entry: KIRFunction) -> String? {
+        analyze(entry: entry)
     }
 
     private func analyze(entry: KIRFunction) -> String? {
