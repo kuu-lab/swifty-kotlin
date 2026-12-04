@@ -49,15 +49,17 @@ extension CallTypeChecker {
                 let lateinitBit: UInt64 = info.flags.contains(.lateinitProperty) ? 2 : 0
                 return propertyBit | lateinitBit
             case .owner:
-                guard let propertyInfo,
-                      let owner = sema.symbols.parentSymbol(for: propertyInfo.id),
-                      let kind = sema.symbols.symbol(owner)?.kind
-                else {
-                    return LeanParser.absentLateinitID
+                guard let propertyInfo else { return LeanParser.absentLateinitID }
+                guard let owner = sema.symbols.parentSymbol(for: propertyInfo.id) else {
+                    return sema.symbols.sourceFileID(for: propertyInfo.id) == nil
+                        ? LeanParser.absentLateinitID : LeanParser.lateinitPackageOwner
                 }
+                guard let kind = sema.symbols.symbol(owner)?.kind else { return LeanParser.absentLateinitID }
                 return kind == .package ? LeanParser.lateinitPackageOwner : LeanParser.lateinitID(owner.rawValue)
             case .declaringFile:
-                return LeanParser.lateinitID(propertyInfo?.declSite?.start.file.rawValue)
+                guard let propertyInfo else { return LeanParser.absentLateinitID }
+                let file = propertyInfo.declSite?.start.file ?? sema.symbols.sourceFileID(for: propertyInfo.id)
+                return LeanParser.lateinitID(file?.rawValue)
             case .parent:
                 let symbol = SymbolID(rawValue: Int32(bitPattern: UInt32(rawID)))
                 return LeanParser.lateinitID(sema.symbols.parentSymbol(for: symbol)?.rawValue)
