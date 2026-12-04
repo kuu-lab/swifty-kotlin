@@ -173,31 +173,47 @@ struct VisibilityChecker {
     }
 
     func isPublicAPI(_ symbol: SemanticSymbol, allowProtected: Bool = true) -> Bool {
-        if symbol.kind == .function || symbol.kind == .constructor {
-            symbols.loadDeferredFunctionSignature(for: symbol.id)
+        var current = symbol
+        var allowProtected = allowProtected
+        ownerChain: while true {
+            if current.kind == .function || current.kind == .constructor {
+                symbols.loadDeferredFunctionSignature(for: current.id)
+            }
+            let packageRestricted = symbols.jvmPackageAccess[current.id] != nil
+            var inheritsOwner = current.flags.contains(.constructorVisibilityInherited)
+            var publishedAPI = LeanPublicAPIVisibility.PublishedAPIStatus.unchecked
+            while true {
+                let action = LeanPublicAPIVisibility.next(
+                    visibility: current.visibility,
+                    allowProtected: allowProtected,
+                    packageRestricted: packageRestricted,
+                    inheritsOwner: inheritsOwner,
+                    publishedAPI: publishedAPI
+                )
+                switch action {
+                case .reject:
+                    return false
+                case .readPublishedAPI:
+                    let isPublished = symbols.annotations(for: current.id).contains {
+                        KnownCompilerAnnotation.publishedApi.matches($0.annotationFQName)
+                    }
+                    publishedAPI = isPublished ? .present : .absent
+                case .inheritOwner:
+                    if let owner = symbols.parentSymbol(for: current.id).flatMap(symbols.symbol) {
+                        current = owner
+                        continue ownerChain
+                    }
+                    inheritsOwner = false
+                case .checkOwnerAllowingProtected:
+                    guard let owner = symbols.parentSymbol(for: current.id).flatMap(symbols.symbol) else {
+                        return true
+                    }
+                    current = owner
+                    allowProtected = true
+                    continue ownerChain
+                }
+            }
         }
-        if symbols.jvmPackageAccess[symbol.id] != nil { return false }
-        if symbol.flags.contains(.constructorVisibilityInherited),
-           let parent = symbols.parentSymbol(for: symbol.id),
-           let owner = symbols.symbol(parent) {
-            return isPublicAPI(owner, allowProtected: allowProtected)
-        }
-        switch symbol.visibility {
-        case .public:
-            break
-        case .protected:
-            guard allowProtected else { return false }
-        case .internal:
-            guard symbols.annotations(for: symbol.id).contains(where: {
-                KnownCompilerAnnotation.publishedApi.matches($0.annotationFQName)
-            }) else { return false }
-        case .private:
-            return false
-        }
-        guard let parent = symbols.parentSymbol(for: symbol.id),
-              let owner = symbols.symbol(parent)
-        else { return true }
-        return isPublicAPI(owner)
     }
 
     private func isLocalOrParameter(_ kind: SymbolKind) -> Bool {

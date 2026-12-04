@@ -5,6 +5,7 @@ import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.PublicAPIVisibility
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
@@ -269,6 +270,16 @@ def scalar (child : UInt8) (base : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.OverrideVisibility
+namespace ParserProofs.Runtime.PublicAPIVisibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.PublicAPIVisibility.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_59299288a20ac1aa_compute]
+def scalar (visibility : UInt8) (allowProtected : UInt8) (packageRestricted : UInt8) (inheritsOwner : UInt8) (publishedAPI : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PublicAPIVisibility.run { visibility := visibility, allowProtected := allowProtected, packageRestricted := packageRestricted, inheritsOwner := inheritsOwner, publishedAPI := publishedAPI })} from by
+    unfold ParserProofs.Runtime.PublicAPIVisibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PublicAPIVisibility
 namespace ParserProofs.Runtime.ExpressionStart
 @[inline] private def packScalar (result : ParserProofs.Runtime.ExpressionStart.Result) : UInt16 :=
   result.canStart.toUInt16
