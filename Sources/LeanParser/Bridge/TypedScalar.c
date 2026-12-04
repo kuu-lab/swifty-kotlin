@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint32_t kswiftk_scalar_b8ec91a90a64766f_compute(uint8_t fixedKind, uint64_t arity, uint8_t extremum, uint8_t firstPrimitive, uint8_t allNumeric, uint8_t hasComparator, uint8_t hasComparableBound, uint8_t hasTypeParameters, uint8_t isVararg);
+uint32_t kswiftk_scalar_b8ec91a90a64766f(uint8_t fixedKind, uint64_t arity, uint8_t extremum, uint8_t firstPrimitive, uint8_t allNumeric, uint8_t hasComparator, uint8_t hasComparableBound, uint8_t hasTypeParameters, uint8_t isVararg) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_b8ec91a90a64766f_compute(fixedKind, arity, extremum, firstPrimitive, allNumeric, hasComparator, hasComparableBound, hasTypeParameters, isVararg);
+}
