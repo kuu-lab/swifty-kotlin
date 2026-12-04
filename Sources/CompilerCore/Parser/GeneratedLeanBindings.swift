@@ -877,6 +877,80 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct JVMMetadataMethodFlagsInput: Equatable {
+    let access: UInt16
+    let hasAccess: UInt8
+    let isPrivate: UInt8
+    let isInternal: UInt8
+    let isAbstract: UInt8
+    let hasAnnotations: UInt8
+    let isOperator: UInt8
+    let isInfix: UInt8
+    let isInline: UInt8
+    let isSuspend: UInt8
+    let isConstructor: UInt8
+    let isSecondary: UInt8
+    let isCustomAccessor: UInt8
+    let isInlineAccessor: UInt8
+}
+struct JVMMetadataMethodFlagsResult: Equatable {
+    let flags: UInt16
+}
+struct JVMMetadataPropertyFlagsInput: Equatable {
+    let getterAccess: UInt16
+    let isPrivate: UInt8
+    let isProtected: UInt8
+    let isInternal: UInt8
+    let isGetterAbstract: UInt8
+    let isConst: UInt8
+    let hasAnnotationsMethod: UInt8
+    let hasSetter: UInt8
+    let isLateinit: UInt8
+    let hasDelegate: UInt8
+    let isMovedFromInterfaceCompanion: UInt8
+}
+struct JVMMetadataPropertyFlagsResult: Equatable {
+    let flags: UInt16
+    let jvmFlags: UInt8
+}
+struct JVMMetadataClassFlagsInput: Equatable {
+    let access: UInt16
+    let isPrivate: UInt8
+    let isProtected: UInt8
+    let isInternal: UInt8
+    let isSealed: UInt8
+    let isInterface: UInt8
+    let hasAnnotations: UInt8
+    let isValue: UInt8
+    let isFunInterface: UInt8
+    let isData: UInt8
+    let isInner: UInt8
+    let isCompanion: UInt8
+    let isObject: UInt8
+    let isEnum: UInt8
+    let isAnnotation: UInt8
+}
+struct JVMMetadataClassFlagsResult: Equatable {
+    let flags: UInt16
+    let jvmFlags: UInt8
+}
+struct JVMMetadataTypeAliasFlagsInput: Equatable {
+    let isPrivate: UInt8
+    let isProtected: UInt8
+    let isInternal: UInt8
+    let hasAnnotations: UInt8
+}
+struct JVMMetadataTypeAliasFlagsResult: Equatable {
+    let flags: UInt16
+}
+struct JVMMetadataParameterFlagsInput: Equatable {
+    let usesInlineModifier: UInt8
+    let hasDefaultValue: UInt8
+    let hasAnnotations: UInt8
+}
+struct JVMMetadataParameterFlagsResult: Equatable {
+    let flags: UInt16
+}
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
     let base: UInt8
@@ -2345,6 +2419,71 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMMetadataMethodFlagsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4b203c10c26e28b0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataMethodFlagsInput) -> JVMMetadataMethodFlagsResult? {
+        let raw = entry(row.access, row.hasAccess, row.isPrivate, row.isInternal, row.isAbstract, row.hasAnnotations, row.isOperator, row.isInfix, row.isInline, row.isSuspend, row.isConstructor, row.isSecondary, row.isCustomAccessor, row.isInlineAccessor)
+        guard raw != .max else { return nil }
+        return JVMMetadataMethodFlagsResult(flags: UInt16(truncatingIfNeeded: raw))
+    }
+}
+struct JVMMetadataPropertyFlagsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_556222424e1a5b2c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataPropertyFlagsInput) -> JVMMetadataPropertyFlagsResult? {
+        let raw = entry(row.getterAccess, row.isPrivate, row.isProtected, row.isInternal, row.isGetterAbstract, row.isConst, row.hasAnnotationsMethod, row.hasSetter, row.isLateinit, row.hasDelegate, row.isMovedFromInterfaceCompanion)
+        guard raw != .max else { return nil }
+        return JVMMetadataPropertyFlagsResult(flags: UInt16(truncatingIfNeeded: raw), jvmFlags: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
+struct JVMMetadataClassFlagsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt16, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ccf23bf4dfda7c56") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataClassFlagsInput) -> JVMMetadataClassFlagsResult? {
+        let raw = entry(row.access, row.isPrivate, row.isProtected, row.isInternal, row.isSealed, row.isInterface, row.hasAnnotations, row.isValue, row.isFunInterface, row.isData, row.isInner, row.isCompanion, row.isObject, row.isEnum, row.isAnnotation)
+        guard raw != .max else { return nil }
+        return JVMMetadataClassFlagsResult(flags: UInt16(truncatingIfNeeded: raw), jvmFlags: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
+struct JVMMetadataTypeAliasFlagsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ef9cadea5e7b2f06") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataTypeAliasFlagsInput) -> JVMMetadataTypeAliasFlagsResult? {
+        let raw = entry(row.isPrivate, row.isProtected, row.isInternal, row.hasAnnotations)
+        guard raw != .max else { return nil }
+        return JVMMetadataTypeAliasFlagsResult(flags: UInt16(truncatingIfNeeded: raw))
+    }
+}
+struct JVMMetadataParameterFlagsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e7e3d16be6bc1ff3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataParameterFlagsInput) -> JVMMetadataParameterFlagsResult? {
+        let raw = entry(row.usesInlineModifier, row.hasDefaultValue, row.hasAnnotations)
+        guard raw != .max else { return nil }
+        return JVMMetadataParameterFlagsResult(flags: UInt16(truncatingIfNeeded: raw))
+    }
+}
 struct OverrideVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2474,6 +2613,11 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMMetadataMethodFlags: JVMMetadataMethodFlagsScalar
+    let jVMMetadataPropertyFlags: JVMMetadataPropertyFlagsScalar
+    let jVMMetadataClassFlags: JVMMetadataClassFlagsScalar
+    let jVMMetadataTypeAliasFlags: JVMMetadataTypeAliasFlagsScalar
+    let jVMMetadataParameterFlags: JVMMetadataParameterFlagsScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2529,6 +2673,16 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMMetadataMethodFlags = JVMMetadataMethodFlagsScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataMethodFlags = jVMMetadataMethodFlags
+        guard let jVMMetadataPropertyFlags = JVMMetadataPropertyFlagsScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataPropertyFlags = jVMMetadataPropertyFlags
+        guard let jVMMetadataClassFlags = JVMMetadataClassFlagsScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataClassFlags = jVMMetadataClassFlags
+        guard let jVMMetadataTypeAliasFlags = JVMMetadataTypeAliasFlagsScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataTypeAliasFlags = jVMMetadataTypeAliasFlags
+        guard let jVMMetadataParameterFlags = JVMMetadataParameterFlagsScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataParameterFlags = jVMMetadataParameterFlags
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }

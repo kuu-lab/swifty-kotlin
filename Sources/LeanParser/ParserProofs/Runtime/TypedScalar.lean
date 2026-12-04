@@ -6,6 +6,11 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.JVMMetadataParameterFlags
+import ParserProofs.Runtime.JVMMetadataTypeAliasFlags
+import ParserProofs.Runtime.JVMMetadataClassFlags
+import ParserProofs.Runtime.JVMMetadataPropertyFlags
+import ParserProofs.Runtime.JVMMetadataMethodFlags
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
@@ -259,6 +264,56 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.JVMMetadataMethodFlags
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataMethodFlags.Result) : UInt32 :=
+  result.flags.toUInt32
+@[export kswiftk_scalar_4b203c10c26e28b0_compute]
+def scalar (access : UInt16) (hasAccess : UInt8) (isPrivate : UInt8) (isInternal : UInt8) (isAbstract : UInt8) (hasAnnotations : UInt8) (isOperator : UInt8) (isInfix : UInt8) (isInline : UInt8) (isSuspend : UInt8) (isConstructor : UInt8) (isSecondary : UInt8) (isCustomAccessor : UInt8) (isInlineAccessor : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMMetadataMethodFlags.run { access := access, hasAccess := hasAccess, isPrivate := isPrivate, isInternal := isInternal, isAbstract := isAbstract, hasAnnotations := hasAnnotations, isOperator := isOperator, isInfix := isInfix, isInline := isInline, isSuspend := isSuspend, isConstructor := isConstructor, isSecondary := isSecondary, isCustomAccessor := isCustomAccessor, isInlineAccessor := isInlineAccessor })} from by
+    unfold ParserProofs.Runtime.JVMMetadataMethodFlags.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataMethodFlags
+namespace ParserProofs.Runtime.JVMMetadataPropertyFlags
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataPropertyFlags.Result) : UInt32 :=
+  result.flags.toUInt32 ||| (result.jvmFlags.toUInt32 <<< 16)
+@[export kswiftk_scalar_556222424e1a5b2c_compute]
+def scalar (getterAccess : UInt16) (isPrivate : UInt8) (isProtected : UInt8) (isInternal : UInt8) (isGetterAbstract : UInt8) (isConst : UInt8) (hasAnnotationsMethod : UInt8) (hasSetter : UInt8) (isLateinit : UInt8) (hasDelegate : UInt8) (isMovedFromInterfaceCompanion : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMMetadataPropertyFlags.run { getterAccess := getterAccess, isPrivate := isPrivate, isProtected := isProtected, isInternal := isInternal, isGetterAbstract := isGetterAbstract, isConst := isConst, hasAnnotationsMethod := hasAnnotationsMethod, hasSetter := hasSetter, isLateinit := isLateinit, hasDelegate := hasDelegate, isMovedFromInterfaceCompanion := isMovedFromInterfaceCompanion })} from by
+    unfold ParserProofs.Runtime.JVMMetadataPropertyFlags.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataPropertyFlags
+namespace ParserProofs.Runtime.JVMMetadataClassFlags
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataClassFlags.Result) : UInt32 :=
+  result.flags.toUInt32 ||| (result.jvmFlags.toUInt32 <<< 16)
+@[export kswiftk_scalar_ccf23bf4dfda7c56_compute]
+def scalar (access : UInt16) (isPrivate : UInt8) (isProtected : UInt8) (isInternal : UInt8) (isSealed : UInt8) (isInterface : UInt8) (hasAnnotations : UInt8) (isValue : UInt8) (isFunInterface : UInt8) (isData : UInt8) (isInner : UInt8) (isCompanion : UInt8) (isObject : UInt8) (isEnum : UInt8) (isAnnotation : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMMetadataClassFlags.run { access := access, isPrivate := isPrivate, isProtected := isProtected, isInternal := isInternal, isSealed := isSealed, isInterface := isInterface, hasAnnotations := hasAnnotations, isValue := isValue, isFunInterface := isFunInterface, isData := isData, isInner := isInner, isCompanion := isCompanion, isObject := isObject, isEnum := isEnum, isAnnotation := isAnnotation })} from by
+    unfold ParserProofs.Runtime.JVMMetadataClassFlags.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataClassFlags
+namespace ParserProofs.Runtime.JVMMetadataTypeAliasFlags
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataTypeAliasFlags.Result) : UInt32 :=
+  result.flags.toUInt32
+@[export kswiftk_scalar_ef9cadea5e7b2f06_compute]
+def scalar (isPrivate : UInt8) (isProtected : UInt8) (isInternal : UInt8) (hasAnnotations : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMMetadataTypeAliasFlags.run { isPrivate := isPrivate, isProtected := isProtected, isInternal := isInternal, hasAnnotations := hasAnnotations })} from by
+    unfold ParserProofs.Runtime.JVMMetadataTypeAliasFlags.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataTypeAliasFlags
+namespace ParserProofs.Runtime.JVMMetadataParameterFlags
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataParameterFlags.Result) : UInt32 :=
+  result.flags.toUInt32
+@[export kswiftk_scalar_e7e3d16be6bc1ff3_compute]
+def scalar (usesInlineModifier : UInt8) (hasDefaultValue : UInt8) (hasAnnotations : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMMetadataParameterFlags.run { usesInlineModifier := usesInlineModifier, hasDefaultValue := hasDefaultValue, hasAnnotations := hasAnnotations })} from by
+    unfold ParserProofs.Runtime.JVMMetadataParameterFlags.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataParameterFlags
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
   result.comparison.toUInt16

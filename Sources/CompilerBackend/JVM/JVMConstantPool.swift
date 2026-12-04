@@ -5,6 +5,7 @@ import RuntimeABI
 enum JVMEmissionError: Error, CustomStringConvertible {
     case limit(String)
     case constantPoolPlannerUnavailable
+    case metadataFlagsUnavailable
     case duplicateJarEntry(String)
     case runtimeBuildFailed(String)
 
@@ -12,6 +13,7 @@ enum JVMEmissionError: Error, CustomStringConvertible {
         switch self {
         case let .limit(message): message
         case .constantPoolPlannerUnavailable: "Unable to run the bundled Lean JVM constant pool planner."
+        case .metadataFlagsUnavailable: "Unable to run the bundled Lean JVM metadata flag encoder."
         case let .duplicateJarEntry(name): "Duplicate JVM JAR entry: \(name)."
         case let .runtimeBuildFailed(message): "Cannot build the bundled JVM runtime: \(message)"
         }

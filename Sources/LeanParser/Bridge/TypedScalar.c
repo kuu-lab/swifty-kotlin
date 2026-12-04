@@ -114,6 +114,31 @@ uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_f420f4945be3ca8a_compute(tag);
 }
+extern uint32_t kswiftk_scalar_4b203c10c26e28b0_compute(uint16_t access, uint8_t hasAccess, uint8_t isPrivate, uint8_t isInternal, uint8_t isAbstract, uint8_t hasAnnotations, uint8_t isOperator, uint8_t isInfix, uint8_t isInline, uint8_t isSuspend, uint8_t isConstructor, uint8_t isSecondary, uint8_t isCustomAccessor, uint8_t isInlineAccessor);
+uint32_t kswiftk_scalar_4b203c10c26e28b0(uint16_t access, uint8_t hasAccess, uint8_t isPrivate, uint8_t isInternal, uint8_t isAbstract, uint8_t hasAnnotations, uint8_t isOperator, uint8_t isInfix, uint8_t isInline, uint8_t isSuspend, uint8_t isConstructor, uint8_t isSecondary, uint8_t isCustomAccessor, uint8_t isInlineAccessor) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_4b203c10c26e28b0_compute(access, hasAccess, isPrivate, isInternal, isAbstract, hasAnnotations, isOperator, isInfix, isInline, isSuspend, isConstructor, isSecondary, isCustomAccessor, isInlineAccessor);
+}
+extern uint32_t kswiftk_scalar_556222424e1a5b2c_compute(uint16_t getterAccess, uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t isGetterAbstract, uint8_t isConst, uint8_t hasAnnotationsMethod, uint8_t hasSetter, uint8_t isLateinit, uint8_t hasDelegate, uint8_t isMovedFromInterfaceCompanion);
+uint32_t kswiftk_scalar_556222424e1a5b2c(uint16_t getterAccess, uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t isGetterAbstract, uint8_t isConst, uint8_t hasAnnotationsMethod, uint8_t hasSetter, uint8_t isLateinit, uint8_t hasDelegate, uint8_t isMovedFromInterfaceCompanion) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_556222424e1a5b2c_compute(getterAccess, isPrivate, isProtected, isInternal, isGetterAbstract, isConst, hasAnnotationsMethod, hasSetter, isLateinit, hasDelegate, isMovedFromInterfaceCompanion);
+}
+extern uint32_t kswiftk_scalar_ccf23bf4dfda7c56_compute(uint16_t access, uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t isSealed, uint8_t isInterface, uint8_t hasAnnotations, uint8_t isValue, uint8_t isFunInterface, uint8_t isData, uint8_t isInner, uint8_t isCompanion, uint8_t isObject, uint8_t isEnum, uint8_t isAnnotation);
+uint32_t kswiftk_scalar_ccf23bf4dfda7c56(uint16_t access, uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t isSealed, uint8_t isInterface, uint8_t hasAnnotations, uint8_t isValue, uint8_t isFunInterface, uint8_t isData, uint8_t isInner, uint8_t isCompanion, uint8_t isObject, uint8_t isEnum, uint8_t isAnnotation) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_ccf23bf4dfda7c56_compute(access, isPrivate, isProtected, isInternal, isSealed, isInterface, hasAnnotations, isValue, isFunInterface, isData, isInner, isCompanion, isObject, isEnum, isAnnotation);
+}
+extern uint32_t kswiftk_scalar_ef9cadea5e7b2f06_compute(uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t hasAnnotations);
+uint32_t kswiftk_scalar_ef9cadea5e7b2f06(uint8_t isPrivate, uint8_t isProtected, uint8_t isInternal, uint8_t hasAnnotations) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_ef9cadea5e7b2f06_compute(isPrivate, isProtected, isInternal, hasAnnotations);
+}
+extern uint32_t kswiftk_scalar_e7e3d16be6bc1ff3_compute(uint8_t usesInlineModifier, uint8_t hasDefaultValue, uint8_t hasAnnotations);
+uint32_t kswiftk_scalar_e7e3d16be6bc1ff3(uint8_t usesInlineModifier, uint8_t hasDefaultValue, uint8_t hasAnnotations) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_e7e3d16be6bc1ff3_compute(usesInlineModifier, hasDefaultValue, hasAnnotations);
+}
 extern uint16_t kswiftk_scalar_1769727ea347ca6a_compute(uint8_t child, uint8_t base);
 uint16_t kswiftk_scalar_1769727ea347ca6a(uint8_t child, uint8_t base) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
