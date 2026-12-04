@@ -4,6 +4,14 @@ import Testing
 
 @Suite("Closure capture planner")
 struct ClosureCapturePlannerTests {
+    @Test(arguments: [65_533, 65_534, 65_535, 65_536, 100_000])
+    func captureLayoutUsesFullWidthCounts(_ count: Int) {
+        let decision = LeanClosureCapturePlanner.authoritativeDecision(captureCount: count, captureIndex: count - 1)
+        #expect(decision.slotCount == Int64(count + 2))
+        #expect(decision.fieldOffset == Int64(count + 1))
+        #expect(decision.isValid)
+    }
+
     @Test("Lean decision matches legacy fallback across capture counts and indices")
     func leanDecisionMatchesLegacyFallback() {
         for captureCount in 0 ..< 24 {
@@ -72,19 +80,29 @@ struct ClosureCapturePlannerTests {
         let rows = [ClosureCapturePlanInput(captureCount: 3, captureIndex: 1)]
         let results = LeanParser.runWordBatch(rows)
         #expect(results?.count == 1)
-        if let encoded = results?.first?.encoded {
-            #expect(encoded % 65536 == 5)
-            #expect((encoded / 65536) % 65536 == 3)
-            #expect(encoded / 4_294_967_296 == 1)
+        if let row = results?.first {
+            #expect(row.slotCount == 5)
+            #expect(row.fieldOffset == 3)
+            #expect(row.valid)
         } else {
             Issue.record("word batch returned no row")
         }
         let invalid = LeanParser.runWordBatch([ClosureCapturePlanInput(captureCount: 2, captureIndex: 2)])
-        if let encoded = invalid?.first?.encoded {
-            #expect(encoded / 4_294_967_296 == 0)
+        if let row = invalid?.first {
+            #expect(!row.valid)
         } else {
             Issue.record("word batch returned no row")
         }
     }
 
+}
+
+private extension LeanClosureCapturePlanner {
+    static func fallbackDecision(captureCount: Int, captureIndex: Int) -> Decision {
+        Decision(
+            slotCount: Int64(captureCount + 2),
+            fieldOffset: Int64(captureIndex + 2),
+            isValid: captureIndex < captureCount
+        )
+    }
 }

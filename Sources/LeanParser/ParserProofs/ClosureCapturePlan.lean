@@ -14,20 +14,6 @@ def fieldOffset (captureIndex : Nat) : Nat :=
 def validIndex (input : CaptureInput) : Bool :=
   input.captureIndex < input.captureCount
 
-def encodeCaptureDecision (input : CaptureInput) : UInt64 :=
-  UInt64.ofNat (slotCount input.captureCount) +
-  UInt64.ofNat (fieldOffset input.captureIndex) * 65536 +
-  (if validIndex input then 4294967296 else 0)
-
-def decodeSlotCount (encoded : UInt64) : Nat :=
-  (encoded % 65536).toNat
-
-def decodeFieldOffset (encoded : UInt64) : Nat :=
-  ((encoded / 65536) % 65536).toNat
-
-def decodeValid (encoded : UInt64) : Bool :=
-  encoded / 4294967296 != 0
-
 theorem slot_count_covers_header (captureCount : Nat) :
     slotCount captureCount ≥ 2 := by
   simp [slotCount]

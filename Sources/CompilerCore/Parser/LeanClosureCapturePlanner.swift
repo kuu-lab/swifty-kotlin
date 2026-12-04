@@ -8,27 +8,14 @@ public enum LeanClosureCapturePlanner {
     }
 
     public static func decision(captureCount: Int, captureIndex: Int) -> Decision? {
-        guard captureCount >= 0, captureIndex >= 0, captureCount < 65536, captureIndex < 65536 else { return nil }
-        guard let encoded = LeanParser.closureCapturePlanDecision(
-            captureCount: UInt16(captureCount), captureIndex: UInt16(captureIndex)
-        ) else { return nil }
-        return Decision(
-            slotCount: Int64(encoded % 65536),
-            fieldOffset: Int64((encoded / 65536) % 65536),
-            isValid: encoded / 4_294_967_296 != 0
-        )
-    }
-
-    public static func fallbackDecision(captureCount: Int, captureIndex: Int) -> Decision {
-        Decision(
-            slotCount: Int64(captureCount + 2),
-            fieldOffset: Int64(captureIndex + 2),
-            isValid: captureIndex < captureCount
-        )
+        guard let count = UInt64(exactly: captureCount), let index = UInt64(exactly: captureIndex) else { return nil }
+        guard let result = LeanParser.closureCapturePlanDecision(captureCount: count, captureIndex: index),
+              let slotCount = Int64(exactly: result.slotCount),
+              let fieldOffset = Int64(exactly: result.fieldOffset) else { return nil }
+        return Decision(slotCount: slotCount, fieldOffset: fieldOffset, isValid: result.valid)
     }
 
     public static func authoritativeDecision(captureCount: Int, captureIndex: Int) -> Decision {
-        decision(captureCount: captureCount, captureIndex: captureIndex)
-            ?? fallbackDecision(captureCount: captureCount, captureIndex: captureIndex)
+        requireLeanResult(decision(captureCount: captureCount, captureIndex: captureIndex))
     }
 }

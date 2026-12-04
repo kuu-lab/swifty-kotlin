@@ -76,16 +76,18 @@ opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit
 @[export kswiftk_typed_compute]
 def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
   match readWord ctx 0 with
-  | 9763072383163148525 =>
+  | 1294062907229134177 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2
     for i in [0:count] do
       let result := ParserProofs.Runtime.ClosureCapturePlan.run {
-        captureCount := (readWord ctx (1 + i * 2 + 0).toUInt64).toUInt16
-        captureIndex := (readWord ctx (1 + i * 2 + 1).toUInt64).toUInt16
+        captureCount := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        captureIndex := (readWord ctx (1 + i * 2 + 1).toUInt64)
       }
-      writeWord ctx (i * 1 + 0).toUInt64 result.encoded
-    return (count * 1).toUInt64
+      writeWord ctx (i * 3 + 0).toUInt64 result.slotCount
+      writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
+      writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
+    return (count * 3).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
