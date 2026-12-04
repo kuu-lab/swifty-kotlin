@@ -88,8 +88,15 @@ struct LibraryMetadataLayoutValidationTests {
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
+        let target = defaultTargetTriple()
         try """
-        {"formatVersion": 1, "moduleName": "LayoutFixture", "metadata": "metadata.bin"}
+        {
+          "formatVersion": 1,
+          "moduleName": "LayoutFixture",
+          "metadata": "metadata.bin",
+          "kotlinLanguageVersion": "2.4.20",
+          "target": "\(target.arch)-\(target.vendor)-\(target.os)"
+        }
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let slots = format == "legacy"
@@ -110,7 +117,7 @@ struct LibraryMetadataLayoutValidationTests {
         try withTemporaryFile(contents: "import fixture.C\nfun take(value: C): C = value") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path], includeStdlib: false)
             try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.isEmpty)
+            #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
             let symbols = try #require(ctx.sema?.symbols)
             let owner = try #require(symbols.lookup(fqName: ["fixture", "C"].map(ctx.interner.intern)))
             let first = try #require(symbols.lookup(fqName: ["fixture", "C", "first"].map(ctx.interner.intern)))
