@@ -85,6 +85,7 @@ struct AnnotatedFunctionTypeLeanTests {
     func maximumFunctionArityReportsExpectedCountWithoutOverflow() throws {
         _ = try semaContext(
             from: """
+            annotation class ExtensionFunctionType
             interface Function9223372036854775807<T>
             interface Host {
                 val block: @ExtensionFunctionType Function9223372036854775807<Unit>
