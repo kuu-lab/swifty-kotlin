@@ -2081,6 +2081,34 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMSerializerDefaultsInput: Equatable {
+    let typeTag: UInt8
+    let nullability: UInt8
+    let literalTag: UInt8
+    let negated: Bool
+    let bits: UInt64
+}
+struct JVMSerializerDefaultsResult: Equatable {
+    let kind: UInt8
+    let nullable: Bool
+    let defaultTag: UInt8
+    let bits: UInt64
+}
+extension JVMSerializerDefaultsInput: LeanWordRequest {
+    static let key: UInt64 = 13600993444959954361
+    static let inputWidth = 5
+    static let outputWidth = 4
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.typeTag)
+        words[start + 1] = UInt64(self.nullability)
+        words[start + 2] = UInt64(self.literalTag)
+        words[start + 3] = self.negated ? 1 : 0
+        words[start + 4] = UInt64(self.bits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMSerializerDefaultsResult {
+        JVMSerializerDefaultsResult(kind: UInt8(words[start + 0]), nullable: words[start + 1] == 1, defaultTag: UInt8(words[start + 2]), bits: words[start + 3])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
