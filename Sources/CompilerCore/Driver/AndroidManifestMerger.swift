@@ -21,11 +21,6 @@ package enum AndroidManifestMerger {
     private static let toolsNamespace = "http://schemas.android.com/tools"
     /// Elements that occur once per parent; they merge with no name.
     private static let singletons: Set<String> = ["application", "queries", "uses-sdk", "supports-screens"]
-    /// Attributes holding a class name that may be package-relative.
-    private static let classAttributes = ["android:name", "android:targetActivity", "android:backupAgent"]
-    private static let componentTags: Set<String> = [
-        "activity", "activity-alias", "service", "receiver", "provider", "application", "instrumentation",
-    ]
 
     package static func merge(
         app: AndroidXMLElement,
@@ -218,19 +213,25 @@ package enum AndroidManifestMerger {
     }
 
     private static func resolve(_ element: AndroidXMLElement, package: String, applicationID: String) {
-        for index in element.attributes.indices {
-            var value = element.attributes[index].1
-                .replacingOccurrences(of: "${applicationId}", with: applicationID)
-            if componentTags.contains(element.name), classAttributes.contains(element.attributes[index].0) {
-                if value.hasPrefix(".") {
-                    value = package + value
-                } else if !value.contains("."), !value.isEmpty {
-                    value = package + "." + value
-                }
+        var attributes: [(element: AndroidXMLElement, index: Int)] = []
+        func collect(_ element: AndroidXMLElement) {
+            for index in element.attributes.indices {
+                attributes.append((element, index))
             }
-            element.attributes[index].1 = value
+            for child in element.children { collect(child) }
         }
-        for child in element.children { resolve(child, package: package, applicationID: applicationID) }
+        collect(element)
+
+        let resolved = requireLeanResult(LeanParser.resolveManifestAttributes(
+            attributes.map { element, index in
+                let (name, value) = element.attributes[index]
+                return (element.name, name, value)
+            },
+            package: package, applicationID: applicationID
+        ))
+        for (attribute, value) in zip(attributes, resolved) {
+            attribute.element.attributes[attribute.index].1 = value
+        }
     }
 
     private static func strip(_ element: AndroidXMLElement, toolsPrefix: String?) {
