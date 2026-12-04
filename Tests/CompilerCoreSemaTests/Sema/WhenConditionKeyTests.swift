@@ -58,7 +58,7 @@ struct WhenConditionKeyTests {
             M.Get.value, M.Post.value -> true
             else -> false
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -92,7 +92,7 @@ struct WhenConditionKeyTests {
             left.method.value, right.method.value -> 1
             else -> 0
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -118,7 +118,7 @@ struct WhenConditionKeyTests {
             M.Get.value -> 2
             else -> 0
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -170,7 +170,7 @@ struct WhenConditionKeyTests {
         """,
     ])
     func qualifiedAndImportedSingletonValuesKeepSymbolIdentity(source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -194,7 +194,7 @@ struct WhenConditionKeyTests {
             Factory.next(), Factory.next() -> 2
             else -> 0
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -215,7 +215,7 @@ struct WhenConditionKeyTests {
             is String, is Text, !is String -> 1
             else -> 0
         }
-        """)
+        """, includeStdlib: false)
         let conditions = try #require(conditionLists(in: ctx).first)
         try #require(conditions.count == 3)
         let keys = try conditions.map { try #require(try key(for: $0, in: ctx)) }
@@ -231,16 +231,19 @@ struct WhenConditionKeyTests {
             var count = 0
             val next: Int get() = ++count
         }
+        class Delegate(val counter: Counter) {
+            operator fun getValue(thisRef: Any?, property: Any?): Int = counter.next
+        }
         val counter = Counter()
         val next: Int get() = counter.next
         fun classify(x: Int, counter: Counter): Int {
-            val lazyValue by lazy { counter.next }
+            val delegated by Delegate(counter)
             return when (x) {
-                counter.next, next, lazyValue, counter.next, next, lazyValue -> 1
+                counter.next, next, delegated, counter.next, next, delegated -> 1
                 else -> 0
             }
         }
-        """)
+        """, includeStdlib: false)
         let conditions = try #require(conditionLists(in: ctx).first)
         #expect(conditions.count == 6)
         for condition in conditions {
@@ -264,7 +267,7 @@ struct WhenConditionKeyTests {
             other, other -> 1
             else -> 0
         }
-        """#)
+        """#, includeStdlib: false)
         let lists = try conditionLists(in: ctx)
         try #require(lists.count == 2)
         let strings = try #require(lists.first { $0.count == 3 })
