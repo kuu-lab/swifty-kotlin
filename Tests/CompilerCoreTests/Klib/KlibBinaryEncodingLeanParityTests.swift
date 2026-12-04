@@ -26,6 +26,14 @@ struct KlibBinaryEncodingLeanParityTests {
         return (start, start &+ decoded.1)
     }
 
+
+    private static func legacyTypeProjection(_ code: Int64) -> KlibTypeArgument {
+        guard code != 0 else { return .star }
+        let varianceId = Int(code & 0x3) - 1
+        let variance = KlibVariance(rawValue: varianceId) ?? .invariant
+        return .type(index: Int32(truncatingIfNeeded: code >> 2), variance: variance)
+    }
+
     private static func bits(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) }
 
     @Test
@@ -79,6 +87,57 @@ struct KlibBinaryEncodingLeanParityTests {
                 #expect(Self.bits(coordinates.start) == expected.0)
                 #expect(Self.bits(coordinates.end) == expected.1)
             }
+        }
+    }
+
+    @Test
+    func typeProjectionMatchesKnownVectors() {
+        let vectors: [(Int64, KlibTypeArgument)] = [
+            (0, .star),
+            (1, .type(index: 0, variance: .in)),
+            (2, .type(index: 0, variance: .out)),
+            (3, .type(index: 0, variance: .invariant)),
+            (4, .type(index: 1, variance: .invariant)),
+            (8, .type(index: 2, variance: .invariant)),
+            (21, .type(index: 5, variance: .in)),
+            (22, .type(index: 5, variance: .out)),
+            (23, .type(index: 5, variance: .invariant)),
+            (-1, .type(index: -1, variance: .invariant)),
+            (Int64.min, .type(index: 0, variance: .invariant)),
+        ]
+        for (code, expected) in vectors {
+            #expect(KlibBinaryEncoding.decodeTypeProjection(code) == expected)
+        }
+    }
+
+    @Test
+    func typeProjectionRoundtripsValidEncodings() {
+        for typeIndex in [Int32(0), 1, 5, 0x3FFF_FFFF, Int32(bitPattern: 0x8000_0000), -1] {
+            let indexBits = UInt64(UInt32(bitPattern: typeIndex))
+            for ordinal in 0 ..< 3 {
+                let code = Int64(bitPattern: (indexBits << 2) | UInt64(ordinal + 1))
+                let expectedVariance = KlibVariance(rawValue: ordinal)!
+                #expect(
+                    KlibBinaryEncoding.decodeTypeProjection(code)
+                        == .type(index: typeIndex, variance: expectedVariance)
+                )
+            }
+        }
+    }
+
+    @Test
+    func typeProjectionMatchesLegacyAcrossSeededValues() {
+        var state = UInt64(0x9E37_79B9_7F4A_7C15)
+        func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        for _ in 0 ..< 256 {
+            let code = Int64(bitPattern: next())
+            #expect(KlibBinaryEncoding.decodeTypeProjection(code) == Self.legacyTypeProjection(code))
         }
     }
 }

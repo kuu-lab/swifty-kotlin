@@ -493,7 +493,7 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
-  | 8422742987896754448 =>
+  | 6046108913638086756 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2
     for i in [0:count] do
@@ -501,11 +501,14 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
         code := (readWord ctx (1 + i * 2 + 0).toUInt64)
         usesZigZag := (readWord ctx (1 + i * 2 + 1).toUInt64).toUInt8
       }
-      writeWord ctx (i * 4 + 0).toUInt64 result.first
-      writeWord ctx (i * 4 + 1).toUInt64 result.second
-      writeWord ctx (i * 4 + 2).toUInt64 result.start
-      writeWord ctx (i * 4 + 3).toUInt64 result.finish
-    return (count * 4).toUInt64
+      writeWord ctx (i * 7 + 0).toUInt64 result.first
+      writeWord ctx (i * 7 + 1).toUInt64 result.second
+      writeWord ctx (i * 7 + 2).toUInt64 result.start
+      writeWord ctx (i * 7 + 3).toUInt64 result.finish
+      writeWord ctx (i * 7 + 4).toUInt64 result.projectionIsStar
+      writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
+      writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
+    return (count * 7).toUInt64
   | 12930696519606037797 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4

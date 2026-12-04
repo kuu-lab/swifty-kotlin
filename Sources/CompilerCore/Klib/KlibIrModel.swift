@@ -98,10 +98,13 @@ package enum KlibBinaryEncoding {
     /// `BinaryTypeProjection`: `0` = `*`, otherwise
     /// `(typeIndex << 2) | (varianceOrdinal + 1)`.
     package static func decodeTypeProjection(_ code: Int64) -> KlibTypeArgument {
-        guard code != 0 else { return .star }
-        let varianceId = Int(code & 0x3) - 1
-        let variance = KlibVariance(rawValue: varianceId) ?? .invariant
-        return .type(index: Int32(truncatingIfNeeded: code >> 2), variance: variance)
+        let decoded = leanDecode(code, usesZigZag: false)
+        guard decoded.projectionIsStar == 0 else { return .star }
+        let variance = KlibVariance(rawValue: Int(decoded.projectionOrdinal)) ?? .invariant
+        return .type(
+            index: Int32(bitPattern: UInt32(truncatingIfNeeded: decoded.projectionTypeIndex)),
+            variance: variance
+        )
     }
 
     private static func leanDecode(_ code: Int64, usesZigZag: Bool) -> KlibBinaryEncodingResult {
