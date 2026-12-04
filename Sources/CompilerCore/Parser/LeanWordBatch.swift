@@ -57,6 +57,12 @@ extension LeanParser {
     /// dispatch. Returns nil when the binding or the operation is
     /// unavailable.
     static func runScan<Row: LeanScanRequest>(_ row: Row) -> Row.WordResult? {
+        runScan(row, capacityBoost: 0)
+    }
+
+    /// `capacityBoost` covers outputs whose size depends on input values
+    /// rather than input size (for example one pair per layout entry).
+    static func runScan<Row: LeanScanRequest>(_ row: Row, capacityBoost: Int) -> Row.WordResult? {
         guard let batch = typedWordBatchEntry else { return nil }
         var input: [UInt64] = [Row.key]
         input.append(contentsOf: row.encodeWords())
@@ -64,7 +70,7 @@ extension LeanParser {
         // the fixed outputs and slack; an undersized buffer makes the Lean
         // side's writes exceed capacity, which the word-plan plumbing rejects
         // and the caller falls back — never a wrong answer.
-        let capacity = input.count + Row.fixedOutputWidth + 16
+        let capacity = input.count + Row.fixedOutputWidth + 64 + capacityBoost
         var output = [UInt64](repeating: 0, count: capacity)
         let inputWordCount = input.count
         let written = input.withUnsafeBufferPointer { inbuf in

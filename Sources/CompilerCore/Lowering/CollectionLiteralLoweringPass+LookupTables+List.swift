@@ -19,7 +19,6 @@ struct ListLookupNames {
     let kkListIteratorNextIndexName: InternedString
     let kkListIteratorPreviousIndexName: InternedString
     let kkCollectionToArrayListName: InternedString
-    let kkListAssociateToName: InternedString
     let kkCollectionToCollectionName: InternedString
     let kkListGroupByName: InternedString
     let kkListGroupByTransformName: InternedString
@@ -35,8 +34,6 @@ struct ListLookupNames {
     let kkListZipWithNextBridgeName: InternedString
     let kkListZipWithNextTransformBridgeName: InternedString
     let kkListUnzipName: InternedString
-    let kkListOnEachName: InternedString
-    let kkListOnEachIndexedName: InternedString
     let kkListChunkedBridgeName: InternedString
     let kkListChunkedTransformBridgeName: InternedString
     let kkListWindowedBridgeName: InternedString
@@ -71,7 +68,6 @@ struct ListLookupNames {
         kkListIteratorNextIndexName = interner.intern("kk_list_iterator_nextIndex")
         kkListIteratorPreviousIndexName = interner.intern("kk_list_iterator_previousIndex")
         kkCollectionToArrayListName = interner.intern("__kk_collection_toArrayList")
-        kkListAssociateToName = .invalid
         kkCollectionToCollectionName = interner.intern("__kk_collection_toCollection")
         kkListGroupByName = .invalid
         kkListGroupByTransformName = .invalid
@@ -87,8 +83,6 @@ struct ListLookupNames {
         kkListZipWithNextBridgeName = interner.intern("__kk_list_zipWithNext")
         kkListZipWithNextTransformBridgeName = interner.intern("__kk_list_zipWithNextTransform")
         kkListUnzipName = .invalid
-        kkListOnEachName = .invalid
-        kkListOnEachIndexedName = .invalid
         kkListChunkedBridgeName = interner.intern("__kk_list_chunked")
         kkListChunkedTransformBridgeName = interner.intern("__kk_list_chunked_transform")
         kkListWindowedBridgeName = interner.intern("__kk_list_windowed")

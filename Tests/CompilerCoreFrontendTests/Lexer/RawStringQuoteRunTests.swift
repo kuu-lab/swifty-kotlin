@@ -75,20 +75,13 @@ struct RawStringQuoteRunTests {
     }
 
     @Test(arguments: ["", "$$", "$$$"], [0, 1, 2, 3, 4, 8])
-    func leanAndFallbackAgreeAtEOF(prefix: String, quoteCount: Int) {
+    func quoteRunAtEOF(prefix: String, quoteCount: Int) {
         let dollars = prefix.isEmpty ? "$" : prefix
         let opening = prefix + "\"\"\""
         let source = opening + "é\" b\"\" " + dollars + "name " + dollars + "{1}abc"
             + String(repeating: "\"", count: quoteCount)
         let interner = StringInterner()
         let result = lex(source, interner: interner)
-        let fallbackDiagnostics = DiagnosticEngine()
-        let fallback = KotlinLexer(
-            file: FileID(rawValue: 0), source: Data(source.utf8), interner: interner,
-            diagnostics: fallbackDiagnostics, rawStringQuoteBodyLength: { _ in nil }
-        )
-        #expect(result.tokens == fallback.lexAll())
-        #expect(result.diagnostics.diagnostics == fallbackDiagnostics.diagnostics)
 
         let end = source.utf8.count
         if quoteCount < 3 {

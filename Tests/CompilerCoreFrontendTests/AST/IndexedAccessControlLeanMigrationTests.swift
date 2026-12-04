@@ -66,4 +66,15 @@ struct IndexedAccessControlLeanMigrationTests {
             (.invalid, .done)
         }
     }
+
+    @Test("Generated word op resolves directly through the typed dispatch")
+    func directGeneratedWordOp() {
+        let result = LeanParser.runWordBatch([IndexedAccessControlInput(
+            stage: 0, atClose: 0, atComma: 0, parseSucceeded: 0, hasIndices: 1
+        )])?.first
+        #expect(result != nil)
+        #expect(result?.packed != UInt64.max)
+        #expect(LeanParser.runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table != nil)
+        #expect(LeanParser.runWordBatch([JVMBranchPatchInput(codeSize: 100, opcodePC: 10, targetPC: 20, wide: 0)])?.first != nil)
+    }
 }

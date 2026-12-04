@@ -13,7 +13,6 @@ private struct SyntheticStubRegistryEntry {
 
 struct SyntheticDelegateStubRegistryContext {
     let kotlinPkg: [InternedString]
-    let kotlinPropertiesPkg: [InternedString]
     let bundledIndex: BundledDeclarationIndex
     let skipStats: SyntheticStubSkipStatsCollector
     let projectsCoroutineContextIsActive: Bool

@@ -369,7 +369,7 @@ extension JVMFunctionBuilder {
     ) throws -> String {
         let key = "typeOf|\(type.rawValue)|\(nullable)"
         if let existing = host.helperNames[key] { return existing }
-        var builder = KTypeBuilder(function: self, display: display, id: id)
+        var builder = KTypeBuilder(function: self, display: display)
         let result = try builder.build(type, nullable: nullable)
         let name = "reified$helper$" + String(host.helpers.count)
         host.helpers.append(program.rawFunction(
@@ -385,14 +385,13 @@ extension JVMFunctionBuilder {
     private struct KTypeBuilder {
         let function: JVMFunctionBuilder
         let display: String
-        let id: ExprID
         var instructions: [JVMInstruction] = []
         var locals: [JVMValue] = []
         var referencedClasses: Set<String> = []
         var slot = 0
 
-        init(function: JVMFunctionBuilder, display: String, id: ExprID) {
-            self.function = function; self.display = display; self.id = id
+        init(function: JVMFunctionBuilder, display: String) {
+            self.function = function; self.display = display
         }
 
         mutating func value(_ type: JVMValueType) -> JVMValue {

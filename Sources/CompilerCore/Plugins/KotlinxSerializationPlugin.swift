@@ -378,7 +378,6 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
                 generatedSerializerClass: generatedSerializerClassSymbol,
                 companionObjectSymbol: compID,
                 serializerConstructor: ctorSym,
-                descriptorProperty: descPropSym,
                 descriptorGetter: descGetterSym,
                 serializeMethod: serializeSym,
                 deserializeMethod: deserializeSym,

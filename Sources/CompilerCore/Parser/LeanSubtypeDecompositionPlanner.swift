@@ -21,17 +21,6 @@ public enum LeanSubtypeDecompositionPlanner {
         ), let decomposition = Decomposition(rawValue: UInt64(tag)) {
             return decomposition
         }
-        return fallback(rightIsNullable: rightIsNullable, shape: shape)
-    }
-
-    private static func fallback(rightIsNullable: Bool, shape: SubtypeShape) -> Decomposition {
-        switch shape {
-        case .typeParamNonNull:
-            return rightIsNullable ? .subtypeToVar : .varToVar
-        case .nothingNullable:
-            return rightIsNullable ? .nothingToVar : .subtypeToVar
-        case .typeParamOther, .other:
-            return rightIsNullable ? .nonNullSubtypeToVar : .subtypeToVar
-        }
+        preconditionFailure("LeanSubtypeDecompositionPlanner did not return a valid result")
     }
 }

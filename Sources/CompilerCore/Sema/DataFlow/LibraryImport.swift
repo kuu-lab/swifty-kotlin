@@ -673,7 +673,6 @@ extension DataFlowSemaPhase {
                         indexedFile: indexedFile,
                         interner: interner,
                         moduleFQN: libraryModuleFQN,
-                        isStdlibArtifact: stdlibArtifact,
                         symbols: symbols,
                         rejectedEntryIndices: rejectedEntryIndices
                     ) { [self, weak symbols, weak lazyLoaderState] index, nominalTypeParametersSignature in

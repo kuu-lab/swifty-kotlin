@@ -37,8 +37,60 @@ import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
+import ParserProofs.Runtime.LambdaBodyPlanStatement
+import ParserProofs.Runtime.LambdaBodyPlanBlock
+import ParserProofs.Runtime.LambdaBodyRanges
+import ParserProofs.Runtime.LambdaDestructuringClose
+import ParserProofs.Runtime.LambdaDestructuring
+import ParserProofs.Runtime.LambdaParamSegment
+import ParserProofs.Runtime.ControlFlowBlocks
+import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.BinaryOperator
+import ParserProofs.Runtime.BinaryPrecedence
+import ParserProofs.Runtime.AnnotationUseSiteTarget
+import ParserProofs.Runtime.BinaryRightAssociative
+import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.ThrownChannelPlan
+import ParserProofs.Runtime.ProjectionComposition
+import ParserProofs.Runtime.IndexedAccessControl
+import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.AccessorVisibility
+import ParserProofs.Runtime.ComposeMaskPlan
+import ParserProofs.Runtime.LEB128Unsigned
+import ParserProofs.Runtime.LEB128Signed
+import ParserProofs.Runtime.DefaultMaskLayout
+import ParserProofs.Runtime.VerificationTypeTag
+import ParserProofs.Runtime.ValueClassCarrier
+import ParserProofs.Runtime.SuspendArgumentReshape
+import ParserProofs.Runtime.AdaptedReferenceRouting
+import ParserProofs.Runtime.GCFrameExit
+import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.GCRootClearanceScan
+import ParserProofs.Runtime.ConstantIntegerArithmetic
+import ParserProofs.Runtime.InlineExpansionBudget
+import ParserProofs.Runtime.WasmControlFlowIntervalsScan
+import ParserProofs.Runtime.PropertyAccessorSlotsScan
+import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.DoWhileScan
+import ParserProofs.Runtime.EnumHeaderScan
+import ParserProofs.Runtime.NamedTypeScan
+import ParserProofs.Runtime.InlineAccessorScan
+import ParserProofs.Runtime.ObjectAccessorScan
+import ParserProofs.Runtime.InlineBodyScan
+import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.MangledTypeParameterIDs
+import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.MetroQualifierKey
+import ParserProofs.Runtime.ErasedBridgeChecks
+import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ReifiedPatchPlan
 
 open Lean Meta Elab Command
@@ -108,4 +160,56 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
+#describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
+#describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
+#describe word ParserProofs.Runtime.LambdaBodyRanges.run
+#describe word ParserProofs.Runtime.LambdaDestructuringClose.run
+#describe word ParserProofs.Runtime.LambdaDestructuring.run
+#describe word ParserProofs.Runtime.LambdaParamSegment.run
+#describe word ParserProofs.Runtime.ControlFlowBlocks.run
+#describe word ParserProofs.Runtime.KlibIrIndex.run
+#describe scalar ParserProofs.Runtime.IntegerNarrowing.run
+#describe scalar ParserProofs.Runtime.JVMNumericConversion.run
+#describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
+#describe scalar ParserProofs.Runtime.OverrideVisibility.run
+#describe scalar ParserProofs.Runtime.ExpressionStart.run
+#describe scalar ParserProofs.Runtime.BinaryOperator.run
+#describe scalar ParserProofs.Runtime.BinaryPrecedence.run
+#describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
+#describe scalar ParserProofs.Runtime.BinaryRightAssociative.run
+#describe word ParserProofs.Runtime.JVMBranchPatch.run
+#describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
+#describe word ParserProofs.Runtime.ProjectionComposition.run
+#describe word ParserProofs.Runtime.IndexedAccessControl.run
+#describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
+#describe scalar ParserProofs.Runtime.AccessorVisibility.run
+#describe word ParserProofs.Runtime.ComposeMaskPlan.run
+#describe word ParserProofs.Runtime.LEB128Unsigned.run
+#describe word ParserProofs.Runtime.LEB128Signed.run
+#describe word ParserProofs.Runtime.DefaultMaskLayout.run
+#describe word ParserProofs.Runtime.VerificationTypeTag.run
+#describe word ParserProofs.Runtime.ValueClassCarrier.run
+#describe word ParserProofs.Runtime.SuspendArgumentReshape.run
+#describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
+#describe word ParserProofs.Runtime.GCFrameExit.run
+#describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
+#describe word ParserProofs.Runtime.GCRootClearanceScan.run
+#describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
+#describe word ParserProofs.Runtime.InlineExpansionBudget.run
+#describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
+#describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
+#describe word ParserProofs.Runtime.StackMapFramesScan.run
+#describe word ParserProofs.Runtime.DoWhileScan.run
+#describe word ParserProofs.Runtime.EnumHeaderScan.run
+#describe word ParserProofs.Runtime.NamedTypeScan.run
+#describe word ParserProofs.Runtime.InlineAccessorScan.run
+#describe word ParserProofs.Runtime.ObjectAccessorScan.run
+#describe word ParserProofs.Runtime.InlineBodyScan.run
+#describe word ParserProofs.Runtime.ContextParamsScan.run
+#describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
+#describe word ParserProofs.Runtime.JvmOverloadsPlan.run
+#describe word ParserProofs.Runtime.MetroQualifierKey.run
+#describe word ParserProofs.Runtime.ErasedBridgeChecks.run
+#describe word ParserProofs.Runtime.IntroducedAtPlans.run
+#describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run

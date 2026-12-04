@@ -389,7 +389,7 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
     }
 
     var loweringPasses: [any LoweringPass] {
-        [JvmPluginLoweringPass(pluginId: id, planBox: planBox)]
+        [JvmPluginLoweringPass(planBox: planBox)]
     }
 
     private func validateConfiguredOptions(_ context: CompilerPluginSemaContext) {
@@ -746,11 +746,9 @@ final class JvmPluginLoweringPass: LoweringPass {
     static let requiredStage: KIRStage = .raw
     static let producedStage: KIRStage = .raw
 
-    let pluginId: String
     private let planBox: JvmPluginPlanBox
 
-    init(pluginId: String, planBox: JvmPluginPlanBox) {
-        self.pluginId = pluginId
+    init(planBox: JvmPluginPlanBox) {
         self.planBox = planBox
     }
 
