@@ -7,6 +7,7 @@ import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators
 import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.FunctionTypeHeaders
 
 set_option warningAsError true
 
@@ -491,6 +492,10 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
       let result := scanPendingInfixOperator input
       some (result.stop * 2 + if result.accepted then 1 else 0)
     | 37 => some (if isBarePropertyAccessor input then 1 else 0)
+    | 53 => some (encodeFunctionTypePrefix input position)
+    | 54 => some (encodeFunctionTypeParenHeader input position)
+    | 55 => some (skipFunctionTypeNullableSuffix input position (input.count - position + 1))
+    | 56 => some (encodeReceiverFunctionTypeDelimiter input position)
     | 49 =>
       let plan := blockRecoveryAt input position
       some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)

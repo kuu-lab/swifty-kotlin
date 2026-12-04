@@ -42,6 +42,8 @@ final class ComparableCharEscapeAnalyzer {
     private var escaped: Set<SymbolID> = []
     private var nonCharWritten: Set<SymbolID> = []
     private var unionParent: [SymbolID: SymbolID] = [:]
+    private var candidateOrder: [SymbolID] = []
+    private var copyEdges: [(source: SymbolID, target: SymbolID)] = []
 
     init(ast: ASTModule, symbols: SymbolTable, types: TypeSystem, bindings: BindingTable, interner: StringInterner) {
         self.ast = ast
@@ -62,11 +64,57 @@ final class ComparableCharEscapeAnalyzer {
                 classifyDecl(declID, depth: 0)
             }
         }
+        if let leanResult = unboxedComponentsWithLean() {
+            return leanResult
+        }
+        return unboxedComponentsLegacy()
+    }
+
+    private func unboxedComponentsLegacy() -> Set<SymbolID> {
         var result: Set<SymbolID> = []
         for symbol in candidates where componentIsUnboxed(symbol) {
             result.insert(symbol)
         }
         return result
+    }
+
+    private func unboxedComponentsWithLean() -> Set<SymbolID>? {
+        guard candidateOrder.count < 65536, copyEdges.count < 65536 else { return nil }
+        var indexBySymbol: [SymbolID: Int] = [:]
+        indexBySymbol.reserveCapacity(candidateOrder.count)
+        for (index, symbol) in candidateOrder.enumerated() {
+            indexBySymbol[symbol] = index
+        }
+
+        func appendUInt16(_ value: Int, to bytes: inout [UInt8]) {
+            bytes.append(UInt8(value & 0xff))
+            bytes.append(UInt8((value >> 8) & 0xff))
+        }
+
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(copyEdges.count * 4 + (escaped.count + nonCharWritten.count) * 2)
+        for edge in copyEdges {
+            guard let sourceIndex = indexBySymbol[edge.source],
+                  let targetIndex = indexBySymbol[edge.target]
+            else { return nil }
+            appendUInt16(sourceIndex, to: &bytes)
+            appendUInt16(targetIndex, to: &bytes)
+        }
+        let badSymbols = escaped.union(nonCharWritten).sorted { $0.rawValue < $1.rawValue }
+        guard badSymbols.count < 65536 else { return nil }
+        var badIndices: [Int] = []
+        for symbol in badSymbols {
+            guard let index = indexBySymbol[symbol] else { continue }
+            badIndices.append(index)
+            appendUInt16(index, to: &bytes)
+        }
+        guard let indices = LeanParser.comparableCharComponents(
+            bytes: bytes,
+            candidateCount: candidateOrder.count,
+            edgeCount: copyEdges.count,
+            badCount: badIndices.count
+        ) else { return nil }
+        return Set(indices.map { candidateOrder[$0] })
     }
 
     private func isComparableCharType(_ type: TypeID?) -> Bool {
@@ -120,6 +168,10 @@ final class ComparableCharEscapeAnalyzer {
 
     private func unionCopy(_ lhs: SymbolID, _ rhs: SymbolID) {
         unionParent[unionFind(rhs)] = unionFind(lhs)
+    }
+
+    private func recordCopy(source: SymbolID, target: SymbolID) {
+        copyEdges.append((source: source, target: target))
     }
 
     private func componentIsUnboxed(_ symbol: SymbolID) -> Bool {
@@ -423,7 +475,9 @@ final class ComparableCharEscapeAnalyzer {
            let symbol = bindings.identifierSymbols[exprID],
            isComparableCharType(symbols.propertyType(for: symbol) ?? bindings.exprTypes[exprID])
         {
-            candidates.insert(symbol)
+            if candidates.insert(symbol).inserted {
+                candidateOrder.append(symbol)
+            }
             candidateDepth[symbol] = depth
         }
         eachChildExpr(of: exprID, depth: depth) { [self] child, childDepth, _ in
@@ -462,6 +516,7 @@ final class ComparableCharEscapeAnalyzer {
             escaped.insert(sourceSymbol)
             return
         }
+        recordCopy(source: sourceSymbol, target: target)
         unionCopy(target, sourceSymbol)
     }
 
@@ -497,6 +552,7 @@ final class ComparableCharEscapeAnalyzer {
                     if depth > candidateDepth[source]! {
                         escaped.insert(source)
                     } else {
+                        recordCopy(source: source, target: target)
                         unionCopy(target, source)
                     }
                 } else {
