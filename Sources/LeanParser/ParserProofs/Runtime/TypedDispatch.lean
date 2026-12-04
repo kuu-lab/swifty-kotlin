@@ -15,6 +15,7 @@ import ParserProofs.Runtime.ExceptionGuard
 import ParserProofs.Runtime.InlineThrowRoute
 import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
+import ParserProofs.Runtime.LocalFunctionCaptureExpansion
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
@@ -323,6 +324,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.binds.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 2544397989127176048 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LocalFunctionCaptureExpansion.run {
+      values := byteArray
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    let outCount := result.captures.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.captures.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 13830894723004922954 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

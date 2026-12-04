@@ -548,6 +548,26 @@ extension LabeledLambdaBindingInput: LeanScanRequest {
         LabeledLambdaBindingResult(binds: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct LocalFunctionCaptureExpansionInput: Equatable {
+    let values: [UInt64]
+}
+struct LocalFunctionCaptureExpansionResult: Equatable {
+    let valid: Bool
+    let captures: [UInt64]
+}
+extension LocalFunctionCaptureExpansionInput: LeanScanRequest {
+    static let key: UInt64 = 2544397989127176048
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LocalFunctionCaptureExpansionResult {
+        LocalFunctionCaptureExpansionResult(valid: words[start + 0] == 1, captures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct TypeAliasCyclesInput: Equatable {
     let words: [UInt64]
 }

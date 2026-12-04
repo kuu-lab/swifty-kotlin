@@ -34,6 +34,7 @@ import ParserProofs.Runtime.ExceptionGuard
 import ParserProofs.Runtime.InlineThrowRoute
 import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
+import ParserProofs.Runtime.LocalFunctionCaptureExpansion
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
@@ -170,6 +171,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineThrowRoute.run
 #describe word ParserProofs.Runtime.FlatStringArgument.run
 #describe word ParserProofs.Runtime.LabeledLambdaBinding.run
+#describe word ParserProofs.Runtime.LocalFunctionCaptureExpansion.run
 #describe word ParserProofs.Runtime.TypeAliasCycles.run
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
