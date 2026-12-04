@@ -1,5 +1,3 @@
-import Lean
-
 namespace ParserProofs.JVMMethodParameters
 
 def allowedNameByte (byte : UInt8) : Bool :=
