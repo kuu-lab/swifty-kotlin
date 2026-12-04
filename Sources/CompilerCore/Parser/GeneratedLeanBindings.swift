@@ -111,6 +111,20 @@ struct SubstituteNullabilityInput: Equatable {
 struct SubstituteNullabilityResult: Equatable {
     let outcome: UInt8
 }
+struct JavaPlatformNullReturnInput: Equatable {
+    let kind: UInt8
+    let nullable: UInt8
+    let isClassParameter: UInt8
+}
+struct JavaPlatformNullReturnResult: Equatable {
+    let adjustment: UInt8
+}
+struct JavaPlatformNullArgumentInput: Equatable {
+    let kind: UInt8
+}
+struct JavaPlatformNullArgumentResult: Equatable {
+    let makePlatform: UInt8
+}
 struct SubtypeDecompositionInput: Equatable {
     let rightIsNullable: UInt8
     let shape: UInt8
@@ -2176,6 +2190,32 @@ struct SubstituteNullabilityScalar: Sendable {
         return SubstituteNullabilityResult(outcome: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JavaPlatformNullReturnScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3a98627f8347e31e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JavaPlatformNullReturnInput) -> JavaPlatformNullReturnResult? {
+        let raw = entry(row.kind, row.nullable, row.isClassParameter)
+        guard raw != .max else { return nil }
+        return JavaPlatformNullReturnResult(adjustment: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JavaPlatformNullArgumentScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3aeb07341c9623d3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JavaPlatformNullArgumentInput) -> JavaPlatformNullArgumentResult? {
+        let raw = entry(row.kind)
+        guard raw != .max else { return nil }
+        return JavaPlatformNullArgumentResult(makePlatform: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct SubtypeDecompositionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2461,6 +2501,8 @@ struct LeanScalarBindings: Sendable {
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
+    let javaPlatformNullReturn: JavaPlatformNullReturnScalar
+    let javaPlatformNullArgument: JavaPlatformNullArgumentScalar
     let subtypeDecomposition: SubtypeDecompositionScalar
     let suspendConversion: SuspendConversionScalar
     let flatStringReturn: FlatStringReturnScalar
@@ -2503,6 +2545,10 @@ struct LeanScalarBindings: Sendable {
         self.nullAssertPlan = nullAssertPlan
         guard let substituteNullability = SubstituteNullabilityScalar(resolve: resolve) else { return nil }
         self.substituteNullability = substituteNullability
+        guard let javaPlatformNullReturn = JavaPlatformNullReturnScalar(resolve: resolve) else { return nil }
+        self.javaPlatformNullReturn = javaPlatformNullReturn
+        guard let javaPlatformNullArgument = JavaPlatformNullArgumentScalar(resolve: resolve) else { return nil }
+        self.javaPlatformNullArgument = javaPlatformNullArgument
         guard let subtypeDecomposition = SubtypeDecompositionScalar(resolve: resolve) else { return nil }
         self.subtypeDecomposition = subtypeDecomposition
         guard let suspendConversion = SuspendConversionScalar(resolve: resolve) else { return nil }

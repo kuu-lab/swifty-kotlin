@@ -19,6 +19,8 @@ import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.FlatStringReturn
 import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.SubtypeDecomposition
+import ParserProofs.Runtime.JavaPlatformNullArgument
+import ParserProofs.Runtime.JavaPlatformNullReturn
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
@@ -129,6 +131,26 @@ def scalar (hasCapture : UInt8) (hasEntry : UInt8) (nullability : UInt8) (concre
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SubstituteNullability
+namespace ParserProofs.Runtime.JavaPlatformNullReturn
+@[inline] private def packScalar (result : ParserProofs.Runtime.JavaPlatformNullReturn.ReturnResult) : UInt16 :=
+  result.adjustment.toUInt16
+@[export kswiftk_scalar_3a98627f8347e31e_compute]
+def scalar (kind : UInt8) (nullable : UInt8) (isClassParameter : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JavaPlatformNullReturn.run { kind := kind, nullable := nullable, isClassParameter := isClassParameter })} from by
+    unfold ParserProofs.Runtime.JavaPlatformNullReturn.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JavaPlatformNullReturn
+namespace ParserProofs.Runtime.JavaPlatformNullArgument
+@[inline] private def packScalar (result : ParserProofs.Runtime.JavaPlatformNullArgument.ArgumentResult) : UInt16 :=
+  result.makePlatform.toUInt16
+@[export kswiftk_scalar_3aeb07341c9623d3_compute]
+def scalar (kind : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JavaPlatformNullArgument.run { kind := kind })} from by
+    unfold ParserProofs.Runtime.JavaPlatformNullArgument.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JavaPlatformNullArgument
 namespace ParserProofs.Runtime.SubtypeDecomposition
 @[inline] private def packScalar (result : ParserProofs.Runtime.SubtypeDecomposition.DecompScalarResult) : UInt16 :=
   result.tag.toUInt16
