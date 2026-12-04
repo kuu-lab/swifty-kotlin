@@ -28,6 +28,8 @@ import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.CompactIndexScalarEncode
+import ParserProofs.Runtime.CompactIndexScalarDecode
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -517,6 +519,38 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
       writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
     return (count * 7).toUInt64
+  | 7578394417458521033 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompactIndexScalarEncode.run {
+        bits := (readWord ctx (1 + i * 1 + 0).toUInt64)
+      }
+      writeWord ctx (i * 8 + 0).toUInt64 result.b0.toUInt64
+      writeWord ctx (i * 8 + 1).toUInt64 result.b1.toUInt64
+      writeWord ctx (i * 8 + 2).toUInt64 result.b2.toUInt64
+      writeWord ctx (i * 8 + 3).toUInt64 result.b3.toUInt64
+      writeWord ctx (i * 8 + 4).toUInt64 result.b4.toUInt64
+      writeWord ctx (i * 8 + 5).toUInt64 result.b5.toUInt64
+      writeWord ctx (i * 8 + 6).toUInt64 result.b6.toUInt64
+      writeWord ctx (i * 8 + 7).toUInt64 result.b7.toUInt64
+    return (count * 8).toUInt64
+  | 16018999854965781607 =>
+    if (size.toNat - 1) % 8 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 8
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompactIndexScalarDecode.run {
+        b0 := (readWord ctx (1 + i * 8 + 0).toUInt64).toUInt8
+        b1 := (readWord ctx (1 + i * 8 + 1).toUInt64).toUInt8
+        b2 := (readWord ctx (1 + i * 8 + 2).toUInt64).toUInt8
+        b3 := (readWord ctx (1 + i * 8 + 3).toUInt64).toUInt8
+        b4 := (readWord ctx (1 + i * 8 + 4).toUInt64).toUInt8
+        b5 := (readWord ctx (1 + i * 8 + 5).toUInt64).toUInt8
+        b6 := (readWord ctx (1 + i * 8 + 6).toUInt64).toUInt8
+        b7 := (readWord ctx (1 + i * 8 + 7).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.bits
+    return (count * 1).toUInt64
   | 12930696519606037797 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4

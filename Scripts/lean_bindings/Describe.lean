@@ -46,6 +46,8 @@ import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.CompactIndexScalarEncode
+import ParserProofs.Runtime.CompactIndexScalarDecode
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
@@ -155,7 +157,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
@@ -181,6 +184,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ControlFlowBlocks.run
 #describe word ParserProofs.Runtime.KlibIrIndex.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
+#describe word ParserProofs.Runtime.CompactIndexScalarEncode.run
+#describe word ParserProofs.Runtime.CompactIndexScalarDecode.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
