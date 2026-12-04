@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.JsFileNameAnnotationTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.JsFileNameAnnotationArgumentSelectionTests/' "$@"
