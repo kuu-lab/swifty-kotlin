@@ -19,7 +19,6 @@ import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
-import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.MethodUpperBoundSets
@@ -152,7 +151,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
-#describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
