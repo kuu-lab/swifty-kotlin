@@ -1,18 +1,9 @@
 enum InlineExprAliasing {
     static func resolveAlias(of expr: KIRExprID, aliases: [KIRExprID: KIRExprID]) -> KIRExprID {
-        var current = expr
-        var visited: Set<KIRExprID> = []
-        var hops = 0
-        while let next = aliases[current], next != current {
-            hops += 1
-            if hops == 2 {
-                visited = [expr, current]
-            } else if hops > 2 {
-                guard visited.insert(current).inserted else { return current }
-            }
-            current = next
+        guard let resolved = LeanParser.inlineExprAliasResolve(of: expr, aliases: aliases) else {
+            preconditionFailure("Lean inline expression alias resolution is unavailable or malformed")
         }
-        return current
+        return resolved
     }
 
     static func rewriteInstruction(_ instruction: KIRInstruction, aliases: [KIRExprID: KIRExprID]) -> KIRInstruction {
