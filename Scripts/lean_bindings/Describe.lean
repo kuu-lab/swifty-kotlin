@@ -79,6 +79,7 @@ import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
+import ParserProofs.Runtime.EnumStringConversion
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
@@ -182,6 +183,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibIrIndex.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
+#describe scalar ParserProofs.Runtime.EnumStringConversion.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run

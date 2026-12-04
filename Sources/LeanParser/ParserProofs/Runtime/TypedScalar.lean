@@ -8,6 +8,7 @@ import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.EnumStringConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
@@ -239,6 +240,16 @@ def scalar (operation : UInt8) (resultKind : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.IntegerNarrowing
+namespace ParserProofs.Runtime.EnumStringConversion
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumStringConversion.Result) : UInt16 :=
+  result.target.toUInt16
+@[export kswiftk_scalar_d0ecc409f18a006f_compute]
+def scalar (hasClassDispatch : UInt8) (hasDirectOverride : UInt8) (hasBaseDispatch : UInt8) (hasOrdinalFallback : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumStringConversion.run { hasClassDispatch := hasClassDispatch, hasDirectOverride := hasDirectOverride, hasBaseDispatch := hasBaseDispatch, hasOrdinalFallback := hasOrdinalFallback })} from by
+    unfold ParserProofs.Runtime.EnumStringConversion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumStringConversion
 namespace ParserProofs.Runtime.JVMNumericConversion
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNumericConversion.Result) : UInt64 :=
   result.plan.toUInt64
