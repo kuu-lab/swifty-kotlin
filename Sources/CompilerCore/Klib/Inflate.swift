@@ -10,6 +10,7 @@ package enum KlibFormatError: Error, Equatable {
     case entryNotFound(String)
     case corruptDeflateStream(String)
     case unavailableDeflateTable
+    case unavailableDeflateCopy
     case archiveExpansionLimit(String)
     case crcMismatch(String)
     case sizeMismatch(String)
@@ -35,6 +36,7 @@ extension KlibFormatError: CustomStringConvertible {
         case .entryNotFound(let n): return "entry '\(n)' not found"
         case .corruptDeflateStream(let m): return "corrupt deflate stream: \(m)"
         case .unavailableDeflateTable: return "Lean DEFLATE table builder unavailable"
+        case .unavailableDeflateCopy: return "Lean DEFLATE back-reference copy planner unavailable"
         case .archiveExpansionLimit(let m): return "ZIP expansion limit exceeded: \(m)"
         case .crcMismatch(let n): return "CRC mismatch for '\(n)'"
         case .sizeMismatch(let m): return "size mismatch: \(m)"
@@ -368,18 +370,27 @@ package enum Inflater {
             }
             let distanceExtraBits = try reader.bits(distanceExtra[distanceSymbol])
             let distance = distanceBase[distanceSymbol] + distanceExtraBits
-            guard distance <= output.count else {
-                throw KlibFormatError.corruptDeflateStream("distance \(distance) exceeds output")
+            guard let copy = LeanParser.klibBackReferenceCopy(
+                output: output,
+                length: length,
+                distance: distance,
+                outputRemaining: outputLimit - output.count
+            ) else {
+                throw KlibFormatError.unavailableDeflateCopy
             }
-            guard length <= outputLimit - output.count else {
+            switch copy {
+            case .success(let copied):
+                guard copied.count == length else {
+                    throw KlibFormatError.unavailableDeflateCopy
+                }
+                output.reserveCapacity(output.count + length)
+                output.append(contentsOf: copied)
+            case .distanceExceedsOutput:
+                throw KlibFormatError.corruptDeflateStream("distance \(distance) exceeds output")
+            case .outputLimit:
                 throw KlibFormatError.sizeMismatch(
                     "deflate output exceeds declared size \(outputLimit)"
                 )
-            }
-            output.reserveCapacity(output.count + length)
-            let sourceStart = output.count - distance
-            for i in 0 ..< length {
-                output.append(output[sourceStart + i])
             }
         }
     }
