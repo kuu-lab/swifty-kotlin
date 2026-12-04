@@ -71,6 +71,7 @@ import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.RuntimeReflectionRecord
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
 namespace ParserProofs.Runtime.TypedDispatch
@@ -1150,6 +1151,15 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let result := ParserProofs.Runtime.ReflectionMetadataSerialization.run {
       bytes := byteArray
       recordCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 9065791912851318283 =>
+    if size.toNat != 1 + 1 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.RuntimeReflectionRecord.run {
+      kindCount := (readWord ctx (1 + 0).toUInt64)
     }
     let outCount := result.words.size
     for j in [0:outCount] do

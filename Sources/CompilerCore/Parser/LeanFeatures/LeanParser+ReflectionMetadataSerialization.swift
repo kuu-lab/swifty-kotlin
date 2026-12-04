@@ -89,7 +89,7 @@ extension LeanParser {
 
     /// Transport-only encoding of the `SymbolKind` cases in declaration order.
     /// The emitted metadata ordinal is fixed by Lean's serializer.
-    private static func kindTransportOrdinal(_ kind: SymbolKind) -> UInt8 {
+    static func kindTransportOrdinal(_ kind: SymbolKind) -> UInt8 {
         switch kind {
         case .package: return 0
         case .class: return 1
