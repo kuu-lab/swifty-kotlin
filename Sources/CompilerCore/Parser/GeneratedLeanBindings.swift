@@ -2075,6 +2075,63 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ClosedRangeInterfaceDispatchInput: Equatable {
+    let member: UInt8
+    let expressionRange: Bool
+    let symbolRange: Bool
+    let openFloatingRange: Bool
+    let nominalOpenEndRange: Bool
+    let nominalElement: UInt64
+    let expressionElement: UInt64
+    let symbolElement: UInt64
+    let closedElement: UInt64
+    let nonNullClosedElement: UInt64
+    let runtimeRange: Bool
+    let hasCallee: Bool
+    let openEndRangeProperty: Bool
+    let nonNullParameter: UInt64
+    let primitiveParameter: Bool
+    let extensionReceiver: Bool
+    let nominalMember: Bool
+    let sourceBackedCallee: Bool
+    let floatType: UInt64
+    let doubleType: UInt64
+    let ulongType: UInt64
+}
+struct ClosedRangeInterfaceDispatchResult: Equatable {
+    let dispatch: UInt8
+}
+extension ClosedRangeInterfaceDispatchInput: LeanWordRequest {
+    static let key: UInt64 = 8416548965897360397
+    static let inputWidth = 21
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.member)
+        words[start + 1] = self.expressionRange ? 1 : 0
+        words[start + 2] = self.symbolRange ? 1 : 0
+        words[start + 3] = self.openFloatingRange ? 1 : 0
+        words[start + 4] = self.nominalOpenEndRange ? 1 : 0
+        words[start + 5] = UInt64(self.nominalElement)
+        words[start + 6] = UInt64(self.expressionElement)
+        words[start + 7] = UInt64(self.symbolElement)
+        words[start + 8] = UInt64(self.closedElement)
+        words[start + 9] = UInt64(self.nonNullClosedElement)
+        words[start + 10] = self.runtimeRange ? 1 : 0
+        words[start + 11] = self.hasCallee ? 1 : 0
+        words[start + 12] = self.openEndRangeProperty ? 1 : 0
+        words[start + 13] = UInt64(self.nonNullParameter)
+        words[start + 14] = self.primitiveParameter ? 1 : 0
+        words[start + 15] = self.extensionReceiver ? 1 : 0
+        words[start + 16] = self.nominalMember ? 1 : 0
+        words[start + 17] = self.sourceBackedCallee ? 1 : 0
+        words[start + 18] = UInt64(self.floatType)
+        words[start + 19] = UInt64(self.doubleType)
+        words[start + 20] = UInt64(self.ulongType)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosedRangeInterfaceDispatchResult {
+        ClosedRangeInterfaceDispatchResult(dispatch: UInt8(words[start + 0]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
