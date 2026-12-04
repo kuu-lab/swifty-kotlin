@@ -1573,6 +1573,32 @@ extension JvmOverloadsPlanInput: LeanScanRequest {
         JvmOverloadsPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMRepeatableAnnotationGroupsInput: Equatable {
+    let descriptors: [UInt64]
+}
+struct JVMRepeatableAnnotationGroupsResult: Equatable {
+    let words: [UInt64]
+}
+extension JVMRepeatableAnnotationGroupsInput: LeanScanRequest {
+    static let key: UInt64 = 17382013049972337688
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(descriptors.count)]
+        words.append(contentsOf: self.descriptors)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMRepeatableAnnotationGroupsResult {
+        JVMRepeatableAnnotationGroupsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct RepeatableContainerDecisionInput: Equatable {
+    let hasContainer: UInt8
+    let hasExplicitContainer: UInt8
+}
+struct RepeatableContainerDecisionResult: Equatable {
+    let decision: UInt8
+}
 struct MetroQualifierKeyInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2391,6 +2417,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct RepeatableContainerDecisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_47f7e589a7476125") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: RepeatableContainerDecisionInput) -> RepeatableContainerDecisionResult? {
+        let raw = entry(row.hasContainer, row.hasExplicitContainer)
+        guard raw != .max else { return nil }
+        return RepeatableContainerDecisionResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2424,6 +2463,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let repeatableContainerDecision: RepeatableContainerDecisionScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2487,5 +2527,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let repeatableContainerDecision = RepeatableContainerDecisionScalar(resolve: resolve) else { return nil }
+        self.repeatableContainerDecision = repeatableContainerDecision
     }
 }

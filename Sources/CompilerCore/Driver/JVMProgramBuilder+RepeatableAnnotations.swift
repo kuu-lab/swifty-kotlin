@@ -44,25 +44,57 @@ extension JVMProgramBuilder {
         return targets
     }
     func groupedRepeatableAnnotations(_ annotations: [JVMAnnotation]) throws -> [JVMAnnotation] {
-        var output: [JVMAnnotation] = [], seen: Set<String> = []
-        for annotation in annotations where seen.insert(annotation.descriptor).inserted {
-            let instances = annotations.filter { $0.descriptor == annotation.descriptor }
-            if instances.count == 1 { output.append(annotation); continue }
-            let className = String(annotation.descriptor.dropFirst().dropLast())
-            let container: String?
+        try Self.groupedRepeatableAnnotations(annotations) { descriptor in
+            let className = String(descriptor.dropFirst().dropLast())
             if let info = context.jvmImports?.classes[className], info.isAnnotation {
-                container = info.repeatableAnnotationContainer
-            } else if let plan = classes.values.first(where: { $0.name == className }) {
-                container = try repeatableContainerName(plan.symbol)
-            } else {
-                container = nil
+                return info.repeatableAnnotationContainer
             }
-            guard let name = container else { throw JVMFrontendError(message: "Repeated JVM annotation is missing @Repeatable or @JvmRepeatable.") }
-            guard !annotations.contains(where: { $0.descriptor == "L" + name + ";" }) else { throw JVMFrontendError(message: "A repeated annotation and its explicit container cannot be used together.") }
-            output.append(JVMAnnotation(descriptor: "L" + name + ";", values: [("value", .array(instances.map { .annotation($0) }))], visible: annotation.visible))
+            if let plan = classes.values.first(where: { $0.name == className }) {
+                return try repeatableContainerName(plan.symbol)
+            }
+            return nil
         }
-        return output
     }
+
+    static func groupedRepeatableAnnotations(
+        _ annotations: [JVMAnnotation],
+        resolveContainer: (String) throws -> String?
+    ) throws -> [JVMAnnotation] {
+        guard annotations.count > 1 else { return annotations }
+
+        var descriptorIDs: [String: UInt64] = [:]
+        let descriptors = annotations.map { annotation in
+            if let id = descriptorIDs[annotation.descriptor] { return id }
+            let nextID = UInt64(descriptorIDs.count)
+            descriptorIDs[annotation.descriptor] = nextID
+            return nextID
+        }
+        let groups = requireLeanResult(LeanParser.jvmRepeatableAnnotationGroups(descriptors))
+        return try groups.map { indices in
+            let first = annotations[indices[0]]
+            guard indices.count > 1 else { return first }
+
+            let container = try resolveContainer(first.descriptor).map { "L" + $0 + ";" }
+            let hasExplicitContainer = container.map { descriptorIDs[$0] != nil } ?? false
+            let decision = requireLeanResult(LeanParser.jvmRepeatableContainerDecision(
+                hasContainer: container != nil,
+                hasExplicitContainer: hasExplicitContainer
+            ))
+            switch decision {
+            case .missingContainer:
+                throw JVMFrontendError(message: "Repeated JVM annotation is missing @Repeatable or @JvmRepeatable.")
+            case .explicitContainerConflict:
+                throw JVMFrontendError(message: "A repeated annotation and its explicit container cannot be used together.")
+            case .useContainer:
+                return JVMAnnotation(
+                    descriptor: requireLeanResult(container),
+                    values: [("value", .array(indices.map { .annotation(annotations[$0]) }))],
+                    visible: first.visible
+                )
+            }
+        }
+    }
+
     func repeatableContainers() throws -> [JVMClass] {
         var output: [JVMClass] = []
         for plan in classes.values.filter({ $0.isAnnotation && recordsContain($0.symbol, .repeatable) && !recordsContain($0.symbol, .jvmRepeatable) }).sorted(by: { $0.name < $1.name }) {
