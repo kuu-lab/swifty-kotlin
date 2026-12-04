@@ -57,6 +57,7 @@ import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.BuiltinCompoundAssignment
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.BinaryPrecedence
@@ -204,6 +205,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
+#describe scalar ParserProofs.Runtime.BuiltinCompoundAssignment.run
 #describe scalar ParserProofs.Runtime.ExpressionStart.run
 #describe scalar ParserProofs.Runtime.BinaryOperator.run
 #describe scalar ParserProofs.Runtime.BinaryPrecedence.run

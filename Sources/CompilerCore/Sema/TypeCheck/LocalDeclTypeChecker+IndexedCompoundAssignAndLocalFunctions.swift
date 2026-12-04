@@ -169,21 +169,9 @@ extension LocalDeclTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         case .builtin:
-            if driver.exprChecker.rejectInvalidBuiltinCharCompoundAssignment(
-                id, op: op, lhs: elementType, rhs: valueType, range: range, ctx: ctx
-            ) {
-                return sema.types.errorType
-            }
-            guard driver.exprChecker.isBuiltinCompoundAssignOperand(op: op, lhs: elementType, rhs: valueType, sema: sema) else {
-                let operatorName = driver.exprChecker.operatorFunctionNames(
-                    for: driver.helpers.compoundAssignToBinaryOp(op), interner: interner
-                )[0]
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
+            guard driver.exprChecker.validateBuiltinCompoundAssignment(
+                id, op: driver.helpers.compoundAssignToBinaryOp(op), lhs: elementType, rhs: valueType, range: range, ctx: ctx
+            ) else {
                 return sema.types.errorType
             }
             elementOperator = nil
