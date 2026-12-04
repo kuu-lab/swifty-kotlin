@@ -20,7 +20,7 @@ extension DataFlowSemaPhase {
             types: types,
             localSymbols: Set(localTypeParameters.values)
         ) { base in
-            resolveTypeRef(
+            self.resolveTypeRef(
                 base,
                 ast: ast,
                 symbols: symbols,
