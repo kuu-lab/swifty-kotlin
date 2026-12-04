@@ -73,7 +73,11 @@ package struct KlibCoordinates: Equatable, Sendable {
 
 package enum KlibBinaryEncoding {
     package static func decodeLattice(_ code: Int64) -> (first: Int32, second: Int32) {
-        (decodeHalf(code), decodeHalf(code >> 1))
+        let decoded = leanDecode(code, usesZigZag: false)
+        return (
+            Int32(bitPattern: UInt32(truncatingIfNeeded: decoded.first)),
+            Int32(bitPattern: UInt32(truncatingIfNeeded: decoded.second))
+        )
     }
 
     package static func decodeNameAndType(_ code: Int64) -> (nameIndex: Int32, typeIndex: Int32) {
@@ -84,13 +88,11 @@ package enum KlibBinaryEncoding {
     /// `BinaryCoordinatesEncoding`: lattice of `(start, end - start)`;
     /// local coordinates zigzag-encode the signed `start`.
     package static func decodeCoordinates(_ code: Int64, usesZigZag: Bool) -> KlibCoordinates {
-        let decoded = decodeLattice(code)
-        var start = decoded.first
-        if usesZigZag {
-            let bits = UInt32(bitPattern: start)
-            start = Int32(bitPattern: (bits >> 1) ^ (0 &- (bits & 1)))
-        }
-        return KlibCoordinates(start: start, end: start &+ decoded.second)
+        let decoded = leanDecode(code, usesZigZag: usesZigZag)
+        return KlibCoordinates(
+            start: Int32(bitPattern: UInt32(truncatingIfNeeded: decoded.start)),
+            end: Int32(bitPattern: UInt32(truncatingIfNeeded: decoded.finish))
+        )
     }
 
     /// `BinaryTypeProjection`: `0` = `*`, otherwise
@@ -102,15 +104,11 @@ package enum KlibBinaryEncoding {
         return .type(index: Int32(truncatingIfNeeded: code >> 2), variance: variance)
     }
 
-    private static func decodeHalf(_ code: Int64) -> Int32 {
-        var x = UInt64(bitPattern: code)
-        x = x & 0x5555_5555_5555_5555
-        x = (x ^ (x >> 1)) & 0x3333_3333_3333_3333
-        x = (x ^ (x >> 2)) & 0x0F0F_0F0F_0F0F_0F0F
-        x = (x ^ (x >> 4)) & 0x00FF_00FF_00FF_00FF
-        x = (x ^ (x >> 8)) & 0x0000_FFFF_0000_FFFF
-        x = (x ^ (x >> 16)) & 0x0000_0000_FFFF_FFFF
-        return Int32(bitPattern: UInt32(truncatingIfNeeded: x))
+    private static func leanDecode(_ code: Int64, usesZigZag: Bool) -> KlibBinaryEncodingResult {
+        guard let decoded = LeanParser.klibBinaryEncoding(code: code, usesZigZag: usesZigZag) else {
+            preconditionFailure("Lean KLIB binary encoding is unavailable")
+        }
+        return decoded
     }
 }
 
