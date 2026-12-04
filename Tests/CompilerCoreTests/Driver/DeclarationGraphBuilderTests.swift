@@ -79,6 +79,35 @@ struct DeclarationGraphBuilderTests {
     }
 
     @Test
+    func referenceEdgesKeepOverloadsDropSelfAndIgnoreUnknownNames() throws {
+        let source = """
+        package p
+        class V(val x: Int)
+        fun same(x: Int): Int { return same(x) }
+        fun same(): Int { return 1 }
+        operator fun V.plus(o: V): V { return V(x + o.x) }
+        fun use(): Int { return missing }
+        """
+        let graph = try graph(source)
+        func unit(_ suffix: String) throws -> DeclarationUnit {
+            try #require(graph.units.values.first { $0.id.hasSuffix(suffix) })
+        }
+
+        let recursive = try unit("p.same#0")
+        let overload = try unit("p.same#1")
+        let plus = try unit("p.plus#0")
+        let use = try unit("p.use#0")
+
+        #expect(recursive.references.contains(overload.id))
+        #expect(!recursive.references.contains(recursive.id))
+        #expect(overload.references.contains(recursive.id))
+        #expect(!overload.references.contains(overload.id))
+        #expect(use.references.contains(plus.id))
+        #expect(!use.references.contains(recursive.id))
+        #expect(!use.references.contains(overload.id))
+    }
+
+    @Test
     func addingAnOverloadDoesNotChangeUnrelatedBodiesHashes() throws {
         let added = base + "\nfun brandNew(): Int { return 0 }\n"
         #expect(try invalidatedNames(base, added) == ["p.brandNew#0"])
