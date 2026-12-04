@@ -38,6 +38,40 @@ extension CodegenPhaseTimingTests {
         #expect(complete.contains { $0.fqName == "library.ArtifactType" })
     }
 
+    @Test
+    func reflectionProjectionOmitsPrecomputedStdlibSynthesis() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let name = interner.intern("SyntheticStub")
+        _ = symbols.define(
+            kind: .class,
+            name: name,
+            fqName: [interner.intern("kotlin"), name],
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic, .precomputedStdlibSynthetic]
+        )
+        let encoder = MetadataEncoder()
+        let projected = encoder.buildRecords(
+            symbols: symbols,
+            types: types,
+            moduleName: "Consumer",
+            interner: interner,
+            functionLinkNames: [:],
+            runtimeReflectionOnly: true
+        )
+        let complete = encoder.buildRecords(
+            symbols: symbols,
+            types: types,
+            moduleName: "Consumer",
+            interner: interner,
+            functionLinkNames: [:]
+        )
+        #expect(!projected.contains { $0.fqName == "kotlin.SyntheticStub" })
+        #expect(!complete.contains { $0.fqName == "kotlin.SyntheticStub" })
+    }
+
     @Test func reflectionUsesUpdatedSignaturesAndLegacyFallback() {
         let symbols = SymbolTable()
         let types = TypeSystem()
