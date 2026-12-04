@@ -1,4 +1,6 @@
 extension LambdaLowerer {
+    typealias SAMWrapperMethod = (symbol: SymbolID, info: SemanticSymbol, signature: FunctionSignature)
+
     func lowerSamWrapperValue(
         _ exprID: ExprID,
         interfaceType: ClassType,
@@ -14,14 +16,35 @@ extension LambdaLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        let interfaceSymbol = interfaceType.classSymbol
-        guard let interfaceInfo = sema.symbols.symbol(interfaceSymbol),
-              interfaceInfo.kind == .interface,
-              interfaceInfo.flags.contains(.funInterface),
-              let samMethod = samMethodSymbolAndSignature(for: interfaceSymbol, sema: sema)
-        else {
+        guard let samMethod = samMethodSymbolAndSignature(for: interfaceType.classSymbol, sema: sema) else {
             return nil
         }
+        return emitSamWrapperValue(
+            exprID, interfaceType: interfaceType, samMethod: samMethod, lambdaSymbol: lambdaSymbol,
+            lambdaName: lambdaName, lambdaReturnType: lambdaReturnType, captureBindings: captureBindings,
+            samMethodReceiverType: samMethodReceiverType, samMethodContextParameterTypes: samMethodContextParameterTypes,
+            samMethodParamTypes: samMethodParamTypes, sema: sema, arena: arena, interner: interner,
+            instructions: &instructions
+        )
+    }
+
+    func emitSamWrapperValue(
+        _ exprID: ExprID,
+        interfaceType: ClassType,
+        samMethod: SAMWrapperMethod,
+        lambdaSymbol: SymbolID,
+        lambdaName: InternedString,
+        lambdaReturnType: TypeID,
+        captureBindings: [(capturedSymbol: SymbolID, param: KIRParameter, valueExpr: KIRExprID, declaredType: TypeID)],
+        samMethodReceiverType: TypeID?,
+        samMethodContextParameterTypes: [TypeID],
+        samMethodParamTypes: [TypeID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let interfaceSymbol = interfaceType.classSymbol
 
         // When `sam-with-receiver` transforms a normal SAM method `fun invoke(target: T, ...)`
         // into a receiver-bearing lambda `T.(...) -> R`, the interface's actual ABI method still
@@ -449,10 +472,10 @@ extension LambdaLowerer {
         return identitySymbol
     }
 
-    private func samMethodSymbolAndSignature(
+    func samMethodSymbolAndSignature(
         for interfaceSymbol: SymbolID,
         sema: SemaModule
-    ) -> (symbol: SymbolID, info: SemanticSymbol, signature: FunctionSignature)? {
+    ) -> SAMWrapperMethod? {
         guard let interfaceInfo = sema.symbols.symbol(interfaceSymbol),
               interfaceInfo.kind == .interface,
               interfaceInfo.flags.contains(.funInterface)

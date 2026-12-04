@@ -2081,6 +2081,14 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct FunctionValueSAMWrapperInput: Equatable {
+    let sourceCanBeNull: UInt8
+    let targetCanBeNull: UInt8
+    let hasInvoke: UInt8
+}
+struct FunctionValueSAMWrapperResult: Equatable {
+    let planCode: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2505,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct FunctionValueSAMWrapperScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b3688ec9dcbb8bf5") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FunctionValueSAMWrapperInput) -> FunctionValueSAMWrapperResult? {
+        let raw = entry(row.sourceCanBeNull, row.targetCanBeNull, row.hasInvoke)
+        guard raw != .max else { return nil }
+        return FunctionValueSAMWrapperResult(planCode: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2552,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let functionValueSAMWrapper: FunctionValueSAMWrapperScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2618,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let functionValueSAMWrapper = FunctionValueSAMWrapperScalar(resolve: resolve) else { return nil }
+        self.functionValueSAMWrapper = functionValueSAMWrapper
     }
 }
