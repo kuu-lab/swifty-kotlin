@@ -1243,6 +1243,50 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct AssignmentOverloadGateInput: Equatable {
+    let markedProperties: [UInt64]
+    let targetProperty: UInt64
+    let hasMarkedTypes: Bool
+}
+struct AssignmentOverloadGateResult: Equatable {
+    let needsGraph: Bool
+    let eligible: Bool
+}
+extension AssignmentOverloadGateInput: LeanScanRequest {
+    static let key: UInt64 = 7458280488235125096
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(markedProperties.count)]
+        words.append(contentsOf: self.markedProperties)
+        words.append(UInt64(self.targetProperty))
+        words.append(self.hasMarkedTypes ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AssignmentOverloadGateResult {
+        AssignmentOverloadGateResult(needsGraph: words[start + 0] == 1, eligible: words[start + 1] == 1)
+    }
+}
+struct AssignmentOverloadEligibilityInput: Equatable {
+    let graphWords: [UInt64]
+}
+struct AssignmentOverloadEligibilityResult: Equatable {
+    let valid: Bool
+    let eligible: Bool
+}
+extension AssignmentOverloadEligibilityInput: LeanScanRequest {
+    static let key: UInt64 = 9123213093094565133
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(graphWords.count)]
+        words.append(contentsOf: self.graphWords)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AssignmentOverloadEligibilityResult {
+        AssignmentOverloadEligibilityResult(valid: words[start + 0] == 1, eligible: words[start + 1] == 1)
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }
