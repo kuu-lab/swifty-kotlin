@@ -1,61 +1,44 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 
 @Suite("Sema.MangledTypeParameterIDsLeanMigration")
 struct MangledTypeParameterIDsLeanMigrationTests {
-    private func legacyCanonicalize(_ text: String) -> String {
-        let bytes = Array(text.utf8)
-        var canonicalIndices: [String: Int] = [:]
-        var output: [UInt8] = []
-        var index = 0
-        while index < bytes.count {
-            guard bytes[index] == 0x54, index + 1 < bytes.count else {
-                output.append(bytes[index])
-                index += 1
-                continue
-            }
-            var digitStart = index + 1
-            if bytes[digitStart] == 0x2D { digitStart += 1 }
-            guard digitStart < bytes.count, (0x30 ... 0x39).contains(bytes[digitStart]) else {
-                output.append(bytes[index])
-                index += 1
-                continue
-            }
-            var tokenEnd = digitStart + 1
-            while tokenEnd < bytes.count, (0x30 ... 0x39).contains(bytes[tokenEnd]) {
-                tokenEnd += 1
-            }
-            let rawID = String(decoding: bytes[(index + 1) ..< tokenEnd], as: UTF8.self)
-            let canonicalIndex = canonicalIndices[rawID] ?? {
-                let next = canonicalIndices.count
-                canonicalIndices[rawID] = next
-                return next
-            }()
-            output.append(0x54)
-            output.append(contentsOf: String(canonicalIndex).utf8)
-            index = tokenEnd
+    @Test
+    func canonicalizationPreservesRequiredSpellings() {
+        let examples = [
+            ("", ""),
+            ("T", "T"),
+            ("T-", "T-"),
+            ("T0", "T0"),
+            ("T1/T2/T1", "T0/T1/T0"),
+            ("T-2,T2,T-2", "T0,T1,T0"),
+            ("T01,T1,T01", "T0,T1,T0"),
+            ("T00000000000000000000001/T1", "T0/T1"),
+            ("name9T12xT12", "name9T0xT0"),
+            ("plain9name", "plain9name"),
+            ("TT7", "TT0"),
+            ("abcT7defT7ghi", "abcT0defT0ghi"),
+            ("T9,T-3,T01,T9", "T0,T1,T2,T0"),
+            ("T-0,T0,T-00", "T0,T1,T2"),
+            ("xT1yT2zT1", "xT0yT1zT0"),
+            ("αT7βT7", "αT0βT0"),
+            ("e\u{301}T-2éT-2型T９", "e\u{301}T0éT0型T９"),
+            ("RLkotlinx.coroutines.CancellableContinuation<T22804>;", "RLkotlinx.coroutines.CancellableContinuation<T0>;"),
+        ]
+        for (input, expected) in examples {
+            #expect(Array(canonicalizeMangledTypeParameterIDs(input).utf8) == Array(expected.utf8), "\(input)")
         }
-        return String(decoding: output, as: UTF8.self)
     }
 
     @Test
-    func canonicalizationMatchesLegacyForRequiredSpellings() throws {
-        let inputs = [
-            "", "T", "T-", "T0", "T1/T2/T1", "T-2,T2,T-2",
-            "T01,T1,T01", "T00000000000000000000001/T1",
-            "name9T12xT12", "plain9name", "TT7", "abcT7defT7ghi",
-            "T9,T-3,T01,T9", "T-0,T0,T-00", "xT1yT2zT1", "αT7βT7",
-            "RLkotlinx.coroutines.CancellableContinuation<T22804>;",
-        ]
-        for input in inputs {
-            let bytes = Array(input.utf8)
-            let leanBytes = try #require(LeanParser.canonicalizeMangledTypeParameterIDs(bytes))
-            let lean = String(decoding: leanBytes, as: UTF8.self)
-            #expect(lean == legacyCanonicalize(input))
-            #expect(canonicalizeMangledTypeParameterIDs(input) == legacyCanonicalize(input))
-        }
+    func longSignatureCanGrowBeyondScanSlack() {
+        let firstIDs = (10 ..< 22).map { "T\($0)," }.joined()
+        let canonicalFirstIDs = (0 ..< 12).map { "T\($0)," }.joined()
+        let signature = "L型;<" + firstIDs + String(repeating: "T9,", count: 2_048) + "T-1>"
+        let expected = "L型;<" + canonicalFirstIDs + String(repeating: "T12,", count: 2_048) + "T13>"
+
+        #expect(Array(canonicalizeMangledTypeParameterIDs(signature).utf8) == Array(expected.utf8))
     }
 
     @Test
