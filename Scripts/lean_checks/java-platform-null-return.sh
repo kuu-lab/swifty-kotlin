@@ -1,3 +1,3 @@
 #!/bin/sh
 set -eu
-run_lean_check '^CompilerCoreSemaTests\.JavaLinkedListPlatformReturnTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.JavaPlatformNullReturnAdjustmentTests/' "$@"

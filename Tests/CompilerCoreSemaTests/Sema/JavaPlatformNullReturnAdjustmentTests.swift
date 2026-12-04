@@ -1,8 +1,10 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
-extension JavaLinkedListPlatformReturnTests {
+@Suite
+struct JavaPlatformNullReturnAdjustmentTests {
     @Test(arguments: [Nullability.nonNull, .nullable, .platformType])
     func adjustsSupportedReturnKinds(nullability: Nullability) {
         let types = TypeSystem()
@@ -84,10 +86,17 @@ extension JavaLinkedListPlatformReturnTests {
 
     @Test
     func bundledPriorityQueueComparatorKeepsAnInProjectedPlatformArgument() throws {
-        let ctx = try semaContext(from: """
-        import java.util.PriorityQueue
-        fun use(q: PriorityQueue<String>) { q.comparator() }
-        """)
+        let path = "__bundled_priority_queue.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+        package java.util
+        interface ReturnComparator<T>
+        class PriorityQueue<E> {
+            fun comparator(): ReturnComparator<in E>? = null
+        }
+        """.utf8), origin: .bundledStdlib)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(sema.symbols.lookup(
             fqName: ["java", "util", "PriorityQueue", "comparator"].map(ctx.interner.intern)
