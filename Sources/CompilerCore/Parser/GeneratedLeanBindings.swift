@@ -180,36 +180,6 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
-struct CharacterLiteralRecoveryInput: Equatable {
-    let bytes: [UInt8]
-}
-struct CharacterLiteralRecoveryResult: Equatable {
-    let consumed: UInt64
-    let closed: UInt8
-}
-extension CharacterLiteralRecoveryInput: LeanScanRequest {
-    static let key: UInt64 = 14222732957695217171
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CharacterLiteralRecoveryResult {
-        CharacterLiteralRecoveryResult(consumed: words[start + 0], closed: UInt8(words[start + 1]))
-    }
-}
 struct BacktickedIdentifierInput: Equatable {
     let bytes: [UInt8]
 }

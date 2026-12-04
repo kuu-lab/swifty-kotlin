@@ -1,3 +1,5 @@
+import ParserProofs.LexerEscapes
+
 /-
 KUU-4828: Lean port of the regular-string body scan in `scanString` —
 the quote / newline / escape / template boundary structure over UTF-8
@@ -42,9 +44,6 @@ structure SBScanOutcome where
   terminated : Bool
 deriving Repr
 
-def sbIsSimpleEscape (b : Nat) : Bool :=
-  b == 0x6E || b == 0x74 || b == 0x72 || b == 0x22 || b == 0x27 || b == 0x5C || b == 0x24 || b == 0x62
-
 def sbIsIdStart (b : Nat) : Bool :=
   (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || b == 95 || b ≥ 128
 
@@ -77,7 +76,7 @@ def sbScan (skip : Nat) : List Nat → Nat → Nat → List (Nat × Nat × Nat) 
               let adv := if rest.length + 1 ≥ 6 then 6 else 2
               sbScan (adv - 1) rest (pos + 1) (pos + adv) (acc ++ [(3, pos, pos + adv)])
           else
-            if sbIsSimpleEscape (sbByte next) then
+            if (LexerEscapes.simpleEscape (sbByte next)).isSome then
               sbScan 1 rest (pos + 1) segStart (acc ++ [(2, pos, pos + 2)])
             else
               let adv := if rest.length + 1 ≥ 2 then 2 else 1
