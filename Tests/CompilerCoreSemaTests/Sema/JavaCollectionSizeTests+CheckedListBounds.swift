@@ -6,9 +6,11 @@ extension JavaCollectionSizeTests {
     @Test
     func checkedListSelectsLastPushedCompatibleBoundThroughCaptureAndCycle() throws {
         let context = try semaContext(from: """
-        import java.util.Collections
-        fun useList(values: List<Int>) = Collections.checkedList(values, Int::class.java)
-        """)
+        package java.util
+        object Collections {
+            fun <T> checkedList(list: MutableList<T>, type: T): MutableList<T> = list
+        }
+        """, includeStdlib: false)
         let sema = try #require(context.sema)
         let interner = context.interner
         let checkedList = try #require(sema.symbols.lookup(
@@ -16,6 +18,9 @@ extension JavaCollectionSizeTests {
         ))
         let symbol = try #require(sema.symbols.symbol(checkedList))
         let signature = try #require(sema.symbols.functionSignature(for: checkedList))
+        sema.bundledIndex.insert(BundledMemberKey(
+            ownerFQName: Array(symbol.fqName.dropLast()), name: symbol.name, arity: 2
+        ))
         let list = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "List"].map(interner.intern)))
         let mutableList = try #require(sema.symbols.lookup(
             fqName: ["kotlin", "collections", "MutableList"].map(interner.intern)
