@@ -161,18 +161,18 @@ def swift_scan_operation(name, inputs, outputs, key):
     if wordlist:
         field = inputs[0][0]
         encode = ["        var words: [UInt64] = []",
-                  f"        words.reserveCapacity({field}.count + {2 + len(fixed)})",
+                  f"        words.reserveCapacity(self.{field}.count + {2 + len(fixed)})",
                   "        words.append(Self.key)",
-                  f"        words.append(UInt64({field}.count))",
-                  f"        words.append(contentsOf: {field})"]
+                  f"        words.append(UInt64(self.{field}.count))",
+                  f"        words.append(contentsOf: self.{field})"]
     else:
-        encode = [f"        var words: [UInt64] = [Self.key, UInt64({inputs[0][0]}.count)]",
+        encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{inputs[0][0]}.count)]",
                   "        var index = 0",
-                  f"        while index < {inputs[0][0]}.count {{",
+                  f"        while index < self.{inputs[0][0]}.count {{",
                   "            var word: UInt64 = 0",
                   "            var shift: UInt64 = 0",
-                  f"            while index < {inputs[0][0]}.count, shift < 64 {{",
-                  f"                word |= UInt64({inputs[0][0]}[index]) << shift",
+                  f"            while index < self.{inputs[0][0]}.count, shift < 64 {{",
+                  f"                word |= UInt64(self.{inputs[0][0]}[index]) << shift",
                   "                index += 1",
                   "                shift += 8",
                   "            }",

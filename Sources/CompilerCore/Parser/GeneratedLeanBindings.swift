@@ -191,13 +191,13 @@ extension CharacterLiteralRecoveryInput: LeanScanRequest {
     static let key: UInt64 = 14222732957695217171
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -221,13 +221,13 @@ extension BacktickedIdentifierInput: LeanScanRequest {
     static let key: UInt64 = 16870875517430478101
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -252,13 +252,13 @@ extension LexerTriviaInput: LeanScanRequest {
     static let key: UInt64 = 15709737217319429540
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -321,10 +321,10 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -344,10 +344,10 @@ extension SuppressionRangeInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -386,10 +386,10 @@ extension ClosureWritesPreserveInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -409,10 +409,10 @@ extension FunctionSubtypeInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -432,10 +432,10 @@ extension MaxStackBoundInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -455,10 +455,10 @@ extension SpillSlotLayoutInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -478,10 +478,10 @@ extension LoopExitInitializationInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -501,10 +501,10 @@ extension ExceptionGuardInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -524,10 +524,10 @@ extension InlineThrowRouteInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -547,10 +547,10 @@ extension FlatStringArgumentInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -570,10 +570,10 @@ extension LabeledLambdaBindingInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -593,10 +593,10 @@ extension TypeAliasCyclesInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -616,10 +616,10 @@ extension KIRLabelVerificationInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -639,13 +639,13 @@ extension ProtoVarintInput: LeanScanRequest {
     static let key: UInt64 = 4512014057383992475
     static let outputWidth = 3
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -670,13 +670,13 @@ extension IntegerLiteralInput: LeanScanRequest {
     static let key: UInt64 = 17311552618003623356
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -713,13 +713,13 @@ extension LambdaBodyPlanStatementInput: LeanScanRequest {
     static let key: UInt64 = 7287165317301730202
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -768,10 +768,10 @@ extension LambdaBodyRangesInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -790,10 +790,10 @@ extension LambdaDestructuringCloseInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -812,10 +812,10 @@ extension LambdaDestructuringInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -834,10 +834,10 @@ extension LambdaParamSegmentInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -856,10 +856,10 @@ extension ControlFlowBlocksInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -878,10 +878,10 @@ extension KlibIrIndexInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -1222,10 +1222,10 @@ extension AdaptedReferenceRoutingInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1270,10 +1270,10 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1293,10 +1293,10 @@ extension GCRootClearanceScanInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1340,10 +1340,10 @@ extension InlineExpansionBudgetInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1363,10 +1363,10 @@ extension WasmControlFlowIntervalsScanInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1386,10 +1386,10 @@ extension PropertyAccessorSlotsScanInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(values.count + 2)
+        words.reserveCapacity(self.values.count + 2)
         words.append(Self.key)
-        words.append(UInt64(values.count))
-        words.append(contentsOf: values)
+        words.append(UInt64(self.values.count))
+        words.append(contentsOf: self.values)
         return words
     }
     static var fixedOutputWidth: Int { 1 }
@@ -1408,10 +1408,10 @@ extension StackMapFramesScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(pcs.count + 2)
+        words.reserveCapacity(self.pcs.count + 2)
         words.append(Self.key)
-        words.append(UInt64(pcs.count))
-        words.append(contentsOf: pcs)
+        words.append(UInt64(self.pcs.count))
+        words.append(contentsOf: self.pcs)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -1431,10 +1431,10 @@ extension DoWhileScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(tokens.count + 3)
+        words.reserveCapacity(self.tokens.count + 3)
         words.append(Self.key)
-        words.append(UInt64(tokens.count))
-        words.append(contentsOf: tokens)
+        words.append(UInt64(self.tokens.count))
+        words.append(contentsOf: self.tokens)
         words.append(UInt64(self.startIndex))
         return words
     }
@@ -1455,10 +1455,10 @@ extension EnumHeaderScanInput: LeanScanRequest {
     static let outputWidth = 2
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 2)
+        words.reserveCapacity(self.words.count + 2)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         return words
     }
     static var fixedOutputWidth: Int { 2 }
@@ -1480,10 +1480,10 @@ extension NamedTypeScanInput: LeanScanRequest {
     static let outputWidth = 4
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(pairs.count + 2)
+        words.reserveCapacity(self.pairs.count + 2)
         words.append(Self.key)
-        words.append(UInt64(pairs.count))
-        words.append(contentsOf: pairs)
+        words.append(UInt64(self.pairs.count))
+        words.append(contentsOf: self.pairs)
         return words
     }
     static var fixedOutputWidth: Int { 4 }
@@ -1503,10 +1503,10 @@ extension InlineAccessorScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(tokens.count + 3)
+        words.reserveCapacity(self.tokens.count + 3)
         words.append(Self.key)
-        words.append(UInt64(tokens.count))
-        words.append(contentsOf: tokens)
+        words.append(UInt64(self.tokens.count))
+        words.append(contentsOf: self.tokens)
         words.append(UInt64(self.sibling))
         return words
     }
@@ -1528,10 +1528,10 @@ extension ObjectAccessorScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(tokens.count + 4)
+        words.reserveCapacity(self.tokens.count + 4)
         words.append(Self.key)
-        words.append(UInt64(tokens.count))
-        words.append(contentsOf: tokens)
+        words.append(UInt64(self.tokens.count))
+        words.append(contentsOf: self.tokens)
         words.append(UInt64(self.startIndex))
         words.append(UInt64(self.allowIncomplete))
         return words
@@ -1553,10 +1553,10 @@ extension InlineBodyScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(words.count + 3)
+        words.reserveCapacity(self.words.count + 3)
         words.append(Self.key)
-        words.append(UInt64(words.count))
-        words.append(contentsOf: words)
+        words.append(UInt64(self.words.count))
+        words.append(contentsOf: self.words)
         words.append(UInt64(self.flags))
         return words
     }
@@ -1576,10 +1576,10 @@ extension ContextParamsScanInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(tokens.count + 2)
+        words.reserveCapacity(self.tokens.count + 2)
         words.append(Self.key)
-        words.append(UInt64(tokens.count))
-        words.append(contentsOf: tokens)
+        words.append(UInt64(self.tokens.count))
+        words.append(contentsOf: self.tokens)
         return words
     }
     static var fixedOutputWidth: Int { 0 }
@@ -1597,13 +1597,13 @@ extension MangledTypeParameterIDsInput: LeanScanRequest {
     static let key: UInt64 = 1298536050020693771
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1627,13 +1627,13 @@ extension JvmOverloadsPlanInput: LeanScanRequest {
     static let key: UInt64 = 10089655275913813761
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1657,13 +1657,13 @@ extension MetroQualifierKeyInput: LeanScanRequest {
     static let key: UInt64 = 181598225460661376
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1689,13 +1689,13 @@ extension ErasedBridgeChecksInput: LeanScanRequest {
     static let key: UInt64 = 11133429230300298603
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1724,13 +1724,13 @@ extension IntroducedAtPlansInput: LeanScanRequest {
     static let key: UInt64 = 17369894736282960507
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1759,13 +1759,13 @@ extension ComparableCharComponentsInput: LeanScanRequest {
     static let key: UInt64 = 5725094308085006713
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1793,13 +1793,13 @@ extension InterpreterGraphInput: LeanScanRequest {
     static let key: UInt64 = 780433323971533884
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1826,13 +1826,13 @@ extension EntryPointSelectionInput: LeanScanRequest {
     static let key: UInt64 = 16717103165025579330
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1858,13 +1858,13 @@ extension IntroducedAtVersionInput: LeanScanRequest {
     static let key: UInt64 = 13349461975393858628
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1888,13 +1888,13 @@ extension LombokPropertySelectionInput: LeanScanRequest {
     static let key: UInt64 = 10552698999520536290
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1919,13 +1919,13 @@ extension FingerprintIDNormalizationInput: LeanScanRequest {
     static let key: UInt64 = 9165971876522533824
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1951,13 +1951,13 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
     static let key: UInt64 = 1166553164766236722
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -1982,13 +1982,13 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
     static let key: UInt64 = 644319983633374454
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
@@ -2016,10 +2016,10 @@ extension ContinuationBoundaryInput: LeanScanRequest {
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
         var words: [UInt64] = []
-        words.reserveCapacity(previous.count + 5)
+        words.reserveCapacity(self.previous.count + 5)
         words.append(Self.key)
-        words.append(UInt64(previous.count))
-        words.append(contentsOf: previous)
+        words.append(UInt64(self.previous.count))
+        words.append(contentsOf: self.previous)
         words.append(UInt64(self.nextFirst))
         words.append(UInt64(self.nextSecond))
         words.append(UInt64(self.oracle))
@@ -2040,13 +2040,13 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
     static let key: UInt64 = 16989377432427935423
     static let outputWidth = 1
     func encodeInvocationWords() -> [UInt64] {
-        var words: [UInt64] = [Self.key, UInt64(bytes.count)]
+        var words: [UInt64] = [Self.key, UInt64(self.bytes.count)]
         var index = 0
-        while index < bytes.count {
+        while index < self.bytes.count {
             var word: UInt64 = 0
             var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
+            while index < self.bytes.count, shift < 64 {
+                word |= UInt64(self.bytes[index]) << shift
                 index += 1
                 shift += 8
             }
