@@ -326,24 +326,35 @@ final class WasmModuleContext {
         argumentCount: Int,
         argumentTypes: [TypeID?]
     ) -> CalleeResolution? {
-        guard name.hasPrefix("kk_fn_"),
-              symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true,
-              let inner = Self.demangleKkFnName(name),
-              !inner.hasPrefix("__")
-        else { return nil }
-        if let index = helperIndexByName["\(name)/\(argumentCount)"] {
-            return .emittedHelper(index)
-        }
-        if let helper = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount) {
-            return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
-        }
-        if let helper = stdlibShimName(for: name, argumentTypes: argumentTypes)
-            ?? stdlibShimName(for: inner, argumentTypes: argumentTypes)
-        {
-            return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
-        }
-        if let thunk = memberThunkInfo(for: symbol) {
-            return .emittedHelper(emittedHelperIndex(for: thunk.helper, argumentCount: thunk.arity))
+        let inner = Self.demangleKkFnName(name)
+        let probes = LeanWasmMaterializedShim.probes(
+            hasLinkPrefix: name.hasPrefix("kk_fn_"),
+            isImportedLibrary: symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true,
+            innerName: inner
+        )
+        for probe in probes {
+            let helper: (name: String, arity: Int)?
+            switch probe {
+            case .existingHelper:
+                if let index = helperIndexByName["\(name)/\(argumentCount)"] {
+                    return .emittedHelper(index)
+                }
+                continue
+            case .stdlibIntrinsic:
+                helper = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount)
+                    .map { ($0, argumentCount) }
+            case .linkNameShim:
+                helper = stdlibShimName(for: name, argumentTypes: argumentTypes)
+                    .map { ($0, argumentCount) }
+            case .innerNameShim:
+                helper = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
+                    .map { ($0, argumentCount) }
+            case .memberThunk:
+                helper = memberThunkInfo(for: symbol)
+            }
+            if let helper {
+                return .emittedHelper(emittedHelperIndex(for: helper.name, argumentCount: helper.arity))
+            }
         }
         return nil
     }
