@@ -63,6 +63,7 @@ import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
+import ParserProofs.Runtime.OuterChainResolution
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.IntroducedAtVersion
@@ -1021,6 +1022,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let result := ParserProofs.Runtime.OptInFirstDiagnostics.run {
       bytes := byteArray
       requirementCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 13463391053252712009 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.OuterChainResolution.run {
+      words := byteArray
+      allowSubtype := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
     }
     let outCount := result.words.size
     for j in [0:outCount] do
