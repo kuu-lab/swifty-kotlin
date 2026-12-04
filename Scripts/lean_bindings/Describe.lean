@@ -91,6 +91,7 @@ import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
@@ -218,6 +219,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
+#describe word ParserProofs.Runtime.InterpreterGraph.run
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
