@@ -651,6 +651,13 @@ extension IntegerLiteralInput: LeanScanRequest {
         IntegerLiteralResult(outcome: UInt8(words[start + 0]), bits: words[start + 1])
     }
 }
+struct ImplicitIntegerCoercionInput: Equatable {
+    let target: UInt8
+    let valueBits: UInt64
+}
+struct ImplicitIntegerCoercionResult: Equatable {
+    let literal: UInt8
+}
 struct ReifiedPatchPlanInput: Equatable {
     let operation: UInt8
     let placeholderOpcode: UInt8
@@ -2328,6 +2335,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct ImplicitIntegerCoercionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2c6453ed169782c7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ImplicitIntegerCoercionInput) -> ImplicitIntegerCoercionResult? {
+        let raw = entry(row.target, row.valueBits)
+        guard raw != .max else { return nil }
+        return ImplicitIntegerCoercionResult(literal: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2518,6 +2538,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let implicitIntegerCoercion: ImplicitIntegerCoercionScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2570,6 +2591,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let implicitIntegerCoercion = ImplicitIntegerCoercionScalar(resolve: resolve) else { return nil }
+        self.implicitIntegerCoercion = implicitIntegerCoercion
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
