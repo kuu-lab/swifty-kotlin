@@ -7,7 +7,8 @@ extension KlibContainerTests {
     func prefersDefaultWithManifest(packed: Bool) throws {
         let entries = (0 ..< 9).map { "candidate\($0)/manifest" } + ["default/manifest"]
         try withSelectionContainer(entries: entries, packed: packed) { path in
-            #expect(try KlibContainer(path: path).component == "default")
+            let container = try KlibContainer(path: path)
+            #expect(container.component == "default")
         }
     }
 
@@ -15,7 +16,8 @@ extension KlibContainerTests {
     func choosesLeastManifestBearingNameInSwiftStringOrder(packed: Bool) throws {
         let entries = ["e\u{301}/manifest", "z/manifest", "aaa/payload", "default/manifest/"]
         try withSelectionContainer(entries: entries, packed: packed) { path in
-            #expect(try KlibContainer(path: path).component == "z")
+            let container = try KlibContainer(path: path)
+            #expect(container.component == "z")
         }
     }
 
@@ -35,7 +37,8 @@ extension KlibContainerTests {
         try withSelectionContainer(entries: entries, packed: true) { path in
             let container = try KlibContainer(path: path)
             #expect(Array(container.component.utf8) == Array(first.utf8))
-            #expect(try container.manifest().uniqueName == "selected")
+            let manifest = try container.manifest()
+            #expect(manifest.uniqueName == "selected")
         }
     }
 
