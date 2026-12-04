@@ -111,11 +111,6 @@ func alignedMethodParameterTypes(
     }
 }
 
-private func nominalSymbolForMethodIdentity(_ symbol: SymbolID, types: TypeSystem) -> SymbolID {
-    guard let symbolTable = types.symbolTable else { return symbol }
-    return types.actualTypeAliasTargetNominalSymbol(for: symbol, symbols: symbolTable) ?? symbol
-}
-
 func methodIdentityParameterTypesMatch(
     candidateParameterTypes: [TypeID],
     interfaceParameterTypes: [TypeID],
@@ -143,91 +138,11 @@ private func mappedJavaCollectionParameter(_ inherited: TypeID, matching candida
     return types.make(.classType(ClassType(classSymbol: child.classSymbol, args: parent.args, nullability: parent.nullability)))
 }
 
-private func methodIdentityNullabilityMatches(_ lhs: Nullability, _ rhs: Nullability) -> Bool {
-    lhs == rhs || lhs == .platformType || rhs == .platformType
-}
-
 private func methodIdentityTypesMatch(
     _ candidate: TypeID, _ interface: TypeID, types: TypeSystem, allowTypeParameterWildcards: Bool
 ) -> Bool {
     if candidate == interface { return true }
-    if allowTypeParameterWildcards {
-        // Only the interface side is a wildcard. A rigid candidate type
-        // parameter (a class binder, or an enclosing function's type
-        // parameter captured by an object literal) can only override a
-        // signature that specializes to that same variable — never a
-        // concrete type. JVM agrees: `foo(t: T)` erases to `foo(Object)`,
-        // which does not override e.g. `foo(Int)` from another interface
-        // (KUU-3793: `object : A<T>, B` must not steal `B.foo(Int)`'s slot).
-        if case .typeParam = types.kind(of: interface) { return true }
-    }
-    switch (types.kind(of: candidate), types.kind(of: interface)) {
-    case let (.primitive(lhsPrim, lhsNull), .primitive(rhsPrim, rhsNull)):
-        return lhsPrim == rhsPrim && methodIdentityNullabilityMatches(lhsNull, rhsNull)
-    case let (.any(lhsNull), .any(rhsNull)),
-         let (.nothing(lhsNull), .nothing(rhsNull)),
-         let (.stringStruct(lhsNull), .stringStruct(rhsNull)):
-        return methodIdentityNullabilityMatches(lhsNull, rhsNull)
-    case (.unit, .platformUnit), (.platformUnit, .unit),
-         (.nullableUnit, .platformUnit), (.platformUnit, .nullableUnit):
-        return true
-    case let (.typeParam(lhs), .typeParam(rhs)):
-        return lhs.symbol == rhs.symbol
-            && lhs.capture == rhs.capture
-            && methodIdentityNullabilityMatches(lhs.nullability, rhs.nullability)
-    case let (.functionType(lhs), .functionType(rhs)):
-        guard lhs.isSuspend == rhs.isSuspend,
-              methodIdentityNullabilityMatches(lhs.nullability, rhs.nullability),
-              (lhs.receiver == nil) == (rhs.receiver == nil)
-        else { return false }
-        return methodIdentityParameterTypesMatch(
-            candidateParameterTypes: lhs.contextReceivers,
-            interfaceParameterTypes: rhs.contextReceivers, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
-        ) && methodIdentityParameterTypesMatch(
-            candidateParameterTypes: lhs.receiver.map { [$0] } ?? [],
-            interfaceParameterTypes: rhs.receiver.map { [$0] } ?? [], types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
-        ) && methodIdentityParameterTypesMatch(
-            candidateParameterTypes: lhs.params, interfaceParameterTypes: rhs.params, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
-        ) && methodIdentityTypesMatch(lhs.returnType, rhs.returnType, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards)
-            && methodIdentityParameterTypesMatch(
-                candidateParameterTypes: lhs.throws, interfaceParameterTypes: rhs.throws, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
-            )
-    case let (.classType(lhs), .classType(rhs)):
-        // A supertype written through a typealias (`Sub : Base<Node>`) keeps
-        // the alias symbol in lifted supertype args while the member
-        // signature resolves the same alias to its target — normalize both
-        // sides so the override check compares the real nominals.
-        guard nominalSymbolForMethodIdentity(lhs.classSymbol, types: types)
-                == nominalSymbolForMethodIdentity(rhs.classSymbol, types: types),
-              methodIdentityNullabilityMatches(lhs.nullability, rhs.nullability),
-              lhs.args.count == rhs.args.count
-        else { return false }
-        let variances = types.normalizedNominalVariances(
-            for: lhs.classSymbol,
-            arity: lhs.args.count
-        )
-        return lhs.args.indices.allSatisfy { index in
-            let candidateArg = types.composedProjection(
-                declarationVariance: variances[index], useSite: lhs.args[index]
-            )
-            let interfaceArg = types.composedProjection(
-                declarationVariance: variances[index], useSite: rhs.args[index]
-            )
-            switch (candidateArg, interfaceArg) {
-            case let (.invariant(candidate), .invariant(interface)),
-                 let (.out(candidate), .out(interface)),
-                 let (.in(candidate), .in(interface)):
-                return methodIdentityTypesMatch(candidate, interface, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards)
-            case (.star, .star):
-                return true
-            default:
-                return false
-            }
-        }
-    case let (.kClassType(lhs), .kClassType(rhs)):
-        return methodIdentityNullabilityMatches(lhs.nullability, rhs.nullability)
-            && methodIdentityTypesMatch(lhs.argument, rhs.argument, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards)
-    default:
-        return false
-    }
+    return LeanMethodIdentity.matches(
+        candidate, interface, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
+    )
 }
