@@ -2046,6 +2046,70 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct TestRunnerMethodValidationInput: Equatable {
+    let hasParameters: Bool
+    let hasExtensionReceiver: Bool
+    let hasContextReceivers: Bool
+    let isGeneric: Bool
+    let isSuspend: Bool
+    let returnsUnit: Bool
+}
+struct TestRunnerMethodValidationResult: Equatable {
+    let reject: Bool
+}
+extension TestRunnerMethodValidationInput: LeanWordRequest {
+    static let key: UInt64 = 10475906954947377325
+    static let inputWidth = 6
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasParameters ? 1 : 0
+        words[start + 1] = self.hasExtensionReceiver ? 1 : 0
+        words[start + 2] = self.hasContextReceivers ? 1 : 0
+        words[start + 3] = self.isGeneric ? 1 : 0
+        words[start + 4] = self.isSuspend ? 1 : 0
+        words[start + 5] = self.returnsUnit ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> TestRunnerMethodValidationResult {
+        TestRunnerMethodValidationResult(reject: words[start + 0] == 1)
+    }
+}
+struct TestRunnerSuiteValidationInput: Equatable {
+    let facts: [UInt8]
+    let ownerCount: UInt64
+    let isObject: Bool
+    let isGeneric: Bool
+    let isInner: Bool
+}
+struct TestRunnerSuiteValidationResult: Equatable {
+    let diagnostics: [UInt64]
+}
+extension TestRunnerSuiteValidationInput: LeanScanRequest {
+    static let key: UInt64 = 9842957297932603560
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(facts.count)]
+        var index = 0
+        while index < facts.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < facts.count, shift < 64 {
+                word |= UInt64(facts[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.ownerCount))
+        words.append(self.isObject ? 1 : 0)
+        words.append(self.isGeneric ? 1 : 0)
+        words.append(self.isInner ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TestRunnerSuiteValidationResult {
+        TestRunnerSuiteValidationResult(diagnostics: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

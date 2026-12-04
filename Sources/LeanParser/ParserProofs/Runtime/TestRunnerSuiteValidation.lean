@@ -1,0 +1,73 @@
+namespace ParserProofs.Runtime.TestRunnerSuiteValidation
+
+structure Input where
+  facts : ByteArray
+  ownerCount : UInt64
+  isObject : Bool
+  isGeneric : Bool
+  isInner : Bool
+
+structure Result where
+  diagnostics : Array UInt64
+
+inductive Diagnostic where
+  | inaccessibleOrUnsupported
+  | noCallableConstructor
+
+def Diagnostic.code : Diagnostic → UInt64
+  | .inaccessibleOrUnsupported => 1
+  | .noCallableConstructor => 2
+
+/- Constructor parameters carry default and vararg in bits 0 and 1.
+   A constructor ends with bit 2 set, plus accessibility and signature presence in bits 0 and 1. -/
+def hasUsableConstructor : List UInt8 → Bool → Bool
+  | [], _ => false
+  | flags :: rest, omittable =>
+    if flags < 4 then
+      hasUsableConstructor rest (omittable && (flags != 0))
+    else
+      (flags == 7 && omittable) || hasUsableConstructor rest true
+
+theorem scanParameters (parameters rest : List UInt8) (omittable : Bool)
+    (parameterFlags : ∀ flag ∈ parameters, flag < 4) :
+    hasUsableConstructor (parameters ++ rest) omittable =
+      hasUsableConstructor rest (omittable && parameters.all (· != 0)) := by
+  induction parameters generalizing omittable with
+  | nil => simp
+  | cons flags more ih =>
+    have isParameter := parameterFlags flags (by simp)
+    have remaining : ∀ flag ∈ more, flag < 4 := by
+      intro flag member
+      exact parameterFlags flag (by simp [member])
+    simp [hasUsableConstructor, isParameter, ih _ remaining, Bool.and_assoc]
+
+theorem scanConstructor (parameters rest : List UInt8) (footer : UInt8)
+    (parameterFlags : ∀ flag ∈ parameters, flag < 4) (isFooter : ¬ footer < 4) :
+    hasUsableConstructor (parameters ++ footer :: rest) true =
+      (((footer == 7) && parameters.all (· != 0)) || hasUsableConstructor rest true) := by
+  rw [scanParameters parameters (footer :: rest) true parameterFlags]
+  simp [hasUsableConstructor, isFooter]
+
+def diagnostics (ownersAccessible isObject isGeneric isInner hasConstructor : Bool) : List Diagnostic :=
+  (if !ownersAccessible || isGeneric || isInner then [.inaccessibleOrUnsupported] else []) ++
+    (if !isObject && !hasConstructor then [.noCallableConstructor] else [])
+
+def run (input : Input) : Result :=
+  let facts := input.facts.toList
+  let owners := facts.take input.ownerCount.toNat
+  let constructors := facts.drop input.ownerCount.toNat
+  ⟨(diagnostics (owners.all (· == 1)) input.isObject input.isGeneric input.isInner
+    (input.isObject || hasUsableConstructor constructors true)).toArray.map Diagnostic.code⟩
+
+theorem objectDiagnostics (accessible generic inner hasConstructor : Bool) :
+    diagnostics accessible true generic inner hasConstructor =
+      if !accessible || generic || inner then [.inaccessibleOrUnsupported] else [] := by
+  simp [diagnostics]
+
+theorem invalidClassDiagnosticsInOrder (accessible generic inner : Bool)
+    (unsupported : (!accessible || generic || inner) = true) :
+    diagnostics accessible false generic inner false =
+      [.inaccessibleOrUnsupported, .noCallableConstructor] := by
+  simp [diagnostics, unsupported]
+
+end ParserProofs.Runtime.TestRunnerSuiteValidation
