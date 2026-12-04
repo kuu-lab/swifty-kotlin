@@ -5,6 +5,30 @@ struct CaptureVarianceInput: Equatable {
 struct CaptureVarianceResult: Equatable {
     let tag: UInt8
 }
+struct ConstMemberFoldInput: Equatable {
+    let operation: UInt8
+    let receiver: UInt8
+    let arity: UInt8
+    let argument: UInt8
+    let exactArgument: UInt8
+    let spread: UInt8
+    let calleePath: UInt8
+    let sourceBacked: UInt8
+    let synthetic: UInt8
+    let syntheticStub: UInt8
+    let function: UInt8
+    let comparableOwner: UInt8
+    let extensionReceiver: UInt8
+    let declaredReceiver: UInt8
+    let parameters: UInt8
+    let resultType: UInt8
+    let propertyPath: UInt8
+    let sourceBackedProperty: UInt8
+    let propertyReceiver: UInt8
+}
+struct ConstMemberFoldResult: Equatable {
+    let allowed: UInt8
+}
 struct GlbDecisionInput: Equatable {
     let isEmpty: UInt8
     let allEqual: UInt8
@@ -2059,6 +2083,19 @@ struct CaptureVarianceScalar: Sendable {
         return CaptureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ConstMemberFoldScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2182ecdbf5e73970") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ConstMemberFoldInput) -> ConstMemberFoldResult? {
+        let raw = entry(row.operation, row.receiver, row.arity, row.argument, row.exactArgument, row.spread, row.calleePath, row.sourceBacked, row.synthetic, row.syntheticStub, row.function, row.comparableOwner, row.extensionReceiver, row.declaredReceiver, row.parameters, row.resultType, row.propertyPath, row.sourceBackedProperty, row.propertyReceiver)
+        guard raw != .max else { return nil }
+        return ConstMemberFoldResult(allowed: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct GlbDecisionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2452,6 +2489,7 @@ struct AccessorVisibilityScalar: Sendable {
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
+    let constMemberFold: ConstMemberFoldScalar
     let glbDecision: GlbDecisionScalar
     let lubNullability: LubNullabilityScalar
     let nullabilitySubtype: NullabilitySubtypeScalar
@@ -2485,6 +2523,8 @@ struct LeanScalarBindings: Sendable {
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
+        guard let constMemberFold = ConstMemberFoldScalar(resolve: resolve) else { return nil }
+        self.constMemberFold = constMemberFold
         guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
         self.glbDecision = glbDecision
         guard let lubNullability = LubNullabilityScalar(resolve: resolve) else { return nil }
