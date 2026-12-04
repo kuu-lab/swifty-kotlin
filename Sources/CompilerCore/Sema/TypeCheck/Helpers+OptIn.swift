@@ -111,6 +111,75 @@ extension TypeCheckHelpers {
         diagnostics: DiagnosticEngine
     ) {
         guard !requirements.isEmpty else { return }
+        if let plan = optInFirstDiagnosticPlanWithLean(requirements, ctx: ctx) {
+            for event in plan {
+                let requirement = requirements[event.index]
+                let messageSuffix = requirement.message.isEmpty ? "" : " \(requirement.message)"
+                let diagnosticMessage = "'\(requirement.markerName)' requires opt-in. " +
+                    "Annotate the usage with '@\(requirement.markerName)' or '@OptIn(\(requirement.markerName)::class)'.\(messageSuffix)"
+                if event.level == 0 {
+                    diagnostics.warning("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
+                } else {
+                    diagnostics.error("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
+                }
+            }
+            return
+        }
+        emitOptInRequirementsLegacy(requirements, ctx: ctx, range: range, diagnostics: diagnostics)
+    }
+
+    private func optInFirstDiagnosticPlanWithLean(
+        _ requirements: [OptInRequirement],
+        ctx: TypeInferenceContext
+    ) -> [(index: Int, level: Int)]? {
+        guard requirements.count < 4096 else { return nil }
+        let optedInMarkers = activeOptInMarkers(in: ctx)
+        var markerKeys: [SymbolID: Int] = [:]
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(requirements.count * 4)
+        for requirement in requirements {
+            let key: Int
+            if let existing = markerKeys[requirement.markerSymbol] {
+                key = existing
+            } else {
+                guard markerKeys.count < 65536 else { return nil }
+                key = markerKeys.count
+                markerKeys[requirement.markerSymbol] = key
+            }
+            bytes.append(UInt8(key & 0xff))
+            bytes.append(UInt8((key >> 8) & 0xff))
+            bytes.append(optedInMarkers.contains(requirement.markerSymbol) ? 1 : 0)
+            switch requirement.level {
+            case .warning: bytes.append(0)
+            case .error: bytes.append(1)
+            }
+        }
+        guard let plan = LeanParser.optInFirstDiagnostics(
+            bytes: bytes,
+            requirementCount: requirements.count
+        ) else { return nil }
+        var seenMarkers: Set<Int> = []
+        var lastIndex = -1
+        for event in plan {
+            guard event.index >= 0, event.index < requirements.count, event.index > lastIndex else { return nil }
+            let requirement = requirements[event.index]
+            let key = markerKeys[requirement.markerSymbol] ?? -1
+            let expectedLevel = requirement.level == .warning ? 0 : 1
+            guard event.level == expectedLevel,
+                  !optedInMarkers.contains(requirement.markerSymbol),
+                  seenMarkers.insert(key).inserted else { return nil }
+            lastIndex = event.index
+        }
+        return plan
+    }
+
+    func emitOptInRequirementsLegacy(
+        _ requirements: [OptInRequirement],
+        ctx: TypeInferenceContext,
+        range: SourceRange?,
+        diagnostics: DiagnosticEngine
+    ) {
+        guard !requirements.isEmpty else { return }
         var reportedMarkers: Set<SymbolID> = []
         let optedInMarkers = activeOptInMarkers(in: ctx)
         for requirement in requirements {
