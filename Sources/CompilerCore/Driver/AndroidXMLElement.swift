@@ -202,12 +202,9 @@ package final class AndroidXMLElement {
 
         private mutating func entity() throws -> String {
             let start = index
-            let decision = scalarValues.withUnsafeBufferPointer { buffer in
+            let decision = requireLeanResult(scalarValues.withUnsafeBufferPointer { buffer in
                 LeanParser.decodeXMLEntity(buffer, start: start)
-            }
-            guard let decision else {
-                return try legacyEntity()
-            }
+            })
             switch decision {
             case let .success(scalarValue, next):
                 index = next
@@ -228,30 +225,6 @@ package final class AndroidXMLElement {
                 throw fail("unknown entity &\(body);")
             case .notEntity:
                 throw fail("expected '&'")
-            }
-        }
-
-        /// Kept as the compatibility fallback when the bundled Lean runtime is
-        /// unavailable. The normal path is `LeanParser.decodeXMLEntity` above.
-        private mutating func legacyEntity() throws -> String {
-            try expect("&")
-            var body = ""
-            while index < scalars.count, scalars[index] != ";", body.count < 12 {
-                body.unicodeScalars.append(scalars[index])
-                index += 1
-            }
-            try expect(";")
-            switch body {
-            case "amp": return "&"
-            case "lt": return "<"
-            case "gt": return ">"
-            case "quot": return "\""
-            case "apos": return "'"
-            default:
-                let value = body.hasPrefix("#x") ? UInt32(body.dropFirst(2), radix: 16)
-                    : body.hasPrefix("#") ? UInt32(body.dropFirst()) : nil
-                guard let value, let scalar = Unicode.Scalar(value) else { throw fail("unknown entity &\(body);") }
-                return String(Character(scalar))
             }
         }
 
