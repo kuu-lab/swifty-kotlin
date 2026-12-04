@@ -813,6 +813,26 @@ extension ControlFlowBlocksInput: LeanScanRequest {
         ControlFlowBlocksResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct TailrecJoinPruningInput: Equatable {
+    let words: [UInt64]
+}
+struct TailrecJoinPruningResult: Equatable {
+    let valid: UInt8
+    let indices: [UInt64]
+}
+extension TailrecJoinPruningInput: LeanScanRequest {
+    static let key: UInt64 = 17648395365813598553
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TailrecJoinPruningResult {
+        TailrecJoinPruningResult(valid: UInt8(words[start + 0]), indices: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct KlibIrIndexInput: Equatable {
     let words: [UInt64]
 }
