@@ -92,11 +92,15 @@ import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.LinkerArgumentTokenize
 
 open Lean Meta Elab Command
 
@@ -218,8 +222,16 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
+#describe word ParserProofs.Runtime.InterpreterGraph.run
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
+#describe word ParserProofs.Runtime.LombokPropertySelection.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
+#describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+<<<<<<< HEAD
 #describe word ParserProofs.Runtime.LombokConfig.run
+||||||| 72154b4b0d
+=======
+#describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+>>>>>>> origin/master

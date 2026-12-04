@@ -12,11 +12,6 @@ public enum LeanLocalSlotPlanner {
             if raw == UInt64.max { return .rejected }
             return .allocated(Int(raw))
         }
-        return fallback(nextSlot: nextSlot, width: width)
-    }
-
-    private static func fallback(nextSlot: Int, width: Int) -> Decision {
-        guard width > 0, nextSlot + width <= 65_535 else { return .rejected }
-        return .allocated(nextSlot + width)
+        preconditionFailure("LeanLocalSlotPlanner did not return a valid result")
     }
 }

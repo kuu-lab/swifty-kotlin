@@ -1167,6 +1167,95 @@ struct LombokPlugin: CompilerPlugin {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [SymbolID] {
+        if let selected = filterPropertiesForGeneratedMethodWithLean(
+            properties,
+            includeAnnotationFQ: includeAnnotationFQ,
+            excludeAnnotationFQ: excludeAnnotationFQ,
+            onlyExplicitlyIncluded: onlyExplicitlyIncluded,
+            excludedNames: excludedNames,
+            ofNames: ofNames,
+            symbols: symbols,
+            interner: interner
+        ) {
+            return selected
+        }
+        return filterPropertiesForGeneratedMethodLegacy(
+            properties,
+            includeAnnotationFQ: includeAnnotationFQ,
+            excludeAnnotationFQ: excludeAnnotationFQ,
+            onlyExplicitlyIncluded: onlyExplicitlyIncluded,
+            excludedNames: excludedNames,
+            ofNames: ofNames,
+            symbols: symbols,
+            interner: interner
+        )
+    }
+
+    private static func filterPropertiesForGeneratedMethodWithLean(
+        _ properties: [SymbolID],
+        includeAnnotationFQ: String,
+        excludeAnnotationFQ: String,
+        onlyExplicitlyIncluded: Bool,
+        excludedNames: [String],
+        ofNames: [String],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> [SymbolID]? {
+        var input: [UInt8] = []
+        appendLombokSelectionU64(&input, UInt64(properties.count))
+        for propID in properties {
+            let propSym = symbols.symbol(propID)
+            let name = propSym.map { interner.resolve($0.name) } ?? ""
+            appendLombokSelectionFrame(&input, [UInt8](name.utf8))
+            let annotations = symbols.annotations(for: propID)
+            input.append(findAnnotation(annotations, fqName: includeAnnotationFQ) != nil ? 1 : 0)
+            input.append(findAnnotation(annotations, fqName: excludeAnnotationFQ) != nil ? 1 : 0)
+            input.append(propSym == nil ? 0 : 1)
+        }
+        appendLombokSelectionStringList(&input, ofNames)
+        appendLombokSelectionStringList(&input, excludedNames)
+        input.append(onlyExplicitlyIncluded ? 1 : 0)
+
+        guard let indexes = LeanParser.lombokPropertySelection(bytes: input) else { return nil }
+        var selected: [SymbolID] = []
+        selected.reserveCapacity(indexes.count)
+        var previous = -1
+        for index in indexes {
+            guard index > previous, index >= 0, index < properties.count else { return nil }
+            selected.append(properties[index])
+            previous = index
+        }
+        return selected
+    }
+
+    private static func appendLombokSelectionStringList(_ bytes: inout [UInt8], _ values: [String]) {
+        appendLombokSelectionU64(&bytes, UInt64(values.count))
+        for value in values {
+            appendLombokSelectionFrame(&bytes, [UInt8](value.utf8))
+        }
+    }
+
+    private static func appendLombokSelectionFrame(_ bytes: inout [UInt8], _ payload: [UInt8]) {
+        appendLombokSelectionU64(&bytes, UInt64(payload.count))
+        bytes.append(contentsOf: payload)
+    }
+
+    private static func appendLombokSelectionU64(_ bytes: inout [UInt8], _ value: UInt64) {
+        for shift in stride(from: 0, through: 56, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
+        }
+    }
+
+    private static func filterPropertiesForGeneratedMethodLegacy(
+        _ properties: [SymbolID],
+        includeAnnotationFQ: String,
+        excludeAnnotationFQ: String,
+        onlyExplicitlyIncluded: Bool,
+        excludedNames: [String],
+        ofNames: [String],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> [SymbolID] {
         let excludedSet = Set(excludedNames)
         let ofSet = Set(ofNames)
         return properties.filter { propID in
