@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.ArrayConstructorCallPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,33 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 12224163043651163667 =>
+    if (size.toNat - 1) % 14 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 14
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ArrayConstructorCallPlan.run {
+        arity := (readWord ctx (1 + i * 14 + 0).toUInt64).toNat
+        isBuiltin := ((readWord ctx (1 + i * 14 + 1).toUInt64) == 1)
+        hasSpecialCallKind := ((readWord ctx (1 + i * 14 + 2).toUInt64) == 1)
+        isFunction := ((readWord ctx (1 + i * 14 + 3).toUInt64) == 1)
+        isSourceBacked := ((readWord ctx (1 + i * 14 + 4).toUInt64) == 1)
+        isTopLevelKotlin := ((readWord ctx (1 + i * 14 + 5).toUInt64) == 1)
+        hasReceiver := ((readWord ctx (1 + i * 14 + 6).toUInt64) == 1)
+        parameterCount := (readWord ctx (1 + i * 14 + 7).toUInt64).toNat
+        hasArrayName := ((readWord ctx (1 + i * 14 + 8).toUInt64) == 1)
+        returnsArray := ((readWord ctx (1 + i * 14 + 9).toUInt64) == 1)
+        firstLabel := (readWord ctx (1 + i * 14 + 10).toUInt64).toUInt8
+        firstIsLambdaLiteral := ((readWord ctx (1 + i * 14 + 11).toUInt64) == 1)
+        secondLabel := (readWord ctx (1 + i * 14 + 12).toUInt64).toUInt8
+        secondIsLambdaLiteral := ((readWord ctx (1 + i * 14 + 13).toUInt64) == 1)
+      }
+      writeWord ctx (i * 5 + 0).toUInt64 (if result.selected then 1 else 0)
+      if result.sizeIndex >= 2^64 then return 0xffffffffffffffff
+      writeWord ctx (i * 5 + 1).toUInt64 result.sizeIndex.toUInt64
+      writeWord ctx (i * 5 + 2).toUInt64 (if result.hasInitializer then 1 else 0)
+      if result.initializerIndex >= 2^64 then return 0xffffffffffffffff
+      writeWord ctx (i * 5 + 3).toUInt64 result.initializerIndex.toUInt64
+      writeWord ctx (i * 5 + 4).toUInt64 (if result.deferInitializer then 1 else 0)
+    return (count * 5).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
