@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.AnnotationRepeatability
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.AnnotationRepeatability
+@[inline] private def packScalar (result : ParserProofs.Runtime.AnnotationRepeatability.Result) : UInt16 :=
+  result.reject.toUInt16
+@[export kswiftk_scalar_0db57d890b27582c_compute]
+def scalar (hasRepeatable : UInt8) (hasJvmRepeatable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.AnnotationRepeatability.run { hasRepeatable := hasRepeatable, hasJvmRepeatable := hasJvmRepeatable })} from by
+    unfold ParserProofs.Runtime.AnnotationRepeatability.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.AnnotationRepeatability
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

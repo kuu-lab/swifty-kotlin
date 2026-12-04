@@ -1,0 +1,19 @@
+import ParserProofs.Runtime.AnnotationDuplicateUses
+import ParserProofs.Runtime.AnnotationRepeatability
+
+namespace ParserProofs.Tests.AnnotationRepeatability
+
+open ParserProofs.Runtime
+
+example : (AnnotationDuplicateUses.run ⟨#[]⟩).duplicates = #[] := by decide
+
+example :
+    (AnnotationDuplicateUses.run ⟨#[10, 1, 20, 1, 10, 2, 20, 1, 10, 1, 10, 1, 10, 2]⟩).duplicates
+      = #[0, 0, 0, 1, 1, 1, 1] := by native_decide
+
+example : (AnnotationRepeatability.run ⟨0, 0⟩).reject = 1 := by decide
+example : (AnnotationRepeatability.run ⟨1, 0⟩).reject = 0 := by decide
+example : (AnnotationRepeatability.run ⟨0, 1⟩).reject = 0 := by decide
+example : (AnnotationRepeatability.run ⟨1, 1⟩).reject = 0 := by decide
+
+end ParserProofs.Tests.AnnotationRepeatability
