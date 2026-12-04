@@ -3004,6 +3004,26 @@ extension FinallyCleanupPlanInput: LeanScanRequest {
         FinallyCleanupPlanResult(valid: words[start + 0], plan: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct InterfaceMethodSelectionInput: Equatable {
+    let words: [UInt64]
+}
+struct InterfaceMethodSelectionResult: Equatable {
+    let valid: UInt64
+    let selection: [UInt64]
+}
+extension InterfaceMethodSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 10973153775660692599
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InterfaceMethodSelectionResult {
+        InterfaceMethodSelectionResult(valid: words[start + 0], selection: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64

@@ -110,9 +110,6 @@ extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t c
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
-extern lean_object *initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_interface_method_selection_compute(size_t context, uint64_t input_count,
-                                                                    lean_object *world);
 extern lean_object *initialize_ParserProofs_MethodDescriptor(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_method_descriptor_ends(lean_obj_arg bytes);
 extern lean_object *initialize_ParserProofs_Runtime_SignatureClassRefsFFI(uint8_t builtin, lean_object *world);
@@ -371,9 +368,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *interface_method_selection_result = initialize_ParserProofs_Runtime_InterfaceMethodSelectionFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(interface_method_selection_result);
-    lean_dec_ref(interface_method_selection_result);
     if (!ok) {
         return 0;
     }
@@ -1178,50 +1172,6 @@ uint64_t kswiftk_lean_parser_override_default_provider(const uint64_t *input, si
     int32_t status = kswiftk_lean_batch_override_default_provider(
         LEAN_BATCH_VERSION, input, input_count, output, capacity, &written_count);
     return status == LEAN_BATCH_OK ? written_count : UINT64_MAX;
-}
-
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} interface_method_selection_io;
-
-uint64_t kswiftk_lean_interface_method_selection_read_input(size_t context, uint64_t index) {
-    interface_method_selection_io *io = (interface_method_selection_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return 0;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_interface_method_selection_write_output(size_t context, uint64_t index,
-                                                                  uint64_t value, lean_object *world) {
-    (void)world;
-    interface_method_selection_io *io = (interface_method_selection_io *)context;
-    if (index < io->capacity) {
-        io->output[index] = value;
-    }
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_interface_method_selection(const uint64_t *input, size_t input_count,
-                                                        uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    interface_method_selection_io io = {.input = input, .input_count = input_count, .output = output,
-                                        .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_interface_method_selection_compute((size_t)&io, input_count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
-        return UINT64_MAX;
-    }
-    return encoded;
 }
 
 typedef struct {

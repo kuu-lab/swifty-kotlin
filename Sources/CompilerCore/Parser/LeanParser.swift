@@ -67,7 +67,6 @@ enum LeanParser {
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
     typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -171,7 +170,6 @@ enum LeanParser {
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
-        let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineLabels: InlineLabels
@@ -461,7 +459,6 @@ enum LeanParser {
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
-                  let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
@@ -508,7 +505,6 @@ enum LeanParser {
                 overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
                     unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
                 },
-                interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
@@ -967,15 +963,11 @@ enum LeanParser {
     }
 
     static func interfaceMethodSelection(_ input: [UInt64], keyCount: Int) -> [UInt64]? {
-        guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(keyCount, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.interfaceMethodSelection(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard let result = runScan(
+            InterfaceMethodSelectionInput(words: input),
+            capacityBoost: max(keyCount, 0) + 4
+        ), result.valid != 0 else { return nil }
+        return result.selection
     }
 
     static func suspendArgumentReshape(argCount: Int, masks: Int) -> [Int]? {
