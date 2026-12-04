@@ -1667,6 +1667,31 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SyntheticSymbolSchemeInput: Equatable {
+    let mode: UInt64
+    let kind: UInt64
+    let originalSign: UInt64
+    let magnitude: UInt64
+}
+struct SyntheticSymbolSchemeResult: Equatable {
+    let words: [UInt64]
+}
+extension SyntheticSymbolSchemeInput: LeanScanRequest {
+    static let key: UInt64 = 15209885946110164194
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.mode))
+        words.append(UInt64(self.kind))
+        words.append(UInt64(self.originalSign))
+        words.append(UInt64(self.magnitude))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SyntheticSymbolSchemeResult {
+        SyntheticSymbolSchemeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct FingerprintIDNormalizationInput: Equatable {
     let bytes: [UInt8]
     let exprCount: UInt64

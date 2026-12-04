@@ -60,6 +60,7 @@ import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.SyntheticSymbolScheme
 import ParserProofs.Runtime.FingerprintIDNormalization
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
@@ -961,6 +962,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       candidateCount := (readWord ctx (2 + packedWords + 0).toUInt64)
       edgeCount := (readWord ctx (2 + packedWords + 1).toUInt64)
       badCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 15209885946110164194 =>
+    if size.toNat != 1 + 4 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.SyntheticSymbolScheme.run {
+      mode := (readWord ctx (1 + 0).toUInt64)
+      kind := (readWord ctx (1 + 1).toUInt64)
+      originalSign := (readWord ctx (1 + 2).toUInt64)
+      magnitude := (readWord ctx (1 + 3).toUInt64)
     }
     let outCount := result.words.size
     for j in [0:outCount] do
