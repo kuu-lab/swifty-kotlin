@@ -102,6 +102,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
+import ParserProofs.Runtime.CustomIteratorSelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
 
@@ -237,3 +238,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe word ParserProofs.Runtime.CustomIteratorSelection.run
