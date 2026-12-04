@@ -94,11 +94,28 @@ struct RuntimeFactorySignatureTests {
     }
 
     @Test
-    func regexConstructionAndCompanionCallsEmitTheExpectedArgumentCounts() throws {
-        let context = try kirContext(from: """
-        fun construct(pattern: String): Regex = Regex(pattern)
-        fun fromLiteral(pattern: String): Regex = Regex.fromLiteral(pattern)
-        """)
+    func emittedCallsOmitOnlyTheReceiversAbsentFromTheABI() throws {
+        let context = try semaContext(from: """
+        class Factory(val pattern: String)
+
+        object Bridge {
+            fun withoutReceiver(pattern: String): String = pattern
+            fun withReceiver(pattern: String): String = pattern
+        }
+
+        fun construct(pattern: String): Factory = Factory(pattern)
+        fun omitReceiver(pattern: String): String = Bridge.withoutReceiver(pattern)
+        fun retainReceiver(pattern: String): String = Bridge.withReceiver(pattern)
+        """, includeStdlib: false)
+        let symbols = try #require(context.sema?.symbols)
+        func setRuntimeLink(_ link: String, for name: [String]) throws {
+            let symbol = try #require(symbols.lookup(fqName: name.map(context.interner.intern)))
+            symbols.setExternalLinkName(link, for: symbol)
+        }
+        try setRuntimeLink("__kk_regex_create_flat", for: ["Factory", "<init>"])
+        try setRuntimeLink("__kk_string_first_flat", for: ["Bridge", "withoutReceiver"])
+        try setRuntimeLink("__kk_regex_from_literal_flat", for: ["Bridge", "withReceiver"])
+        try BuildKIRPhase().run(context)
         let arena = try #require(context.kir?.arena)
         func call(in functionName: String, to link: String) throws -> KIRCallSite {
             let function = try #require(arena.declarations.compactMap { declaration -> KIRFunction? in
@@ -112,9 +129,11 @@ struct RuntimeFactorySignatureTests {
             })
         }
         let constructor = try call(in: "construct", to: "__kk_regex_create_flat")
-        let fromLiteral = try call(in: "fromLiteral", to: "__kk_regex_from_literal_flat")
+        let withoutReceiver = try call(in: "omitReceiver", to: "__kk_string_first_flat")
+        let withReceiver = try call(in: "retainReceiver", to: "__kk_regex_from_literal_flat")
         #expect(constructor.arguments.count == 1)
-        #expect(fromLiteral.arguments.count == 2)
+        #expect(withoutReceiver.arguments.count == 1)
+        #expect(withReceiver.arguments.count == 2)
     }
 
     private func matches(_ functionParameters: [Bool], _ abiParameters: [RuntimeABIParameter]) -> Bool {
