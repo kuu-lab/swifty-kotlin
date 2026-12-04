@@ -87,6 +87,9 @@ import ParserProofs.Runtime.ObjectAccessorScan
 import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.FunctionValueBoxShape
+import ParserProofs.Runtime.FunctionValueBoxParameter
+import ParserProofs.Runtime.FunctionValueBoxReturn
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.MangledTypeParameterIDs
@@ -158,6 +161,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
+#describe scalar ParserProofs.Runtime.FunctionValueBoxShape.run
+#describe scalar ParserProofs.Runtime.FunctionValueBoxParameter.run
+#describe scalar ParserProofs.Runtime.FunctionValueBoxReturn.run
 #describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run

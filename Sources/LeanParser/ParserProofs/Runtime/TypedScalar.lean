@@ -12,6 +12,9 @@ import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.FunctionValueBoxReturn
+import ParserProofs.Runtime.FunctionValueBoxParameter
+import ParserProofs.Runtime.FunctionValueBoxShape
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -210,6 +213,36 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.FunctionValueBoxShape
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxShape.ShapeResult) : UInt16 :=
+  result.compatible.toUInt16
+@[export kswiftk_scalar_02537d676f7d5db0_compute]
+def scalar (boxIsSuspend : UInt8) (expectedIsSuspend : UInt8) (boxContextCount : UInt64) (expectedContextCount : UInt64) (boxHasReceiver : UInt8) (expectedHasReceiver : UInt8) (boxParameterCount : UInt64) (expectedParameterCount : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxShape.run { boxIsSuspend := boxIsSuspend, expectedIsSuspend := expectedIsSuspend, boxContextCount := boxContextCount, expectedContextCount := expectedContextCount, boxHasReceiver := boxHasReceiver, expectedHasReceiver := expectedHasReceiver, boxParameterCount := boxParameterCount, expectedParameterCount := expectedParameterCount })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxShape.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxShape
+namespace ParserProofs.Runtime.FunctionValueBoxParameter
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxParameter.ParameterResult) : UInt16 :=
+  result.compatible.toUInt16
+@[export kswiftk_scalar_4b820750f09d654f_compute]
+def scalar (expectedIsErased : UInt8) (boxTypeID : UInt32) (expectedTypeID : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxParameter.run { expectedIsErased := expectedIsErased, boxTypeID := boxTypeID, expectedTypeID := expectedTypeID })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxParameter.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxParameter
+namespace ParserProofs.Runtime.FunctionValueBoxReturn
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxReturn.ReturnResult) : UInt32 :=
+  result.compatibleWithoutBox.toUInt32 ||| (result.compatibleWithBox.toUInt32 <<< 8)
+@[export kswiftk_scalar_f1aa733034170c1d_compute]
+def scalar (boxIsNonNullValue : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxReturn.run { boxIsNonNullValue := boxIsNonNullValue })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxReturn.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxReturn
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

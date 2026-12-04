@@ -445,10 +445,18 @@ extension CallLowerer {
         // needs the adapter path below.
         if resolvedCallableInfo.isFunctionValueBox,
            let concreteFunctionType,
-           functionValueBoxSatisfiesExpectedABI(
+           LeanBoxingDecisionPlanner.functionValueBoxSatisfiesExpectedABI(
                concreteFunctionType,
-               expectedFunctionType: identityCheckFunctionType ?? functionType,
-               sema: sema
+               expected: identityCheckFunctionType ?? functionType,
+               isErasedParameter: { isErasedRepresentationType($0, sema: sema) },
+               isNonNullValueReturn: { isNonNullValueRepresentationType($0, sema: sema) },
+               boxedReturnType: { concreteReturnType, expectedReturnType in
+                   functionValueBoxedReturnType(
+                       concreteReturnType: concreteReturnType,
+                       expectedReturnType: expectedReturnType,
+                       sema: sema
+                   )
+               }
            )
         {
             return loweredArgID
@@ -540,44 +548,6 @@ extension CallLowerer {
             isFunctionValueBox: true
         )
         return materialized
-    }
-
-    private func functionValueBoxSatisfiesExpectedABI(
-        _ boxFunctionType: FunctionType,
-        expectedFunctionType: FunctionType,
-        sema: SemaModule
-    ) -> Bool {
-        guard boxFunctionType.isSuspend == expectedFunctionType.isSuspend,
-              boxFunctionType.contextReceivers.count == expectedFunctionType.contextReceivers.count,
-              (boxFunctionType.receiver == nil) == (expectedFunctionType.receiver == nil),
-              boxFunctionType.params.count == expectedFunctionType.params.count
-        else {
-            return false
-        }
-        let boxParamTypes = boxFunctionType.contextReceivers
-            + (boxFunctionType.receiver.map { [$0] } ?? [])
-            + boxFunctionType.params
-        let expectedParamTypes = expectedFunctionType.contextReceivers
-            + (expectedFunctionType.receiver.map { [$0] } ?? [])
-            + expectedFunctionType.params
-        for (boxParamType, expectedParamType) in zip(boxParamTypes, expectedParamTypes) {
-            if isErasedRepresentationType(expectedParamType, sema: sema) {
-                continue
-            }
-            guard boxParamType == expectedParamType else {
-                return false
-            }
-        }
-        if isNonNullValueRepresentationType(boxFunctionType.returnType, sema: sema),
-           functionValueBoxedReturnType(
-               concreteReturnType: boxFunctionType.returnType,
-               expectedReturnType: expectedFunctionType.returnType,
-               sema: sema
-           ) != nil
-        {
-            return false
-        }
-        return true
     }
 
     func materializeSourceBackedFunctionValueArguments(
