@@ -145,6 +145,18 @@ theorem decode_spec (input : Input) : Specification input 2 0 9 (decode input) :
 theorem decodeUInt32_spec (input : Input) : Specification input 16 0 4 (decodeUInt32 input) :=
   decodeFrom_spec input 16 0 4 (by decide) (by decide) (Nat.zero_le _)
 
+theorem decodeUInt32_success_bounds (success : decodeUInt32 input = .success value next) :
+    value < 2^32 ∧ 0 < next ∧ next ≤ min 5 input.count := by
+  have spec := decodeUInt32_spec input
+  rw [success] at spec
+  obtain ⟨continuedBytes, last, path, _, lengthBound, _, _, valueBound, nextEq⟩ := spec
+  have bytesEnd := path.endInBounds (Nat.zero_le _)
+  simp at bytesEnd
+  refine ⟨valueBound, ?_, ?_⟩
+  · omega
+  · simp only [Nat.le_min]
+    omega
+
 theorem decode_success_uint64 (success : decode input = .success value next) : value < 2^64 := by
   have spec := decode_spec input
   rw [success] at spec

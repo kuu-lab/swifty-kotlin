@@ -60,4 +60,55 @@ struct KlibUVarintTests {
             _ = try KlibIrTable(bytes: header + [0] + overflow)
         }
     }
+
+    @Test
+    func matchesLegacyAcrossDeterministicRandomWindows() throws {
+        var state: UInt64 = 0x2F6E_2B1D_5A41_5014
+        func sample() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1
+            return state >> 32
+        }
+
+        for _ in 0 ..< 20_000 {
+            let count = Int(sample() % 17)
+            let bytes = (0 ..< count).map { _ in UInt8(truncatingIfNeeded: sample()) }
+            let offset = Int(sample() % UInt64(count + 3)) - 1
+            let end = sample() % 3 == 0 ? nil : Int(sample() % UInt64(count + 3)) - 1
+            let expected = legacyRead(bytes, offset: offset, end: end)
+            let actual: Result<Decoded, KlibFormatError>
+            do {
+                let decoded = try KlibChunkIO.readUVarint(bytes, at: offset, end: end)
+                actual = .success(Decoded(value: decoded.value, next: decoded.next))
+            } catch let error as KlibFormatError {
+                actual = .failure(error)
+            }
+            #expect(actual == expected, "bytes: \(bytes), offset: \(offset), end: \(String(describing: end))")
+        }
+    }
+
+    private struct Decoded: Equatable {
+        let value: UInt32
+        let next: Int
+    }
+
+    private func legacyRead(_ bytes: [UInt8], offset: Int, end: Int?) -> Result<Decoded, KlibFormatError> {
+        let limit = end ?? bytes.count
+        guard offset >= 0, offset <= limit, limit <= bytes.count else {
+            return .failure(.corruptChunk("invalid uvarint bounds at offset \(offset)"))
+        }
+        var value: UInt32 = 0
+        var shift: UInt32 = 0
+        for position in offset ..< limit {
+            let byte = bytes[position]
+            guard shift < 28 || byte & 0xF0 == 0 else {
+                return .failure(.corruptChunk("uvarint exceeds 32 bits at offset \(offset)"))
+            }
+            value |= UInt32(byte & 0x7F) << shift
+            if byte & 0x80 == 0 {
+                return .success(Decoded(value: value, next: position + 1))
+            }
+            shift += 7
+        }
+        return .failure(.corruptChunk("truncated uvarint at offset \(offset)"))
+    }
 }
