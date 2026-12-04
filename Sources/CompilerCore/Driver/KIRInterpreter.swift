@@ -46,6 +46,31 @@ private enum IValue: Equatable {
     case string(String)
     case unit
     case null
+
+    var equalityOperand: (kind: UInt8, bits: UInt64) {
+        switch self {
+        case .null: (0, 0)
+        case let .int(value): (1, UInt64(bitPattern: value))
+        case .string, .unit: (2, 0)
+        }
+    }
+}
+
+private enum InterpreterComparison: UInt8 {
+    case boxedFloat = 0
+    case boxedDouble = 1
+    case nullableBoxedFloat = 2
+    case nullableBoxedDouble = 3
+    case nullablePrimitiveEqual = 4
+    case nullablePrimitiveNotEqual = 5
+}
+
+private enum InterpreterComparisonOutcome: UInt8 {
+    case unequal = 0
+    case equal = 1
+    case expectedInteger = 2
+    case hostEquality = 3
+    case hostInequality = 4
 }
 
 private struct InterpreterBail: Error {
@@ -469,6 +494,30 @@ final class KIRInterpreterEngine {
         }
         func narrow32(_ v: Int64) -> Int64 { Int64(Int32(truncatingIfNeeded: v)) }
         func flag(_ condition: Bool) -> IValue { .int(condition ? 1 : 0) }
+        func compare(_ comparison: InterpreterComparison, peerFlag: Int64 = 0) throws -> IValue {
+            let lhs = args[0].equalityOperand
+            let rhs = args[1].equalityOperand
+            let input = InterpreterEqualityInput(
+                comparison: comparison.rawValue,
+                lhsKind: lhs.kind,
+                rhsKind: rhs.kind,
+                lhsBits: lhs.bits,
+                rhsBits: rhs.bits,
+                peerFlag: UInt64(bitPattern: peerFlag)
+            )
+            guard let result = LeanParser.bindings?.scalars.interpreterEquality.call(input),
+                  let outcome = InterpreterComparisonOutcome(rawValue: result.outcome)
+            else {
+                throw InterpreterBail(reason: "\(name): Lean equality unavailable")
+            }
+            switch outcome {
+            case .unequal: return flag(false)
+            case .equal: return flag(true)
+            case .expectedInteger: throw InterpreterBail(reason: "\(name): expected integer operand")
+            case .hostEquality: return flag(args[0] == args[1])
+            case .hostInequality: return flag(args[0] != args[1])
+            }
+        }
 
         switch name {
         case "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
@@ -494,59 +543,19 @@ final class KIRInterpreterEngine {
         case "kk_op_ne":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] != args[1])
-        case "kk_double_equals":
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_float_equals":
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_double_equals":
+        case "kk_double_equals", "kk_float_equals":
+            guard args.count >= 2 else { throw InterpreterBail(reason: "\(name): expected integer operand") }
+            return try compare(name == "kk_double_equals" ? .boxedDouble : .boxedFloat)
+        case "kk_nullable_double_equals", "kk_nullable_float_equals":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_float_equals":
-            guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
+            return try compare(name == "kk_nullable_double_equals" ? .nullableBoxedDouble : .nullableBoxedFloat)
         case "kk_nullable_primitive_eq", "kk_nullable_primitive_ne":
             guard args.count == 3, case let .int(peerFlag) = args[2] else {
                 throw InterpreterBail(reason: "\(name): arity")
             }
-            // Mirrors runtimeNullablePrimitiveEqualityCheck: flag 0/1 use
-            // value equality once nullness is ruled out; flags 2-5 mark a
-            // Double/Float peer and compare IEEE-754 (boxes are identity in
-            // the interpreter, so a raw word is already the payload bits).
-            let equal: Bool
-            if peerFlag >= 2 {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = (peerFlag == 4 || peerFlag == 5) && args[1] == .null
-                if nullableIsNull || peerIsNull {
-                    equal = nullableIsNull && peerIsNull
-                } else if peerFlag == 2 || peerFlag == 4 {
-                    let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-                    let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-                    equal = a == b
-                } else {
-                    let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-                    let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-                    equal = a == b
-                }
-            } else {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = peerFlag != 0 && args[1] == .null
-                equal = nullableIsNull || peerIsNull
-                    ? nullableIsNull && peerIsNull
-                    : args[0] == args[1]
-            }
-            return flag(name == "kk_nullable_primitive_eq" ? equal : !equal)
+            let comparison: InterpreterComparison = name == "kk_nullable_primitive_eq"
+                ? .nullablePrimitiveEqual : .nullablePrimitiveNotEqual
+            return try compare(comparison, peerFlag: peerFlag)
         case "kk_op_lt": return flag(try int(0) < int(1))
         case "kk_op_le", "__kk_int_range_induction_le": return flag(try int(0) <= int(1))
         case "kk_op_gt": return flag(try int(0) > int(1))

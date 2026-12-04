@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.InterpreterEquality
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +340,13 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.InterpreterEquality
+@[inline] private def packScalar (result : ParserProofs.Runtime.InterpreterEquality.Result) : UInt16 :=
+  result.outcome.toUInt16
+@[export kswiftk_scalar_b170573d5c19163a_compute]
+def scalar (comparison : UInt8) (lhsKind : UInt8) (rhsKind : UInt8) (lhsBits : UInt64) (rhsBits : UInt64) (peerFlag : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InterpreterEquality.run { comparison := comparison, lhsKind := lhsKind, rhsKind := rhsKind, lhsBits := lhsBits, rhsBits := rhsBits, peerFlag := peerFlag })} from by
+    unfold ParserProofs.Runtime.InterpreterEquality.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InterpreterEquality

@@ -1771,6 +1771,17 @@ extension InterpreterGraphInput: LeanScanRequest {
         InterpreterGraphResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InterpreterEqualityInput: Equatable {
+    let comparison: UInt8
+    let lhsKind: UInt8
+    let rhsKind: UInt8
+    let lhsBits: UInt64
+    let rhsBits: UInt64
+    let peerFlag: UInt64
+}
+struct InterpreterEqualityResult: Equatable {
+    let outcome: UInt8
+}
 struct EntryPointSelectionInput: Equatable {
     let bytes: [UInt8]
     let hasExplicit: UInt64
@@ -2449,6 +2460,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct InterpreterEqualityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt64, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b170573d5c19163a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InterpreterEqualityInput) -> InterpreterEqualityResult? {
+        let raw = entry(row.comparison, row.lhsKind, row.rhsKind, row.lhsBits, row.rhsBits, row.peerFlag)
+        guard raw != .max else { return nil }
+        return InterpreterEqualityResult(outcome: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2482,6 +2506,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let interpreterEquality: InterpreterEqualityScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2545,5 +2570,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let interpreterEquality = InterpreterEqualityScalar(resolve: resolve) else { return nil }
+        self.interpreterEquality = interpreterEquality
     }
 }
