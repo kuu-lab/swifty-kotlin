@@ -605,44 +605,33 @@ extension OverloadResolver {
         typeVarBySymbol: [SymbolID: TypeVarID],
         typeSystem: TypeSystem
     ) -> Bool {
-        switch typeSystem.kind(of: type) {
-        case let .typeParam(typeParam):
-            return typeParam.capture == nil && typeVarBySymbol[typeParam.symbol] != nil
-        case let .intersection(parts):
-            return parts.contains {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }
-        case let .classType(classType):
-            return typeSystem.allTypeArguments(for: classType).contains { arg in
-                switch arg {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    containsTypeVariable(inner, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-                case .star:
-                    false
+        guard !typeVarBySymbol.isEmpty else { return false }
+        return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
+            switch typeSystem.kind(of: type) {
+            case let .typeParam(parameter):
+                return .parameter(
+                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
+                    isCaptured: parameter.capture != nil
+                )
+            case let .intersection(parts):
+                return .children(parts)
+            case let .classType(classType):
+                return .children(typeSystem.allTypeArguments(for: classType).compactMap(typeArgInnerType))
+            case let .kClassType(kClassType):
+                return .children([kClassType.argument])
+            case let .functionType(functionType):
+                var children = functionType.contextReceivers
+                if let receiver = functionType.receiver {
+                    children.append(receiver)
                 }
+                children.append(functionType.returnType)
+                children.append(contentsOf: functionType.params)
+                children.append(contentsOf: functionType.throws)
+                return .children(children)
+            default:
+                return .children([])
             }
-        case let .kClassType(kClassType):
-            return containsTypeVariable(kClassType.argument, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-        case let .functionType(functionType):
-            if functionType.contextReceivers.contains(where: {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }) {
-                return true
-            }
-            if let receiver = functionType.receiver,
-               containsTypeVariable(receiver, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            {
-                return true
-            }
-            if containsTypeVariable(functionType.returnType, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem) {
-                return true
-            }
-            return functionType.params.contains {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }
-        default:
-            return false
-        }
+        })
     }
 
     func decomposeSubtypeConstraint(
