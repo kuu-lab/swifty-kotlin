@@ -2081,6 +2081,34 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IncrementDecrementCallInput: Equatable {
+    let hasDispatchReceiver: Bool
+    let hasOmittedDefaults: Bool
+    let hasExternalCallee: Bool
+    let hasExternalStub: Bool
+}
+struct IncrementDecrementCallResult: Equatable {
+    let usesDefaultStub: Bool
+    let virtualUsesDispatchReceiver: Bool
+    let argumentGroupCount: UInt64
+    let words: [UInt64]
+}
+extension IncrementDecrementCallInput: LeanScanRequest {
+    static let key: UInt64 = 12768609206641938605
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(self.hasDispatchReceiver ? 1 : 0)
+        words.append(self.hasOmittedDefaults ? 1 : 0)
+        words.append(self.hasExternalCallee ? 1 : 0)
+        words.append(self.hasExternalStub ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IncrementDecrementCallResult {
+        IncrementDecrementCallResult(usesDefaultStub: words[start + 0] == 1, virtualUsesDispatchReceiver: words[start + 1] == 1, argumentGroupCount: words[start + 2], words: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
