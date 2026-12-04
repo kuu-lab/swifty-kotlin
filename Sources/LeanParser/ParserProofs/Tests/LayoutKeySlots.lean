@@ -28,6 +28,7 @@ example : parse "a" = ⟨[], [⟨0, 1, .missingAt⟩]⟩ := by native_decide
 example : parse "bad,a@2" = ⟨[⟨4, 5, false, 2⟩], [⟨0, 3, .missingAt⟩]⟩ := by native_decide
 example : parse ",a@2,," = ⟨[⟨1, 2, false, 2⟩], []⟩ := by native_decide
 example : parse " a@2\t" = ⟨[⟨1, 2, false, 2⟩], []⟩ := by native_decide
+example : parse "\u200ba@4\u200b" = ⟨[⟨3, 4, false, 4⟩], []⟩ := by native_decide
 example : parse "a@1|b@2" (separator := 0x7C) = ⟨[⟨0, 1, false, 1⟩, ⟨4, 5, false, 2⟩], []⟩ := by native_decide
 
 theorem valid_order_and_recovery_instance :

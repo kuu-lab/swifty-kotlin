@@ -226,14 +226,7 @@ extension DataFlowSemaPhase {
         guard separatorBytes.count == 1,
               let plan = LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0])
         else {
-            return legacyParseImportedKeySlotPairs(
-                token: token,
-                diagnostics: diagnostics,
-                metadataPath: metadataPath,
-                ownerFQName: ownerFQName,
-                interner: interner,
-                separator: separator
-            )
+            preconditionFailure("Lean layout key-slot parser is unavailable")
         }
         func slice(_ start: Int, _ end: Int) -> String {
             String(decoding: bytes[start ..< end], as: UTF8.self)
@@ -260,46 +253,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// Compatibility fallback when the bundled Lean runtime is unavailable.
-    private func legacyParseImportedKeySlotPairs(
-        token: String,
-        diagnostics: DiagnosticEngine,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        interner: StringInterner,
-        separator: Character
-    ) -> [(String, Int)] {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return []
-        }
-        var result: [(String, Int)] = []
-        for rawEntry in trimmed.split(separator: separator, omittingEmptySubsequences: true) {
-            let entry = String(rawEntry)
-            guard let separatorIndex = entry.lastIndex(of: "@"),
-                  separatorIndex < entry.index(before: entry.endIndex),
-                  let slot = Int(entry[entry.index(after: separatorIndex)...])
-            else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry) (\(renderFQName(ownerFQName, interner: interner)))",
-                    range: nil
-                )
-                continue
-            }
-            let key = String(entry[..<separatorIndex])
-            guard !key.isEmpty else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry)",
-                    range: nil
-                )
-                continue
-            }
-            result.append((key, slot))
-        }
-        return result
-    }
 
     func applyImportedNominalLayout(
         record: ImportedLibrarySymbolRecord,
