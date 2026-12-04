@@ -52,8 +52,10 @@ struct ErasedVirtualReceiverCodegenTests {
             }
 
             let interface = try body("interfaceReceiver")
-            #expect(interface.contains { $0.contains("@kk_itable_lookup") })
-            #expect(!interface.contains { $0.contains("@kk_op_cast(") })
+            let interfaceLookup = try #require(interface.firstIndex { $0.contains("@kk_itable_lookup_dynamic") })
+            let missCast = try #require(interface.firstIndex { $0.contains("@kk_op_cast(") && $0.contains("%imiss_cast_") })
+            #expect(interfaceLookup < missCast)
+            #expect(!interface.contains { $0.contains("%vcast_receiver_") })
         }
     }
 }
