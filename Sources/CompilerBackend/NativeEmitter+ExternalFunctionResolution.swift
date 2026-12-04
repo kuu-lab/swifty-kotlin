@@ -95,11 +95,11 @@ extension NativeEmitter.FunctionEmissionContext {
     ) -> (values: [LLVMCAPIBindings.LLVMValueRef], types: [LLVMCAPIBindings.LLVMTypeRef?])? {
         let stringPositions = Set(stringArgumentPositions)
         guard let typeLowering, argumentValues.count >= argumentCount,
-              argumentTypes.count >= argumentCount, argumentIDs.count >= argumentCount,
-              let plan = LeanFlatStringArgumentPlanner.expansionPlan(
-                  isString: (0 ..< argumentCount).map(stringPositions.contains)
-              )
+              argumentTypes.count >= argumentCount, argumentIDs.count >= argumentCount
         else { return nil }
+        let plan = requireLeanResult(LeanFlatStringArgumentPlanner.expansionPlan(
+            isString: (0 ..< argumentCount).map(stringPositions.contains)
+        ))
 
         func stringFields(at index: Int) -> [LLVMCAPIBindings.LLVMValueRef]? {
             let stringValue: LLVMCAPIBindings.LLVMValueRef
@@ -235,15 +235,6 @@ extension NativeEmitter.FunctionEmissionContext {
             return nil
         }
 
-        func isHandleLike(_ type: RuntimeABICType) -> Bool {
-            switch type {
-            case .intptr, .opaquePointer, .nullableOpaquePointer:
-                return true
-            default:
-                return false
-            }
-        }
-
         func abiKind(_ type: RuntimeABICType?) -> LeanExternalPhysicalSignaturePlanner.ABIKind {
             guard let type else { return .other }
             switch type {
@@ -258,8 +249,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
         let resolvedParameters: [TypeID]
         let resolvedReturnType: TypeID
-        let physicalParameterKinds: [LeanExternalPhysicalSignaturePlanner.PhysicalKind]?
-        let physicalReturnKind: LeanExternalPhysicalSignaturePlanner.PhysicalKind?
         func isVarargParameter(_ parameterIndex: Int) -> Bool {
             let valueParameterIndex = parameterIndex - receivers.count - signature.contextParameterTypes.count
             return signature.valueParameterIsVararg.indices.contains(valueParameterIndex)
@@ -288,72 +277,32 @@ extension NativeEmitter.FunctionEmissionContext {
             returnFallbackLogicalStringAggregate: stringAggregateBridge.isStringAggregateType(fallbackReturnType),
             returnABIKind: abiKind(spec?.returnType)
         )
-        if let plan = LeanExternalPhysicalSignaturePlanner.plan(leanInput),
-           plan.parameterResolutions.count == parameters.count,
-           plan.physicalParameterKinds.count == parameters.count + (appendThrownChannel ? 1 : 0)
-        {
-            resolvedParameters = zip(parameters, plan.parameterResolutions).map { parameter, resolution in
-                switch resolution {
-                case .original:
-                    return parameter
-                case .any:
-                    return typeSystem.anyType
-                case .int:
-                    return typeSystem.intType
-                }
-            }
-            switch plan.returnResolution {
+        let plan = requireLeanResult(LeanExternalPhysicalSignaturePlanner.plan(leanInput))
+        precondition(plan.parameterResolutions.count == parameters.count)
+        precondition(plan.physicalParameterKinds.count == parameters.count + (appendThrownChannel ? 1 : 0))
+        resolvedParameters = zip(parameters, plan.parameterResolutions).map { parameter, resolution in
+            switch resolution {
             case .original:
-                resolvedReturnType = fallbackReturnType
+                return parameter
             case .any:
-                resolvedReturnType = typeSystem.anyType
+                return typeSystem.anyType
             case .int:
-                resolvedReturnType = typeSystem.intType
+                return typeSystem.intType
             }
-            physicalParameterKinds = plan.physicalParameterKinds
-            physicalReturnKind = plan.physicalReturnKind
-        } else if let spec {
-            if abiParameterCountMatches {
-                resolvedParameters = zip(parameters, abiValueParameters).enumerated().map { index, pair in
-                    let (kotlinType, abiParam) = pair
-                    if isVarargParameter(index) {
-                        return typeSystem.anyType
-                    }
-                    if isRawNumericComparisonHelper, abiParam.type == .intptr {
-                        return typeSystem.intType
-                    }
-                    if stringAggregateBridge.isStringAggregateType(kotlinType), isHandleLike(abiParam.type) {
-                        return typeSystem.intType
-                    }
-                    return kotlinType
-                }
-            } else {
-                resolvedParameters = parameters.enumerated().map { index, parameter in
-                    isVarargParameter(index) ? typeSystem.anyType : parameter
-                }
-            }
-            if isRawNumericComparisonHelper, spec.returnType == .intptr {
-                resolvedReturnType = typeSystem.intType
-            } else if stringAggregateBridge.isStringAggregateType(signature.returnType), isHandleLike(spec.returnType) {
-                resolvedReturnType = typeSystem.intType
-            } else {
-                resolvedReturnType = fallbackReturnType
-            }
-            physicalParameterKinds = nil
-            physicalReturnKind = nil
-        } else {
-            resolvedParameters = parameters.enumerated().map { index, parameter in
-                isVarargParameter(index) ? typeSystem.anyType : parameter
-            }
+        }
+        switch plan.returnResolution {
+        case .original:
             resolvedReturnType = fallbackReturnType
-            physicalParameterKinds = nil
-            physicalReturnKind = nil
+        case .any:
+            resolvedReturnType = typeSystem.anyType
+        case .int:
+            resolvedReturnType = typeSystem.intType
         }
         return SourceExternalSignature(
             parameters: resolvedParameters,
             returnType: resolvedReturnType,
-            physicalParameterKinds: physicalParameterKinds,
-            physicalReturnKind: physicalReturnKind
+            physicalParameterKinds: plan.physicalParameterKinds,
+            physicalReturnKind: plan.physicalReturnKind
         )
     }
 

@@ -1026,7 +1026,10 @@ enum LeanParser {
                 bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        guard let required = Int(exactly: count) else { return nil }
+        if required > output.count {
+            return signatureClassRefs(input, outputCapacity: required)
+        }
         return Array(output.prefix(Int(count)))
     }
 
