@@ -103,6 +103,13 @@ import ParserProofs.Runtime.JSONRPCFrame
 import ParserProofs.Runtime.KlibFunctionTypeShape
 import ParserProofs.Runtime.KlibWobblyTF8
 import ParserProofs.Runtime.LayoutKeySlots
+import ParserProofs.Runtime.LSPEditRangeConst
+import ParserProofs.Runtime.LSPEditRangeOverride
+import ParserProofs.Runtime.TrailingLambdaAcceptance
+import ParserProofs.Runtime.WhenBranchHeader
+import ParserProofs.Runtime.TryHandlerDecision
+import ParserProofs.Runtime.TypeArgumentsEnd
+import ParserProofs.Runtime.UnclosedStatementDelimiter
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -244,6 +251,13 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
 #describe word ParserProofs.Runtime.KlibWobblyTF8.run
 #describe word ParserProofs.Runtime.LayoutKeySlots.run
+#describe word ParserProofs.Runtime.LSPEditRangeConst.run
+#describe word ParserProofs.Runtime.LSPEditRangeOverride.run
+#describe word ParserProofs.Runtime.TrailingLambdaAcceptance.run
+#describe word ParserProofs.Runtime.WhenBranchHeader.run
+#describe word ParserProofs.Runtime.TryHandlerDecision.run
+#describe word ParserProofs.Runtime.TypeArgumentsEnd.run
+#describe word ParserProofs.Runtime.UnclosedStatementDelimiter.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
