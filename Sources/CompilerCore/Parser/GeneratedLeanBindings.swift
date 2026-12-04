@@ -939,6 +939,55 @@ extension JVMBranchPatchInput: LeanWordRequest {
         JVMBranchPatchResult(operand: words[start + 0])
     }
 }
+struct JVMMethodParameterNamesInput: Equatable {
+    let bytes: [UInt8]
+}
+struct JVMMethodParameterNamesResult: Equatable {
+    let fits: Bool
+    let validity: [UInt64]
+}
+extension JVMMethodParameterNamesInput: LeanScanRequest {
+    static let key: UInt64 = 6125385522274853146
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMMethodParameterNamesResult {
+        JVMMethodParameterNamesResult(fits: words[start + 0] == 1, validity: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct JVMMethodParameterEncodingInput: Equatable {
+    let pairs: [UInt64]
+}
+struct JVMMethodParameterEncodingResult: Equatable {
+    let bytes: [UInt64]
+}
+extension JVMMethodParameterEncodingInput: LeanScanRequest {
+    static let key: UInt64 = 11397421799737515899
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(pairs.count)]
+        words.append(contentsOf: self.pairs)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMMethodParameterEncodingResult {
+        JVMMethodParameterEncodingResult(bytes: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct ThrownChannelPlanInput: Equatable {
     let hasSlot: UInt8
     let hasResult: UInt8
