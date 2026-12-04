@@ -159,3 +159,13 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_998f92d14b15dd78_compute(uint32_t providedName, uint32_t requiredName, uint8_t providedKind, uint8_t requiredKind, uint64_t providedParameterCount, uint64_t requiredParameterCount, uint8_t providedHasExtensionReceiver, uint8_t requiredHasExtensionReceiver, uint8_t providedSuspend, uint8_t requiredSuspend, uint8_t providedMutable, uint8_t requiredMutable);
+uint16_t kswiftk_scalar_998f92d14b15dd78(uint32_t providedName, uint32_t requiredName, uint8_t providedKind, uint8_t requiredKind, uint64_t providedParameterCount, uint64_t requiredParameterCount, uint8_t providedHasExtensionReceiver, uint8_t requiredHasExtensionReceiver, uint8_t providedSuspend, uint8_t requiredSuspend, uint8_t providedMutable, uint8_t requiredMutable) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_998f92d14b15dd78_compute(providedName, requiredName, providedKind, requiredKind, providedParameterCount, requiredParameterCount, providedHasExtensionReceiver, requiredHasExtensionReceiver, providedSuspend, requiredSuspend, providedMutable, requiredMutable);
+}
+extern uint16_t kswiftk_scalar_41d24394c1963507_compute(uint8_t resultsEqual, uint8_t requiredMutable, uint8_t hasTypeParameters);
+uint16_t kswiftk_scalar_41d24394c1963507(uint8_t resultsEqual, uint8_t requiredMutable, uint8_t hasTypeParameters) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_41d24394c1963507_compute(resultsEqual, requiredMutable, hasTypeParameters);
+}
