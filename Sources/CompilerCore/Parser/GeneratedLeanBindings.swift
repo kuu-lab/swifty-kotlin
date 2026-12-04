@@ -1327,6 +1327,35 @@ extension WasmControlFlowIntervalsScanInput: LeanScanRequest {
         WasmControlFlowIntervalsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct WasmRangeBoxTypeInput: Equatable {
+    let helper: [UInt8]
+}
+struct WasmRangeBoxTypeResult: Equatable {
+    let bytes: [UInt64]
+}
+extension WasmRangeBoxTypeInput: LeanScanRequest {
+    static let key: UInt64 = 7230425261944168161
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(helper.count)]
+        var index = 0
+        while index < helper.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < helper.count, shift < 64 {
+                word |= UInt64(helper[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmRangeBoxTypeResult {
+        WasmRangeBoxTypeResult(bytes: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct PropertyAccessorSlotsScanInput: Equatable {
     let values: [UInt64]
 }

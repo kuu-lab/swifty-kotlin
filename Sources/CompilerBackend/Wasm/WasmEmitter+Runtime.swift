@@ -2623,31 +2623,7 @@ enum WasmRuntimeHelpers {
     }
 
     private static func rangeBoxTypeID(for name: String) -> Int64 {
-        switch name {
-        case "__kk_op_rangeTo", "__kk_op_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.IntRange")
-        case "__kk_long_rangeTo", "__kk_long_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.LongRange")
-        case "__kk_char_rangeTo", "__kk_char_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.CharRange")
-        case "__kk_uint_rangeTo", "__kk_uint_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.UIntRange")
-        case "__kk_ulong_rangeTo", "__kk_op_ulong_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.ULongRange")
-        case "__kk_op_downTo", "__kk_op_step",
-             "__kk_int_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.IntProgression")
-        case "__kk_long_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.LongProgression")
-        case "__kk_char_range_step", "__kk_char_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.CharProgression")
-        case "__kk_uint_downTo", "__kk_uint_step", "__kk_uint_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.UIntProgression")
-        case "__kk_ulong_downTo", "__kk_ulong_step", "__kk_ulong_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.ULongProgression")
-        default:
-            return stableNominalTypeID("kotlin.ranges.IntProgression")
-        }
+        stableNominalTypeID(wasmRangeBoxNominalNameWithLean(name))
     }
 
     private static func emitRangeBoxBody(
