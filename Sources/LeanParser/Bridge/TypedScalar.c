@@ -154,3 +154,8 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint16_t kswiftk_scalar_a15ca7590767794a_compute(uint64_t sourceParamCount, uint64_t valueParamCount, uint64_t maskCount, uint8_t hasDefault, uint8_t isStatic, uint8_t isSuspend, uint8_t hasAnnotation, uint8_t hasComposer, uint8_t masksAreInt);
+uint16_t kswiftk_scalar_a15ca7590767794a(uint64_t sourceParamCount, uint64_t valueParamCount, uint64_t maskCount, uint8_t hasDefault, uint8_t isStatic, uint8_t isSuspend, uint8_t hasAnnotation, uint8_t hasComposer, uint8_t masksAreInt) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a15ca7590767794a_compute(sourceParamCount, valueParamCount, maskCount, hasDefault, isStatic, isSuspend, hasAnnotation, hasComposer, masksAreInt);
+}
