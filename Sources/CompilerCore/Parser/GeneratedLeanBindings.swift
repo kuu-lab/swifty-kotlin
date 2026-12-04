@@ -939,6 +939,26 @@ extension JVMBranchPatchInput: LeanWordRequest {
         JVMBranchPatchResult(operand: words[start + 0])
     }
 }
+struct JVMJarRecordsInput: Equatable {
+    let entries: [UInt64]
+}
+struct JVMJarRecordsResult: Equatable {
+    let fits: Bool
+    let packedRecords: [UInt64]
+}
+extension JVMJarRecordsInput: LeanScanRequest {
+    static let key: UInt64 = 6882509455387953479
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(entries.count)]
+        words.append(contentsOf: self.entries)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMJarRecordsResult {
+        JVMJarRecordsResult(fits: words[start + 0] == 1, packedRecords: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct ThrownChannelPlanInput: Equatable {
     let hasSlot: UInt8
     let hasResult: UInt8
