@@ -1,3 +1,4 @@
+import ParserProofs.ProtoFixed64
 import ParserProofs.ProtoVarint
 import Init.Omega
 
@@ -47,10 +48,6 @@ private def readVarint (input : Input) (position : Nat) : Except ScanError (Nat 
   | .truncated _ => .error .truncatedVarint
   | .overflow _ => .error .overflowVarint
 
-private def littleEndian (input : Input) (start width : Nat) : Nat :=
-  (List.range width).foldl
-    (fun accumulated index => accumulated + input.read (start + index) * 256 ^ index) 0
-
 /-- Parses the payload after a tag. `value` is numeric for scalar fields;
     length-delimited fields expose `payloadStart` and `payloadLength` instead. -/
 def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError ParsedValue :=
@@ -59,10 +56,9 @@ def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError Pa
     | .error error => .error error
     | .ok (value, next) => .ok ⟨value, afterTag, next - afterTag, next⟩
   else if wire = 1 then
-    if afterTag + 8 ≤ input.count then
-      .ok ⟨littleEndian input afterTag 8, afterTag, 8, afterTag + 8⟩
-    else
-      .error .truncatedFixed64
+    match ProtoFixed64.decode input.count input.read afterTag with
+    | .ok (value, next) => .ok ⟨value, afterTag, 8, next⟩
+    | .error _ => .error .truncatedFixed64
   else if wire = 2 then
     match readVarint input afterTag with
     | .error error => .error error
@@ -75,7 +71,7 @@ def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError Pa
         .error .truncatedLength
   else if wire = 5 then
     if afterTag + 4 ≤ input.count then
-      .ok ⟨littleEndian input afterTag 4, afterTag, 4, afterTag + 4⟩
+      .ok ⟨ProtoFixed64.littleEndian input.read afterTag 4, afterTag, 4, afterTag + 4⟩
     else
       .error .truncatedFixed32
   else
@@ -179,17 +175,15 @@ private theorem parseValue_success_properties (input : Input) (afterTag field wi
       · omega
   · split at success
     · next wireIsFixed64 =>
-      split at success
-      · next fits =>
-        simp at success
+      cases decoded : ProtoFixed64.decode input.count input.read afterTag with
+      | error error => simp [decoded] at success
+      | ok result =>
+        obtain ⟨value, next⟩ := result
+        simp [decoded] at success
         subst parsed
-        dsimp
-        constructor
-        · omega
-        constructor
-        · omega
-        · omega
-      · contradiction
+        obtain ⟨_, advanced, bounded⟩ := ProtoFixed64.decode_success _ _ _ _ _ decoded
+        change afterTag < next ∧ next ≤ input.count ∧ afterTag + 8 ≤ next
+        exact ⟨by omega, bounded, by omega⟩
     · split at success
       · next wireIsLengthDelimited =>
         cases decoded : readVarint input afterTag with
