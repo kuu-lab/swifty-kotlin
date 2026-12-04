@@ -348,33 +348,8 @@ final class WasmModuleContext {
         return nil
     }
 
-    /// `kk_fn_<name>[_s<id>|_<id>][__<ns>]` → `<name>`, else nil. Synthetic
-    /// `__`-prefixed decls carry their decl-id as `_s<digits>` and may embed
-    /// digit suffixes in the name itself (`__ctor_reflect_init_1601`), so
-    /// the bare `_<digits>` strip only applies to regular names.
     static func demangleKkFnName(_ name: String) -> String? {
-        guard name.hasPrefix("kk_fn_") else { return nil }
-        var inner = String(name.dropFirst(6))
-        if let range = inner.range(of: "__", options: .backwards) {
-            inner = String(inner[..<range.lowerBound])
-        }
-        if let range = inner.range(of: "_s", options: .backwards),
-           range.upperBound < inner.endIndex,
-           inner[range.upperBound...].allSatisfy({ $0.isNumber })
-        {
-            // The `_s<id>` suffix already carries the decl-id — a further
-            // `_<digits>` strip would eat real name segments such as the
-            // `_<adapterSymbol>` tail of `kk_closure_thunk_adapter_*`.
-            return String(inner[..<range.lowerBound])
-        }
-        if !inner.hasPrefix("__"),
-           let range = inner.range(of: "_", options: .backwards),
-           range.upperBound < inner.endIndex,
-           inner[range.upperBound...].allSatisfy({ $0.isNumber })
-        {
-            inner = String(inner[..<range.lowerBound])
-        }
-        return inner
+        LeanWasmFunctionName.demangle(name)
     }
 
     /// Itable registrations store a callee's table slot through
