@@ -590,7 +590,11 @@ extension DeclTypeChecker {
                     solver: solver,
                     diagnostics: diagnostics
                 )
-                if needsMemberPropertyRecheck(property, nestedClasses: nestedClasses) {
+                if LeanParser.needsMemberPropertyRecheck(
+                    property,
+                    hasNestedClasses: !nestedClasses.isEmpty,
+                    diagnostics: diagnostics
+                ) {
                     diagnostics.truncate(to: diagnosticSnapshot)
                     driver.markLocalNominalRechecks(since: nominalDeclsCheckedBefore)
                 }
@@ -599,20 +603,6 @@ extension DeclTypeChecker {
                 continue
             }
         }
-    }
-
-    private func needsAccessorRecheck(_ property: PropertyDecl) -> Bool {
-        property.getter != nil && property.initializer == nil
-            && property.delegateExpression == nil && property.explicitBackingField == nil
-    }
-
-    private func needsMemberPropertyRecheck(
-        _ property: PropertyDecl,
-        nestedClasses: [DeclID]
-    ) -> Bool {
-        needsAccessorRecheck(property)
-            || (!nestedClasses.isEmpty
-                && (property.initializer != nil || property.delegateExpression != nil))
     }
 
     func typeCheckClassLikeMembers(
@@ -674,9 +664,13 @@ extension DeclTypeChecker {
 
         for declID in memberProperties {
             guard case let .propertyDecl(property)? = ast.arena.decl(declID),
-                  needsMemberPropertyRecheck(property, nestedClasses: nestedClasses),
                   !driver.precheckedPropertyDecls.contains(declID),
-                  let symbol = sema.bindings.declSymbols[declID]
+                  let symbol = sema.bindings.declSymbols[declID],
+                  LeanParser.needsMemberPropertyRecheck(
+                      property,
+                      hasNestedClasses: !nestedClasses.isEmpty,
+                      diagnostics: diagnostics
+                  )
             else {
                 continue
             }
