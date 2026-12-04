@@ -135,6 +135,7 @@ import ParserProofs.Runtime.UnclosedStatementDelimiter
 import ParserProofs.Runtime.WhenBranchBodyEnd
 import ParserProofs.Runtime.WhenBranchHeader
 import ParserProofs.Runtime.XMLEntity
+import ParserProofs.Runtime.LinkerArgumentTokenize
 
 open Lean Meta Elab Command
 
@@ -299,3 +300,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
 #describe word ParserProofs.Runtime.WhenBranchHeader.run
 #describe word ParserProofs.Runtime.XMLEntity.run
+#describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
