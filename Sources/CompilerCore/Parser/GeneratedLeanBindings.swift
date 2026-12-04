@@ -2081,6 +2081,27 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct TypeQualifierCallPathInput: Equatable {
+    let steps: [UInt64]
+}
+struct TypeQualifierCallPathResult: Equatable {
+    let accepted: Bool
+    let isQualified: Bool
+    let segmentStarts: [UInt64]
+}
+extension TypeQualifierCallPathInput: LeanScanRequest {
+    static let key: UInt64 = 14714264909688527292
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(steps.count)]
+        words.append(contentsOf: self.steps)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TypeQualifierCallPathResult {
+        TypeQualifierCallPathResult(accepted: words[start + 0] == 1, isQualified: words[start + 1] == 1, segmentStarts: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
