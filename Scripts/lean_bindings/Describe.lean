@@ -7,6 +7,8 @@ import ParserProofs.Runtime.NullabilitySubtype
 import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.ClassConstructorCandidates
+import ParserProofs.Runtime.InheritedConstructorFallback
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.NullAssertPlan
@@ -241,3 +243,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.ClassConstructorCandidates.run
+#describe word ParserProofs.Runtime.InheritedConstructorFallback.run
