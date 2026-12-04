@@ -871,6 +871,15 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMAnnotationPrimitiveInput: Equatable {
+    let sourceTag: UInt8
+    let targetTag: UInt8
+    let isTaggedIntegral: UInt8
+    let intBits: UInt32
+}
+struct JVMAnnotationPrimitiveResult: Equatable {
+    let decision: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2243,6 +2252,19 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMAnnotationPrimitiveScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a97fa3441ed64440") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMAnnotationPrimitiveInput) -> JVMAnnotationPrimitiveResult? {
+        let raw = entry(row.sourceTag, row.targetTag, row.isTaggedIntegral, row.intBits)
+        guard raw != .max else { return nil }
+        return JVMAnnotationPrimitiveResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2384,6 +2406,7 @@ struct LeanScalarBindings: Sendable {
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMAnnotationPrimitive: JVMAnnotationPrimitiveScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2438,6 +2461,8 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMAnnotationPrimitive = JVMAnnotationPrimitiveScalar(resolve: resolve) else { return nil }
+        self.jVMAnnotationPrimitive = jVMAnnotationPrimitive
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
