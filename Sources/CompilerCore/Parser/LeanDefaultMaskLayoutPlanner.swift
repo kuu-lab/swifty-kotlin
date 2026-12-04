@@ -12,12 +12,8 @@ enum LeanDefaultMaskLayoutPlanner {
         return (wordCount: Int(output[0]), positions: positions)
     }
 
-    static func fallbackLayout(paramCount: Int, indices: Int) -> (wordCount: Int, positions: [(word: Int, bit: Int)]) {
-        (wordCount: (paramCount + 31) / 32, positions: (0 ..< indices).map { (word: $0 / 32, bit: $0 % 32) })
-    }
-
     static func authoritativeLayout(paramCount: Int, indices: Int) -> (wordCount: Int, positions: [(word: Int, bit: Int)]) {
-        layout(paramCount: paramCount, indices: indices) ?? fallbackLayout(paramCount: paramCount, indices: indices)
+        requireLeanResult(layout(paramCount: paramCount, indices: indices))
     }
 
     static func wordCount(paramCount: Int) -> Int {

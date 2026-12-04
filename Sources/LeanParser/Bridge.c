@@ -694,7 +694,7 @@ uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
                        .capacity = capacity, .written = 0, .invalid = 0};
     lean_object *result = kswiftk_lean_blocknorm_compute((size_t)&io, count, lean_io_mk_world());
     uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded || encoded > capacity) {
+    if (encoded == UINT64_MAX || io.invalid || io.written != encoded) {
         return UINT64_MAX;
     }
     return encoded;
@@ -1355,11 +1355,9 @@ lean_object *kswiftk_lean_interface_method_selection_write_output(size_t context
                                                                   uint64_t value, lean_object *world) {
     (void)world;
     interface_method_selection_io *io = (interface_method_selection_io *)context;
-    if (index >= io->capacity) {
-        io->invalid = 1;
-        return lean_io_result_mk_ok(lean_box(0));
+    if (index < io->capacity) {
+        io->output[index] = value;
     }
-    io->output[index] = value;
     io->written += 1;
     return lean_io_result_mk_ok(lean_box(0));
 }

@@ -146,33 +146,10 @@ struct MacOSLinkerPlan: Codable {
     }
 
     static func tokenize(_ line: String) -> [String]? {
-        var tokens: [String] = []
-        var token = ""
-        var quote: Character?
-        var escaped = false
-        var started = false
-        for character in line {
-            if escaped {
-                token.append(character)
-                escaped = false
-            } else if character == "\\", quote != "'" {
-                escaped = true
-                started = true
-            } else if let currentQuote = quote {
-                if character == currentQuote { quote = nil } else { token.append(character) }
-            } else if character == "\"" || character == "'" {
-                quote = character
-                started = true
-            } else if character.isWhitespace {
-                if started { tokens.append(token); token = ""; started = false }
-            } else {
-                token.append(character)
-                started = true
-            }
+        switch requireLeanResult(tokenizeMacOSLinkerArgumentsWithLean(line)) {
+        case .success(let tokens): return tokens
+        case .failure: return nil
         }
-        guard quote == nil, !escaped else { return nil }
-        if started { tokens.append(token) }
-        return tokens
     }
 
     static func signature(_ path: String) -> String? {
