@@ -5,6 +5,27 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func dataClassPropertyPlanClassifiesJVMTypes() {
+        let cases: [(JVMValueType, LeanParser.JVMDataClassEquality, LeanParser.JVMDataClassHashing)] = [
+            (.float, .floatingCompare, .primitiveWrapper),
+            (.double, .floatingCompare, .primitiveWrapper),
+            (.int, .ordinary, .primitiveWrapper),
+            (.uint, .ordinary, .unsignedWrapper),
+            (.reference("java/lang/Float", nullable: true), .ordinary, .object),
+            (.reference("kotlin/UInt", nullable: true), .ordinary, .object),
+            (.reference("[Ljava/lang/String;", nullable: true), .ordinary, .objectArray),
+            (.reference("[[I", nullable: false), .ordinary, .objectArray),
+            (.reference("[I", nullable: true), .ordinary, .primitiveArray),
+            (.unsignedArray(.uint, nullable: false), .ordinary, .primitiveArray),
+        ]
+        for (type, equality, hashing) in cases {
+            let plan = LeanParser.jvmDataClassPropertyPlan(type)
+            #expect(plan.equality == equality, "\(type)")
+            #expect(plan.hashing == hashing, "\(type)")
+        }
+    }
+
+    @Test
     func dataClassPropertyPlanMatchesKotlincOnJVM() throws {
         try withWorkspace { root in
             try runM11("""

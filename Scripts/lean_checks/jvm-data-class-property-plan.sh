@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\.JVMBackendTests/dataClassPropertyPlanMatchesKotlincOnJVM' "$@"
+run_lean_check '^CompilerBackendTests\.JVMBackendTests/dataClassPropertyPlanClassifiesJVMTypes' "$@"
