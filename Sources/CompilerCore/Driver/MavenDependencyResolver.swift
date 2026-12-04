@@ -370,15 +370,7 @@ package final class MavenDependencyResolver {
         var packaging: String { root.value("packaging").map(expand) ?? "jar" }
 
         func expand(_ text: String) -> String {
-            var result = text
-            for _ in 0..<8 {
-                guard let start = result.range(of: "${"),
-                      let end = result.range(of: "}", range: start.upperBound..<result.endIndex) else { break }
-                let key = String(result[start.upperBound..<end.lowerBound])
-                guard let value = properties[key] else { break }
-                result.replaceSubrange(start.lowerBound..<end.upperBound, with: value)
-            }
-            return result
+            requireLeanResult(LeanParser.mavenPOMExpansion(text, properties: properties))
         }
     }
 
