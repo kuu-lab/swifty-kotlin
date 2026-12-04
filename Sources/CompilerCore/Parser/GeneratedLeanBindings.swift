@@ -236,6 +236,29 @@ extension LocalDestructuringInput: LeanScanRequest {
         LocalDestructuringResult(status: words[start + 0], opening: words[start + 1], closing: words[start + 2], initializerStart: words[start + 3], entries: (0 ..< max(0, written - 4)).map { words[start + 4 + $0] })
     }
 }
+struct ConstructorDelegationInput: Equatable {
+    let words: [UInt64]
+    let hasPrimarySyntax: UInt64
+    let hasSuperclass: UInt64
+}
+struct ConstructorDelegationResult: Equatable {
+    let diagnostics: [UInt64]
+}
+extension ConstructorDelegationInput: LeanScanRequest {
+    static let key: UInt64 = 4552872973132618392
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.hasPrimarySyntax))
+        words.append(UInt64(self.hasSuperclass))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ConstructorDelegationResult {
+        ConstructorDelegationResult(diagnostics: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8

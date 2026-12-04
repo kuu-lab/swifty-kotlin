@@ -54,9 +54,6 @@ enum LeanParser {
     ) -> UInt64
     typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeConstructorDelegation = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
-    ) -> Int32
     typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
@@ -174,7 +171,6 @@ enum LeanParser {
         let kirReadPlan: WordPlan
         let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
-        let computeConstructorDelegation: ComputeConstructorDelegation
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
@@ -468,7 +464,6 @@ enum LeanParser {
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
-                  let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
@@ -515,7 +510,6 @@ enum LeanParser {
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
-                computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
@@ -917,24 +911,24 @@ enum LeanParser {
         hasSuperclass: Bool,
         kinds: [ConstructorDelegationKind?]
     ) -> [ConstructorDelegationDiagnostic]? {
-        guard let bindings else { return nil }
-        let input: [UInt8] = kinds.map {
+        let input: [UInt64] = kinds.map {
             switch $0 {
             case nil: 0
             case .this: 1
             case .super_: 2
             }
         }
-        var output = Array(repeating: UInt8.max, count: input.count)
-        let success = input.withUnsafeBufferPointer { kinds in
-            output.withUnsafeMutableBufferPointer { diagnostics in
-                bindings.computeConstructorDelegation(
-                    kinds.baseAddress, kinds.count, hasPrimarySyntax ? 1 : 0, hasSuperclass ? 1 : 0,
-                    diagnostics.baseAddress
-                )
-            }
-        }
-        guard success == 1 else { return nil }
+        guard let result = runScan(
+            ConstructorDelegationInput(
+                words: input,
+                hasPrimarySyntax: hasPrimarySyntax ? 1 : 0,
+                hasSuperclass: hasSuperclass ? 1 : 0
+            ),
+            capacityBoost: input.count + 4
+        ) else { return nil }
+        guard result.diagnostics.count == input.count,
+              result.diagnostics.allSatisfy({ $0 <= UInt64(UInt8.max) }) else { return nil }
+        let output = result.diagnostics.map { UInt8($0) }
         let plan = output.compactMap(ConstructorDelegationDiagnostic.init(rawValue:))
         return plan.count == output.count ? plan : nil
     }
