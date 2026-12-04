@@ -33,7 +33,7 @@ struct WhenSiblingRetryLeanTests {
                 abstract fun <T> emptyMutable(): MutableBox<T>
                 abstract fun <T> emptyRead(): ReadBox<T>
 
-                fun check(flag: Boolean, ready: MutableBox<Element>) {
+                fun check(flag: Boolean, ready: MutableBox<Element>, read: ReadBox<Element>) {
                     val mutable = when (flag) {
                         true -> emptyMutable()
                         else -> ready
@@ -41,7 +41,7 @@ struct WhenSiblingRetryLeanTests {
                     mutable.accept(Element())
 
                     val readOnly = when {
-                        flag -> ready
+                        flag -> read
                         else -> emptyRead()
                     }
                     val value: Element = readOnly.value
