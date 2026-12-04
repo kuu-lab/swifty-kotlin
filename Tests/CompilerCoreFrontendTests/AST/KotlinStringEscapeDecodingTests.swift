@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct KotlinStringEscapeDecodingTests {
-    @Test(arguments: [
+    private static let legacyCases: [(String, String)] = [
         (#"\n\t\r\"\'\\\$\b"#, "\n\t\r\"'\\$\u{08}"),
         (#"\u0000\u00aF\uFfFf"#, "\0\u{AF}\u{FFFF}"),
         (#"\u+041\u-000\u-001"#, "A\0" + #"\u-001"#),
@@ -16,7 +16,9 @@ struct KotlinStringEscapeDecodingTests {
         ("\\\u{0301}n", "\\\u{0301}n"),
         ("\\n\u{0301}\\e\u{0301}\\👩‍💻", "n\u{0301}e\u{0301}👩‍💻"),
         ("\\u0\u{0301}041\\u００４１\\\r\n", "\\u0\u{0301}041\\u００４１\r\n"),
-    ])
+    ]
+
+    @Test(arguments: legacyCases)
     func matchesLegacyUTF8(input: String, expected: String) {
         #expect(decodeKotlinStringEscapes(input).utf8.elementsEqual(expected.utf8))
     }
