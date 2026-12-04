@@ -115,6 +115,7 @@ import ParserProofs.Runtime.DeflateHuffman
 import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.FinallyCleanupPlan
 import ParserProofs.Runtime.InterfaceMethodSelection
+import ParserProofs.Runtime.SignatureVariancePrefix
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -1858,6 +1859,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.selection.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 8640726525905042594 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.SignatureVariancePrefix.run {
+        kind := (readWord ctx (1 + i * 4 + 0).toUInt64)
+        declVariance := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        parameterPosition := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        suppressed := (readWord ctx (1 + i * 4 + 3).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.code
+    return (count * 1).toUInt64
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

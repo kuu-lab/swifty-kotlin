@@ -57,7 +57,6 @@ enum LeanParser {
     typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
@@ -165,7 +164,6 @@ enum LeanParser {
         let computeTailrecPlan: ComputeTailrecPlan
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
-        let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
@@ -455,7 +453,6 @@ enum LeanParser {
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
-                  let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
@@ -498,7 +495,6 @@ enum LeanParser {
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
-                signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
@@ -1136,16 +1132,13 @@ enum LeanParser {
     }
 
     static func signatureVariancePrefix(kind: Int, declVariance: Int, parameterPosition: Bool, suppressed: Bool) -> Int? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [UInt64(kind), UInt64(declVariance), parameterPosition ? 1 : 0, suppressed ? 1 : 0]
-        var output = Array(repeating: UInt64.max, count: 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.signatureVariancePrefix(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return Int(output[0])
+        guard let result = runWordBatch([SignatureVariancePrefixInput(
+            kind: UInt64(kind),
+            declVariance: UInt64(declVariance),
+            parameterPosition: parameterPosition ? 1 : 0,
+            suppressed: suppressed ? 1 : 0
+        )])?.first else { return nil }
+        return Int(result.code)
     }
 
     static func valueClassCarrier(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Int? {

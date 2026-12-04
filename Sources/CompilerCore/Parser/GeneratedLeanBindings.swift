@@ -3024,6 +3024,29 @@ extension InterfaceMethodSelectionInput: LeanScanRequest {
         InterfaceMethodSelectionResult(valid: words[start + 0], selection: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct SignatureVariancePrefixInput: Equatable {
+    let kind: UInt64
+    let declVariance: UInt64
+    let parameterPosition: UInt64
+    let suppressed: UInt64
+}
+struct SignatureVariancePrefixResult: Equatable {
+    let code: UInt64
+}
+extension SignatureVariancePrefixInput: LeanWordRequest {
+    static let key: UInt64 = 8640726525905042594
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.kind)
+        words[start + 1] = UInt64(self.declVariance)
+        words[start + 2] = UInt64(self.parameterPosition)
+        words[start + 3] = UInt64(self.suppressed)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SignatureVariancePrefixResult {
+        SignatureVariancePrefixResult(code: words[start + 0])
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64

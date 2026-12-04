@@ -148,6 +148,7 @@ import ParserProofs.Runtime.DeflateHuffman
 import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.FinallyCleanupPlan
 import ParserProofs.Runtime.InterfaceMethodSelection
+import ParserProofs.Runtime.SignatureVariancePrefix
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -337,6 +338,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
 #describe word ParserProofs.Runtime.FinallyCleanupPlan.run
 #describe word ParserProofs.Runtime.InterfaceMethodSelection.run
+#describe word ParserProofs.Runtime.SignatureVariancePrefix.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run
