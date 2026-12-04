@@ -964,6 +964,27 @@ extension ProjectionCompositionInput: LeanWordRequest {
         ProjectionCompositionResult(table: words[start + 0])
     }
 }
+struct ProjectionSubstitutionInput: Equatable {
+    let steps: [UInt64]
+}
+struct ProjectionSubstitutionResult: Equatable {
+    let terminal: UInt64
+    let projection: UInt8
+    let conflicts: UInt64
+}
+extension ProjectionSubstitutionInput: LeanScanRequest {
+    static let key: UInt64 = 1485745420340524541
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(steps.count)]
+        words.append(contentsOf: self.steps)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProjectionSubstitutionResult {
+        ProjectionSubstitutionResult(terminal: words[start + 0], projection: UInt8(words[start + 1]), conflicts: words[start + 2])
+    }
+}
 struct IndexedAccessControlInput: Equatable {
     let stage: UInt8
     let atClose: UInt8

@@ -30,6 +30,7 @@ import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
+import ParserProofs.Runtime.ProjectionSubstitution
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.ComposeMaskPlan
@@ -540,6 +541,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.table
     return (count * 1).toUInt64
+  | 1485745420340524541 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ProjectionSubstitution.run {
+      steps := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.terminal
+    writeWord ctx (1 : UInt64) result.projection.toUInt64
+    writeWord ctx (2 : UInt64) result.conflicts
+    return (3 : UInt64)
   | 12334117907138675854 =>
     if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 5
