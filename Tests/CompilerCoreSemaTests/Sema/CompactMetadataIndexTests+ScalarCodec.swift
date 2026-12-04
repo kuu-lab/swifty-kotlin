@@ -7,7 +7,7 @@ extension CompactMetadataIndexTests {
     private func checkScalar<T: FixedWidthInteger>(
         _ value: T,
         bytes: [UInt8],
-        sourceLocation: SourceLocation = #_sourceLocation
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
     ) {
         let prefix: [UInt8] = [0x5A, 0xA5, 0x5A]
         var encoded = Data(prefix)
