@@ -94,6 +94,7 @@ import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.ReflectionMetadataSerialization
 
 open Lean Meta Elab Command
 
@@ -217,3 +218,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
+#describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run

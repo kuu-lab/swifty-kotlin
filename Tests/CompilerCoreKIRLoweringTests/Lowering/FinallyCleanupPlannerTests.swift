@@ -58,3 +58,13 @@ struct FinallyCleanupPlannerTests {
         #expect(indices == [])
     }
 }
+
+private extension LeanFinallyCleanupPlanner {
+    static func fallbackCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
+        var indices: [Int] = []
+        for (index, isFunction) in scopeIsFunction.enumerated() where index >= destinationPosition && !isFunction {
+            indices.append(index)
+        }
+        return indices
+    }
+}

@@ -89,27 +89,8 @@ public enum LeanValueClassReadPlanner {
         )
     }
 
-    public static func fallbackPlan(_ input: Input) -> Plan {
-        let action: Action
-        if input.executingConstructorThis || !input.valueClassReceiver || input.nullableUnderlyingReceiver {
-            action = .keepRuntimeRead
-        } else if input.nullableUnderlyingRepresentation {
-            action = .copyNullableUnderlyingRawPayload
-        } else if input.primitivePayloadUnbox {
-            action = .normalizePrimitivePayload
-        } else if input.nullableReferenceBackedReceiver {
-            action = .unboxNullableReferenceBox
-        } else {
-            action = .copyPayload
-        }
-        return Plan(
-            action: action,
-            usesZeroClassID: action == .normalizePrimitivePayload && input.receiverAlreadyRawPayload,
-            nonNullCopyMarksRawPayload: input.nonNullValueClassReceiver
-        )
-    }
 
     public static func authoritativePlan(_ input: Input) -> Plan {
-        plan(input) ?? fallbackPlan(input)
+        requireLeanResult(plan(input))
     }
 }
