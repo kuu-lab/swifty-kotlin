@@ -34,6 +34,10 @@ extension WasmCodegenTests {
             types: nil,
             isWASI: true
         )
+        context.thrownGlobal = context.module.addGlobal(name: "$thrown")
+        context.heapGlobal = context.module.addGlobal(name: "$heap")
+        context.edgeHeadGlobal = context.module.addGlobal(name: "$typeEdges")
+        context.dataEndGlobal = context.module.addGlobal(name: "$dataEnd")
         context.functionIndexBySymbol[symbol] = 42
         context.helperIndexByName["\(name)/1"] = 43
         symbols.setExternalLinkName("kk_string_length", for: symbol)
