@@ -884,6 +884,13 @@ struct OverrideVisibilityInput: Equatable {
 struct OverrideVisibilityResult: Equatable {
     let comparison: UInt8
 }
+struct EnumEntryOverrideInput: Equatable {
+    let check: UInt8
+    let answer: UInt8
+}
+struct EnumEntryOverrideResult: Equatable {
+    let action: UInt8
+}
 struct ExpressionStartInput: Equatable {
     let token: UInt8
 }
@@ -2358,6 +2365,19 @@ struct OverrideVisibilityScalar: Sendable {
         return OverrideVisibilityResult(comparison: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct EnumEntryOverrideScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4b8fde4e4275d2fc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: EnumEntryOverrideInput) -> EnumEntryOverrideResult? {
+        let raw = entry(row.check, row.answer)
+        guard raw != .max else { return nil }
+        return EnumEntryOverrideResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ExpressionStartScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2475,6 +2495,7 @@ struct LeanScalarBindings: Sendable {
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
+    let enumEntryOverride: EnumEntryOverrideScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
     let binaryPrecedence: BinaryPrecedenceScalar
@@ -2531,6 +2552,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
+        guard let enumEntryOverride = EnumEntryOverrideScalar(resolve: resolve) else { return nil }
+        self.enumEntryOverride = enumEntryOverride
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
         self.expressionStart = expressionStart
         guard let binaryOperator = BinaryOperatorScalar(resolve: resolve) else { return nil }
