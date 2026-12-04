@@ -87,9 +87,9 @@ struct EnumEntriesRewriteTests {
         let expectedGetter: SymbolID?
         switch entries {
         case .syntheticWithBothGetters:
-            expectedGetter = try #require(classGetter)
+            expectedGetter = classGetter
         case .syntheticWithCompanionGetter:
-            expectedGetter = try #require(companionGetter)
+            expectedGetter = companionGetter
         default:
             expectedGetter = nil
         }
