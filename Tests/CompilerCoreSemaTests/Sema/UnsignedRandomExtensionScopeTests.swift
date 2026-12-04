@@ -53,6 +53,16 @@ struct UnsignedRandomExtensionScopeTests {
     }
 
     @Test
+    func samePackageExposesUnsignedExtensionsWithoutImports() throws {
+        _ = try semaContext(from: """
+        package kotlin.random
+
+        fun uintBits(random: Random): UInt = random.nextUInt()
+        fun ulongBits(): ULong = Random.Default.nextULong()
+        """)
+    }
+
+    @Test
     func aliasDoesNotExposeOriginalNamesAndSignedMembersNeedNoImport() throws {
         let source = """
         import kotlin.random.Random
