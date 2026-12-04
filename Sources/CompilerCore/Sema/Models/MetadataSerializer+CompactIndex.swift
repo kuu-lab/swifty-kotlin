@@ -147,41 +147,13 @@ enum CompactMetadataIndex {
     static func decode(_ data: Data) -> (entries: [MetadataIndexEntry], bodyStart: Int)? {
         data.withUnsafeBytes { rawBytes in
             let bytes = rawBytes.bindMemory(to: UInt8.self)
-            var cursor = magic.count
-            func integer<T: FixedWidthInteger>(_ type: T.Type) -> T? {
-                guard cursor <= bytes.count, MemoryLayout<T>.size <= bytes.count - cursor else { return nil }
-                let value = rawBytes.loadUnaligned(fromByteOffset: cursor, as: T.self)
-                cursor += MemoryLayout<T>.size
-                return T(littleEndian: value)
-            }
-            guard data.starts(with: magic),
-                  let countValue = integer(UInt32.self),
-                  let stringsValue = integer(UInt32.self),
-                  let stringBytesValue = integer(UInt32.self),
-                  let width = integer(UInt32.self), width == entrySize
+            guard let scan = LeanParser.scanCompactMetadataIndex(bytes),
+                  scan.stringRanges.count == scan.stringCount
             else { return nil }
-            let count = Int(countValue)
-            let stringCount = Int(stringsValue)
-            let stringBytes = Int(stringBytesValue)
-            guard stringBytes <= bytes.count - cursor,
-                  stringCount > 0, stringCount <= stringBytes / 4,
-                  count <= (bytes.count - cursor - stringBytes) / entrySize
-            else { return nil }
-            let stringsEnd = cursor + stringBytes
-            let bodyStart = stringsEnd + count * entrySize
-            var scannedRanges: [Range<Int>] = []
-            scannedRanges.reserveCapacity(stringCount)
-            for _ in 0 ..< stringCount {
-                guard cursor <= stringsEnd - 4,
-                      let lengthValue = integer(UInt32.self),
-                      Int(lengthValue) <= stringsEnd - cursor
-                else { return nil }
-                let end = cursor + Int(lengthValue)
-                scannedRanges.append(cursor ..< end)
-                cursor = end
-            }
-            guard cursor == stringsEnd else { return nil }
-            let stringRanges = scannedRanges
+            let count = scan.recordCount
+            let stringCount = scan.stringCount
+            let bodyStart = scan.bodyStart
+            let stringRanges = scan.stringRanges
             let shared = SharedBytes(raw: rawBytes)
             guard let strings: [String] = decodeChunks(itemCount: stringCount, decode: { range in
                 var chunk: [String] = []
@@ -194,7 +166,7 @@ enum CompactMetadataIndex {
                 }
                 return chunk
             }), strings[0].isEmpty else { return nil }
-            let tableStart = stringsEnd
+            let tableStart = scan.tableStart
             let bodySize = bytes.count - bodyStart
             guard let entries: [MetadataIndexEntry] = decodeChunks(itemCount: count, decode: { range in
                 var chunk: [MetadataIndexEntry] = []
