@@ -48,6 +48,7 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.IndexedCompoundOperation
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.OverrideVisibility
@@ -183,6 +184,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibIrIndex.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
+#describe scalar ParserProofs.Runtime.IndexedCompoundOperation.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run

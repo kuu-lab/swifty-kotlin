@@ -8,6 +8,7 @@ import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.IndexedCompoundOperation
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
@@ -239,6 +240,16 @@ def scalar (operation : UInt8) (resultKind : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.IntegerNarrowing
+namespace ParserProofs.Runtime.IndexedCompoundOperation
+@[inline] private def packScalar (result : ParserProofs.Runtime.IndexedCompoundOperation.Result) : UInt64 :=
+  result.callee.toUInt64 ||| (result.elementConversion.toUInt64 <<< 8) ||| (result.valueConversion.toUInt64 <<< 16) ||| (result.resultConversion.toUInt64 <<< 24)
+@[export kswiftk_scalar_0669f4ede2fcee82_compute]
+def scalar (operation : UInt8) (elementKind : UInt8) (valueKind : UInt8) (resultKind : UInt8) (wrapResult : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.IndexedCompoundOperation.run { operation := operation, elementKind := elementKind, valueKind := valueKind, resultKind := resultKind, wrapResult := wrapResult })} from by
+    unfold ParserProofs.Runtime.IndexedCompoundOperation.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.IndexedCompoundOperation
 namespace ParserProofs.Runtime.JVMNumericConversion
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNumericConversion.Result) : UInt64 :=
   result.plan.toUInt64

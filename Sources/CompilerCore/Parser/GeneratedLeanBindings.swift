@@ -864,6 +864,19 @@ struct IntegerNarrowingInput: Equatable {
 struct IntegerNarrowingResult: Equatable {
     let plan: UInt16
 }
+struct IndexedCompoundOperationInput: Equatable {
+    let operation: UInt8
+    let elementKind: UInt8
+    let valueKind: UInt8
+    let resultKind: UInt8
+    let wrapResult: UInt8
+}
+struct IndexedCompoundOperationResult: Equatable {
+    let callee: UInt8
+    let elementConversion: UInt8
+    let valueConversion: UInt8
+    let resultConversion: UInt8
+}
 struct JVMNumericConversionInput: Equatable {
     let sourceTag: UInt8
     let targetTag: UInt8
@@ -2319,6 +2332,19 @@ struct IntegerNarrowingScalar: Sendable {
         return IntegerNarrowingResult(plan: UInt16(truncatingIfNeeded: raw))
     }
 }
+struct IndexedCompoundOperationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0669f4ede2fcee82") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: IndexedCompoundOperationInput) -> IndexedCompoundOperationResult? {
+        let raw = entry(row.operation, row.elementKind, row.valueKind, row.resultKind, row.wrapResult)
+        guard raw != .max else { return nil }
+        return IndexedCompoundOperationResult(callee: UInt8(truncatingIfNeeded: raw), elementConversion: UInt8(truncatingIfNeeded: raw >> 8), valueConversion: UInt8(truncatingIfNeeded: raw >> 16), resultConversion: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct JVMNumericConversionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2472,6 +2498,7 @@ struct LeanScalarBindings: Sendable {
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
+    let indexedCompoundOperation: IndexedCompoundOperationScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
@@ -2525,6 +2552,8 @@ struct LeanScalarBindings: Sendable {
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
+        guard let indexedCompoundOperation = IndexedCompoundOperationScalar(resolve: resolve) else { return nil }
+        self.indexedCompoundOperation = indexedCompoundOperation
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
