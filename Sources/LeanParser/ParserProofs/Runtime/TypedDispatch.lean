@@ -19,6 +19,8 @@ import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
+import ParserProofs.Runtime.JVMReifiedBodyScan
+import ParserProofs.Runtime.JVMInstructionLengthScan
 import ParserProofs.Runtime.LambdaBodyPlanStatement
 import ParserProofs.Runtime.LambdaBodyPlanBlock
 import ParserProofs.Runtime.LambdaBodyRanges
@@ -383,6 +385,38 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.outcome.toUInt64
     writeWord ctx (1 : UInt64) result.bits
     return (2 : UInt64)
+  | 17602661134313509734 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMReifiedBodyScan.run {
+      words := byteArray
+      codeSize := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status.toUInt64
+    let outCount := result.sites.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.sites.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 2704635017750801624 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMInstructionLengthScan.run {
+      code := byteArray
+      pc := (readWord ctx (2 + packedWords + 0).toUInt64)
+      codeSize := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.length
+    return (1 : UInt64)
   | 7287165317301730202 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
