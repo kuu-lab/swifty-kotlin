@@ -13,7 +13,6 @@ import CompilerCore
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
     case leanBranchDepthUnavailable(String)
-    case leanExportSelectionUnavailable
 
     public var description: String {
         switch self {
@@ -21,14 +20,12 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emitter: non-laminar control flow in '\(name)'"
         case let .leanBranchDepthUnavailable(name):
             "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
-        case .leanExportSelectionUnavailable:
-            "wasm emitter: Lean export selection unavailable"
         }
     }
 
     var diagnosticCode: String {
         switch self {
-        case .nonLaminarControlFlow, .leanExportSelectionUnavailable:
+        case .nonLaminarControlFlow:
             "KSWIFTK-WASM-0003"
         case .leanBranchDepthUnavailable:
             "KSWIFTK-WASM-0004"
@@ -37,12 +34,18 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
 
     var diagnosticMessage: String {
         switch self {
-        case .nonLaminarControlFlow, .leanExportSelectionUnavailable:
+        case .nonLaminarControlFlow:
             "wasm emission failed: \(self)"
         case .leanBranchDepthUnavailable:
             "wasm branch-depth lookup failed: \(self)"
         }
     }
+}
+
+private enum WasmExportSelectionError: Error, CustomStringConvertible {
+    case unavailable
+
+    var description: String { "wasm emitter: Lean export selection unavailable" }
 }
 
 enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
@@ -1489,8 +1492,8 @@ public struct WasmEmitter {
         guard let exports = selectWasmExportsWithLean(
             names: candidates.map(\.name), isWASI: ctx.isWASI, hasEntry: entryIndex != nil
         ) else {
-            let error = WasmEmitterError.leanExportSelectionUnavailable
-            diagnostics?.error(error.diagnosticCode, error.diagnosticMessage, range: nil)
+            let error = WasmExportSelectionError.unavailable
+            diagnostics?.error("KSWIFTK-WASM-0003", "wasm emission failed: \(error)", range: nil)
             throw error
         }
         for export in exports.functions {
