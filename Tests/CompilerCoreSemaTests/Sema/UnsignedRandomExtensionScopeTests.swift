@@ -54,12 +54,20 @@ struct UnsignedRandomExtensionScopeTests {
 
     @Test
     func samePackageExposesUnsignedExtensionsWithoutImports() throws {
-        _ = try semaContext(from: """
+        let source = """
         package kotlin.random
 
         fun uintBits(random: Random): UInt = random.nextUInt()
         fun ulongBits(): ULong = Random.Default.nextULong()
-        """)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_unsigned_random.kt", contents: Data(declarations.utf8), origin: .bundledStdlib
+            )
+            try runSema(ctx)
+            #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        }
     }
 
     @Test
