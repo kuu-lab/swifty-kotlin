@@ -2075,6 +2075,29 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct PrimitiveUpperBoundInput: Equatable {
+    let words: [UInt64]
+    let arithmetic: UInt8
+}
+struct PrimitiveUpperBoundResult: Equatable {
+    let status: UInt8
+    let identity: UInt64
+    let nullability: UInt8
+}
+extension PrimitiveUpperBoundInput: LeanScanRequest {
+    static let key: UInt64 = 9217213083831168262
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.arithmetic))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PrimitiveUpperBoundResult {
+        PrimitiveUpperBoundResult(status: UInt8(words[start + 0]), identity: words[start + 1], nullability: UInt8(words[start + 2]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
