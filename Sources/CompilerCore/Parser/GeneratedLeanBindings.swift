@@ -2336,6 +2336,41 @@ extension TailScanInput: LeanWordRequest {
         TailScanResult(encoded: words[start + 0])
     }
 }
+struct ComparableCharComponentsInput: Equatable {
+    let bytes: [UInt8]
+    let candidateCount: UInt64
+    let edgeCount: UInt64
+    let badCount: UInt64
+}
+struct ComparableCharComponentsResult: Equatable {
+    let words: [UInt64]
+}
+extension ComparableCharComponentsInput: LeanScanRequest {
+    static let key: UInt64 = 5725094308085006713
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.candidateCount))
+        words.append(UInt64(self.edgeCount))
+        words.append(UInt64(self.badCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ComparableCharComponentsResult {
+        ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct FingerprintIDNormalizationInput: Equatable {
     let bytes: [UInt8]
     let exprCount: UInt64
