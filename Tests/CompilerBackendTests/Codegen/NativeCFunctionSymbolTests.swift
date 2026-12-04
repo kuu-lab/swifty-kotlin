@@ -66,10 +66,6 @@ struct NativeCFunctionSymbolTests {
 
     @kotlin.jvm.JvmName("renamé")
     fun original() = 42
-
-    fun main() {
-        println(original())
-    }
     """
 
     @Test
@@ -79,7 +75,7 @@ struct NativeCFunctionSymbolTests {
             defer { try? FileManager.default.removeItem(atPath: output) }
             let context = try runCodegenPipeline(
                 inputPath: path, moduleName: "native-symbols", emit: .llvmIR,
-                outputPath: output, prepareTestStdlibCache: false
+                outputPath: output, includeStdlib: false
             )
             let irPath = try #require(context.generatedLLVMIRPath)
             let ir = try String(contentsOfFile: irPath, encoding: .utf8)
@@ -91,14 +87,42 @@ struct NativeCFunctionSymbolTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func linksAndExecutesWithFileAndFunctionJvmNames(useStdlibArtifact: Bool) throws {
-        try compileAndRunKotlin(
-            Self.annotatedSource,
-            expectedOutput: "42\n",
-            moduleName: "native-symbols",
-            allowDefaultStdlibLibrary: useStdlibArtifact
-        )
+    @Test
+    func linksAnAnnotatedFunctionImportedFromKlib() throws {
+        let consumer = """
+        package consumer
+        import symbols.original
+
+        fun main() {
+            val actual = original()
+            if (actual != 42) {
+                val zero = actual - actual
+                1 / zero
+            }
+        }
+        """
+        try withTemporaryFiles(contents: [Self.annotatedSource, consumer]) { paths in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            let library = directory.appendingPathComponent("annotated").path
+            let executable = directory.appendingPathComponent("consumer").path
+            let driver = makeTestDriver()
+            let libraryOptions = CompilerOptions(
+                moduleName: "native-symbols", inputs: [paths[0]], outputPath: library,
+                emit: .library, target: .hostDefault(), includeStdlib: false
+            )
+            try assertCompilationSucceeded(driver.runForTesting(options: libraryOptions), context: "Library emission")
+
+            let consumerOptions = CompilerOptions(
+                moduleName: "consumer", inputs: [paths[1]], outputPath: executable,
+                emit: .executable, searchPaths: [library + ".kklib"], target: .hostDefault(), includeStdlib: false
+            )
+            try assertCompilationSucceeded(driver.runForTesting(options: consumerOptions), context: "Cross-module native link")
+            let result = try CommandRunner.run(executable: executable, arguments: [])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+        }
     }
 
     private func legacySanitize(_ text: String) -> String {
