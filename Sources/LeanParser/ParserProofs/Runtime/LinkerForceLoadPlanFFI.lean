@@ -1,4 +1,4 @@
-import ParserProofs.LinkerForceLoadPlan
+import ParserProofs.LinkerArgumentShape
 
 /-!
 Word-plan FFI for macOS linker `-force_load` pair planning.
@@ -11,6 +11,8 @@ the same length-plus-byte-word encoding.
 namespace ParserProofs.Runtime.LinkerForceLoadPlanFFI
 
 open ParserProofs.LinkerForceLoadPlan
+
+private def invalidInput : UInt64 := 18446744073709551615
 
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque lfReadInput (context : USize) (index : UInt64) : UInt64
@@ -39,15 +41,12 @@ def lfParseArguments : Nat → List UInt64 → List LFArgument → Option (List 
     if words.isEmpty then some reversed.reverse else none
   | count + 1, lengthWord :: rest, reversed =>
     let byteCount := lengthWord.toNat
-    if rest.length < byteCount then
-      none
+    let (byteWords, tail) := rest.splitAt byteCount
+    if byteWords.length == byteCount && lfBytesAreValid byteWords then
+      let bytes := byteWords.map fun word => word.toUInt8
+      lfParseArguments count tail (bytes :: reversed)
     else
-      let byteWords := rest.take byteCount
-      if lfBytesAreValid byteWords then
-        let bytes := byteWords.map fun word => word.toUInt8
-        lfParseArguments count (rest.drop byteCount) (bytes :: reversed)
-      else
-        none
+      none
   | _ + 1, [], _ => none
 
 def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
@@ -69,13 +68,31 @@ def lfWriteWords (context : USize) : List UInt64 → Nat → IO Unit
 
 @[export kswiftk_lean_linker_force_load_plan_compute]
 def lfCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
   let input ← lfReadAll context inputCount.toNat
   match lfParseInput input with
-  | none => return failure
+  | none => return invalidInput
   | some arguments =>
     let encoded := lfEncodePlan (lfPlan arguments)
     lfWriteWords context encoded 0
     return UInt64.ofNat encoded.length
+
+/--
+Input: `[fromDriver, executableInitial]`, then the shared length-prefixed
+encoding for the path component, output marker, argument initials, and arguments.
+Each initial is the first Swift Character's ASCII value, or zero.
+Output: one word recording acceptance.
+-/
+@[export kswiftk_lean_linker_argument_shape_compute]
+def shapeCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let input ← lfReadAll context inputCount.toNat
+  let fromDriver :: executableInitial :: rest := input | return invalidInput
+  let some (pathComponent :: marker :: argumentInitials :: arguments) := lfParseInput rest
+    | return invalidInput
+  if fromDriver > 1 || executableInitial > 127 || argumentInitials.length != arguments.length then
+    return invalidInput
+  let accepted := LinkerArgumentShape.accepts executableInitial.toUInt8 pathComponent marker
+    argumentInitials (fromDriver == 1) arguments
+  lfWriteOutput context 0 (if accepted then 1 else 0)
+  return 1
 
 end ParserProofs.Runtime.LinkerForceLoadPlanFFI
