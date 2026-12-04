@@ -5,6 +5,15 @@ public enum DiagnosticSeverity: Hashable, Sendable {
     case warning
     case note
     case info
+
+    var sortRank: UInt64 {
+        switch self {
+        case .error: 0
+        case .warning: 1
+        case .note: 2
+        case .info: 3
+        }
+    }
 }
 
 public struct Diagnostic: Hashable, Sendable {
@@ -291,14 +300,13 @@ public final class DiagnosticEngine: @unchecked Sendable {
     public func sortBySourceLocation() {
         lock.lock()
         defer { lock.unlock() }
-        _diagnostics.sort { diagnosticsOrder(lhs: $0, rhs: $1) }
+        _diagnostics = orderedDiagnostics(_diagnostics)
     }
 
     public func render(_ sourceManager: SourceManager) -> String {
-        lock.lock()
-        let ordered = _diagnostics.sorted { diagnosticsOrder(lhs: $0, rhs: $1) }
-        lock.unlock()
-        return ordered.map { formatDiagnostic($0, sourceManager: sourceManager) }.joined(separator: "\n")
+        orderedDiagnostics(diagnostics)
+            .map { formatDiagnostic($0, sourceManager: sourceManager) }
+            .joined(separator: "\n")
     }
 
     public func printDiagnostics(to stderr: Bool = true, from sourceManager: SourceManager) {
@@ -426,7 +434,12 @@ public final class DiagnosticEngine: @unchecked Sendable {
         }
     }
 
-    private func diagnosticsOrder(lhs: Diagnostic, rhs: Diagnostic) -> Bool {
+    private func orderedDiagnostics(_ diagnostics: [Diagnostic]) -> [Diagnostic] {
+        // Diagnostics must still render when the Lean library cannot be loaded.
+        LeanParser.orderDiagnostics(diagnostics) ?? diagnostics.sorted(by: fallbackDiagnosticOrder)
+    }
+
+    private func fallbackDiagnosticOrder(lhs: Diagnostic, rhs: Diagnostic) -> Bool {
         guard let lhsRange = lhs.primaryRange else {
             guard rhs.primaryRange != nil else {
                 return tieBreak(lhs: lhs, rhs: rhs)
@@ -446,24 +459,11 @@ public final class DiagnosticEngine: @unchecked Sendable {
     }
 
     private func tieBreak(lhs: Diagnostic, rhs: Diagnostic) -> Bool {
-        let lhsSeverity = severityRank(for: lhs.severity)
-        let rhsSeverity = severityRank(for: rhs.severity)
+        let lhsSeverity = lhs.severity.sortRank
+        let rhsSeverity = rhs.severity.sortRank
         if lhsSeverity != rhsSeverity { return lhsSeverity < rhsSeverity }
         if lhs.code != rhs.code { return lhs.code < rhs.code }
         return lhs.message < rhs.message
-    }
-
-    private func severityRank(for severity: DiagnosticSeverity) -> Int {
-        switch severity {
-        case .error:
-            0
-        case .warning:
-            1
-        case .note:
-            2
-        case .info:
-            3
-        }
     }
 
     /// LSP severity codes: 1 = Error, 2 = Warning, 3 = Information, 4 = Hint.
@@ -490,12 +490,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
     ///                        "code", "source", "message", "codeActions" } ] }
     /// ```
     public func renderJSON(_ sourceManager: SourceManager) -> String {
-        let diagnosticsSnapshot: [Diagnostic] = {
-            lock.lock()
-            defer { lock.unlock() }
-            return _diagnostics
-        }()
-        let ordered = diagnosticsSnapshot.sorted { diagnosticsOrder(lhs: $0, rhs: $1) }
+        let ordered = orderedDiagnostics(diagnostics)
 
         var entries: [String] = []
         for diag in ordered {
