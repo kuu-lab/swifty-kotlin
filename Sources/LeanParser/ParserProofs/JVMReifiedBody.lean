@@ -206,6 +206,130 @@ theorem instruction_bounds {code pc inst} (h : instruction code pc = some inst) 
       obtain ⟨bounds, rfl⟩ := h
       exact ⟨rfl, by change pc < pc + w; omega, bounds.2⟩
 
+theorem switch_alignment (pc : Nat) :
+    ((pc + 4) / 4) * 4 = pc + 1 + (3 - pc % 4) := by
+  omega
+
+theorem switch_base_is_first_boundary (pc : Nat) :
+    let base := ((pc + 4) / 4) * 4
+    base % 4 = 0 ∧ pc < base ∧ ∀ n, n % 4 = 0 → pc < n → base ≤ n := by
+  dsimp
+  refine ⟨by omega, by omega, ?_⟩
+  intro n aligned after
+  omega
+
+theorem switch_alignment_shift (pc blocks : Nat) :
+    ((pc + 4 * blocks + 4) / 4) * 4 = ((pc + 4) / 4) * 4 + 4 * blocks := by
+  omega
+
+def fixedOpcodeWidth (op : Nat) : Option Nat :=
+  if [0xb9, 0xba, 0xc8, 0xc9].contains op then some 5
+  else if op == 0xc5 then some 4
+  else if [0x11, 0x13, 0x14, 0x84, 0xbb, 0xbd, 0xc0, 0xc1, 0xc6, 0xc7].contains op
+      || (0x99 ≤ op && op ≤ 0xa8) || (0xb2 ≤ op && op ≤ 0xb8) then some 3
+  else if [0x10, 0x12, 0xa9, 0xbc].contains op
+      || (0x15 ≤ op && op ≤ 0x19) || (0x36 ≤ op && op ≤ 0x3a) then some 2
+  else if op ≤ 0xc9 && ![0xaa, 0xab, 0xc4].contains op then some 1
+  else none
+
+set_option maxRecDepth 8192 in
+private theorem fixed_opcode_table :
+    ((List.range 256).all fun op => width #[] 0 op == fixedOpcodeWidth op) = true := by
+  decide
+
+theorem fixed_width_matches_opcode_table (code : Array UInt64) (pc op : Nat) (byteOpcode : op < 256)
+    (table : op ≠ 0xaa) (lookup : op ≠ 0xab) (wide : op ≠ 0xc4) :
+    width code pc op = fixedOpcodeWidth op := by
+  have tableEntry := List.all_eq_true.mp fixed_opcode_table op (List.mem_range.mpr byteOpcode)
+  calc
+    width code pc op = width #[] 0 op := by simp [width, table, lookup, wide]
+    _ = fixedOpcodeWidth op := beq_iff_eq.mp tableEntry
+
+theorem wide_width {code pc opcode} (h : byte code (pc + 1) = some opcode) :
+    width code pc 0xc4 = some (if opcode = 0x84 then 6 else 4) := by
+  simp [width, h]
+
+private theorem byte_lt {code pc value} (read : byte code pc = some value) :
+    value < 256 := by
+  cases h : code[pc]? with
+  | none => simp [byte, h] at read
+  | some word =>
+    by_cases fits : word ≤ 255
+    · have bound : word.toNat ≤ 255 := UInt64.le_iff_toNat_le.mp fits
+      simp [byte, h, fits] at read
+      omega
+    · simp [byte, h, fits] at read
+
+private theorem u2_lt {code pc value} (read : u2 code pc = some value) :
+    value < 65536 := by
+  cases hi : byte code pc with
+  | none => simp [u2, hi] at read
+  | some high =>
+    cases lo : byte code (pc + 1) with
+    | none => simp [u2, hi, lo] at read
+    | some low =>
+      have hhi := byte_lt hi
+      have hlo := byte_lt lo
+      simp [u2, hi, lo] at read
+      omega
+
+theorem i4_from_unsigned_halves {code pc high low}
+    (first : u2 code pc = some high) (second : u2 code (pc + 2) = some low) :
+    i4 code pc =
+      let raw : Int := (high * 65536 + low : Nat)
+      some (if high < 32768 then raw else raw - 4294967296) := by
+  have fits := u2_lt second
+  have sign : high * 65536 + low < 2147483648 ↔ high < 32768 := by omega
+  simp [i4, first, second, signed, sign]
+
+theorem tableswitch_width (code : Array UInt64) (pc : Nat) :
+    width code pc 0xaa = (do
+      let padding := 3 - pc % 4
+      let low ← i4 code (pc + 1 + padding + 4)
+      let high ← i4 code (pc + 1 + padding + 8)
+      if high < low then none else some (1 + padding + 12 + (high - low + 1).toNat * 4)) := by
+  unfold width
+  rw [switch_alignment pc]
+  cases hlo : i4 code (pc + 1 + (3 - pc % 4) + 4) with
+  | none => simp [hlo]
+  | some low =>
+    cases hhi : i4 code (pc + 1 + (3 - pc % 4) + 8) with
+    | none => simp [hlo, hhi]
+    | some high =>
+      by_cases h : high < low
+      · simp [hlo, hhi, h]
+      · simp [hlo, hhi, h]
+        omega
+
+theorem lookupswitch_width (code : Array UInt64) (pc : Nat) :
+    width code pc 0xab = (do
+      let padding := 3 - pc % 4
+      let pairs ← i4 code (pc + 1 + padding + 4)
+      if pairs < 0 then none else some (1 + padding + 8 + pairs.toNat * 8)) := by
+  unfold width
+  rw [switch_alignment pc]
+  cases hpairs : i4 code (pc + 1 + (3 - pc % 4) + 4) with
+  | none => simp [hpairs]
+  | some pairs =>
+    by_cases h : pairs < 0
+    · simp [hpairs, h]
+    · simp [hpairs, h]
+      omega
+
+theorem instruction_rejects_invalid_width {code pc limit op}
+    (opcode : byte code pc = some op) (invalid : width code pc op = none) :
+    instructionWithLimit code pc limit = none := by
+  simp [instructionWithLimit, opcode, invalid]
+
+theorem instruction_rejects_missing_opcode {code pc limit} (missing : byte code pc = none) :
+    instructionWithLimit code pc limit = none := by
+  simp [instructionWithLimit, missing]
+
+theorem instruction_rejects_truncated_width {code pc limit op length}
+    (opcode : byte code pc = some op) (decoded : width code pc op = some length)
+    (truncated : limit < pc + length) : instructionWithLimit code pc limit = none := by
+  simp [instructionWithLimit, opcode, decoded, Nat.not_le.mpr truncated]
+
 inductive Covers : Nat → List Instruction → Prop
   | empty : Covers 0 []
   | step {pc inst preceding} : Covers pc preceding →
