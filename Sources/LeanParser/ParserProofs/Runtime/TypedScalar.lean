@@ -28,6 +28,7 @@ import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NullabilitySubtype
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.GlbDecision
+import ParserProofs.Runtime.ConstMemberFold
 import ParserProofs.Runtime.CaptureVariance
 namespace ParserProofs.Runtime.CaptureVariance
 @[inline] private def packScalar (result : ParserProofs.Runtime.CaptureVariance.ComposeResult) : UInt16 :=
@@ -39,6 +40,16 @@ def scalar (outer : UInt8) (inner : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.CaptureVariance
+namespace ParserProofs.Runtime.ConstMemberFold
+@[inline] private def packScalar (result : ParserProofs.Runtime.ConstMemberFold.Result) : UInt16 :=
+  result.allowed.toUInt16
+@[export kswiftk_scalar_2182ecdbf5e73970_compute]
+def scalar (operation : UInt8) (receiver : UInt8) (arity : UInt8) (argument : UInt8) (exactArgument : UInt8) (spread : UInt8) (calleePath : UInt8) (sourceBacked : UInt8) (synthetic : UInt8) (syntheticStub : UInt8) (function : UInt8) (comparableOwner : UInt8) (extensionReceiver : UInt8) (declaredReceiver : UInt8) (parameters : UInt8) (resultType : UInt8) (propertyPath : UInt8) (sourceBackedProperty : UInt8) (propertyReceiver : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ConstMemberFold.run { operation := operation, receiver := receiver, arity := arity, argument := argument, exactArgument := exactArgument, spread := spread, calleePath := calleePath, sourceBacked := sourceBacked, synthetic := synthetic, syntheticStub := syntheticStub, function := function, comparableOwner := comparableOwner, extensionReceiver := extensionReceiver, declaredReceiver := declaredReceiver, parameters := parameters, resultType := resultType, propertyPath := propertyPath, sourceBackedProperty := sourceBackedProperty, propertyReceiver := propertyReceiver })} from by
+    unfold ParserProofs.Runtime.ConstMemberFold.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ConstMemberFold
 namespace ParserProofs.Runtime.GlbDecision
 @[inline] private def packScalar (result : ParserProofs.Runtime.GlbDecision.DecisionResult) : UInt16 :=
   result.tag.toUInt16

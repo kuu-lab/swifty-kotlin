@@ -4,6 +4,11 @@ uint16_t kswiftk_scalar_56628913fce86da9(uint8_t outer, uint8_t inner) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_56628913fce86da9_compute(outer, inner);
 }
+extern uint16_t kswiftk_scalar_2182ecdbf5e73970_compute(uint8_t operation, uint8_t receiver, uint8_t arity, uint8_t argument, uint8_t exactArgument, uint8_t spread, uint8_t calleePath, uint8_t sourceBacked, uint8_t synthetic, uint8_t syntheticStub, uint8_t function, uint8_t comparableOwner, uint8_t extensionReceiver, uint8_t declaredReceiver, uint8_t parameters, uint8_t resultType, uint8_t propertyPath, uint8_t sourceBackedProperty, uint8_t propertyReceiver);
+uint16_t kswiftk_scalar_2182ecdbf5e73970(uint8_t operation, uint8_t receiver, uint8_t arity, uint8_t argument, uint8_t exactArgument, uint8_t spread, uint8_t calleePath, uint8_t sourceBacked, uint8_t synthetic, uint8_t syntheticStub, uint8_t function, uint8_t comparableOwner, uint8_t extensionReceiver, uint8_t declaredReceiver, uint8_t parameters, uint8_t resultType, uint8_t propertyPath, uint8_t sourceBackedProperty, uint8_t propertyReceiver) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_2182ecdbf5e73970_compute(operation, receiver, arity, argument, exactArgument, spread, calleePath, sourceBacked, synthetic, syntheticStub, function, comparableOwner, extensionReceiver, declaredReceiver, parameters, resultType, propertyPath, sourceBackedProperty, propertyReceiver);
+}
 extern uint16_t kswiftk_scalar_f74c627c79b6e02c_compute(uint8_t isEmpty, uint8_t allEqual, uint8_t containsNothing, uint8_t containsNullableNothing, uint8_t nullableNothingSubsumesAll);
 uint16_t kswiftk_scalar_f74c627c79b6e02c(uint8_t isEmpty, uint8_t allEqual, uint8_t containsNothing, uint8_t containsNullableNothing, uint8_t nullableNothingSubsumesAll) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
