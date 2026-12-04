@@ -42,6 +42,6 @@ extension TypedAnnotationMetadataTests {
         annotation class Pair<T, U>
         fun split(x: @Pair<Pair<Int, String>, (Int, String) -> Int,> Int): Int = x
         fun projections(x: @Pair<*, out String> Int): Int = x
-        """)
+        """, includeStdlib: false)
     }
 }
