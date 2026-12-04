@@ -2081,6 +2081,31 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct WasmExportSelectionInput: Equatable {
+    let tokens: [UInt64]
+    let isWasi: UInt8
+    let hasEntry: UInt8
+}
+struct WasmExportSelectionResult: Equatable {
+    let entryLength: UInt8
+    let memoryLength: UInt8
+    let words: [UInt64]
+}
+extension WasmExportSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 14130037372791685322
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        words.append(UInt64(self.isWasi))
+        words.append(UInt64(self.hasEntry))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmExportSelectionResult {
+        WasmExportSelectionResult(entryLength: UInt8(words[start + 0]), memoryLength: UInt8(words[start + 1]), words: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

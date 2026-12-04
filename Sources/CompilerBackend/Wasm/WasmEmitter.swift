@@ -13,6 +13,7 @@ import CompilerCore
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
     case leanBranchDepthUnavailable(String)
+    case leanExportSelectionUnavailable
 
     public var description: String {
         switch self {
@@ -20,12 +21,14 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emitter: non-laminar control flow in '\(name)'"
         case let .leanBranchDepthUnavailable(name):
             "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
+        case .leanExportSelectionUnavailable:
+            "wasm emitter: Lean export selection unavailable"
         }
     }
 
     var diagnosticCode: String {
         switch self {
-        case .nonLaminarControlFlow:
+        case .nonLaminarControlFlow, .leanExportSelectionUnavailable:
             "KSWIFTK-WASM-0003"
         case .leanBranchDepthUnavailable:
             "KSWIFTK-WASM-0004"
@@ -34,7 +37,7 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
 
     var diagnosticMessage: String {
         switch self {
-        case .nonLaminarControlFlow:
+        case .nonLaminarControlFlow, .leanExportSelectionUnavailable:
             "wasm emission failed: \(self)"
         case .leanBranchDepthUnavailable:
             "wasm branch-depth lookup failed: \(self)"
@@ -1476,18 +1479,25 @@ public struct WasmEmitter {
             throw first
         }
 
-        var exportedNames: Set<String> = []
-        for function in functions {
-            let rawName = ctx.symbols?.externalLinkName(for: function.symbol)
+        let candidates = functions.compactMap { function -> (name: String, index: Int)? in
+            guard let index = ctx.functionIndexBySymbol[function.symbol] else { return nil }
+            let name = ctx.symbols?.externalLinkName(for: function.symbol)
                 ?? interner.resolve(function.name)
-            let exportName = sanitizeExportName(rawName)
-            guard !exportName.isEmpty, exportedNames.insert(exportName).inserted,
-                  let index = ctx.functionIndexBySymbol[function.symbol] else { continue }
-            ctx.module.addExport(name: exportName, kind: .function, index: index)
+            return (name, index)
         }
-
-        if let entrySymbol, let entryIndex = ctx.functionIndexBySymbol[entrySymbol] {
-            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex)
+        let entryIndex = entrySymbol.flatMap { ctx.functionIndexBySymbol[$0] }
+        guard let exports = selectWasmExportsWithLean(
+            names: candidates.map(\.name), isWASI: ctx.isWASI, hasEntry: entryIndex != nil
+        ) else {
+            let error = WasmEmitterError.leanExportSelectionUnavailable
+            diagnostics?.error(error.diagnosticCode, error.diagnosticMessage, range: nil)
+            throw error
+        }
+        for export in exports.functions {
+            ctx.module.addExport(name: export.name, kind: .function, index: candidates[export.position].index)
+        }
+        if let entryIndex, let exportName = exports.entryName {
+            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex, exportName: exportName)
         }
 
         // Memory sizing: data segments are placed as they are discovered, so
@@ -1503,7 +1513,7 @@ public struct WasmEmitter {
         }
         ctx.module.setGlobalInitialValue(index: ctx.dataEndGlobal, value: heap.base)
         ctx.module.memoryMinPages = heap.pages
-        ctx.module.exportMemoryName = "memory"
+        ctx.module.exportMemoryName = exports.memoryName
 
         if !ctx.stubbedCallees.isEmpty {
             let dumpAll = ProcessInfo.processInfo.environment["KSWIFTK_WASM_ALL_STUBS"] != nil
@@ -1526,7 +1536,7 @@ public struct WasmEmitter {
         )
     }
 
-    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int) {
+    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int, exportName: String) {
         var code = WasmCode()
         code.call(entryIndex)
         code.op(WasmOpcode.drop)
@@ -1574,22 +1584,6 @@ public struct WasmEmitter {
             name: "$__kk_wasm_start"
         )
         ctx.module.setBody(body.bytes, forFunctionIndex: index)
-        ctx.module.addExport(
-            name: ctx.isWASI ? "_start" : "main",
-            kind: .function,
-            index: index
-        )
-    }
-
-    private func sanitizeExportName(_ name: String) -> String {
-        var out = ""
-        for character in name {
-            if character.isLetter || character.isNumber || character == "_" || character == "$" {
-                out.append(character)
-            } else {
-                out.append("_")
-            }
-        }
-        return out
+        ctx.module.addExport(name: exportName, kind: .function, index: index)
     }
 }
