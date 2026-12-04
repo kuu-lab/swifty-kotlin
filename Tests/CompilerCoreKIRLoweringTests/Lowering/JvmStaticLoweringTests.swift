@@ -4,7 +4,11 @@ import Testing
 
 @Suite
 struct JvmStaticLoweringTests {
+    private static let annotation = "package kotlin.jvm\nannotation class JvmStatic"
+
     private static let source = """
+    import kotlin.jvm.JvmStatic
+
     class Owner {
         companion object {
             @JvmStatic fun twice(value: Int): Int = value + value
@@ -21,7 +25,7 @@ struct JvmStaticLoweringTests {
 
     @Test
     func companionCallsUseStaticWrappersWithMatchingArgumentsAndReturns() throws {
-        let context = try kirContext(from: Self.source)
+        let context = try kirContext(from: [Self.annotation, Self.source], includeStdlib: false)
         let module = try #require(context.kir)
         let sema = try #require(context.sema)
         let originalTwice = try findKIRFunction(named: "twice", in: module, interner: context.interner)
@@ -89,7 +93,7 @@ struct JvmStaticLoweringTests {
 
     @Test
     func callRewritePreservesExceptionAndSuperMetadata() throws {
-        let context = try kirContext(from: Self.source)
+        let context = try kirContext(from: [Self.annotation, Self.source], includeStdlib: false)
         let module = try #require(context.kir)
         let sema = try #require(context.sema)
         let original = try findKIRFunction(named: "twice", in: module, interner: context.interner)
