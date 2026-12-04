@@ -52,7 +52,7 @@ private struct InterpreterBail: Error {
     let reason: String
 }
 
-private final class KIRInterpreterEngine {
+final class KIRInterpreterEngine {
     private static let maxCallDepth = 5000
 
     private static let supportedBuiltins: Set<String> = [
@@ -160,7 +160,139 @@ private final class KIRInterpreterEngine {
         return nil
     }
 
+    private enum GraphAnalysis {
+        case success
+        case failure(String)
+        case unavailable
+    }
+
+    func analyzeForTesting(entry: KIRFunction) -> String? {
+        analyze(entry: entry)
+    }
+
     private func analyze(entry: KIRFunction) -> String? {
+        switch analyzeWithLean(entry: entry) {
+        case .success:
+            return nil
+        case let .failure(reason):
+            return reason
+        case .unavailable:
+            return analyzeLegacy(entry: entry)
+        }
+    }
+
+    private func analyzeWithLean(entry: KIRFunction) -> GraphAnalysis {
+        let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(function) = declaration else { return nil }
+            return function
+        }
+        guard functions.count < 65535,
+              let entryIndex = functions.firstIndex(where: { $0.symbol == entry.symbol })
+        else { return .unavailable }
+        var indexBySymbol: [SymbolID: Int] = [:]
+        for (index, function) in functions.enumerated() { indexBySymbol[function.symbol] = index }
+
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(functions.count * 3)
+        func appendUInt16(_ value: Int) {
+            bytes.append(UInt8(value & 0xff))
+            bytes.append(UInt8((value >> 8) & 0xff))
+        }
+        func appendUInt32(_ value: Int32) {
+            let bits = UInt32(bitPattern: value)
+            bytes.append(UInt8(bits & 0xff))
+            bytes.append(UInt8((bits >> 8) & 0xff))
+            bytes.append(UInt8((bits >> 16) & 0xff))
+            bytes.append(UInt8((bits >> 24) & 0xff))
+        }
+        for function in functions {
+            guard function.body.count < 65535 else { return .unavailable }
+            bytes.append(function.isSuspend ? 1 : 0)
+            appendUInt16(function.body.count)
+            let paramSymbols = Set(function.params.map(\.symbol))
+            for instruction in function.body {
+                var action = 0
+                var target = 0
+                var aux: Int32 = 0
+                switch instruction {
+                case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
+                     .copy, .returnUnit, .returnValue:
+                    break
+                case let .constValue(_, value):
+                    switch value {
+                    case .intLiteral, .longLiteral, .boolLiteral, .stringLiteral, .charLiteral, .unit, .null:
+                        break
+                    case let .symbolRef(symbol) where paramSymbols.contains(symbol) || globalSymbols.contains(symbol):
+                        break
+                    default:
+                        action = 1
+                    }
+                case let .loadGlobal(_, symbol), let .storeGlobal(_, symbol):
+                    if !globalSymbols.contains(symbol) { action = 2 }
+                case let .call(symbol, callee, _, _, _, _, isSuperCall, _):
+                    if isSuperCall {
+                        action = 3
+                    } else if let resolved = resolveCallee(symbol: symbol, name: callee) {
+                        if case let .user(targetFunction) = resolved,
+                           let targetIndex = indexBySymbol[targetFunction.symbol] {
+                            action = 7
+                            target = targetIndex + 1
+                        }
+                    } else {
+                        action = 4
+                        aux = callee.rawValue
+                    }
+                default:
+                    action = 5
+                }
+                bytes.append(UInt8(action))
+                appendUInt16(target)
+                appendUInt32(aux)
+            }
+        }
+
+        guard let analysis = LeanParser.interpreterGraphAnalysis(
+            bytes: bytes,
+            functionCount: functions.count,
+            entryIndex: entryIndex
+        ) else { return .unavailable }
+        if analysis.succeeded { return .success }
+        guard let reason = leanFailureReason(analysis, functions: functions) else { return .unavailable }
+        return .failure(reason)
+    }
+
+    private func leanFailureReason(
+        _ analysis: (succeeded: Bool, functionIndex: Int, instructionIndex: Int, reasonCode: Int, aux: Int),
+        functions: [KIRFunction]
+    ) -> String? {
+        guard functions.indices.contains(analysis.functionIndex) else { return nil }
+        let function = functions[analysis.functionIndex]
+        let name = interner.resolve(function.name)
+        switch analysis.reasonCode {
+        case 1:
+            guard function.body.indices.contains(analysis.instructionIndex),
+                  case let .constValue(_, value) = function.body[analysis.instructionIndex]
+            else { return nil }
+            return "constant \(value) in \(name)"
+        case 2:
+            return "external global in \(name)"
+        case 3:
+            return "super call in \(name)"
+        case 4:
+            guard analysis.aux >= Int(Int32.min), analysis.aux <= Int(UInt32.max) else { return nil }
+            let callee = InternedString(rawValue: Int32(bitPattern: UInt32(analysis.aux)))
+            return "call to \(interner.resolve(callee)) in \(name)"
+        case 5:
+            guard function.body.indices.contains(analysis.instructionIndex) else { return nil }
+            return "instruction \(function.body[analysis.instructionIndex]) in \(name)"
+        case 6:
+            return "suspend function \(name)"
+        default:
+            return nil
+        }
+    }
+
+    private func analyzeLegacy(entry: KIRFunction) -> String? {
         var visited: Set<SymbolID> = [entry.symbol]
         var worklist = [entry]
         while let function = worklist.popLast() {

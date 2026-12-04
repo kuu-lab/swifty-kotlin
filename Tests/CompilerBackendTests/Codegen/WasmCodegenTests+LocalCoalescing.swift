@@ -184,7 +184,13 @@ struct WasmLocalCoalescingTests {
         #expect(!diagnostics.hasError)
 
         let searchDirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
-        if let nodePath = searchDirs.map({ "\($0)/node" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+        var nodeExecutable = searchDirs.map({ "\($0)/node" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        var nodeArgumentsPrefix: [String] = []
+        if nodeExecutable == nil, FileManager.default.isExecutableFile(atPath: "/usr/bin/env") {
+            nodeExecutable = "/usr/bin/env"
+            nodeArgumentsPrefix = ["node"]
+        }
+        if let nodeExecutable {
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wasm-coalesce-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -204,8 +210,8 @@ struct WasmLocalCoalescingTests {
             """
             try runner.write(toFile: runnerPath, atomically: true, encoding: .utf8)
             let process = Process()
-            process.executableURL = URL(fileURLWithPath: nodePath)
-            process.arguments = [runnerPath, wasmPath]
+            process.executableURL = URL(fileURLWithPath: nodeExecutable)
+            process.arguments = nodeArgumentsPrefix + [runnerPath, wasmPath]
             let outPipe = Pipe()
             let errPipe = Pipe()
             process.standardOutput = outPipe

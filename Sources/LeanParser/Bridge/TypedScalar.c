@@ -94,6 +94,11 @@ uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, u
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_02719ffed554c847_compute(occupied, existing, tag);
 }
+extern uint16_t kswiftk_scalar_a6de0589930470a3_compute(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull);
+uint16_t kswiftk_scalar_a6de0589930470a3(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a6de0589930470a3_compute(operation, placeholderOpcode, dimensions, hasTypeArgument, typeNullable, markerNullable, classCheckSupported, stackMapHasNull);
+}
 extern uint32_t kswiftk_scalar_0d8662100e79fff0_compute(uint8_t operation, uint8_t resultKind);
 uint32_t kswiftk_scalar_0d8662100e79fff0(uint8_t operation, uint8_t resultKind) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
@@ -148,4 +153,9 @@ extern uint16_t kswiftk_scalar_e5b213bf67313166_compute(uint8_t property, uint8_
 uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8_t setter) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
+}
+extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
+uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }

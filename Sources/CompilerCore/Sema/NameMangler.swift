@@ -15,11 +15,37 @@ package final class NameMangler {
         declKind: MangledDeclKind = .automatic,
         nameResolver: ((InternedString) -> String)? = nil
     ) -> String {
-        let fqPart = encodeFQName(symbol.fqName, nameResolver: nameResolver)
-        let kind = kindCode(symbol.kind, declKind: declKind)
-        let base = "_KK_\(moduleName)__\(fqPart)__\(kind)__\(signature)"
-        let hash = fnv1a32Hex(base)
-        return "\(base)__\(hash)"
+        let components = symbol.fqName.map { render(name: $0, nameResolver: nameResolver) }
+        let kindTag: NativeNameManglingKindTag = switch symbol.kind {
+        case .package: .package
+        case .class: .class
+        case .interface: .interface
+        case .object: .object
+        case .enumClass: .enumClass
+        case .annotationClass: .annotationClass
+        case .typeAlias: .typeAlias
+        case .function: .function
+        case .constructor: .constructor
+        case .property: .property
+        case .field: .field
+        case .backingField: .backingField
+        case .typeParameter: .typeParameter
+        case .valueParameter: .valueParameter
+        case .local: .local
+        case .label: .label
+        }
+        let declKindTag: NativeNameManglingDeclKindTag = switch declKind {
+        case .automatic: .automatic
+        case .getter: .getter
+        case .setter: .setter
+        }
+        return requireLeanResult(mangleNativeNameWithLean(
+            moduleName: moduleName,
+            fqComponents: components,
+            symbolKind: kindTag,
+            declKind: declKindTag,
+            signature: signature
+        ))
     }
 
     package func mangle(
@@ -110,67 +136,11 @@ package final class NameMangler {
         }
     }
 
-    private func encodeFQName(_ components: [InternedString], nameResolver: ((InternedString) -> String)?) -> String {
-        components
-            .map { encode(component: render(name: $0, nameResolver: nameResolver)) }
-            .joined(separator: "_")
-    }
-
-    private func encode(component: String) -> String {
-        "\(component.count)\(component)"
-    }
-
     private func render(name: InternedString, nameResolver: ((InternedString) -> String)?) -> String {
         if let nameResolver {
             return nameResolver(name)
         }
         return String(name.rawValue)
-    }
-
-    private func kindCode(_ kind: SymbolKind, declKind: MangledDeclKind) -> String {
-        switch declKind {
-        case .getter:
-            return "G"
-        case .setter:
-            return "S"
-        case .automatic:
-            break
-        }
-
-        switch kind {
-        case .function:
-            return "F"
-        case .class:
-            return "C"
-        case .property:
-            return "P"
-        case .constructor:
-            return "K"
-        case .object:
-            return "O"
-        case .typeAlias:
-            return "T"
-        case .interface:
-            return "I"
-        case .enumClass:
-            return "E"
-        case .annotationClass:
-            return "A"
-        case .package:
-            return "N"
-        case .field:
-            return "D"
-        case .backingField:
-            return "BF"
-        case .typeParameter:
-            return "Y"
-        case .valueParameter:
-            return "V"
-        case .local:
-            return "L"
-        case .label:
-            return "B"
-        }
     }
 
     func encodeType(
@@ -360,16 +330,6 @@ package final class NameMangler {
             return "Q<\(encoded)>"
         }
         return encoded
-    }
-
-    private func fnv1a32Hex(_ value: String) -> String {
-        let prime: UInt32 = 16_777_619
-        var hash: UInt32 = 2_166_136_261
-        for byte in value.utf8 {
-            hash ^= UInt32(byte)
-            hash &*= prime
-        }
-        return String(format: "%08x", hash)
     }
 }
 

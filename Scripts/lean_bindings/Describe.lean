@@ -1,4 +1,5 @@
 import Lean
+import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -17,18 +18,6 @@ import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
-import ParserProofs.Runtime.ExternalCalleeEntryKey
-import ParserProofs.Runtime.WhenCoverage
-import ParserProofs.Runtime.DeflateHuffman
-import ParserProofs.Runtime.KotlinMetadata
-import ParserProofs.Runtime.SourceLineStarts
-import ParserProofs.Runtime.KlibStoredBlock
-import ParserProofs.Runtime.KlibOverlapCopy
-import ParserProofs.Runtime.KlibDynamicCodeLengths
-import ParserProofs.Runtime.LocalDestructuring
-import ParserProofs.Runtime.ConstructorDelegation
-import ParserProofs.Runtime.GCRootFramePlan
-import ParserProofs.Runtime.FinallyCleanupPlan
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -57,6 +46,7 @@ import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
@@ -67,6 +57,7 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -97,11 +88,24 @@ import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.InterpreterGraph
+import ParserProofs.Runtime.EntryPointSelection
+import ParserProofs.Runtime.FingerprintIDNormalization
+import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.OptInFirstDiagnostics
+import ParserProofs.Runtime.AnnotationMemberType
+import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.PluginOptions
+import ParserProofs.Runtime.LombokPropertySelection
+import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.LinkerArgumentTokenize
 import ParserProofs.Runtime.AnonymousFunctionStart
 import ParserProofs.Runtime.BlockCommentScan
 import ParserProofs.Runtime.CRC32
@@ -113,38 +117,48 @@ import ParserProofs.Runtime.ForHeaderBoundary
 import ParserProofs.Runtime.FunctionTypeCallableReceiver
 import ParserProofs.Runtime.InnermostExpr
 import ParserProofs.Runtime.JSONRPCFrame
+import ParserProofs.Runtime.JavaProperties
+import ParserProofs.Runtime.KlibCompatibility
 import ParserProofs.Runtime.KlibFunctionTypeShape
 import ParserProofs.Runtime.KlibWobblyTF8
-import ParserProofs.Runtime.LayoutKeySlots
 import ParserProofs.Runtime.LSPEditRangeConst
 import ParserProofs.Runtime.LSPEditRangeOverride
-import ParserProofs.Runtime.TrailingLambdaAcceptance
-import ParserProofs.Runtime.WhenBranchHeader
-import ParserProofs.Runtime.TryHandlerDecision
-import ParserProofs.Runtime.TypeArgumentsEnd
-import ParserProofs.Runtime.UnclosedStatementDelimiter
-import ParserProofs.Runtime.TemplateScan
-import ParserProofs.Runtime.WhenBranchBodyEnd
-import ParserProofs.Runtime.XMLEntity
-import ParserProofs.Runtime.JavaProperties
-import ParserProofs.Runtime.ProtoFields
-import ParserProofs.Runtime.SerializerMask
-import ParserProofs.Runtime.KlibCompatibility
-import ParserProofs.Runtime.RuntimeVariant
-import ParserProofs.Runtime.SerializerProperties
-import ParserProofs.Runtime.TestInheritance
-import ParserProofs.Runtime.StdlibTemplate
-import ParserProofs.Runtime.ASTModifiers
+import ParserProofs.Runtime.LayoutKeySlots
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.ProtoFields
 import ParserProofs.Runtime.RawStringQuoteRun
+import ParserProofs.Runtime.SerializerMask
 import ParserProofs.Runtime.StatementKind
 import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StringBodyScan
 import ParserProofs.Runtime.TailScan
-import ParserProofs.Runtime.FingerprintIDNormalization
-import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.TemplateScan
+import ParserProofs.Runtime.TrailingLambdaAcceptance
+import ParserProofs.Runtime.TryHandlerDecision
+import ParserProofs.Runtime.TypeArgumentsEnd
+import ParserProofs.Runtime.UnclosedStatementDelimiter
+import ParserProofs.Runtime.WhenBranchBodyEnd
+import ParserProofs.Runtime.WhenBranchHeader
+import ParserProofs.Runtime.XMLEntity
+import ParserProofs.Runtime.ASTModifiers
+import ParserProofs.Runtime.ConstructorDelegation
+import ParserProofs.Runtime.DeflateHuffman
+import ParserProofs.Runtime.ExternalCalleeEntryKey
+import ParserProofs.Runtime.FinallyCleanupPlan
+import ParserProofs.Runtime.GCRootFramePlan
+import ParserProofs.Runtime.KlibDynamicCodeLengths
+import ParserProofs.Runtime.KlibOverlapCopy
+import ParserProofs.Runtime.KlibStoredBlock
+import ParserProofs.Runtime.KotlinMetadata
+import ParserProofs.Runtime.LocalDestructuring
+import ParserProofs.Runtime.RuntimeVariant
+import ParserProofs.Runtime.SerializerProperties
+import ParserProofs.Runtime.SourceLineStarts
+import ParserProofs.Runtime.StdlibTemplate
+import ParserProofs.Runtime.TestInheritance
+import ParserProofs.Runtime.WhenCoverage
 
 open Lean Meta Elab Command
 
@@ -174,19 +188,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   IO.println schema.compress
 
-#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
-#describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
-#describe word ParserProofs.Runtime.WhenCoverage.run
-#describe word ParserProofs.Runtime.DeflateHuffman.run
-#describe word ParserProofs.Runtime.KotlinMetadata.run
-#describe word ParserProofs.Runtime.SourceLineStarts.run
-#describe word ParserProofs.Runtime.KlibStoredBlock.run
-#describe word ParserProofs.Runtime.KlibOverlapCopy.run
-#describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
-#describe word ParserProofs.Runtime.LocalDestructuring.run
-#describe word ParserProofs.Runtime.ConstructorDelegation.run
-#describe word ParserProofs.Runtime.GCRootFramePlan.run
-#describe word ParserProofs.Runtime.FinallyCleanupPlan.run
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
@@ -205,6 +206,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
+#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
@@ -225,6 +227,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
+#describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
 #describe word ParserProofs.Runtime.LambdaBodyRanges.run
@@ -233,6 +236,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LambdaParamSegment.run
 #describe word ParserProofs.Runtime.ControlFlowBlocks.run
 #describe word ParserProofs.Runtime.KlibIrIndex.run
+#describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
@@ -276,7 +280,20 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
-
+#describe word ParserProofs.Runtime.ComparableCharComponents.run
+#describe word ParserProofs.Runtime.DeprecationSeverity.run
+#describe word ParserProofs.Runtime.OptInFirstDiagnostics.run
+#describe word ParserProofs.Runtime.InterpreterGraph.run
+#describe word ParserProofs.Runtime.EntryPointSelection.run
+#describe word ParserProofs.Runtime.IntroducedAtVersion.run
+#describe word ParserProofs.Runtime.PluginOptions.run
+#describe word ParserProofs.Runtime.LombokPropertySelection.run
+#describe word ParserProofs.Runtime.FingerprintIDNormalization.run
+#describe word ParserProofs.Runtime.AnnotationMemberType.run
+#describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+#describe word ParserProofs.Runtime.AllOpenSelection.run
+#describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe scalar ParserProofs.Runtime.JVMInverseBranch.run
 #describe word ParserProofs.Runtime.AnonymousFunctionStart.run
 #describe word ParserProofs.Runtime.BlockCommentScan.run
 #describe word ParserProofs.Runtime.CRC32.run
@@ -288,35 +305,45 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FunctionTypeCallableReceiver.run
 #describe word ParserProofs.Runtime.InnermostExpr.run
 #describe word ParserProofs.Runtime.JSONRPCFrame.run
+#describe word ParserProofs.Runtime.JavaProperties.run
+#describe word ParserProofs.Runtime.KlibCompatibility.run
 #describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
 #describe word ParserProofs.Runtime.KlibWobblyTF8.run
-#describe word ParserProofs.Runtime.LayoutKeySlots.run
 #describe word ParserProofs.Runtime.LSPEditRangeConst.run
 #describe word ParserProofs.Runtime.LSPEditRangeOverride.run
-#describe word ParserProofs.Runtime.TrailingLambdaAcceptance.run
-#describe word ParserProofs.Runtime.WhenBranchHeader.run
-#describe word ParserProofs.Runtime.TryHandlerDecision.run
-#describe word ParserProofs.Runtime.TypeArgumentsEnd.run
-#describe word ParserProofs.Runtime.UnclosedStatementDelimiter.run
-#describe word ParserProofs.Runtime.TemplateScan.run
-#describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
-#describe word ParserProofs.Runtime.XMLEntity.run
-#describe word ParserProofs.Runtime.JavaProperties.run
-#describe word ParserProofs.Runtime.ProtoFields.run
-#describe word ParserProofs.Runtime.SerializerMask.run
-#describe word ParserProofs.Runtime.KlibCompatibility.run
-#describe word ParserProofs.Runtime.RuntimeVariant.run
-#describe word ParserProofs.Runtime.SerializerProperties.run
-#describe word ParserProofs.Runtime.TestInheritance.run
-#describe word ParserProofs.Runtime.StdlibTemplate.run
-#describe word ParserProofs.Runtime.ASTModifiers.run
+#describe word ParserProofs.Runtime.LayoutKeySlots.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
+#describe word ParserProofs.Runtime.ProtoFields.run
 #describe word ParserProofs.Runtime.RawStringQuoteRun.run
+#describe word ParserProofs.Runtime.SerializerMask.run
 #describe word ParserProofs.Runtime.StatementKind.run
 #describe word ParserProofs.Runtime.StatementRanges.run
 #describe word ParserProofs.Runtime.StringBodyScan.run
 #describe word ParserProofs.Runtime.TailScan.run
-#describe word ParserProofs.Runtime.ComparableCharComponents.run
-#describe word ParserProofs.Runtime.FingerprintIDNormalization.run
+#describe word ParserProofs.Runtime.TemplateScan.run
+#describe word ParserProofs.Runtime.TrailingLambdaAcceptance.run
+#describe word ParserProofs.Runtime.TryHandlerDecision.run
+#describe word ParserProofs.Runtime.TypeArgumentsEnd.run
+#describe word ParserProofs.Runtime.UnclosedStatementDelimiter.run
+#describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
+#describe word ParserProofs.Runtime.WhenBranchHeader.run
+#describe word ParserProofs.Runtime.XMLEntity.run
+#describe word ParserProofs.Runtime.ASTModifiers.run
+#describe word ParserProofs.Runtime.ConstructorDelegation.run
+#describe word ParserProofs.Runtime.DeflateHuffman.run
+#describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
+#describe word ParserProofs.Runtime.FinallyCleanupPlan.run
+#describe word ParserProofs.Runtime.GCRootFramePlan.run
+#describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
+#describe word ParserProofs.Runtime.KlibOverlapCopy.run
+#describe word ParserProofs.Runtime.KlibStoredBlock.run
+#describe word ParserProofs.Runtime.KotlinMetadata.run
+#describe word ParserProofs.Runtime.LocalDestructuring.run
+#describe word ParserProofs.Runtime.RuntimeVariant.run
+#describe word ParserProofs.Runtime.SerializerProperties.run
+#describe word ParserProofs.Runtime.SourceLineStarts.run
+#describe word ParserProofs.Runtime.StdlibTemplate.run
+#describe word ParserProofs.Runtime.TestInheritance.run
+#describe word ParserProofs.Runtime.WhenCoverage.run

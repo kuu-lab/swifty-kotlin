@@ -31,3 +31,9 @@ struct SpillSlotLayoutPlannerTests {
     }
 
 }
+
+private extension LeanSpillSlotLayoutPlanner {
+    static func fallback(count: Int) -> [Int64] {
+        (0..<count).map { Int64($0) }
+    }
+}

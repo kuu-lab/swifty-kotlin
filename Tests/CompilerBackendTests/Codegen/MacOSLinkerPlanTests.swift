@@ -7,6 +7,8 @@ struct MacOSLinkerPlanTests {
     func decodesQuotedArgumentsWithoutShellExpansion() {
         #expect(MacOSLinkerPlan.tokenize(#"'/a path/clang' a\ b "quoted \"text\"" '$(echo unsafe)' ''"#) ==
             ["/a path/clang", "a b", "quoted \"text\"", "$(echo unsafe)", ""])
+        #expect(MacOSLinkerPlan.tokenize(#"'pre'"post" tail"#) == ["prepost", "tail"])
+        #expect(MacOSLinkerPlan.tokenize("") == [])
         #expect(MacOSLinkerPlan.tokenize("'unfinished") == nil)
         #expect(MacOSLinkerPlan.tokenize("unfinished\\") == nil)
     }
@@ -41,6 +43,7 @@ struct MacOSLinkerPlanTests {
         #expect(plan(["-force_load", "/a/compat.a", "-dead_strip"]).forceLoadedPaths == ["/a/compat.a"])
         #expect(plan(["a.o", "-force_load", "/a.a", "-force_load", "/b.a"]).forceLoadedPaths == ["/a.a", "/b.a"])
         #expect(plan(["-dead_strip"]).forceLoadedPaths == [])
+        #expect(plan([]).forceLoadedPaths == [])
         #expect(plan(["-force_load", "relative.a"]).forceLoadedPaths == nil)
         #expect(plan(["-force_load"]).forceLoadedPaths == nil)
     }
@@ -56,6 +59,24 @@ struct MacOSLinkerPlanTests {
             ["u.o", "-Xlinker", "-dead_strip", "-o", "out"])
         #expect(plan.linkArguments(inputs: ["u.o"], output: "out", libraryPaths: [], libraries: []) ==
             ["u.o", "-force_load", "/a.a", "-Xlinker", "-dead_strip", "-o", "out"])
+
+        let consecutive = MacOSLinkerPlan(
+            cacheKey: "key", executable: "/usr/bin/clang",
+            arguments: ["-force_load", "/a.a", "-force_load", "/b.a", "-o", "/__kswiftk_link_output__"],
+            dependencies: [:]
+        )
+        #expect(consecutive.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["-o", "out"])
+
+        let trailing = MacOSLinkerPlan(
+            cacheKey: "key", executable: "/usr/bin/clang",
+            arguments: ["-dead_strip", "-force_load"], dependencies: [:]
+        )
+        #expect(trailing.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["-dead_strip", "-force_load"])
+
+        let empty = MacOSLinkerPlan(cacheKey: "key", executable: "/usr/bin/clang", arguments: [], dependencies: [:])
+        #expect(empty.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) == [])
     }
 
     #if os(macOS)

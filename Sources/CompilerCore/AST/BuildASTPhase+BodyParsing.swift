@@ -187,23 +187,17 @@ extension BuildASTPhase {
         diagnostics: DiagnosticEngine? = nil
     ) -> Bool where Prev.Element == Token, Next.Element == Token {
         let prevArray = Array(previousTail)
-        if prevArray.count <= 4096,
-           let decision = leanContinuationBoundary(
-               previousTail: previousTail,
-               prevArray: prevArray,
-               nextHead: nextHead,
-               allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
-               diagnostics: diagnostics
-           )
-        {
-            return decision
-        }
-        return isContinuationBoundaryFallback(
+        guard let decision = leanContinuationBoundary(
             previousTail: previousTail,
+            prevArray: prevArray,
             nextHead: nextHead,
             allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
             diagnostics: diagnostics
-        )
+        ) else {
+            LeanParser.reportUnavailable(diagnostics, at: previousTail.last?.range ?? nextHead.first?.range)
+            return false
+        }
+        return decision
     }
 
     /// Lean-decided combination: the depth scan and branch structure are
@@ -247,86 +241,6 @@ extension BuildASTPhase {
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
         input.append(oracle)
         return LeanParser.continuationBoundaryDecide(input)
-    }
-
-    private static func isContinuationBoundaryFallback<Prev: BidirectionalCollection, Next: Collection>(
-        previousTail: Prev,
-        nextHead: Next,
-        allowsContextualAnonymousFunctionContinuation: Bool = true,
-        diagnostics: DiagnosticEngine? = nil
-    ) -> Bool where Prev.Element == Token, Next.Element == Token {
-        guard let last = previousTail.last else {
-            return false
-        }
-        if last.kind == .symbol(.at),
-           previousTail.dropLast().last?.kind.isLabelName == true,
-           let next = nextHead.first
-        {
-            switch next.kind {
-            case .keyword(.for), .keyword(.while), .keyword(.do):
-                return true
-            default:
-                break
-            }
-        }
-        let lastIndex = previousTail.index(before: previousTail.endIndex)
-        let endsWithLabelReference = last.kind.isLabelName
-            && lastIndex > previousTail.startIndex
-            && previousTail[previousTail.index(before: lastIndex)].kind == .symbol(.at)
-        if (!endsWithLabelReference && isStatementContinuationAtLineEnd(last.kind))
-            || last.kind == .symbol(.lParen)
-            || last.kind == .symbol(.comma)
-        {
-            return true
-        }
-        if hasUnclosedStatementDelimiter(previousTail) {
-            return true
-        }
-        // `a or\n    (b)`: Kotlin allows a newline after an infix function
-        // name, and `if (a)\n    body`: the branch body may start on the line
-        // after the condition. The CST parser splits both at the newline.
-        if KotlinParser.endsWithPendingInfixOperator(previousTail, diagnostics: diagnostics)
-            || KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics)
-            || endsWithUnattachedAnnotation(previousTail)
-        {
-            return true
-        }
-        guard let first = nextHead.first else {
-            return false
-        }
-        if allowsContextualAnonymousFunctionContinuation,
-           previousTail.last?.kind == .symbol(.rParen),
-           canStartModifiedAnonymousFunction(first.kind),
-           isContextualAnonymousFunctionContinuation(
-               previousTail: previousTail,
-               nextHead: nextHead
-           )
-        {
-            return true
-        }
-        if first.kind == .keyword(.while), isDoWhileExpressionPrefix(previousTail) {
-            return true
-        }
-        if first.kind.isLabelName,
-           nextHead.dropFirst().first?.kind == .symbol(.at) {
-            return false
-        }
-        if LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics)
-            || first.kind == .symbol(.comma)
-            || first.kind == .symbol(.rParen)
-            || first.kind == .symbol(.rBracket)
-        {
-            return true
-        }
-        if first.kind == .symbol(.assign),
-           isDeclarationAssignmentContinuation(previousTail)
-        {
-            return true
-        }
-        if first.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) {
-            return true
-        }
-        return false
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
@@ -590,10 +504,6 @@ extension BuildASTPhase {
         return result
     }
 
-    private static func hasUnclosedStatementDelimiter<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {
-        LeanParser.unclosedStatementDelimiter(tokenKinds: tokens.map(\.kind)) ?? false
-    }
-
     private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
         if value { word |= UInt64(1) << UInt64(bit) }
     }
@@ -849,10 +759,11 @@ extension BuildASTPhase {
     }
 
     func splitTokensIntoStatements(_ tokens: [Token]) -> [[Token]] {
-        if tokens.count <= 2048, let groups = leanSplitStatements(tokens) {
-            return groups
+        guard let groups = leanSplitStatements(tokens) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return []
         }
-        return splitTokensIntoStatementsFallback(tokens)
+        return groups
     }
 
     /// Lean-driven scan: token classes, newline trivia, and the continuation
@@ -891,39 +802,6 @@ extension BuildASTPhase {
         }
         guard let ranges = LeanParser.statementRangesScan(input) else { return nil }
         return ranges.map { Array(tokens[$0.0 ..< $0.1]) }
-    }
-
-    private func splitTokensIntoStatementsFallback(_ tokens: [Token]) -> [[Token]] {
-        var groups: [[Token]] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        for (idx, token) in tokens.enumerated() {
-            if depth.isBracketBraceParenTopLevel, depth.template == 0 {
-                if token.kind == .symbol(.semicolon) {
-                    if !current.isEmpty {
-                        groups.append(current)
-                        current = []
-                    }
-                    continue
-                }
-                let hasNewline = token.leadingTrivia.contains { piece in
-                    if case .newline = piece { return true }
-                    return false
-                }
-                if hasNewline, !current.isEmpty,
-                   !Self.isContinuationBoundary(previousTail: current, nextHead: tokens[idx...], diagnostics: diagnostics)
-                {
-                    groups.append(current)
-                    current = []
-                }
-            }
-            depth.track(token.kind)
-            current.append(token)
-        }
-        if !current.isEmpty {
-            groups.append(current)
-        }
-        return groups
     }
 
     static func isBinaryOperatorToken(_ kind: TokenKind) -> Bool {
