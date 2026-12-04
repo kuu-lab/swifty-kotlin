@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.PositionalParameterIndex
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.PositionalParameterIndex
+@[inline] private def packScalar (result : ParserProofs.Runtime.PositionalParameterIndex.Result) : UInt16 :=
+  result.slot.toUInt16
+@[export kswiftk_scalar_7258f4ad6027f566_compute]
+def scalar (parameterCount : UInt64) (argumentIndex : UInt64) (firstVarargPlusOne : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PositionalParameterIndex.run { parameterCount := parameterCount, argumentIndex := argumentIndex, firstVarargPlusOne := firstVarargPlusOne })} from by
+    unfold ParserProofs.Runtime.PositionalParameterIndex.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PositionalParameterIndex

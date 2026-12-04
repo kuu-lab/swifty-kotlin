@@ -2081,6 +2081,82 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct CallArityEligibilityInput: Equatable {
+    let bytes: [UInt8]
+    let defaultCount: UInt64
+    let parameterCount: UInt64
+    let argumentCount: UInt64
+}
+struct CallArityEligibilityResult: Equatable {
+    let accepted: UInt8
+}
+extension CallArityEligibilityInput: LeanScanRequest {
+    static let key: UInt64 = 7013644942065910750
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.defaultCount))
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.argumentCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CallArityEligibilityResult {
+        CallArityEligibilityResult(accepted: UInt8(words[start + 0]))
+    }
+}
+struct PositionalParameterIndexInput: Equatable {
+    let parameterCount: UInt64
+    let argumentIndex: UInt64
+    let firstVarargPlusOne: UInt64
+}
+struct PositionalParameterIndexResult: Equatable {
+    let slot: UInt8
+}
+struct SamCandidateNarrowingInput: Equatable {
+    let bytes: [UInt8]
+    let candidateCount: UInt64
+    let checkedArgumentCount: UInt64
+}
+struct SamCandidateNarrowingResult: Equatable {
+    let words: [UInt64]
+}
+extension SamCandidateNarrowingInput: LeanScanRequest {
+    static let key: UInt64 = 6170170752313245392
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.candidateCount))
+        words.append(UInt64(self.checkedArgumentCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SamCandidateNarrowingResult {
+        SamCandidateNarrowingResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2573,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PositionalParameterIndexScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7258f4ad6027f566") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PositionalParameterIndexInput) -> PositionalParameterIndexResult? {
+        let raw = entry(row.parameterCount, row.argumentIndex, row.firstVarargPlusOne)
+        guard raw != .max else { return nil }
+        return PositionalParameterIndexResult(slot: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2620,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let positionalParameterIndex: PositionalParameterIndexScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2686,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let positionalParameterIndex = PositionalParameterIndexScalar(resolve: resolve) else { return nil }
+        self.positionalParameterIndex = positionalParameterIndex
     }
 }

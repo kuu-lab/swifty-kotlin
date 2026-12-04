@@ -264,13 +264,8 @@ final class TypeCheckDriver {
             id, ctx: ctx, locals: &locals, expectedType: expectedType,
             isStatementContext: isStatementContext, inferLambdaResultType: inferLambdaResultType
         )
-        if let expectedType, sema.bindings.hasSourceDeclaredExpectedType(id) {
-            recordGenericCallConsumer(id, type: expectedType)
-        }
-        if let expectedType, type != sema.types.unitType,
-           !(sema.types.kind(of: type) == .platformUnit && expectedType == sema.types.unitType)
-        {
-            recordPlatformNullAssertion(id, sourceType: type, targetType: expectedType)
+        if let expectedType {
+            recordExpectedTypeBindings(id, inferredType: type, expectedType: expectedType)
         }
         notePendingDeclarationDependency(at: id)
         if let callee = sema.bindings.callBinding(for: id)?.chosenCallee {
@@ -289,6 +284,17 @@ final class TypeCheckDriver {
         }
         checkInlineCallVisibility(id, ctx: ctx)
         return type
+    }
+
+    func recordExpectedTypeBindings(_ id: ExprID, inferredType: TypeID, expectedType: TypeID) {
+        if sema.bindings.hasSourceDeclaredExpectedType(id) {
+            recordGenericCallConsumer(id, type: expectedType)
+        }
+        if inferredType != sema.types.unitType,
+           !(sema.types.kind(of: inferredType) == .platformUnit && expectedType == sema.types.unitType)
+        {
+            recordPlatformNullAssertion(id, sourceType: inferredType, targetType: expectedType)
+        }
     }
 
     func recordGenericCallConsumer(_ id: ExprID, type: TypeID?) {

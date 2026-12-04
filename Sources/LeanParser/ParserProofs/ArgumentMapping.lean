@@ -26,6 +26,8 @@
   reported as the index+1 of the first missing required parameter.
 -/
 
+import Init.Data.List.Lemmas
+
 namespace ParserProofs
 
 structure AMArg where
@@ -44,6 +46,57 @@ structure AMParams where
   hasDefault : List Bool
   callableType : List Bool
   deriving Repr
+
+def AMParams.isRequired (params : AMParams) (index : Nat) : Bool :=
+  !(params.vararg[index]?.getD false) && !(params.hasDefault[index]?.getD false)
+
+def AMParams.acceptsArity (params : AMParams) (parameterCount argumentCount : Nat) : Bool :=
+  let declaredDefaults := min parameterCount params.hasDefault.length
+  let required := (List.range declaredDefaults).countP params.isRequired
+  decide (required ≤ argumentCount) &&
+    (params.vararg.any id || decide (argumentCount ≤ parameterCount))
+
+def positionalParameterIndex (parameterCount argumentIndex : Nat) (firstVararg : Option Nat) :
+    Option Nat :=
+  if argumentIndex < parameterCount then some argumentIndex
+  else firstVararg.filter (· < parameterCount)
+
+def narrowPositionalCandidates {α : Type} (candidates : List α)
+    (argumentMatches : α → List Bool) : List α :=
+  match candidates with
+  | _ :: _ :: _ =>
+    let narrowed := candidates.filter fun candidate => (argumentMatches candidate).all id
+    if narrowed.isEmpty then candidates else narrowed
+  | _ => candidates
+
+theorem directPositionalIndex (parameterCount argumentIndex : Nat) (firstVararg : Option Nat)
+    (inBounds : argumentIndex < parameterCount) :
+    positionalParameterIndex parameterCount argumentIndex firstVararg = some argumentIndex := by
+  simp [positionalParameterIndex, inBounds]
+
+theorem overflowPositionalIndex (parameterCount argumentIndex firstVararg : Nat)
+    (overflow : parameterCount ≤ argumentIndex) (inBounds : firstVararg < parameterCount) :
+    positionalParameterIndex parameterCount argumentIndex (some firstVararg) = some firstVararg := by
+  simp [positionalParameterIndex, Nat.not_lt.mpr overflow, inBounds]
+
+theorem narrowPositionalCandidates_sublist {α : Type} (candidates : List α)
+    (argumentMatches : α → List Bool) :
+    (narrowPositionalCandidates candidates argumentMatches).Sublist candidates := by
+  unfold narrowPositionalCandidates
+  split
+  · dsimp only
+    split
+    · exact List.Sublist.refl _
+    · exact List.filter_sublist
+  · exact List.Sublist.refl _
+
+theorem narrowPositionalCandidates_fallback {α : Type} (first second : α) (rest : List α)
+    (argumentMatches : α → List Bool)
+    (empty : (first :: second :: rest).filter
+      (fun candidate => (argumentMatches candidate).all id) = []) :
+    narrowPositionalCandidates (first :: second :: rest) argumentMatches =
+      first :: second :: rest := by
+  simp [narrowPositionalCandidates, empty]
 
 structure AMState where
   cursor : Nat
@@ -70,11 +123,7 @@ private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
 /-- Count of required (non-vararg, unbound, no-default) parameters after `paramIndex`. -/
 private def trailingRequiredCount (params : AMParams) (bound : List Nat) (paramCount paramIndex : Nat) : Nat :=
   let indices := List.range' (paramIndex + 1) (paramCount - (paramIndex + 1))
-  indices.foldl (fun acc i =>
-    match params.vararg[i]?, params.hasDefault[i]? with
-    | some true, _ => acc
-    | _, some true => acc
-    | _, _ => if mem i bound then acc else acc + 1) 0
+  indices.countP fun i => params.isRequired i && !mem i bound
 
 /-- Advance the positional cursor past bound non-vararg params and varargs that
     should not capture positional arguments. -/
@@ -130,10 +179,7 @@ where
           if idx == 0 then 0 else scanBack params st paramCount fuel' (idx - 1)
         else
           let afters := List.range' (idx + 1) (paramCount - (idx + 1))
-          let blocked := afters.any (fun j =>
-            let jv := params.vararg[j]?.getD false
-            let jd := params.hasDefault[j]?.getD false
-            !jv && !jd && !mem j st.boundNonVararg)
+          let blocked := afters.any fun j => params.isRequired j && !mem j st.boundNonVararg
           if blocked then
             if idx == 0 then 0 else scanBack params st paramCount fuel' (idx - 1)
           else idx + 1
