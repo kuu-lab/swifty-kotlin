@@ -2081,6 +2081,35 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct BatchManifestInput: Equatable {
+    let graphemes: [UInt8]
+}
+struct BatchManifestResult: Equatable {
+    let words: [UInt64]
+}
+extension BatchManifestInput: LeanScanRequest {
+    static let key: UInt64 = 18194422337810857317
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(graphemes.count)]
+        var index = 0
+        while index < graphemes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < graphemes.count, shift < 64 {
+                word |= UInt64(graphemes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BatchManifestResult {
+        BatchManifestResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
