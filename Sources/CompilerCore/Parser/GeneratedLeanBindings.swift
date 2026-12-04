@@ -2017,6 +2017,27 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMConstantEntryInput: Equatable {
+    let kind: UInt8
+    let bits: UInt64
+}
+struct JVMConstantEntryResult: Equatable {
+    let tag: UInt8
+    let payloadSize: UInt8
+    let payload: UInt64
+}
+extension JVMConstantEntryInput: LeanWordRequest {
+    static let key: UInt64 = 6012325715873217770
+    static let inputWidth = 2
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.kind)
+        words[start + 1] = UInt64(self.bits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMConstantEntryResult {
+        JVMConstantEntryResult(tag: UInt8(words[start + 0]), payloadSize: UInt8(words[start + 1]), payload: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
