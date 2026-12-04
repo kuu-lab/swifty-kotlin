@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.DeferredReturnPlan
+import ParserProofs.Runtime.CoroutineBuilderReturnPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +352,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.CoroutineBuilderReturnPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineBuilderReturnPlan.Result) : UInt32 :=
+  result.bodySource.toUInt32 ||| (result.returnAction.toUInt32 <<< 8)
+@[export kswiftk_scalar_442d5895dd63b666_compute]
+def scalar (isAsync : UInt8) (isNullableTimeout : UInt8) (isLambdaLiteral : UInt8) (hasLambdaBodyType : UInt8) (hasFunctionValueReturnType : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.CoroutineBuilderReturnPlan.run { isAsync := isAsync, isNullableTimeout := isNullableTimeout, isLambdaLiteral := isLambdaLiteral, hasLambdaBodyType := hasLambdaBodyType, hasFunctionValueReturnType := hasFunctionValueReturnType })} from by
+    unfold ParserProofs.Runtime.CoroutineBuilderReturnPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CoroutineBuilderReturnPlan
+namespace ParserProofs.Runtime.DeferredReturnPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.DeferredReturnPlan.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_9b377219419a865a_compute]
+def scalar (parameterCount : UInt64) (argumentCount : UInt64) (hasElement : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.DeferredReturnPlan.run { parameterCount := parameterCount, argumentCount := argumentCount, hasElement := hasElement })} from by
+    unfold ParserProofs.Runtime.DeferredReturnPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.DeferredReturnPlan
