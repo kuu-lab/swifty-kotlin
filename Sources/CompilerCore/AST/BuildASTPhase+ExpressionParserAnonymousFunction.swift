@@ -101,35 +101,13 @@ extension BuildASTPhase.ExpressionParser {
         return false
     }
 
-    func hasContextParameterAnonymousFunctionPrefix() -> Bool {
-        guard index + 1 < tokens.endIndex,
-              tokens[index].kind == .softKeyword(.context),
-              tokens[index + 1].kind == .symbol(.lParen)
-        else {
-            return false
+    func contextParameterAnonymousFunctionOffset() -> Int? {
+        guard let offset = LeanParser.contextParameterFunctionOffset(
+            in: tokens[index...], diagnostics: diagnostics
+        ), isAnonymousFunctionLiteralStart(from: offset) else {
+            return nil
         }
-        var depth = 0
-        var cursor = index + 1
-        while cursor < tokens.endIndex {
-            switch tokens[cursor].kind {
-            case .symbol(.lParen): depth += 1
-            case .symbol(.rParen):
-                depth -= 1
-                if depth == 0 {
-                    cursor += 1
-                    while cursor < tokens.endIndex,
-                          case let .keyword(keyword) = tokens[cursor].kind,
-                          KotlinParser.isDeclarationModifierKeyword(keyword)
-                    {
-                        cursor += 1
-                    }
-                    return isAnonymousFunctionLiteralStart(from: cursor - index)
-                }
-            default: break
-            }
-            cursor += 1
-        }
-        return false
+        return offset
     }
 
     /// Unlike a lambda literal, an unlabeled `return` inside an anonymous
@@ -150,41 +128,9 @@ extension BuildASTPhase.ExpressionParser {
     ///
     /// A `label@ fun(...)` prefix reuses the label as the synthetic function
     /// name so `return@label` resolves like a function-name labeled return.
-    func parseAnonymousFunctionLiteral(label: InternedString? = nil) -> ExprID? {
+    func parseAnonymousFunctionLiteral(functionOffset: Int = 0, label: InternedString? = nil) -> ExprID? {
         let expressionStartIndex = index
-        var functionStartIndex = index
-        if hasContextParameterAnonymousFunctionPrefix() {
-            var depth = 0
-            var cursor = index + 1
-            while cursor < tokens.endIndex {
-                switch tokens[cursor].kind {
-                case .symbol(.lParen): depth += 1
-                case .symbol(.rParen):
-                    depth -= 1
-                    if depth == 0 {
-                        functionStartIndex = cursor + 1
-                        while functionStartIndex < tokens.endIndex,
-                              case let .keyword(keyword) = tokens[functionStartIndex].kind,
-                              KotlinParser.isDeclarationModifierKeyword(keyword)
-                        {
-                            functionStartIndex += 1
-                        }
-                        break
-                    }
-                default: break
-                }
-                if functionStartIndex != index { break }
-                cursor += 1
-            }
-        }
-        guard functionStartIndex < tokens.endIndex,
-              case .keyword(.fun) = tokens[functionStartIndex].kind
-        else {
-            return nil
-        }
-        guard isAnonymousFunctionLiteralStart(from: functionStartIndex - index) else {
-            return nil
-        }
+        let functionStartIndex = index + functionOffset
 
         var lParenIndex: Int?
         var scanCursor = functionStartIndex + 1
