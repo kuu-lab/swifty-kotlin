@@ -12,17 +12,18 @@ struct CallableReflectionTypeDisplayTests {
         class 包<A, B, C>
         fun describe(
             box: 包<in String?, out Int, *>?,
-            handler: (String.(Int) -> Boolean?)?,
-            klass: kotlin.reflect.KClass<*>
+            handler: (String.(Int) -> Boolean?)?
         ): Int = 0
 
-        fun <T> generic(value: T?): T? = value
+        class Holder<T> {
+            fun generic(value: T?): T? = value
+        }
 
         fun main() {
-            println(::describe.parameters.size)
-            println(::generic.parameters.size)
+            val description = ::describe
+            val genericDescription = Holder<String>::generic
         }
-        """)
+        """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
         let parameters = main.body.compactMap { instruction -> KIRExprID? in
@@ -43,21 +44,19 @@ struct CallableReflectionTypeDisplayTests {
         #expect(names == [
             "sample.包<in kotlin.String?, out kotlin.Int, *>?",
             "(kotlin.String.(kotlin.Int) -> kotlin.Boolean?)?",
-            "kotlin.reflect.KClass<*>",
+            "sample.Holder<T>",
             "T?",
         ])
     }
 
     @Test
     func displayModesPreservePlatformAndIntersectionSpelling() {
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let interner = StringInterner()
-        let sema = SemaModule(symbols: symbols, types: types, bindings: BindingTable(), diagnostics: DiagnosticEngine())
+        let (sema, symbols, types, interner) = makeSemaModule()
         let platformString = types.make(.stringStruct(.platformType))
         let platformUnit = types.make(.platformUnit)
         let parameter = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 42), nullability: .nullable)))
         let intersection = types.make(.intersection([parameter, platformString]))
+        let kClass = types.make(.kClassType(KClassType(argument: platformString, nullability: .nullable)))
         let function = types.make(.functionType(FunctionType(
             contextReceivers: [platformString, types.intType],
             receiver: types.longType,
@@ -70,14 +69,14 @@ struct CallableReflectionTypeDisplayTests {
             == "context(kotlin.String, kotlin.Int) suspend kotlin.Long.(T? & kotlin.String) -> kotlin.Unit!")
         #expect(types.displayName(of: function, symbols: symbols, interner: interner)
             == "context(String!, Int) suspend Long.(T#42? & String!) -> Unit!!")
+        #expect(types.renderDisplayName(of: kClass, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "kotlin.reflect.KClass<kotlin.String>?")
+        #expect(types.displayName(of: kClass, symbols: symbols, interner: interner) == "KClass<String!>?")
     }
 
     @Test
     func reflectionPreservesDiagnosticFallbackForMissingNominalName() {
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let interner = StringInterner()
-        let sema = SemaModule(symbols: symbols, types: types, bindings: BindingTable(), diagnostics: DiagnosticEngine())
+        let (sema, symbols, types, interner) = makeSemaModule()
         let missing = types.make(.classType(ClassType(
             classSymbol: SymbolID(rawValue: 42),
             args: [.out(types.intType)],
