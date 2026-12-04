@@ -19,16 +19,7 @@ public enum LeanVerificationTypePlanner {
         }
     }
 
-    public static func fallbackTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, stackKind: Int) -> Tag {
-        if isHandlerSlot { return .top }
-        if let uninitialized {
-            return isThis ? .uninitializedThis : .uninitializedAt(uninitialized)
-        }
-        return .typed(stackKind == 0 ? 1 : stackKind == 1 ? 2 : stackKind == 2 ? 3 : stackKind == 3 ? 4 : 7)
-    }
-
     public static func authoritativeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, stackKind: Int) -> Tag {
-        tag(isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, kindIsReference: false, stackKind: stackKind)
-            ?? fallbackTag(isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, stackKind: stackKind)
+        requireLeanResult(tag(isHandlerSlot: isHandlerSlot, uninitialized: uninitialized, isThis: isThis, kindIsReference: false, stackKind: stackKind))
     }
 }
