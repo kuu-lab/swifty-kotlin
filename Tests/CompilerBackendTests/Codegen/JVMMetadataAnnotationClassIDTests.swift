@@ -41,11 +41,23 @@ struct JVMMetadataAnnotationClassIDTests {
     }
 
     @Test
+    func typeAliasMetadataEmitsResolvedClassIDs() throws {
+        let annotation = JVMAnnotation(descriptor: "Lpkg/Outer$Mark;", values: [
+            ("nested", .annotation(JVMAnnotation(descriptor: "Lpkg/Outer$Nested;"))),
+            ("mode", .enumEntry("Lpkg/Outer$Mode;", "VALUE")),
+            ("literal", .classType("[[Lpkg/Outer$Literal;")),
+        ])
+        let pool = JVMConstantPool()
+        _ = try JVMMetadata.annotation(program(with: annotation), pool: pool)
+        var encodedPool = JVMBytes()
+        pool.write(to: &encodedPool)
+        let rawPool = try JVMRawConstantPool.parse(Array(encodedPool.data), at: 0).pool
+        let names = Set((1 ..< rawPool.count).compactMap(rawPool.utf8))
+        #expect(names.isSuperset(of: ["pkg/Outer.Mark", "pkg/Outer.Nested", "pkg/Outer.Mode", "pkg/Outer.Literal"]))
+    }
+
+    @Test
     func metadataSelectsDiagnosticsForAnnotationAndEnumArrays() {
-        var program = JVMProgram(
-            internalClassName: "TestKt", sourceFileName: "Test.kt", functions: [],
-            hasMain: false, moduleName: "test"
-        )
         let cases: [(JVMAnnotation, String)] = [
             (JVMAnnotation(descriptor: "[Lpkg/Mark;"), "Invalid JVM annotation class descriptor."),
             (JVMAnnotation(descriptor: "Lpkg/Mark;", values: [
@@ -56,16 +68,24 @@ struct JVMMetadataAnnotationClassIDTests {
             ]), "Invalid JVM metadata enum descriptor."),
         ]
         for (annotation, message) in cases {
-            program.typeAliases = [JVMTypeAlias(
-                name: "Alias", modifiers: [], typeParameters: [],
-                underlyingType: .named("kotlin/String", [], nullable: false),
-                annotations: [annotation]
-            )]
             #expect {
-                try JVMMetadata.annotation(program, pool: JVMConstantPool())
+                try JVMMetadata.annotation(program(with: annotation), pool: JVMConstantPool())
             } throws: { error in
                 error is JVMEmissionError && String(describing: error) == message
             }
         }
+    }
+
+    private func program(with annotation: JVMAnnotation) -> JVMProgram {
+        var program = JVMProgram(
+            internalClassName: "TestKt", sourceFileName: "Test.kt", functions: [],
+            hasMain: false, moduleName: "test"
+        )
+        program.typeAliases = [JVMTypeAlias(
+            name: "Alias", modifiers: [], typeParameters: [],
+            underlyingType: .named("kotlin/String", [], nullable: false),
+            annotations: [annotation]
+        )]
+        return program
     }
 }
