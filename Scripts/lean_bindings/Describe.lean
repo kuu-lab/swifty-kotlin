@@ -77,6 +77,7 @@ import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.JVMRawConstantPoolPlan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
@@ -155,7 +156,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
@@ -212,6 +214,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
 #describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
+#describe word ParserProofs.Runtime.JVMRawConstantPoolPlan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
 #describe word ParserProofs.Runtime.NamedTypeScan.run

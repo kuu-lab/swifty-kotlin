@@ -48,6 +48,7 @@ import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.JVMRawConstantPoolPlan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
@@ -792,6 +793,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 10768511134184374610 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMRawConstantPoolPlan.run {
+      prefixes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.dataOffset.toUInt64
+    let outCount := result.references.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.references.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 8159048640086741376 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
