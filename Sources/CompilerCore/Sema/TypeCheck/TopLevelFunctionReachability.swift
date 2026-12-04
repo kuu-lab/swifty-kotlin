@@ -18,22 +18,7 @@ enum TopLevelFunctionReachability {
     ) -> Set<DeclID> {
         let input = collectInput(ast: ast, sourceManager: sourceManager, interner: interner)
         guard input.hasMain else { return [] }
-        if let leanResult = leanUnreachableFunctionDecls(input: input, sourceManager: sourceManager) {
-            return leanResult
-        }
-        return legacyUnreachableFunctionDecls(input: input, sourceManager: sourceManager)
-    }
-
-    /// Legacy lazy worklist retained as a fallback and as a regression oracle for
-    /// the Lean name-graph calculation.
-    static func legacyUnreachableFunctionDecls(
-        ast: ASTModule,
-        sourceManager: SourceManager,
-        interner: StringInterner
-    ) -> Set<DeclID> {
-        let input = collectInput(ast: ast, sourceManager: sourceManager, interner: interner)
-        guard input.hasMain else { return [] }
-        return legacyUnreachableFunctionDecls(input: input, sourceManager: sourceManager)
+        return requireLeanResult(leanUnreachableFunctionDecls(input: input, sourceManager: sourceManager))
     }
 
     private static func collectInput(
@@ -76,32 +61,6 @@ enum TopLevelFunctionReachability {
             }
         }
         return input
-    }
-
-    private static func legacyUnreachableFunctionDecls(
-        input: ReachabilityInput,
-        sourceManager: SourceManager
-    ) -> Set<DeclID> {
-        var candidatesByName: [String: [Candidate]] = [:]
-        for candidate in input.candidates {
-            candidatesByName[candidate.name, default: []].append(candidate)
-        }
-        var worklist = Array(input.rootNames)
-        var seenNames = input.rootNames
-
-        func enqueue(text: Substring) {
-            forEachIdentifier(in: text) { name in
-                if seenNames.insert(name).inserted { worklist.append(name) }
-            }
-        }
-
-        while let name = worklist.popLast() {
-            guard let candidates = candidatesByName.removeValue(forKey: name) else { continue }
-            for candidate in candidates {
-                enqueue(text: sourceManager.slice(candidate.range))
-            }
-        }
-        return Set(candidatesByName.values.flatMap { $0.map(\.declID) })
     }
 
     private static func leanUnreachableFunctionDecls(
