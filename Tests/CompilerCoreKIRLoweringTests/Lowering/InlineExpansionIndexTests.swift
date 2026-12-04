@@ -569,6 +569,41 @@ struct InlineExpansionIndexTests {
 
         let recursive = index.recursiveBodylessCallees()
         #expect(recursive == [selfCall, even, odd, entry])
+        #expect(recursive == index.legacyRecursiveBodylessCallees())
+    }
+
+    @Test
+    func testLeanInlineRecursiveCalleesSeparatesIndependentComponents() {
+        // 0 and 1 form a mutual cycle, 2 reaches it, and 3 -> 4 is an
+        // independent acyclic component.
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [0], [1], [4], []]) == [0, 1, 2])
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [2], []]) == [])
+        #expect(LeanParser.inlineRecursiveCallees(in: []) == [])
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1, 4]]) == nil)
+    }
+
+    @Test
+    func testRecursiveBodylessCalleesIncludesEmittedInlineOnlyInWideMode() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let emitted = SymbolID(rawValue: 20)
+        let emittedDecl = makeFunction(
+            "emittedRecursive", symbol: emitted.rawValue, interner: interner, types: types,
+            body: [call(to: emitted, callee: "emittedRecursive", interner: interner)],
+            isInline: true, isInlineOnly: false
+        )
+        let index = InlineExpansionIndex(
+            module: makeModule([emittedDecl]),
+            importedInlineFunctions: ImportedInlineFunctionStore()
+        )
+
+        // The default diagnostic graph contains only bodyless functions, so an
+        // emitted inline body is absent even when it is recursive. The wide
+        // graph used when retaining recursive emitted bodies includes it.
+        #expect(index.recursiveBodylessCallees().isEmpty)
+        #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true) == [emitted])
+        #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true)
+            == index.legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: true))
     }
 
     @Test
