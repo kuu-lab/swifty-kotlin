@@ -28,7 +28,8 @@ extension FlowScopeOwnershipTests {
             .copy(from: firstCopy, to: secondCopy),
             .copy(from: secondCopy, to: firstCopy),
             .copy(from: root, to: firstCopy),
-            .call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false),
+            .call(callee: LoweringTestRuntime.callee("flow_create", interner: interner), arguments: [callback],
+                  result: root, canThrow: false),
             .loadGlobal(result: unrelated, symbol: factory),
             .storeGlobal(value: unrelated, symbol: factory),
             .returnValue(secondCopy),
@@ -62,7 +63,8 @@ extension FlowScopeOwnershipTests {
         case .uncoveredReturn: .returnValue(borrowed)
         }
         let body: [KIRInstruction] = [
-            .call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false),
+            .call(callee: LoweringTestRuntime.callee("flow_create", interner: interner), arguments: [callback],
+                  result: root, canThrow: false),
             blockingInstruction,
             .returnValue(root),
         ]
