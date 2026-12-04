@@ -7,7 +7,9 @@ public enum LeanSignatureClassRefsPlanner {
         for byte in bytes {
             input.append(UInt64(byte))
         }
-        guard let output = LeanParser.signatureClassRefs(input, outputCapacity: bytes.count + 1),
+        let emissionPointCount = bytes.reduce(0) { $0 + (($1 == 60 || $1 == 59) ? 1 : 0) }
+        let outputCapacity = 1 + (emissionPointCount + 1) * (bytes.count + 1)
+        guard let output = LeanParser.signatureClassRefs(input, outputCapacity: outputCapacity),
               let header = output.first, let refCount = Int(exactly: header), refCount < output.count
         else { return nil }
         var references: Set<String> = []
