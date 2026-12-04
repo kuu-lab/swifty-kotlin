@@ -27,6 +27,8 @@ struct ComparableCharEscapeLeanMigrationTests {
     @Test
     func semaDistinguishesDirectUsesFromCapturedAndBoxingUses() throws {
         let context = try semaContext(from: """
+        fun Comparable<Char>.compareTo(other: Char): Int = 0
+        fun Comparable<Char>.touch() {}
         fun consumeComparable(value: Comparable<Char>) {}
         fun fromCall(): Comparable<Char> = 'z'
         fun probe() {
@@ -46,7 +48,7 @@ struct ComparableCharEscapeLeanMigrationTests {
             val charProbeIdentity: Comparable<Char> = 'z'
             val same = charProbeIdentity === 'z'
             val charProbeMember: Comparable<Char> = 'z'
-            charProbeMember.hashCode()
+            charProbeMember.touch()
             val charProbeArgument: Comparable<Char> = 'z'
             consumeComparable(charProbeArgument)
             val charProbeNonChar: Comparable<Char> = fromCall()
@@ -57,7 +59,7 @@ struct ComparableCharEscapeLeanMigrationTests {
             charProbeCopyTarget = charProbeCopySource
             consumeComparable(charProbeCopyTarget)
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(context.sema)
         let accepted = sema.bindings.nonEscapingComparableCharLocals.compactMap { symbol in
             sema.symbols.name(of: symbol).map(context.interner.resolve)
