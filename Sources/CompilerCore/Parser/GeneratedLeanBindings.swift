@@ -2017,6 +2017,126 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct CompactMetadataRecordEncodeInput: Equatable {
+    let offset: UInt64
+    let length: UInt64
+    let arity: UInt32
+    let flags: UInt32
+    let kind: UInt32
+    let visibility: UInt32
+    let setterVisibility: UInt64
+    let fqName: UInt32
+    let mangledName: UInt32
+    let receiverOwner: UInt64
+    let defaultStub: UInt64
+    let externalName: UInt64
+    let receiverType: UInt64
+    let getter: UInt64
+    let typeParameters: UInt64
+    let companion: UInt64
+    let objectInit: UInt64
+    let companionInit: UInt64
+    let enumInit: UInt64
+}
+struct CompactMetadataRecordEncodeResult: Equatable {
+    let word0: UInt64
+    let word1: UInt64
+    let word2: UInt64
+    let word3: UInt64
+    let word4: UInt64
+    let word5: UInt64
+    let word6: UInt64
+    let word7: UInt64
+    let word8: UInt64
+    let word9: UInt64
+}
+extension CompactMetadataRecordEncodeInput: LeanWordRequest {
+    static let key: UInt64 = 2754348144522505315
+    static let inputWidth = 19
+    static let outputWidth = 10
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.offset)
+        words[start + 1] = UInt64(self.length)
+        words[start + 2] = UInt64(self.arity)
+        words[start + 3] = UInt64(self.flags)
+        words[start + 4] = UInt64(self.kind)
+        words[start + 5] = UInt64(self.visibility)
+        words[start + 6] = UInt64(self.setterVisibility)
+        words[start + 7] = UInt64(self.fqName)
+        words[start + 8] = UInt64(self.mangledName)
+        words[start + 9] = UInt64(self.receiverOwner)
+        words[start + 10] = UInt64(self.defaultStub)
+        words[start + 11] = UInt64(self.externalName)
+        words[start + 12] = UInt64(self.receiverType)
+        words[start + 13] = UInt64(self.getter)
+        words[start + 14] = UInt64(self.typeParameters)
+        words[start + 15] = UInt64(self.companion)
+        words[start + 16] = UInt64(self.objectInit)
+        words[start + 17] = UInt64(self.companionInit)
+        words[start + 18] = UInt64(self.enumInit)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompactMetadataRecordEncodeResult {
+        CompactMetadataRecordEncodeResult(word0: words[start + 0], word1: words[start + 1], word2: words[start + 2], word3: words[start + 3], word4: words[start + 4], word5: words[start + 5], word6: words[start + 6], word7: words[start + 7], word8: words[start + 8], word9: words[start + 9])
+    }
+}
+struct CompactMetadataRecordDecodeInput: Equatable {
+    let word0: UInt64
+    let word1: UInt64
+    let word2: UInt64
+    let word3: UInt64
+    let word4: UInt64
+    let word5: UInt64
+    let word6: UInt64
+    let word7: UInt64
+    let word8: UInt64
+    let word9: UInt64
+    let bodySize: UInt64
+    let stringCount: UInt32
+}
+struct CompactMetadataRecordDecodeResult: Equatable {
+    let valid: Bool
+    let offset: UInt64
+    let length: UInt64
+    let arity: UInt32
+    let flags: UInt32
+    let kind: UInt32
+    let visibility: UInt32
+    let setterVisibility: UInt64
+    let fqName: UInt32
+    let mangledName: UInt32
+    let receiverOwner: UInt64
+    let defaultStub: UInt64
+    let externalName: UInt64
+    let receiverType: UInt64
+    let getter: UInt64
+    let typeParameters: UInt64
+    let companion: UInt64
+    let objectInit: UInt64
+    let companionInit: UInt64
+    let enumInit: UInt64
+}
+extension CompactMetadataRecordDecodeInput: LeanWordRequest {
+    static let key: UInt64 = 8404585538458357045
+    static let inputWidth = 12
+    static let outputWidth = 20
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.word0)
+        words[start + 1] = UInt64(self.word1)
+        words[start + 2] = UInt64(self.word2)
+        words[start + 3] = UInt64(self.word3)
+        words[start + 4] = UInt64(self.word4)
+        words[start + 5] = UInt64(self.word5)
+        words[start + 6] = UInt64(self.word6)
+        words[start + 7] = UInt64(self.word7)
+        words[start + 8] = UInt64(self.word8)
+        words[start + 9] = UInt64(self.word9)
+        words[start + 10] = UInt64(self.bodySize)
+        words[start + 11] = UInt64(self.stringCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompactMetadataRecordDecodeResult {
+        CompactMetadataRecordDecodeResult(valid: words[start + 0] == 1, offset: words[start + 1], length: words[start + 2], arity: UInt32(words[start + 3]), flags: UInt32(words[start + 4]), kind: UInt32(words[start + 5]), visibility: UInt32(words[start + 6]), setterVisibility: words[start + 7], fqName: UInt32(words[start + 8]), mangledName: UInt32(words[start + 9]), receiverOwner: words[start + 10], defaultStub: words[start + 11], externalName: words[start + 12], receiverType: words[start + 13], getter: words[start + 14], typeParameters: words[start + 15], companion: words[start + 16], objectInit: words[start + 17], companionInit: words[start + 18], enumInit: words[start + 19])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
