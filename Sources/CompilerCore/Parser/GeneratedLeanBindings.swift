@@ -889,6 +889,31 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibBinaryEncodingInput: Equatable {
+    let code: UInt64
+    let usesZigZag: UInt8
+}
+struct KlibBinaryEncodingResult: Equatable {
+    let first: UInt64
+    let second: UInt64
+    let start: UInt64
+    let finish: UInt64
+    let projectionIsStar: UInt64
+    let projectionOrdinal: UInt64
+    let projectionTypeIndex: UInt64
+}
+extension KlibBinaryEncodingInput: LeanWordRequest {
+    static let key: UInt64 = 6046108913638086756
+    static let inputWidth = 2
+    static let outputWidth = 7
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.code)
+        words[start + 1] = UInt64(self.usesZigZag)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibBinaryEncodingResult {
+        KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
