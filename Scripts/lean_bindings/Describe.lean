@@ -1,4 +1,5 @@
 import Lean
+import ParserProofs.Runtime.ParcelMethodSelection
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
@@ -235,5 +236,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+#describe word ParserProofs.Runtime.ParcelMethodSelection.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
