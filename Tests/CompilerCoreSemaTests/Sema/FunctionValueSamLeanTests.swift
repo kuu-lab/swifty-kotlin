@@ -110,7 +110,10 @@ struct FunctionValueSamLeanTests {
         let ctx = try semaContext(from: """
         fun interface Action : () -> Int
         fun take(vararg actions: Action) {}
-        fun call(action: Action, others: Array<Action>) {
+        fun call(others: Array<Action>) {
+            val action = object : Action {
+                override fun invoke(): Int = 42
+            }
             take(action, *others)
         }
         """, includeStdlib: false)
