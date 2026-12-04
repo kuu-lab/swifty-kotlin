@@ -427,6 +427,20 @@ extension ControlFlowLowerer {
         return symbol.name == KnownCompilerNames(interner: interner).intRange
     }
 
+    private static let intRangeOperandBinding = IntRangeOperandsScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    private enum IntRangeOperandSource: UInt8 {
+        case rangeValue = 0
+        case operands = 1
+        case readExternalLink = 2
+    }
+
+    private enum IntRangeExternalLink: UInt8 {
+        case unread = 0
+        case other = 1
+        case builtin = 2
+    }
+
     private func canLowerRangeToOperandsDirectly(
         exprID: ExprID,
         lhs: ExprID,
@@ -434,35 +448,37 @@ extension ControlFlowLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        let exprType = sema.types.makeNonNullable(
-            sema.bindings.exprType(for: exprID) ?? sema.types.anyType
-        )
-        guard resolveClassTypeSymbol(exprType, sema: sema) != nil else {
-            return true
+        let exprType = sema.bindings.exprType(for: exprID) ?? sema.types.anyType
+        let lhsType = sema.types.makeNonNullable(sema.bindings.exprType(for: lhs) ?? sema.types.anyType)
+        let rhsType = sema.types.makeNonNullable(sema.bindings.exprType(for: rhs) ?? sema.types.anyType)
+        let chosenCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee ?? .invalid
+        let symbolName = sema.symbols.symbol(chosenCallee)?.fqName
+        let builtinName = [interner.intern("kotlin"), interner.intern("ranges"), interner.intern("rangeTo")]
+        let hasResultClass = resolveClassTypeSymbol(exprType, sema: sema) != nil
+
+        func source(externalLink: IntRangeExternalLink) -> IntRangeOperandSource {
+            let input = IntRangeOperandsInput(
+                hasResultClass: hasResultClass ? 1 : 0,
+                lhsIsInt: lhsType == sema.types.intType ? 1 : 0,
+                rhsIsInt: rhsType == sema.types.intType ? 1 : 0,
+                hasCallee: chosenCallee != .invalid ? 1 : 0,
+                hasBuiltinSymbol: symbolName == builtinName ? 1 : 0,
+                externalLink: externalLink.rawValue
+            )
+            guard let result = Self.intRangeOperandBinding?.call(input),
+                  let source = IntRangeOperandSource(rawValue: result.source)
+            else {
+                preconditionFailure("Lean IntRange operand planner did not return a valid source")
+            }
+            return source
         }
-        guard sema.types.makeNonNullable(sema.bindings.exprType(for: lhs) ?? sema.types.anyType) == sema.types.intType,
-              sema.types.makeNonNullable(sema.bindings.exprType(for: rhs) ?? sema.types.anyType) == sema.types.intType
-        else {
-            return false
+
+        let plannedSource = source(externalLink: .unread)
+        if plannedSource == .readExternalLink {
+            let linkName = sema.symbols.externalLinkName(for: chosenCallee)
+            return source(externalLink: linkName == "__kk_op_rangeTo" ? .builtin : .other) == .operands
         }
-        guard let chosenCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee,
-              chosenCallee != .invalid
-        else {
-            return true
-        }
-        if let symbol = sema.symbols.symbol(chosenCallee),
-           symbol.fqName == [
-               interner.intern("kotlin"),
-               interner.intern("ranges"),
-               interner.intern("rangeTo"),
-           ]
-        {
-            return true
-        }
-        if let linkName = sema.symbols.externalLinkName(for: chosenCallee) {
-            return linkName == "__kk_op_rangeTo"
-        }
-        return false
+        return plannedSource == .operands
     }
 
     /// The explicit last-element flag avoids incrementing Int.MAX_VALUE and also
@@ -483,8 +499,7 @@ extension ControlFlowLowerer {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let firstID: KIRExprID
         let lastID: KIRExprID
-        if case let .binary(op, lhs, rhs, _) = ast.arena.expr(iterableExpr),
-           op == .rangeTo,
+        if case let .binary(.rangeTo, lhs, rhs, _) = ast.arena.expr(iterableExpr),
            canLowerRangeToOperandsDirectly(
                exprID: iterableExpr,
                lhs: lhs,
