@@ -1084,7 +1084,12 @@ extension CallTypeChecker {
                         ctx: ctx
                     )
                 } else {
-                    parameterType = parameterTypeForArgument(at: argIndex, in: signature)
+                    parameterType = parameterTypeForArgument(
+                        at: argIndex,
+                        argumentLabel: args[argIndex].label,
+                        in: signature,
+                        sema: ctx.sema
+                    )
                 }
                 guard let parameterType, case .functionType = ctx.sema.types.kind(of: parameterType) else {
                     return false

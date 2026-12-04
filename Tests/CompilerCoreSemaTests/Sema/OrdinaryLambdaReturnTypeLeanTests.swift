@@ -4,20 +4,29 @@ import Testing
 
 @Suite
 struct OrdinaryLambdaReturnTypeLeanTests {
+    private let inferenceMarker = """
+    package kotlin.experimental
+
+    annotation class ExperimentalTypeInference
+    """
+
     @Test
     func namedLambdaSelectsTheMatchingUnannotatedFunction() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContext(from: [inferenceMarker, """
         package kotlin
+
+        import kotlin.experimental.ExperimentalTypeInference
 
         annotation class OverloadResolutionByLambdaReturnType
 
+        @ExperimentalTypeInference
         @OverloadResolutionByLambdaReturnType
         fun select(tag: Int, block: () -> Int): Int = 0
 
         fun select(tag: Int, block: () -> String): String = ""
 
         fun exercise() { select(block = { "chosen" }, tag = 0) }
-        """, includeStdlib: false)
+        """], includeStdlib: false)
 
         let sema = try #require(ctx.sema)
         let selected = sema.bindings.callBindings.values.filter { binding in
@@ -32,11 +41,14 @@ struct OrdinaryLambdaReturnTypeLeanTests {
 
     @Test
     func multipleCompatibleOrdinaryFunctionsRemainAmbiguous() throws {
-        _ = try semaContext(from: """
+        _ = try semaContext(from: [inferenceMarker, """
         package kotlin
+
+        import kotlin.experimental.ExperimentalTypeInference
 
         annotation class OverloadResolutionByLambdaReturnType
 
+        @ExperimentalTypeInference
         @OverloadResolutionByLambdaReturnType
         fun select(block: () -> String): Int = 0
 
@@ -45,6 +57,6 @@ struct OrdinaryLambdaReturnTypeLeanTests {
         fun select(block: () -> Int): String = ""
 
         fun exercise() { select { "matches both" } }
-        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+        """], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 }
