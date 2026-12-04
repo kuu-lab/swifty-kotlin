@@ -810,7 +810,7 @@ extension DataFlowSemaPhase {
                   !property.isSynthesizedPrimaryConstructorProperty else { continue }
             if property.delegateExpression != nil || propertyAllowsFieldTarget(
                 property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
-                validator: resolutionContext.propertyValidator, bindings: bindings
+                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
             ) {
                 reject("@JvmRecord cannot declare additional instance fields.", at: property.range)
             }
@@ -1076,7 +1076,8 @@ extension DataFlowSemaPhase {
             propertySymbol: propertySymbol,
             symbols: symbols,
             propertyValidator: resolutionContext.propertyValidator,
-            bindings: resolutionContext.bindings
+            bindings: resolutionContext.bindings,
+            diagnostics: diagnostics
         ) else {
             diagnostics.error(
                 "KSWIFTK-SEMA-ANNOTATION-TARGET",
@@ -1489,7 +1490,8 @@ extension DataFlowSemaPhase {
         propertySymbol: SymbolID?,
         symbols: SymbolTable,
         propertyValidator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
         switch site {
         case let .classLike(kind):
@@ -1520,26 +1522,25 @@ extension DataFlowSemaPhase {
             if allowedTargets.contains("PROPERTY") {
                 return true
             }
-            guard !explicitUseSiteTarget,
-                  let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard !explicitUseSiteTarget, allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .getter:
             return allowedTargets.contains("PROPERTY_GETTER")
         case .setter:
             return allowedTargets.contains("PROPERTY_SETTER")
         case .field:
-            guard let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .paramField:
             guard !isAnnotationClassDecl(decl) else { return false }
             return allowedTargets.contains("FIELD")
@@ -1642,26 +1643,37 @@ extension DataFlowSemaPhase {
         symbol: SymbolID?,
         symbols: SymbolTable,
         validator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
-        guard propertyDecl.receiverType == nil,
-              propertyDecl.delegateExpression == nil,
-              !propertyDecl.modifiers.contains(.abstract)
-        else { return false }
-        if let symbol {
-            if symbols.symbol(symbol)?.flags.contains(.abstractType) == true { return false }
-            if let owner = symbols.parentSymbol(for: symbol), symbols.symbol(owner)?.kind == .interface { return false }
+        let property = symbol.flatMap { symbols.symbol($0) }
+        let owner = symbol.flatMap { symbols.parentSymbol(for: $0) }
+        let ownerKind = owner.flatMap { symbols.symbol($0)?.kind }
+        let input = PropertyFieldTargetInput(
+            isExtension: propertyDecl.receiverType != nil ? 1 : 0,
+            isDelegated: propertyDecl.delegateExpression != nil ? 1 : 0,
+            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract) ? 1 : 0,
+            hasAbstractSymbol: property?.flags.contains(.abstractType) == true ? 1 : 0,
+            isInterfaceMember: ownerKind == .interface ? 1 : 0,
+            hasExplicitBackingField: propertyDecl.explicitBackingField != nil ? 1 : 0,
+            isMutable: propertyDecl.isVar ? 1 : 0,
+            getterHasBody: validator.accessorHasBody(propertyDecl.getter) ? 1 : 0,
+            setterHasBody: validator.accessorHasBody(propertyDecl.setter) ? 1 : 0
+        )
+        switch LeanParser.propertyFieldTargetPlan(input, diagnostics: diagnostics, at: propertyDecl.range) {
+        case .reject, nil:
+            return false
+        case .allow:
+            return true
+        case .inspectAccessors:
+            guard let symbol else { return false }
+            let backingField = symbols.backingFieldSymbol(for: symbol) ?? symbol
+            let usesBackingField: (ExprID) -> Bool = { expression in
+                bindings.identifierSymbol(for: expression) == backingField
+            }
+            return validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
+                || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
         }
-        if propertyDecl.explicitBackingField != nil { return true }
-        let backingField = symbol.map { symbols.backingFieldSymbol(for: $0) ?? $0 }
-        let usesBackingField: (ExprID) -> Bool = { expression in
-            guard let backingField else { return false }
-            return bindings.identifierSymbol(for: expression) == backingField
-        }
-        return !validator.accessorHasBody(propertyDecl.getter)
-            || (propertyDecl.isVar && !validator.accessorHasBody(propertyDecl.setter))
-            || validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
-            || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
     }
 
     private enum AnnotationUsageSite {
