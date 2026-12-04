@@ -36,6 +36,7 @@ import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
 import ParserProofs.Runtime.DefaultMaskLayout
+import ParserProofs.Runtime.JoinToStringDefaultMask
 import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
@@ -61,6 +62,7 @@ import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -72,7 +74,6 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
-import ParserProofs.Runtime.JoinToStringDefaultMask
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -623,6 +624,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 7664674892816010428 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 5 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JoinToStringDefaultMask.run {
+      argumentLabels := byteArray
+      separatorLabel := (readWord ctx (2 + packedWords + 0).toUInt64)
+      prefixLabel := (readWord ctx (2 + packedWords + 1).toUInt64)
+      postfixLabel := (readWord ctx (2 + packedWords + 2).toUInt64)
+      limitLabel := (readWord ctx (2 + packedWords + 3).toUInt64)
+      truncatedLabel := (readWord ctx (2 + packedWords + 4).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.mask
+    return (1 : UInt64)
   | 14382438247092984508 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4
@@ -996,6 +1015,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17475751234448686791 =>
+    if size.toNat != 1 + 6 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.DeprecationSeverity.run {
+      apiVersion := (readWord ctx (1 + 0).toUInt64)
+      explicitLevel := (readWord ctx (1 + 1).toUInt64)
+      thresholdsPresent := (readWord ctx (1 + 2).toUInt64)
+      warningSince := (readWord ctx (1 + 3).toUInt64)
+      errorSince := (readWord ctx (1 + 4).toUInt64)
+      hiddenSince := (readWord ctx (1 + 5).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 7533346091423418855 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
@@ -1171,23 +1204,5 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
-  | 7664674892816010428 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 5 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.JoinToStringDefaultMask.run {
-      argumentLabels := byteArray
-      separatorLabel := (readWord ctx (2 + packedWords + 0).toUInt64)
-      prefixLabel := (readWord ctx (2 + packedWords + 1).toUInt64)
-      postfixLabel := (readWord ctx (2 + packedWords + 2).toUInt64)
-      limitLabel := (readWord ctx (2 + packedWords + 3).toUInt64)
-      truncatedLabel := (readWord ctx (2 + packedWords + 4).toUInt64)
-    }
-    writeWord ctx (0 : UInt64) result.mask
-    return (1 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
