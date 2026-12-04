@@ -2081,6 +2081,22 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct StdlibComparisonPlanInput: Equatable {
+    let fixedKind: UInt8
+    let arity: UInt64
+    let extremum: UInt8
+    let firstPrimitive: UInt8
+    let allNumeric: UInt8
+    let hasComparator: UInt8
+    let hasComparableBound: UInt8
+    let hasTypeParameters: UInt8
+    let isVararg: UInt8
+}
+struct StdlibComparisonPlanResult: Equatable {
+    let strategy: UInt8
+    let predicate: UInt8
+    let foldFromRight: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2513,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct StdlibComparisonPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt64, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b8ec91a90a64766f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: StdlibComparisonPlanInput) -> StdlibComparisonPlanResult? {
+        let raw = entry(row.fixedKind, row.arity, row.extremum, row.firstPrimitive, row.allNumeric, row.hasComparator, row.hasComparableBound, row.hasTypeParameters, row.isVararg)
+        guard raw != .max else { return nil }
+        return StdlibComparisonPlanResult(strategy: UInt8(truncatingIfNeeded: raw), predicate: UInt8(truncatingIfNeeded: raw >> 8), foldFromRight: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2560,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let stdlibComparisonPlan: StdlibComparisonPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2626,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let stdlibComparisonPlan = StdlibComparisonPlanScalar(resolve: resolve) else { return nil }
+        self.stdlibComparisonPlan = stdlibComparisonPlan
     }
 }
