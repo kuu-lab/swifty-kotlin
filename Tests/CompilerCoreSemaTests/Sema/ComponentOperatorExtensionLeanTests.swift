@@ -52,6 +52,14 @@ struct ComponentOperatorExtensionLeanTests {
         operator fun Int.component2(): Boolean = false
         operator fun Box.component2(): String = text
 
+        class BoxIterator(val box: Box) {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): Box = box
+        }
+        class Boxes(val box: Box) {
+            operator fun iterator(): BoxIterator = BoxIterator(box)
+        }
+
         fun verify(number: Int, text: String) {}
 
         fun declaration(box: Box) {
@@ -59,11 +67,11 @@ struct ComponentOperatorExtensionLeanTests {
             verify(number, text)
         }
 
-        fun loop(boxes: List<Box>) {
+        fun loop(boxes: Boxes) {
             for ((number, text) in boxes) {
                 verify(number, text)
             }
         }
-        """)
+        """, includeStdlib: false)
     }
 }
