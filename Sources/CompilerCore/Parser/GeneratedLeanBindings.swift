@@ -939,6 +939,39 @@ extension JVMBranchPatchInput: LeanWordRequest {
         JVMBranchPatchResult(operand: words[start + 0])
     }
 }
+struct JVMJDKImportSelectionInput: Equatable {
+    let bytes: [UInt8]
+    let pathLength: UInt64
+}
+struct JVMJDKImportSelectionResult: Equatable {
+    let usesKotlinPath: Bool
+    let recursiveImport: Bool
+    let includeConcurrentParent: Bool
+}
+extension JVMJDKImportSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 6759552386606856916
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.pathLength))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMJDKImportSelectionResult {
+        JVMJDKImportSelectionResult(usesKotlinPath: words[start + 0] == 1, recursiveImport: words[start + 1] == 1, includeConcurrentParent: words[start + 2] == 1)
+    }
+}
 struct ThrownChannelPlanInput: Equatable {
     let hasSlot: UInt8
     let hasResult: UInt8
