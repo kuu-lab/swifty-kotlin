@@ -5,6 +5,15 @@ struct CaptureVarianceInput: Equatable {
 struct CaptureVarianceResult: Equatable {
     let tag: UInt8
 }
+struct MemberWriteApproximationInput: Equatable {
+    let operation: UInt8
+    let bound: UInt8
+    let first: UInt8
+    let second: UInt8
+}
+struct MemberWriteApproximationResult: Equatable {
+    let action: UInt8
+}
 struct GlbDecisionInput: Equatable {
     let isEmpty: UInt8
     let allEqual: UInt8
@@ -2094,6 +2103,19 @@ struct CaptureVarianceScalar: Sendable {
         return CaptureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct MemberWriteApproximationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b2457c9ff57ed63c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: MemberWriteApproximationInput) -> MemberWriteApproximationResult? {
+        let raw = entry(row.operation, row.bound, row.first, row.second)
+        guard raw != .max else { return nil }
+        return MemberWriteApproximationResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct GlbDecisionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2500,6 +2522,7 @@ struct JVMInverseBranchScalar: Sendable {
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
+    let memberWriteApproximation: MemberWriteApproximationScalar
     let glbDecision: GlbDecisionScalar
     let lubNullability: LubNullabilityScalar
     let nullabilitySubtype: NullabilitySubtypeScalar
@@ -2534,6 +2557,8 @@ struct LeanScalarBindings: Sendable {
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
+        guard let memberWriteApproximation = MemberWriteApproximationScalar(resolve: resolve) else { return nil }
+        self.memberWriteApproximation = memberWriteApproximation
         guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
         self.glbDecision = glbDecision
         guard let lubNullability = LubNullabilityScalar(resolve: resolve) else { return nil }
