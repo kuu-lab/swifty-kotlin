@@ -832,6 +832,31 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibBinaryEncodingInput: Equatable {
+    let code: UInt64
+    let usesZigZag: UInt8
+}
+struct KlibBinaryEncodingResult: Equatable {
+    let first: UInt64
+    let second: UInt64
+    let start: UInt64
+    let finish: UInt64
+    let projectionIsStar: UInt64
+    let projectionOrdinal: UInt64
+    let projectionTypeIndex: UInt64
+}
+extension KlibBinaryEncodingInput: LeanWordRequest {
+    static let key: UInt64 = 6046108913638086756
+    static let inputWidth = 2
+    static let outputWidth = 7
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.code)
+        words[start + 1] = UInt64(self.usesZigZag)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibBinaryEncodingResult {
+        KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -1682,6 +1707,66 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct DeprecationSeverityInput: Equatable {
+    let apiVersion: UInt64
+    let explicitLevel: UInt64
+    let thresholdsPresent: UInt64
+    let warningSince: UInt64
+    let errorSince: UInt64
+    let hiddenSince: UInt64
+}
+struct DeprecationSeverityResult: Equatable {
+    let words: [UInt64]
+}
+extension DeprecationSeverityInput: LeanScanRequest {
+    static let key: UInt64 = 17475751234448686791
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.apiVersion))
+        words.append(UInt64(self.explicitLevel))
+        words.append(UInt64(self.thresholdsPresent))
+        words.append(UInt64(self.warningSince))
+        words.append(UInt64(self.errorSince))
+        words.append(UInt64(self.hiddenSince))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DeprecationSeverityResult {
+        DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct OptInFirstDiagnosticsInput: Equatable {
+    let bytes: [UInt8]
+    let requirementCount: UInt64
+}
+struct OptInFirstDiagnosticsResult: Equatable {
+    let words: [UInt64]
+}
+extension OptInFirstDiagnosticsInput: LeanScanRequest {
+    static let key: UInt64 = 7533346091423418855
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.requirementCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> OptInFirstDiagnosticsResult {
+        OptInFirstDiagnosticsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct InterpreterGraphInput: Equatable {
     let bytes: [UInt8]
     let functionCount: UInt64
@@ -1777,6 +1862,35 @@ extension IntroducedAtVersionInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IntroducedAtVersionResult {
         IntroducedAtVersionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct PluginOptionsInput: Equatable {
+    let bytes: [UInt8]
+}
+struct PluginOptionsResult: Equatable {
+    let words: [UInt64]
+}
+extension PluginOptionsInput: LeanScanRequest {
+    static let key: UInt64 = 18186418062207522707
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PluginOptionsResult {
+        PluginOptionsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
 struct LombokPropertySelectionInput: Equatable {
@@ -1932,6 +2046,35 @@ extension MetroEntrySelectionInput: LeanScanRequest {
         MetroEntrySelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AllOpenSelectionInput: Equatable {
+    let bytes: [UInt8]
+}
+struct AllOpenSelectionResult: Equatable {
+    let words: [UInt64]
+}
+extension AllOpenSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 10217733514112187720
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AllOpenSelectionResult {
+        AllOpenSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct LinkerArgumentTokenizeInput: Equatable {
     let bytes: [UInt8]
 }
@@ -1960,6 +2103,12 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LinkerArgumentTokenizeResult {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
+}
+struct JVMInverseBranchInput: Equatable {
+    let opcode: UInt8
+}
+struct JVMInverseBranchResult: Equatable {
+    let inverse: UInt8
 }
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
@@ -2364,6 +2513,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMInverseBranchScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_eb31efc109921687") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMInverseBranchInput) -> JVMInverseBranchResult? {
+        let raw = entry(row.opcode)
+        guard raw != .max else { return nil }
+        return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2397,6 +2559,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2460,5 +2623,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
+        self.jVMInverseBranch = jVMInverseBranch
     }
 }
