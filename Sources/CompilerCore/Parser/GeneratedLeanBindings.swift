@@ -2081,6 +2081,58 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct LambdaReturnTypeStartInput: Equatable {
+    let blocked: UInt8
+    let annotated: UInt8
+    let unresolvedImplicitParameter: UInt8
+    let inputOnly: UInt8
+    let functionParameterCount: UInt64
+    let functionArgumentCount: UInt64
+}
+struct LambdaReturnTypeStartResult: Equatable {
+    let action: UInt8
+}
+struct LambdaReturnTypeProbeInput: Equatable {
+    let viableCount: UInt64
+    let literalCount: UInt64
+    let literalIsInputOnly: UInt8
+    let allExternal: UInt8
+    let annotated: UInt8
+}
+struct LambdaReturnTypeProbeResult: Equatable {
+    let action: UInt8
+}
+struct LambdaReturnTypeRefinementInput: Equatable {
+    let mappedReturns: [UInt8]
+    let hasFunctionArgument: Bool
+}
+struct LambdaReturnTypeRefinementResult: Equatable {
+    let words: [UInt64]
+}
+extension LambdaReturnTypeRefinementInput: LeanScanRequest {
+    static let key: UInt64 = 7571588020621081919
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(mappedReturns.count)]
+        var index = 0
+        while index < mappedReturns.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < mappedReturns.count, shift < 64 {
+                word |= UInt64(mappedReturns[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.hasFunctionArgument ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LambdaReturnTypeRefinementResult {
+        LambdaReturnTypeRefinementResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2549,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct LambdaReturnTypeStartScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_462f05381a8402bb") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LambdaReturnTypeStartInput) -> LambdaReturnTypeStartResult? {
+        let raw = entry(row.blocked, row.annotated, row.unresolvedImplicitParameter, row.inputOnly, row.functionParameterCount, row.functionArgumentCount)
+        guard raw != .max else { return nil }
+        return LambdaReturnTypeStartResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct LambdaReturnTypeProbeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_5e2f39237cf5a0ad") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LambdaReturnTypeProbeInput) -> LambdaReturnTypeProbeResult? {
+        let raw = entry(row.viableCount, row.literalCount, row.literalIsInputOnly, row.allExternal, row.annotated)
+        guard raw != .max else { return nil }
+        return LambdaReturnTypeProbeResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2609,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let lambdaReturnTypeStart: LambdaReturnTypeStartScalar
+    let lambdaReturnTypeProbe: LambdaReturnTypeProbeScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2676,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let lambdaReturnTypeStart = LambdaReturnTypeStartScalar(resolve: resolve) else { return nil }
+        self.lambdaReturnTypeStart = lambdaReturnTypeStart
+        guard let lambdaReturnTypeProbe = LambdaReturnTypeProbeScalar(resolve: resolve) else { return nil }
+        self.lambdaReturnTypeProbe = lambdaReturnTypeProbe
     }
 }
