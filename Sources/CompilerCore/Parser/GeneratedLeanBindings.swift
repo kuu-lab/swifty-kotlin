@@ -1736,6 +1736,27 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LocalFunctionFlowFactsInput: Equatable {
+    let words: [UInt64]
+    let factCount: UInt64
+}
+struct LocalFunctionFlowFactsResult: Equatable {
+    let inherited: [UInt64]
+}
+extension LocalFunctionFlowFactsInput: LeanScanRequest {
+    static let key: UInt64 = 3930308122028095996
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.factCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LocalFunctionFlowFactsResult {
+        LocalFunctionFlowFactsResult(inherited: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64

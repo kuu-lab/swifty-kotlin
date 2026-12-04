@@ -730,55 +730,6 @@ extension LocalDeclTypeChecker {
         }
     }
 
-    private func stableLocalFunctionFlowReference(
-        _ reference: DataFlowReference,
-        state: VariableFlowState,
-        locals: LocalBindings,
-        ctx: TypeInferenceContext
-    ) -> Bool {
-        guard state.isStable else { return false }
-        if let local = locals.values.first(where: { $0.symbol == reference.root }) {
-            if local.isMutable {
-                return ctx.dataFlow.stableMutableReceivers.contains(reference.root)
-            }
-            return !locals.delegatedLocalSymbols.contains(local.symbol)
-        }
-        if reference.root.rawValue < 0 { return true }
-        guard let symbol = ctx.sema.symbols.symbol(reference.root) else { return false }
-        switch symbol.kind {
-        case .property:
-            return ctx.dataFlow.isStableTopLevelProperty(reference.root, ast: ctx.ast, sema: ctx.sema)
-        case .object, .local, .valueParameter:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func stableLocalFunctionFlowFacts(
-        from state: DataFlowState,
-        locals: LocalBindings,
-        ctx: TypeInferenceContext
-    ) -> (variables: [SymbolID: VariableFlowState], members: [DataFlowReference: VariableFlowState]) {
-        var variables: [SymbolID: VariableFlowState] = [:]
-        for (symbol, variableState) in state.variables {
-            guard stableLocalFunctionFlowReference(
-                DataFlowReference(root: symbol), state: variableState, locals: locals, ctx: ctx
-            ) else { continue }
-            variables[symbol] = variableState
-        }
-        var members: [DataFlowReference: VariableFlowState] = [:]
-        for (reference, memberState) in state.members {
-            guard stableLocalFunctionFlowReference(reference, state: memberState, locals: locals, ctx: ctx),
-                  reference.properties.allSatisfy({
-                      ctx.dataFlow.isStableMemberProperty($0, ast: ctx.ast, sema: ctx.sema)
-                  })
-            else { continue }
-            members[reference] = memberState
-        }
-        return (variables, members)
-    }
-
     func inferLocalFunDeclExpr(
         _ id: ExprID,
         name: InternedString,
