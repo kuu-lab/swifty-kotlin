@@ -78,6 +78,21 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct LambdaCaptureEligibilityInput: Equatable {
+    let phase: UInt8
+    let lookupResult: UInt8
+    let candidate: UInt32
+    let ownReceiver: UInt32
+    let firstParameter: UInt32
+    let lastParameter: UInt32
+    let hasLocalValue: UInt8
+    let hasDelegateStorage: UInt8
+    let hasOuterReceiver: UInt8
+    let hasActiveReceiver: UInt8
+}
+struct LambdaCaptureEligibilityResult: Equatable {
+    let tag: UInt8
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8
@@ -2172,6 +2187,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct LambdaCaptureEligibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt32, UInt32, UInt32, UInt32, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2c0b89932949f783") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LambdaCaptureEligibilityInput) -> LambdaCaptureEligibilityResult? {
+        let raw = entry(row.phase, row.lookupResult, row.candidate, row.ownReceiver, row.firstParameter, row.lastParameter, row.hasLocalValue, row.hasDelegateStorage, row.hasOuterReceiver, row.hasActiveReceiver)
+        guard raw != .max else { return nil }
+        return LambdaCaptureEligibilityResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2534,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let lambdaCaptureEligibility: LambdaCaptureEligibilityScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2575,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let lambdaCaptureEligibility = LambdaCaptureEligibilityScalar(resolve: resolve) else { return nil }
+        self.lambdaCaptureEligibility = lambdaCaptureEligibility
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
