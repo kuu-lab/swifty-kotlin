@@ -78,6 +78,30 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct NoArgSuperConstructorInput: Equatable {
+    let candidates: [UInt64]
+    let candidateCount: UInt64
+    let isEnum: Bool
+}
+struct NoArgSuperConstructorResult: Equatable {
+    let kind: UInt8
+    let index: UInt64
+}
+extension NoArgSuperConstructorInput: LeanScanRequest {
+    static let key: UInt64 = 11346391511561089482
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidates.count)]
+        words.append(contentsOf: self.candidates)
+        words.append(UInt64(self.candidateCount))
+        words.append(self.isEnum ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NoArgSuperConstructorResult {
+        NoArgSuperConstructorResult(kind: UInt8(words[start + 0]), index: words[start + 1])
+    }
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8
