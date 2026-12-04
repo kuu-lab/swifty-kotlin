@@ -2081,6 +2081,45 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IncrementalBuildKeyInput: Equatable {
+    let bytes: [UInt8]
+    let fieldCount: UInt64
+    let targetFieldCount: UInt64
+    let hasStdlibArtifact: Bool
+    let includeStdlib: Bool
+    let stdlibOnly: Bool
+}
+struct IncrementalBuildKeyResult: Equatable {
+    let words: [UInt64]
+}
+extension IncrementalBuildKeyInput: LeanScanRequest {
+    static let key: UInt64 = 6540061771174968143
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.fieldCount))
+        words.append(UInt64(self.targetFieldCount))
+        words.append(self.hasStdlibArtifact ? 1 : 0)
+        words.append(self.includeStdlib ? 1 : 0)
+        words.append(self.stdlibOnly ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IncrementalBuildKeyResult {
+        IncrementalBuildKeyResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
