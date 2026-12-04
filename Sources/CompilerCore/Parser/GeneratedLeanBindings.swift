@@ -1736,6 +1736,30 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct CompanionConstructorInitializationInput: Equatable {
+    let inlineArguments: [UInt64]
+    let explicitCompanion: UInt32
+    let blockCompanion: UInt32
+}
+struct CompanionConstructorInitializationResult: Equatable {
+    let companion: UInt32
+    let afterArguments: Bool
+}
+extension CompanionConstructorInitializationInput: LeanScanRequest {
+    static let key: UInt64 = 10240893179429990919
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(inlineArguments.count)]
+        words.append(contentsOf: self.inlineArguments)
+        words.append(UInt64(self.explicitCompanion))
+        words.append(UInt64(self.blockCompanion))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CompanionConstructorInitializationResult {
+        CompanionConstructorInitializationResult(companion: UInt32(words[start + 0]), afterArguments: words[start + 1] == 1)
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64

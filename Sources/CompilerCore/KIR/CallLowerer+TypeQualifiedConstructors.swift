@@ -3,6 +3,7 @@ extension CallLowerer {
         _ exprID: ExprID,
         calleeName: InternedString,
         args: [CallArgument],
+        companionGuard: CompanionConstructorGuard?,
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
@@ -40,16 +41,11 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
-        if shouldDeferCompanionInitializationUntilArgumentsAreEvaluated(
-            exprID: exprID,
-            args: args,
-            sema: sema,
-            interner: interner
-        ) {
-            emitCompanionInitializationForConstructorCall(
-                exprID: exprID,
-                sema: sema,
+        if let companionGuard, companionGuard.afterArguments {
+            driver.emitObjectLazyInitGuardIfNeeded(
+                objectSymbol: companionGuard.companion,
                 arena: arena,
+                sema: sema,
                 interner: interner,
                 instructions: &instructions
             )
