@@ -406,6 +406,8 @@ package final class MavenDependencyResolver {
             pom.managedVersions = inherited.managedVersions
             pom.dependencies = inherited.dependencies
         }
+        let inheritedManagedVersions = pom.managedVersions
+        var explicitManagedVersions: [MavenModuleID: String] = [:]
         for property in root.child("properties")?.children ?? [] {
             pom.properties[property.localName] = property.text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -427,17 +429,18 @@ package final class MavenDependencyResolver {
                 imports.append(try Self.coordinate(group: module.group, artifact: module.artifact, version: version))
             } else {
                 pom.managedVersions[module] = version
+                explicitManagedVersions[module] = version
             }
         }
-        let explicit = Set(pom.managedVersions.keys)
-        var imported: [MavenModuleID: String] = [:]
+        var importedBOMs: [[MavenModuleID: String]] = []
         for bom in imports {
-            for (module, version) in try loadPOM(bom, visiting: visiting).managedVersions
-                where imported[module] == nil && !explicit.contains(module) {
-                imported[module] = version
-            }
+            importedBOMs.append(try loadPOM(bom, visiting: visiting).managedVersions)
         }
-        pom.managedVersions.merge(imported) { current, _ in current }
+        pom.managedVersions = requireLeanResult(LeanParser.mavenManagedVersionMerge(
+            inherited: inheritedManagedVersions,
+            explicit: explicitManagedVersions,
+            boms: importedBOMs
+        ))
         var dependencies = pom.dependencies
         for dependency in root.child("dependencies")?.children("dependency") ?? [] {
             let key = pom.key(dependency)

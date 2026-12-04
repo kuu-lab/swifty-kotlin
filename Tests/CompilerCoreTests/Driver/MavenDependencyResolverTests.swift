@@ -319,18 +319,72 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func managedVersionMergeMatchesLegacyPrecedence() {
+        func legacyMerge(
+            inherited: [MavenModuleID: String],
+            explicit: [MavenModuleID: String],
+            boms: [[MavenModuleID: String]]
+        ) -> [MavenModuleID: String] {
+            var result = inherited
+            for (module, version) in explicit {
+                result[module] = version
+            }
+            let protected = Set(result.keys)
+            var imported: [MavenModuleID: String] = [:]
+            for bom in boms {
+                for (module, version) in bom where imported[module] == nil && !protected.contains(module) {
+                    imported[module] = version
+                }
+            }
+            result.merge(imported) { current, _ in current }
+            return result
+        }
+        func module(_ artifact: String) -> MavenModuleID { MavenModuleID(group: "g", artifact: artifact) }
+        let inherited = [module("shared"): "1", module("parentOnly"): "1"]
+        let explicit = [module("shared"): "3", module("childOnly"): "2"]
+        let boms = [
+            [module("shared"): "8", module("parentOnly"): "8", module("childOnly"): "8", module("bomOnly"): "5"],
+            [module("shared"): "9", module("parentOnly"): "9", module("childOnly"): "9", module("bomOnly"): "6"],
+        ]
+
+        #expect(
+            LeanParser.mavenManagedVersionMerge(inherited: inherited, explicit: explicit, boms: boms)
+                == legacyMerge(inherited: inherited, explicit: explicit, boms: boms)
+        )
+        #expect(LeanParser.mavenManagedVersionMerge(inherited: inherited, explicit: explicit, boms: boms)?[module("bomOnly")] == "5")
+    }
+
+    @Test
     func pomInheritsParentDependenciesAndImportsBOMs() throws {
         try withRepository { repo in
-            try repo.publish("g:bom:1", files: [".pom": """
-                <project><groupId>g</groupId><artifactId>bom</artifactId><version>1</version><packaging>pom</packaging>
+            try repo.publish("g:bom-one:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom-one</artifactId><version>1</version><packaging>pom</packaging>
                   <dependencyManagement><dependencies>
                     <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>2</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>pinned</artifactId><version>8</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>shared</artifactId><version>8</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parentOnly</artifactId><version>8</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>bomOnly</artifactId><version>5</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:bom-two:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom-two</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>7</version></dependency>
                     <dependency><groupId>g</groupId><artifactId>pinned</artifactId><version>9</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>shared</artifactId><version>9</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parentOnly</artifactId><version>9</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>bomOnly</artifactId><version>6</version></dependency>
                   </dependencies></dependencyManagement>
                 </project>
                 """])
             try repo.publish("g:parent:1", files: [".pom": """
                 <project><groupId>g</groupId><artifactId>parent</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>shared</artifactId><version>1</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parentOnly</artifactId><version>1</version></dependency>
+                  </dependencies></dependencyManagement>
                   <dependencies>
                     <dependency><groupId>g</groupId><artifactId>inherited</artifactId><version>1</version></dependency>
                     <dependency><groupId>g</groupId><artifactId>overridden</artifactId><version>1</version></dependency>
@@ -344,29 +398,38 @@ struct MavenDependencyResolverTests {
                       <artifactId>widget</artifactId>
                       <dependencyManagement><dependencies>
                         <dependency><groupId>g</groupId><artifactId>pinned</artifactId><version>3</version></dependency>
-                        <dependency><groupId>g</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                        <dependency><groupId>g</groupId><artifactId>shared</artifactId><version>3</version></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom-one</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom-two</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
                       </dependencies></dependencyManagement>
                       <dependencies>
                         <dependency><groupId>g</groupId><artifactId>helper</artifactId></dependency>
                         <dependency><groupId>g</groupId><artifactId>pinned</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>shared</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>parentOnly</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bomOnly</artifactId></dependency>
                         <dependency><groupId>g</groupId><artifactId>overridden</artifactId><version>2</version></dependency>
                       </dependencies>
                     </project>
                     """,
                 ".jar": "widget",
             ])
-            for coordinate in ["g:inherited:1", "g:overridden:2", "g:helper:2", "g:pinned:3"] {
+            for coordinate in [
+                "g:inherited:1", "g:overridden:2", "g:helper:2", "g:pinned:3",
+                "g:shared:3", "g:parentOnly:1", "g:bomOnly:5",
+            ] {
                 let artifact = try #require(MavenCoordinate(parsing: coordinate)).module.artifact
                 try repo.publish(coordinate, files: [
                     ".pom": "<project><groupId>g</groupId><artifactId>\(artifact)</artifactId><version>0</version></project>",
                     ".jar": artifact,
                 ])
             }
-            // Parent dependencies are inherited unless the child redeclares them,
-            // imported BOM versions apply, and the POM's own management wins over the BOM.
+            // Child management beats the parent and both BOMs, inherited parent
+            // management beats both BOMs, and the first BOM beats the second.
             #expect(Set(try repo.resolve(["g:widget:1"])) == [
                 "g:widget:1|widget-1.jar", "g:inherited:1|inherited-1.jar", "g:overridden:2|overridden-2.jar",
-                "g:helper:2|helper-2.jar", "g:pinned:3|pinned-3.jar",
+                "g:helper:2|helper-2.jar", "g:pinned:3|pinned-3.jar", "g:shared:3|shared-3.jar",
+                "g:parentOnly:1|parentOnly-1.jar", "g:bomOnly:5|bomOnly-5.jar",
             ])
         }
     }
