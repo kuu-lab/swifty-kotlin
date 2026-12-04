@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct BinarySearchDefaultArgumentsInput: Equatable {
+    let defaultMask: UInt64
+    let argumentCount: UInt64
+    let comparatorOverload: UInt8
+    let lastLabelIsToIndex: UInt8
+}
+struct BinarySearchDefaultArgumentsResult: Equatable {
+    let tag: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct BinarySearchDefaultArgumentsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9e705f78db291cad") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BinarySearchDefaultArgumentsInput) -> BinarySearchDefaultArgumentsResult? {
+        let raw = entry(row.defaultMask, row.argumentCount, row.comparatorOverload, row.lastLabelIsToIndex)
+        guard raw != .max else { return nil }
+        return BinarySearchDefaultArgumentsResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let binarySearchDefaultArguments: BinarySearchDefaultArgumentsScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let binarySearchDefaultArguments = BinarySearchDefaultArgumentsScalar(resolve: resolve) else { return nil }
+        self.binarySearchDefaultArguments = binarySearchDefaultArguments
     }
 }
