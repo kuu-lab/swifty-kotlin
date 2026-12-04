@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct LateinitIsInitializedLeanTests {
     @Test func acceptsSameFileAndEnclosingClass() throws {
-        _ = try semaContext(from: """
+        let ctx = try kirContext(from: """
         package flags
 
         lateinit var top: String
@@ -17,16 +17,33 @@ struct LateinitIsInitializedLeanTests {
                 fun ready(other: Owner): Boolean = other::text.isInitialized
             }
         }
-        """)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["topReady", "ready"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(kirCalls(to: .lateinitIsInitialized, in: body, interner: ctx.interner).count == 1)
+        }
     }
 
-    @Test func rejectsBackingFieldFromAnotherFileInSamePackage() throws {
+    @Test func rejectsBackingFieldsOutsideTheirFileOrEnclosingClass() throws {
         _ = try semaContext(
             from: [
-                "package flags\nlateinit var top: String",
-                "package flags\nfun ready(): Boolean = ::top.isInitialized",
+                """
+                package flags
+                lateinit var top: String
+                class Owner { lateinit var text: String }
+                """,
+                """
+                package flags
+                fun topReady(): Boolean = ::top.isInitialized
+                fun memberReady(owner: Owner): Boolean = owner::text.isInitialized
+                """,
             ],
-            expecting: [.error("KSWIFTK-SEMA-LATEINIT", containing: "backing field of 'top' is not accessible")]
+            expecting: [
+                .error("KSWIFTK-SEMA-LATEINIT", containing: "backing field of 'top' is not accessible"),
+                .error("KSWIFTK-SEMA-LATEINIT", containing: "backing field of 'text' is not accessible"),
+            ],
+            includeStdlib: false
         )
     }
 
@@ -42,7 +59,8 @@ struct LateinitIsInitializedLeanTests {
             expecting: [
                 .error("KSWIFTK-SEMA-LATEINIT", containing: "only available on lateinit property references"),
                 .error("KSWIFTK-SEMA-LATEINIT", containing: "only available on property literals"),
-            ]
+            ],
+            includeStdlib: false
         )
     }
 
@@ -55,8 +73,17 @@ struct LateinitIsInitializedLeanTests {
 
         fun noArguments(status: Status): Int = status.isInitialized()
         fun oneArgument(status: Status): Int = status.isInitialized(2)
-        fun lazyValue(value: Lazy<Int>): Boolean = value.isInitialized()
-        """)
+        """, includeStdlib: false)
+    }
+
+    @Test func defersUnboundReferencesToOrdinaryExtensionLookup() throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KProperty1
+
+        class Owner { lateinit var text: String }
+        val KProperty1<Owner, String>.isInitialized: Int get() = 7
+        fun ready(): Int = Owner::text.isInitialized
+        """, includeStdlib: false)
     }
 
     @Test func walksOnlyAsFarAsTheEnclosingOwner() {
