@@ -1,6 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerBackend
-import CompilerCore
+@testable import CompilerCore
 import Foundation
 import Testing
 
@@ -25,19 +25,26 @@ struct JVMJarCRC32Tests {
     }
 
     @Test
-    func compiledJarEntriesMatchBitwiseReference() throws {
-        let backend = JVMBackendTests()
-        try backend.withWorkspace { root in
-            let (exitCode, diagnostics) = try backend.compile("fun main() = println(\"CRC32\")", root: root, mode: .jvmJar)
-            try #require(exitCode == 0, "\(diagnostics.map(\.message))")
-            let archive = try ZipArchive(data: Data(contentsOf: root.appendingPathComponent("hello.jar")))
-            try #require(archive.entry(named: "HelloKt.class") != nil)
-            try #require(archive.entry(named: "META-INF/MANIFEST.MF") != nil)
+    func emittedJarEntriesMatchBitwiseReference() throws {
+        let type = JVMClass(
+            name: "Checksum", superclass: "java/lang/Object", interfaces: [], access: 0x0021,
+            functions: [], properties: [], emitMetadata: false
+        )
+        let program = JVMProgram(
+            internalClassName: type.name, sourceFileName: "Checksum.kt", functions: [],
+            hasMain: false, moduleName: "Checksum", classes: [type]
+        )
+        let classFile = try JVMClassFile.emit(type, program: program, classIndex: .init(program))
+        let archive = try ZipArchive(data: JVMJarArchive.emit(
+            className: type.name, classFile: classFile, hasMain: program.hasMain
+        ))
+        let classEntry = try #require(archive.entry(named: "Checksum.class"))
+        #expect(try Data(archive.contents(of: classEntry)) == classFile)
+        try #require(archive.entry(named: "META-INF/MANIFEST.MF") != nil)
 
-            for entry in archive.entries {
-                let payload = try Data(archive.contents(of: entry))
-                #expect(entry.crc32 == Self.bitwiseCRC32(payload), "\(entry.name)")
-            }
+        for entry in archive.entries {
+            let payload = try Data(archive.contents(of: entry))
+            #expect(entry.crc32 == Self.bitwiseCRC32(payload), "\(entry.name)")
         }
     }
 
