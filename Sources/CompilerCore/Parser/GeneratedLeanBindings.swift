@@ -2081,6 +2081,70 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct AnnotationArgumentRangesInput: Equatable {
+    let tokens: [UInt8]
+    let offset: UInt64
+    let argumentStart: UInt64
+    let parenDepth: UInt64
+    let bracketDepth: UInt64
+    let braceDepth: UInt64
+}
+struct AnnotationArgumentRangesResult: Equatable {
+    let nextIndex: UInt64
+    let argumentStart: UInt64
+    let parenDepth: UInt64
+    let bracketDepth: UInt64
+    let braceDepth: UInt64
+    let ranges: [UInt64]
+}
+extension AnnotationArgumentRangesInput: LeanScanRequest {
+    static let key: UInt64 = 9191473386561918557
+    static let outputWidth = 6
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        var index = 0
+        while index < tokens.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < tokens.count, shift < 64 {
+                word |= UInt64(tokens[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.offset))
+        words.append(UInt64(self.argumentStart))
+        words.append(UInt64(self.parenDepth))
+        words.append(UInt64(self.bracketDepth))
+        words.append(UInt64(self.braceDepth))
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationArgumentRangesResult {
+        AnnotationArgumentRangesResult(nextIndex: words[start + 0], argumentStart: words[start + 1], parenDepth: words[start + 2], bracketDepth: words[start + 3], braceDepth: words[start + 4], ranges: (0 ..< max(0, written - 5)).map { words[start + 5 + $0] })
+    }
+}
+struct AnnotationStringFoldInput: Equatable {
+    let tokens: [UInt64]
+}
+struct AnnotationStringFoldResult: Equatable {
+    let named: Bool
+    let operands: [UInt64]
+}
+extension AnnotationStringFoldInput: LeanScanRequest {
+    static let key: UInt64 = 1366572930880386952
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationStringFoldResult {
+        AnnotationStringFoldResult(named: words[start + 0] == 1, operands: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
