@@ -309,6 +309,28 @@ struct PoolPlacementResult: Equatable {
     let index: UInt16
     let slots: UInt8
 }
+struct JVMRepeatableAnnotationsInput: Equatable {
+    let values: [UInt64]
+}
+struct JVMRepeatableAnnotationsResult: Equatable {
+    let valid: UInt8
+    let error: UInt8
+    let errorDescriptor: UInt64
+    let items: [UInt64]
+}
+extension JVMRepeatableAnnotationsInput: LeanScanRequest {
+    static let key: UInt64 = 892827387257381338
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMRepeatableAnnotationsResult {
+        JVMRepeatableAnnotationsResult(valid: UInt8(words[start + 0]), error: UInt8(words[start + 1]), errorDescriptor: words[start + 2], items: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct MethodUpperBoundSetsInput: Equatable {
     let words: [UInt64]
 }
