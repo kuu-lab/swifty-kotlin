@@ -1223,6 +1223,15 @@ extension GCFrameExitInput: LeanScanRequest {
         GCFrameExitResult(exitCount: words[start + 0], handoffPending: UInt8(words[start + 1]), events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct GCRootClassificationInput: Equatable {
+    let source: UInt8
+    let kind: UInt8
+    let nullability: UInt8
+    let isThreadLocal: UInt8
+}
+struct GCRootClassificationResult: Equatable {
+    let decision: UInt8
+}
 struct CoroutineReachabilityScanInput: Equatable {
     let values: [UInt64]
 }
@@ -2484,6 +2493,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct GCRootClassificationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3dcc213e5e4ceba2") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: GCRootClassificationInput) -> GCRootClassificationResult? {
+        let raw = entry(row.source, row.kind, row.nullability, row.isThreadLocal)
+        guard raw != .max else { return nil }
+        return GCRootClassificationResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2552,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let gCRootClassification: GCRootClassificationScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2617,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let gCRootClassification = GCRootClassificationScalar(resolve: resolve) else { return nil }
+        self.gCRootClassification = gCRootClassification
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
