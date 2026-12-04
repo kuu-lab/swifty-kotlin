@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.IntRangeOperands
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.IntRangeOperands
+@[inline] private def packScalar (result : ParserProofs.Runtime.IntRangeOperands.Result) : UInt16 :=
+  result.source.toUInt16
+@[export kswiftk_scalar_9292c56e9e613ad7_compute]
+def scalar (hasResultClass : UInt8) (lhsIsInt : UInt8) (rhsIsInt : UInt8) (hasCallee : UInt8) (hasBuiltinSymbol : UInt8) (externalLink : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.IntRangeOperands.run { hasResultClass := hasResultClass, lhsIsInt := lhsIsInt, rhsIsInt := rhsIsInt, hasCallee := hasCallee, hasBuiltinSymbol := hasBuiltinSymbol, externalLink := externalLink })} from by
+    unfold ParserProofs.Runtime.IntRangeOperands.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.IntRangeOperands

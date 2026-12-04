@@ -2081,6 +2081,17 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IntRangeOperandsInput: Equatable {
+    let hasResultClass: UInt8
+    let lhsIsInt: UInt8
+    let rhsIsInt: UInt8
+    let hasCallee: UInt8
+    let hasBuiltinSymbol: UInt8
+    let externalLink: UInt8
+}
+struct IntRangeOperandsResult: Equatable {
+    let source: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2508,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct IntRangeOperandsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9292c56e9e613ad7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: IntRangeOperandsInput) -> IntRangeOperandsResult? {
+        let raw = entry(row.hasResultClass, row.lhsIsInt, row.rhsIsInt, row.hasCallee, row.hasBuiltinSymbol, row.externalLink)
+        guard raw != .max else { return nil }
+        return IntRangeOperandsResult(source: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let intRangeOperands: IntRangeOperandsScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2621,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let intRangeOperands = IntRangeOperandsScalar(resolve: resolve) else { return nil }
+        self.intRangeOperands = intRangeOperands
     }
 }
