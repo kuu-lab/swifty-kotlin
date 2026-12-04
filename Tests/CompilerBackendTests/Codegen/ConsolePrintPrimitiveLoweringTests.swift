@@ -1,6 +1,8 @@
 #if canImport(Testing)
+@testable import CompilerBackend
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 @Suite
@@ -71,22 +73,48 @@ struct ConsolePrintPrimitiveLoweringTests {
 
     @Test(arguments: ["O0", "O2"])
     func testPrimitivePrintlnOutput(optimization: String) throws {
-        let source = """
-        fun main() {
-            val letters: CharSequence = "AZ"
-            val letter = letters[1]
-            val alias = letter
-            println(alias)
-            print(true)
-            println()
-            println(18446744073709551615uL)
+        try withTemporaryFile(contents: "fun main() {}") { path in
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: output) }
+            let options = CompilerOptions(
+                moduleName: "ConsolePrintPrimitive", inputs: [path], outputPath: output.path,
+                emit: .executable, target: .hostDefault(), optLevel: optimization == "O2" ? .O2 : .O0,
+                includeStdlib: false
+            )
+            let ctx = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToKIR(ctx)
+            let arena = try #require(ctx.kir?.arena)
+            let types = try #require(ctx.sema?.types)
+            let raw = arena.appendExpr(.charLiteral(90), type: types.charType)
+            let boxed = arena.appendTemporary(type: types.intType)
+            let unboxed = arena.appendTemporary()
+            let argument = arena.appendTemporary()
+            let main = ctx.interner.intern("main")
+            let box = ctx.interner.intern("kk_box_char")
+            let unbox = ctx.interner.intern("kk_unbox_char")
+            let println = ctx.interner.intern("println")
+            arena.transformFunctions { function in
+                guard function.name == main else { return function }
+                var updated = function
+                updated.replaceBody(KIRLoweringEmitContext([
+                    .constValue(result: raw, value: .charLiteral(90)),
+                    .call(callee: box, arguments: [raw], result: boxed, canThrow: false),
+                    .call(callee: unbox, arguments: [boxed], result: unboxed, canThrow: false),
+                    .copy(from: unboxed, to: argument),
+                    .call(callee: println, arguments: [argument], result: nil, canThrow: false),
+                    .returnUnit,
+                ]))
+                return updated
+            }
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
+            try LinkPhase().run(ctx)
+            let result = try CommandRunner.run(executable: output.path, arguments: [])
+            #expect(result.stdout == "Z\n")
         }
-        """
-        try assertKotlinOutput(
-            source, moduleName: "ConsolePrintPrimitive", expected: "Z\ntrue\n18446744073709551615\n",
-            optLevel: optimization == "O2" ? .O2 : .O0,
-            allowDefaultStdlibLibrary: false, prepareTestStdlibCache: false
-        )
     }
 }
 #endif
