@@ -1,17 +1,18 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 @Suite
 struct CatchTypeResolutionLeanTests {
     @Test func qualifiedCatchFollowsNestedClassifiersFromImportAlias() throws {
-        _ = try semaContext(from: [
+        try withTemporaryFiles(contents: [
             """
             package catchowner
             class Owner {
                 class Middle {
-                    class Collision : Exception() {
+                    class Collision : Throwable() {
                         val nestedOnly: Int = 1
                     }
                 }
@@ -19,7 +20,7 @@ struct CatchTypeResolutionLeanTests {
             """,
             """
             package catchother
-            class Collision : Exception()
+            class Collision : Throwable()
             """,
             """
             import catchowner.Owner as Alias
@@ -30,7 +31,15 @@ struct CatchTypeResolutionLeanTests {
                 e.nestedOnly
             }
             """,
-        ])
+        ]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            _ = ctx.sourceManager.addFile(path: "__bundled_catch_throwable.kt", contents: Data("""
+                package kotlin
+                open class Throwable
+                """.utf8), origin: .bundledStdlib)
+            try runSema(ctx)
+            assertExpectedDiagnostics([], in: ctx)
+        }
     }
 
     @Test func badCatchQualifierAndNonThrowableKeepTheirClauseRanges() throws {
@@ -43,7 +52,7 @@ struct CatchTypeResolutionLeanTests {
             """,
             """
             package catchother
-            class Collision : Exception()
+            class Collision
             """,
             """
             import catchowner.Owner as Alias
@@ -57,7 +66,7 @@ struct CatchTypeResolutionLeanTests {
         ], expecting: [
             .error("KSWIFTK-SEMA-0085", containing: "'Alias.Missing.Collision'"),
             .error("KSWIFTK-SEMA-0413", containing: "'NonThrowable'"),
-        ])
+        ], includeStdlib: false)
         let unresolved = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0085").first?.primaryRange)
         let nonThrowable = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0413").first?.primaryRange)
         #expect(ctx.sourceManager.slice(unresolved) == "catch (e: Alias.Missing.Collision) {}")
