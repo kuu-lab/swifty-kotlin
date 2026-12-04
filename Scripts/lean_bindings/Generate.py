@@ -7,9 +7,12 @@ from pathlib import Path
 from Scalar import generate_scalars
 
 
+SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
+
+
 def lean_scan_operation(function, inputs, outputs, key):
     """Single-row word operation whose first input field is a variable-length
-    array (ByteArray or Array UInt64).
+    sequence (ByteArray, Array UInt64 or List Nat).
 
     Layout: word 1 is the element count, then the data words (packed
     little-endian for bytes, verbatim for UInt64), then each remaining fixed
@@ -18,8 +21,12 @@ def lean_scan_operation(function, inputs, outputs, key):
     fixed = inputs[1:]
     nfixed = len(fixed)
     byte_field, byte_type = inputs[0]
-    wordlist = byte_type == "Array UInt64"
-    if wordlist:
+    wordlist = byte_type != "ByteArray"
+    if byte_type == "List Nat":
+        decode = ["    let mut values : List Nat := []",
+                  "    for j in [0:byteCount] do",
+                  "      values := (readWord ctx (1 + byteCount - j).toUInt64).toNat :: values"]
+    elif wordlist:
         decode = ["    let mut arr : Array UInt64 := #[]",
                   "    for j in [0:byteCount] do",
                   "      arr := arr.push (readWord ctx (2 + j).toUInt64)",
@@ -35,7 +42,7 @@ def lean_scan_operation(function, inputs, outputs, key):
             f"    let packedWords := {packed}",
             f"    if size.toNat != 2 + packedWords + {nfixed} then return 0xffffffffffffffff"] + decode + [
             f"    let result := {function} {{",
-            f"      {byte_field} := byteArray"]
+            f"      {byte_field} := " + ("values" if byte_type == "List Nat" else "byteArray")]
     for index, (field, typ) in enumerate(fixed):
         word = f"(readWord ctx (2 + packedWords + {index}).toUInt64)"
         value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
@@ -104,10 +111,12 @@ def lean_fixed_variable_operation(function, inputs, outputs, key):
 
 
 def lean_operation(function, inputs, outputs, key):
+    if any(typ == "List Nat" for _, typ in outputs):
+        raise ValueError(f"List Nat is only supported as an input field in {function}")
     ni, no = len(inputs), len(outputs)
-    if any(typ in ("ByteArray", "Array UInt64") for _, typ in inputs):
-        variable = [typ for _, typ in inputs if typ in ("ByteArray", "Array UInt64")]
-        if inputs[0][1] not in ("ByteArray", "Array UInt64") or len(variable) != 1:
+    if any(typ in SCAN_INPUT_TYPES for _, typ in inputs):
+        variable = [typ for _, typ in inputs if typ in SCAN_INPUT_TYPES]
+        if inputs[0][1] not in SCAN_INPUT_TYPES or len(variable) != 1:
             raise ValueError(f"variable-length input must be the only such field and come first in {function}")
         return lean_scan_operation(function, inputs, outputs, key)
     if any(typ == "Array UInt64" for _, typ in outputs):
@@ -143,23 +152,27 @@ def swift_scan_operation(name, inputs, outputs, key):
     for suffix, fields in [("Input", inputs), ("Result", outputs)]:
         swift.append(f"struct {name}{suffix}: Equatable {{")
         for field, typ in fields:
-            mapped = {"ByteArray": "[UInt8]", "Array UInt64": "[UInt64]"}.get(typ, "UInt64" if typ == "Nat" else typ)
+            mapped = {"ByteArray": "[UInt8]", "Array UInt64": "[UInt64]", "List Nat": "[UInt64]"}.get(typ, "UInt64" if typ == "Nat" else typ)
             swift.append(f"    let {field}: {mapped}")
         swift.append("}")
     if key is None:
         return swift
-    wordlist = inputs[0][1] == "Array UInt64"
+    wordlist = inputs[0][1] != "ByteArray"
     if wordlist:
-        encode = [f"        var words: [UInt64] = [UInt64({inputs[0][0]}.count)]",
-                  f"        words.append(contentsOf: self.{inputs[0][0]})"]
+        field = inputs[0][0]
+        encode = ["        var words: [UInt64] = []",
+                  f"        words.reserveCapacity(self.{field}.count + {2 + len(fixed)})",
+                  "        words.append(Self.key)",
+                  f"        words.append(UInt64(self.{field}.count))",
+                  f"        words.append(contentsOf: self.{field})"]
     else:
-        encode = [f"        var words: [UInt64] = [UInt64({inputs[0][0]}.count)]",
+        encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{inputs[0][0]}.count)]",
                   "        var index = 0",
-                  f"        while index < {inputs[0][0]}.count {{",
+                  f"        while index < self.{inputs[0][0]}.count {{",
                   "            var word: UInt64 = 0",
                   "            var shift: UInt64 = 0",
-                  f"            while index < {inputs[0][0]}.count, shift < 64 {{",
-                  f"                word |= UInt64({inputs[0][0]}[index]) << shift",
+                  f"            while index < self.{inputs[0][0]}.count, shift < 64 {{",
+                  f"                word |= UInt64(self.{inputs[0][0]}[index]) << shift",
                   "                index += 1",
                   "                shift += 8",
                   "            }",
@@ -168,7 +181,7 @@ def swift_scan_operation(name, inputs, outputs, key):
     swift += [f"extension {name}Input: LeanScanRequest {{",
               f"    static let key: UInt64 = {key}",
               f"    static let outputWidth = {no}",
-              "    func encodeWords() -> [UInt64] {"] + encode
+              "    func encodeInvocationWords() -> [UInt64] {"] + encode
     for field, typ in fixed:
         val = f"self.{field}"
         val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
@@ -210,8 +223,8 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     swift += [f"extension {name}Input: LeanScanRequest {{",
               f"    static let key: UInt64 = {key}",
               f"    static let outputWidth = {no}",
-              "    func encodeWords() -> [UInt64] {",
-              "        var words: [UInt64] = []"]
+              "    func encodeInvocationWords() -> [UInt64] {",
+              "        var words: [UInt64] = [Self.key]"]
     for field, typ in inputs:
         val = f"self.{field}"
         val = f"{val} ? 1 : 0" if typ == "Bool" else f"UInt64({val})"
@@ -236,7 +249,7 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
 
 def swift_operation(name, inputs, outputs, key):
     ni, no = len(inputs), len(outputs)
-    if inputs and inputs[0][1] in ("ByteArray", "Array UInt64"):
+    if inputs and inputs[0][1] in SCAN_INPUT_TYPES:
         return swift_scan_operation(name, inputs, outputs, key)
     if any(typ == "Array UInt64" for _, typ in outputs):
         return swift_fixed_variable_operation(name, inputs, outputs, key)
@@ -281,9 +294,10 @@ def generate(operations, out):
          'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit',
          '@[export kswiftk_typed_compute]',
          'def compute (ctx : USize) (' + word_param + ' : UInt64) : IO UInt64 := do',
-         '  match readWord ctx 0 with']
+         '  let key := readWord ctx 0']
     swift = []
     seen = set()
+    buckets = {}
     for op in operations:
         signature = json.dumps([1, op], sort_keys=True, separators=(",", ":")).encode()
         key = int.from_bytes(hashlib.sha256(signature).digest()[:8], "big")
@@ -294,13 +308,20 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
-            lean.extend(lean_operation(function, inputs, outputs, key))
+            bucket = key >> 60
+            buckets.setdefault(bucket, []).extend(lean_operation(function, inputs, outputs, key))
         elif op["abi"] == "scalar":
             key = None
         else:
             raise ValueError(f"unknown ABI {op['abi']}")
         swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
 
+    # Lean lowers a UInt64 literal match to sequential comparisons.
+    lean.append("  match key >>> 60 with")
+    for bucket, operations in sorted(buckets.items()):
+        lean += [f"  | {bucket} =>", "    match key with"]
+        lean.extend("  " + line for line in operations)
+        lean.append("    | _ => return 0xffffffffffffffff")
     lean += ["  | _ => return 0xffffffffffffffff", "end ParserProofs.Runtime.TypedDispatch"]
     (out / "TypedDispatch.lean").write_text("\n".join(lean) + "\n")
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
