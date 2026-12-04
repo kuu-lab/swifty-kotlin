@@ -23,6 +23,7 @@ import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.LambdaCaptureEligibility
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -100,6 +101,16 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.LambdaCaptureEligibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.LambdaCaptureEligibility.DecisionResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_2c0b89932949f783_compute]
+def scalar (phase : UInt8) (lookupResult : UInt8) (candidate : UInt32) (ownReceiver : UInt32) (firstParameter : UInt32) (lastParameter : UInt32) (hasLocalValue : UInt8) (hasDelegateStorage : UInt8) (hasOuterReceiver : UInt8) (hasActiveReceiver : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LambdaCaptureEligibility.run { phase := phase, lookupResult := lookupResult, candidate := candidate, ownReceiver := ownReceiver, firstParameter := firstParameter, lastParameter := lastParameter, hasLocalValue := hasLocalValue, hasDelegateStorage := hasDelegateStorage, hasOuterReceiver := hasOuterReceiver, hasActiveReceiver := hasActiveReceiver })} from by
+    unfold ParserProofs.Runtime.LambdaCaptureEligibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LambdaCaptureEligibility
 namespace ParserProofs.Runtime.CoroutineResumePlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
   result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)
