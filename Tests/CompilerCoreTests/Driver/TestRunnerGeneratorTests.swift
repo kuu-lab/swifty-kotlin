@@ -79,7 +79,7 @@ struct TestRunnerGeneratorTests {
         "@kotlin.test.Test suspend fun invalid() {}",
         "@kotlin.test.Test fun <T> invalid() {}",
         "@kotlin.test.Test fun String.invalid() {}",
-        "context(receiver: String) @kotlin.test.Test fun invalid() {}",
+        "@kotlin.test.Test\ncontext(prefix: String)\nfun invalid() {}",
         "@kotlin.test.Test fun invalid(): Unit? = null",
         "@kotlin.test.Ignore @kotlin.test.Test fun invalid(value: Int) {}",
         "class Invalid private constructor() { @kotlin.test.Test fun test() {} }",
