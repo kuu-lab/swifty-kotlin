@@ -61,6 +61,7 @@ import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.ComparableCharEscape
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
@@ -996,6 +997,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 13289463713582028243 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ComparableCharEscape.run {
+        kind := (readWord ctx (1 + i * 4 + 0).toUInt64)
+        flags := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        depth := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        declarationDepth := (readWord ctx (1 + i * 4 + 3).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.decision
+    return (count * 1).toUInt64
   | 17475751234448686791 =>
     if size.toNat != 1 + 6 then return 0xffffffffffffffff
     let result := ParserProofs.Runtime.DeprecationSeverity.run {
