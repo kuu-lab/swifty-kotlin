@@ -1856,7 +1856,8 @@ extension BuildASTPhase.ExpressionParser {
         if let lean = leanParseCatchParameter() {
             return lean
         }
-        return parseCatchParameterFallback()
+        if let diagnostics { LeanParser.reportUnavailable(diagnostics, at: current()?.range) }
+        return (nil, nil)
     }
 
     /// Lean-driven implementation: the annotation loop and type parse run for
@@ -1981,77 +1982,4 @@ extension BuildASTPhase.ExpressionParser {
         return LeanParser.catchParameterScan(input)
     }
 
-    private func parseCatchParameterFallback() -> (paramName: InternedString?, paramType: TypeRefID?) {
-        guard matches(.symbol(.lParen)) else {
-            let fallback = index > tokens.startIndex ? tokens[index - 1].range : tokens.first?.range
-            guard let range = current()?.range ?? fallback else {
-                return (nil, nil)
-            }
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0028",
-                "Expected exception variable declaration after 'catch'.",
-                range: range
-            )
-            return (nil, nil)
-        }
-        let lParen = consume()!
-        while matches(.symbol(.at)) {
-            let remaining = Array(tokens[index...])
-            guard let parsed = AnnotationParsingSupport.parseAnnotation(
-                from: remaining, start: 0, interner: interner, allowUseSiteTarget: false
-            ), parsed.nextIndex > 0 else {
-                break
-            }
-            index += parsed.nextIndex
-        }
-        var paramName: InternedString?
-        var paramType: TypeRefID?
-        if case let .identifier(name) = current()?.kind {
-            paramName = name
-            _ = consume()
-            if matches(.symbol(.colon)) {
-                let colonToken = consume()!
-                paramType = parseTypeReference(colonToken.range)
-                if paramType == nil {
-                    diagnostics?.error(
-                        "KSWIFTK-PARSE-0020",
-                        "Expected type after ':'.",
-                        range: current()?.range ?? colonToken.range
-                    )
-                }
-            } else {
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0028",
-                    "Expected ':' and exception type after catch parameter name.",
-                    range: current()?.range ?? lParen.range
-                )
-            }
-        } else {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0028",
-                "Expected exception variable declaration.",
-                range: current()?.range ?? lParen.range
-            )
-        }
-        if !matches(.symbol(.rParen)) {
-            diagnostics?.error(
-                "KSWIFTK-PARSE-0028",
-                "Expected ')' after catch parameter.",
-                range: current()?.range ?? lParen.range
-            )
-        }
-        var depth = 1
-        while let token = current(), depth > 0 {
-            _ = consume()
-            switch token.kind {
-            case .symbol(.lParen):
-                depth += 1
-            case .symbol(.rParen):
-                depth -= 1
-            default:
-                continue
-            }
-        }
-        return (paramName, paramType)
-    }
 }
