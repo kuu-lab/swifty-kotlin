@@ -5,6 +5,10 @@ struct ArgumentMappingOutcome {
     let missingPlusOne: Int
     let contextMapping: [(arg: Int, param: Int)]
     let valueMapping: [(arg: Int, param: Int)]
+
+    var contextArgumentsByIndex: [Int: Int] {
+        Dictionary(uniqueKeysWithValues: contextMapping.map { ($0.arg, $0.param) })
+    }
 }
 
 extension LeanParser {
@@ -12,12 +16,18 @@ extension LeanParser {
 
     private typealias ArgumentMappingPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
-    /// Runs the Lean argument mapping scan.
-    /// Input words: `[paramCount, argCount, vararg(P)..., hasDefault(P)..., callableType(P)..., per-arg (flags, valueParamRes, ctxParamRes)...]`.
-    static func argumentMapping(_ input: [UInt64]) -> ArgumentMappingOutcome? {
-        guard let call = argumentMappingEntry, input.count >= 2 else { return nil }
-        let capacity = 4 + 2 * Int(input[1]) * 2 + 8
-        var output = Array(repeating: UInt64.max, count: max(capacity, 16))
+    static func argumentMapping(
+        parameterCount: Int,
+        argumentCount: Int,
+        contextNames: [UInt64],
+        contextOnly: Bool = false,
+        body: [UInt64]
+    ) -> ArgumentMappingOutcome? {
+        guard let call = argumentMappingEntry else { return nil }
+        var input: [UInt64] = [UInt64(parameterCount), UInt64(argumentCount), UInt64(contextNames.count), contextOnly ? 1 : 0]
+        input.append(contentsOf: contextNames)
+        input.append(contentsOf: body)
+        var output = Array(repeating: UInt64.max, count: 4 + 2 * argumentCount)
         let count = input.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in
                 call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
