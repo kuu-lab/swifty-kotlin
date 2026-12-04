@@ -10,6 +10,7 @@ import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.BlockTrailingExpression
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
@@ -230,6 +231,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.BlockTrailingExpression
+@[inline] private def packScalar (result : ParserProofs.Runtime.BlockTrailingExpression.Result) : UInt16 :=
+  result.hasTrailingExpression.toUInt16
+@[export kswiftk_scalar_a3d293dd05e78b90_compute]
+def scalar (kind : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.BlockTrailingExpression.run { kind := kind })} from by
+    unfold ParserProofs.Runtime.BlockTrailingExpression.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.BlockTrailingExpression
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32

@@ -31,30 +31,38 @@ struct LambdaBodyPlanLeanTests {
     }
 
     @Test(arguments: [
-        (0, 0, false, false, false, LeanParser.LambdaBodyBlockAction.rejectWithoutRollback),
-        (1, 0, false, true, false, .rollbackAndReject),
-        (1, 1, false, true, true, .adoptExpression),
-        (1, 1, false, true, false, .rollbackAndReject),
-        (1, 1, true, true, true, .adoptBlock),
-        (2, 1, false, true, true, .adoptBlock),
+        (0, 0, LeanParser.BlockTailKind.missing, false, false, LeanParser.LambdaBodyBlockAction.rejectWithoutRollback, false),
+        (1, 0, .missing, true, false, .rollbackAndReject, false),
+        (1, 1, .other, true, true, .adoptExpression, true),
+        (1, 1, .other, true, false, .rollbackAndReject, true),
+        (1, 1, .localDecl, true, false, .adoptBlock, false),
+        (1, 1, .callResultCompoundAssignment, true, false, .adoptBlock, false),
+        (2, 2, .other, true, true, .adoptBlock, true),
+        (2, 2, .indexedAssign, true, true, .adoptBlock, false),
     ])
-    func blockActionMatchesLegacyOutcomes(
+    func blockPlanUsesTheFinalNodeKind(
         ranges: Int,
         statements: Int,
-        statementOnly: Bool,
+        lastKind: LeanParser.BlockTailKind,
         firstAtZero: Bool,
         plain: Bool,
-        expected: LeanParser.LambdaBodyBlockAction
-    ) {
-        #expect(LeanParser.lambdaBodyBlockAction(
+        expectedAction: LeanParser.LambdaBodyBlockAction,
+        expectedTrailing: Bool
+    ) throws {
+        let plan = try #require(LeanParser.lambdaBodyBlockPlan(
             rangeCount: ranges,
             statementCount: statements,
-            hasStatementOnlyBody: statementOnly,
+            lastKind: lastKind,
             firstRangeAtZero: firstAtZero,
             firstPlainExpression: plain,
             diagnostics: nil,
             fallbackRange: nil
-        ) == expected)
+        ))
+        #expect(plan.action == expectedAction)
+        #expect(plan.hasTrailingExpression == expectedTrailing)
+        #expect(LeanParser.blockHasTrailingExpression(
+            lastKind: lastKind, diagnostics: nil, fallbackRange: nil
+        ) == expectedTrailing)
     }
 
     @Test
@@ -84,10 +92,11 @@ struct LambdaBodyPlanLeanTests {
         #expect(result != nil)
         #expect(result?.output.first == UInt64((result?.output.count ?? 1) - 1) / 5)
         let block = LeanParser.runWordBatch([LambdaBodyPlanBlockInput(
-            rangeCount: 1, statementCount: 1, hasStatementOnly: 0, firstRangeAtZero: 1, firstPlainExpression: 1
+            rangeCount: 1, statementCount: 1, lastKind: LeanParser.BlockTailKind.other.rawValue,
+            firstRangeAtZero: 1, firstPlainExpression: 1
         )])?.first
-        #expect(block != nil)
-        #expect((1...4).contains(block?.action ?? 0))
+        #expect(block?.action == LeanParser.LambdaBodyBlockAction.adoptExpression.rawValue)
+        #expect(block?.hasTrailingExpression == true)
     }
 
     @Test("Generated lambda body ranges scan resolves directly through the typed dispatch")
