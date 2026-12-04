@@ -13,18 +13,23 @@ struct WasmLibraryBodyImportTests {
 
             fun adjust(value: Int): Int = value + 2
             """
+        let entry = """
+            fun main() {
+                if (adjust(40) != 42) null!!
+            }
+            """
         let libraryPath = try compileWasmLibrary(moduleName: "AdjustLib", source: source)
         defer { try? FileManager.default.removeItem(atPath: libraryPath) }
         let localWasm = try compileWasmConsumer(
             moduleName: "LocalAdjust",
-            source: source + "\nfun main() { println(adjust(40)) }"
+            source: source + "\n" + entry
         )
         let importedWasm = try compileWasmConsumer(
             moduleName: "ImportedAdjust",
             source: """
                 import sample.adjust
 
-                fun main() { println(adjust(40)) }
+                \(entry)
                 """,
             libraryPath: libraryPath
         )
@@ -33,7 +38,6 @@ struct WasmLibraryBodyImportTests {
             #expect(wasm.range(of: Data("$stub_kk_fn_adjust".utf8)) == nil)
             if let run = try runner.runUnderNode(Array(wasm)) {
                 #expect(run.status == 0, Comment(rawValue: run.stderr))
-                #expect(run.stdout == "42\n")
             }
         }
     }

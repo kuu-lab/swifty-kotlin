@@ -326,14 +326,16 @@ final class WasmModuleContext {
         argumentCount: Int,
         argumentTypes: [TypeID?]
     ) -> CalleeResolution? {
-        let inner = Self.demangleKkFnName(name)
+        let hasLinkPrefix = name.hasPrefix("kk_fn_")
+        let isImportedLibrary = hasLinkPrefix && symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true
+        let inner = isImportedLibrary ? Self.demangleKkFnName(name) : nil
         let probes = LeanWasmMaterializedShim.probes(
-            hasLinkPrefix: name.hasPrefix("kk_fn_"),
-            isImportedLibrary: symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true,
+            hasLinkPrefix: hasLinkPrefix,
+            isImportedLibrary: isImportedLibrary,
             innerName: inner
         )
         for probe in probes {
-            let helper: (name: String, arity: Int)?
+            let candidate: (helper: String, arity: Int)?
             switch probe {
             case .existingHelper:
                 if let index = helperIndexByName["\(name)/\(argumentCount)"] {
@@ -341,19 +343,19 @@ final class WasmModuleContext {
                 }
                 continue
             case .stdlibIntrinsic:
-                helper = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount)
+                candidate = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount)
                     .map { ($0, argumentCount) }
             case .linkNameShim:
-                helper = stdlibShimName(for: name, argumentTypes: argumentTypes)
+                candidate = stdlibShimName(for: name, argumentTypes: argumentTypes)
                     .map { ($0, argumentCount) }
             case .innerNameShim:
-                helper = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
+                candidate = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
                     .map { ($0, argumentCount) }
             case .memberThunk:
-                helper = memberThunkInfo(for: symbol)
+                candidate = memberThunkInfo(for: symbol)
             }
-            if let helper {
-                return .emittedHelper(emittedHelperIndex(for: helper.name, argumentCount: helper.arity))
+            if let candidate {
+                return .emittedHelper(emittedHelperIndex(for: candidate.helper, argumentCount: candidate.arity))
             }
         }
         return nil
