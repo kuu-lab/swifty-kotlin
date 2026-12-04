@@ -1,9 +1,4 @@
 #include "BridgeSupport.h"
-extern uint16_t kswiftk_scalar_ced5abede17e171a_compute(uint8_t kind, uint8_t hasValidResolvedSymbol);
-uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedSymbol) {
-    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
-    return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
-}
 extern uint16_t kswiftk_scalar_56628913fce86da9_compute(uint8_t outer, uint8_t inner);
 uint16_t kswiftk_scalar_56628913fce86da9(uint8_t outer, uint8_t inner) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
@@ -88,6 +83,11 @@ extern uint32_t kswiftk_scalar_4972c4aa81fceaa9_compute(uint8_t first, uint8_t s
 uint32_t kswiftk_scalar_4972c4aa81fceaa9(uint8_t first, uint8_t second, uint8_t third, uint8_t fourth, uint8_t fifth, uint8_t count) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_4972c4aa81fceaa9_compute(first, second, third, fourth, fifth, count);
+}
+extern uint16_t kswiftk_scalar_ced5abede17e171a_compute(uint8_t kind, uint8_t hasValidResolvedSymbol);
+uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedSymbol) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
 }
 extern uint32_t kswiftk_scalar_02719ffed554c847_compute(uint16_t occupied, uint16_t existing, uint8_t tag);
 uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, uint8_t tag) {
