@@ -10,16 +10,7 @@ public enum LeanFinallyCleanupPlanner {
         return output.map(Int.init)
     }
 
-    public static func fallbackCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
-        var indices: [Int] = []
-        for (index, isFunction) in scopeIsFunction.enumerated() where index >= destinationPosition && !isFunction {
-            indices.append(index)
-        }
-        return indices
-    }
-
     public static func authoritativeCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
-        cleanupIndices(scopeIsFunction: scopeIsFunction, destinationPosition: destinationPosition)
-            ?? fallbackCleanupIndices(scopeIsFunction: scopeIsFunction, destinationPosition: destinationPosition)
+        requireLeanResult(cleanupIndices(scopeIsFunction: scopeIsFunction, destinationPosition: destinationPosition))
     }
 }

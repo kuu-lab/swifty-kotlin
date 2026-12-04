@@ -16,12 +16,6 @@ public enum LeanFlatStringReturnPlanner {
             default: break
             }
         }
-        return fallback(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable)
-    }
-
-    private static func fallback(resultIsAggregate: Bool, bridgeable: Bool) -> Decision {
-        if resultIsAggregate { return .aggregate }
-        if bridgeable { return .bridged }
-        return .failure
+        preconditionFailure("LeanFlatStringReturnPlanner did not return a valid result")
     }
 }

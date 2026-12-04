@@ -1,18 +1,5 @@
 import CompilerCore
 
-func adoptGCRootClearancePlan(dead: [KIRExprID], plan: [Int32]?) -> [KIRExprID] {
-    guard let plan, plan.count <= dead.count else { return dead }
-    let candidateSet = Set(dead.map(\.rawValue))
-    var filtered: [KIRExprID] = []
-    filtered.reserveCapacity(plan.count)
-    for rawValue in plan {
-        guard candidateSet.contains(rawValue) else { return dead }
-        filtered.append(KIRExprID(rawValue: rawValue))
-    }
-    return filtered
-}
-
-
 extension NativeEmitter.FunctionEmissionContext {
     func emitGCGlobalStore(
         symbol: SymbolID,
@@ -245,14 +232,14 @@ extension NativeEmitter.FunctionEmissionContext {
         // generated initializers. Large functions use the packed block liveness below.
         let leanLiveness: (liveIn: [[Int]], liveOut: [[Int]])?
         if count <= 1_048_576 / trackedByRawValue.count {
-            leanLiveness = LeanCoroutineLivenessPlanner.solve(
+            leanLiveness = requireLeanResult(LeanCoroutineLivenessPlanner.solve(
                 successors: (0 ..< count).map { instructionSuccessors(at: $0) },
                 uses: useBits,
                 defs: defBits,
                 variableCount: trackedByRawValue.count
             ).flatMap { result in
                 result.liveIn.count == count && result.liveOut.count == count ? result : nil
-            }
+            })
         } else {
             leanLiveness = nil
         }
@@ -352,19 +339,10 @@ extension NativeEmitter.FunctionEmissionContext {
                 slots[candidate] = clearanceSlots[bit]
                 if isLive(bit) { live.append(candidate) }
             }
-            guard let plan = LeanGCRootClearancePlanner.plan(
-                candidates: candidates,
-                live: live,
-                slots: slots,
-                rootCount: clearanceRootCount
-            ), plan.count <= dead.count else { return dead }
-            let plannedExpressions = plan.compactMap { candidate -> Int32? in
-                let index = Int(candidate)
-                guard dead.indices.contains(index) else { return nil }
-                return dead[index].rawValue
-            }
-            guard plannedExpressions.count == plan.count else { return dead }
-            return adoptGCRootClearancePlan(dead: dead, plan: plannedExpressions)
+            let plan = requireLeanResult(LeanGCRootClearancePlanner.plan(
+                candidates: candidates, live: live, slots: slots, rootCount: clearanceRootCount
+            ))
+            return plan.map { dead[Int($0)] }
         }
 
         var deadAfterInstruction = Array(repeating: [KIRExprID](), count: count)
