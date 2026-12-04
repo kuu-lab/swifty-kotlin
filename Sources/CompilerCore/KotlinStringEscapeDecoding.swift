@@ -1,16 +1,4 @@
 import Foundation
-import RuntimeABI
-
-private let simpleKotlinStringEscapes: [Character: Character] = [
-    "n": "\n",
-    "t": "\t",
-    "r": "\r",
-    "\"": "\"",
-    "'": "'",
-    "\\": "\\",
-    "$": "$",
-    "b": "\u{08}",
-]
 
 /// Kotlin normalizes CR and CRLF line endings to LF inside raw string literals
 /// at compile time, regardless of the platform the compiler runs on.
@@ -39,91 +27,7 @@ internal func normalizeKotlinRawStringLineEndings(_ value: String) -> String {
 }
 
 internal func decodeKotlinStringEscapes(_ raw: String) -> String {
-    var result = ""
-    var index = raw.startIndex
-
-    func advance(_ current: String.Index, by offset: Int) -> String.Index {
-        raw.index(current, offsetBy: offset, limitedBy: raw.endIndex) ?? raw.endIndex
-    }
-
-    while index < raw.endIndex {
-        let character = raw[index]
-        guard character == "\\" else {
-            result.append(contentsOf: KotlinStringSurrogateEncoding.encode(String(character)))
-            index = raw.index(after: index)
-            continue
-        }
-
-        let escapeIndex = raw.index(after: index)
-        guard escapeIndex < raw.endIndex else {
-            result.append("\\")
-            break
-        }
-
-        let escape = raw[escapeIndex]
-        if let decoded = simpleKotlinStringEscapes[escape] {
-            result.append(decoded)
-            index = raw.index(after: escapeIndex)
-            continue
-        }
-        switch escape {
-        case "u":
-            let hexStart = raw.index(after: escapeIndex)
-            let hexEnd = advance(hexStart, by: 4)
-            let hexDigits = String(raw[hexStart..<hexEnd])
-            if hexDigits.count == 4,
-               let scalarValue = UInt32(hexDigits, radix: 16)
-            {
-                if (0xD800 ... 0xDBFF).contains(scalarValue),
-                   hexEnd < raw.endIndex,
-                   raw[hexEnd] == "\\"
-                {
-                    let nextEscapeIndex = raw.index(after: hexEnd)
-                    if nextEscapeIndex < raw.endIndex,
-                       raw[nextEscapeIndex] == "u"
-                    {
-                        let lowStart = raw.index(after: nextEscapeIndex)
-                        let lowEnd = advance(lowStart, by: 4)
-                        let lowDigits = String(raw[lowStart..<lowEnd])
-                        if lowDigits.count == 4,
-                           let lowValue = UInt32(lowDigits, radix: 16),
-                           (0xDC00 ... 0xDFFF).contains(lowValue)
-                        {
-                            let highTenBits = scalarValue - 0xD800
-                            let lowTenBits = lowValue - 0xDC00
-                            let combined = 0x10000 + (highTenBits << 10) + lowTenBits
-                            if let scalar = UnicodeScalar(combined) {
-                                result.unicodeScalars.append(scalar)
-                                index = lowEnd
-                                continue
-                            }
-                        }
-                    }
-                }
-
-                if let scalar = UnicodeScalar(scalarValue) {
-                    result.append(contentsOf: KotlinStringSurrogateEncoding.encode(String(scalar)))
-                    index = hexEnd
-                } else if KotlinStringSurrogateEncoding.markerValue(for: scalarValue) != nil {
-                    result.append(contentsOf: KotlinStringSurrogateEncoding.fromUTF16CodeUnits([UInt16(scalarValue)]))
-                    index = hexEnd
-                } else {
-                    result.append("\\")
-                    result.append("u")
-                    index = raw.index(after: escapeIndex)
-                }
-            } else {
-                result.append("\\")
-                result.append("u")
-                index = raw.index(after: escapeIndex)
-            }
-        default:
-            result.append(contentsOf: KotlinStringSurrogateEncoding.encode(String(escape)))
-            index = raw.index(after: escapeIndex)
-        }
-    }
-
-    return result
+    LeanParser.decodeKotlinStringEscapes(raw)
 }
 
 /// Legacy annotation token reconstruction added quotes around every segment
