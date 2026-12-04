@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.PropertyStability
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +340,13 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.PropertyStability
+@[inline] private def packScalar (result : ParserProofs.Runtime.PropertyStability.Result) : UInt16 :=
+  result.stable.toUInt16
+@[export kswiftk_scalar_0bbd7d7885b46fcf_compute]
+def scalar (query : UInt8) (facts : UInt16) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PropertyStability.run { query := query, facts := facts })} from by
+    unfold ParserProofs.Runtime.PropertyStability.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PropertyStability
