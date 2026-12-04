@@ -23,33 +23,11 @@ struct MacOSLinkerPlan: Codable {
     }
 
     var forceLoadedPaths: [String]? {
-        var paths: [String] = []
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            if arguments[index] == "-force_load" {
-                guard index + 1 < arguments.endIndex, arguments[index + 1].hasPrefix("/")
-                else { return nil }
-                paths.append(arguments[index + 1])
-                index += 2
-            } else {
-                index += 1
-            }
-        }
-        return paths
+        requireLeanResult(extractMacOSLinkerForceLoadsWithLean(arguments)).forceLoadedPaths
     }
 
     private var argumentsWithoutForceLoads: [String] {
-        var kept: [String] = []
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            if arguments[index] == "-force_load", index + 1 < arguments.endIndex {
-                index += 2
-            } else {
-                kept.append(arguments[index])
-                index += 1
-            }
-        }
-        return kept
+        requireLeanResult(extractMacOSLinkerForceLoadsWithLean(arguments)).argumentsWithoutForceLoads
     }
 
     static func load(

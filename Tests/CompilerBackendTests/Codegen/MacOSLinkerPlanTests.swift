@@ -41,6 +41,7 @@ struct MacOSLinkerPlanTests {
         #expect(plan(["-force_load", "/a/compat.a", "-dead_strip"]).forceLoadedPaths == ["/a/compat.a"])
         #expect(plan(["a.o", "-force_load", "/a.a", "-force_load", "/b.a"]).forceLoadedPaths == ["/a.a", "/b.a"])
         #expect(plan(["-dead_strip"]).forceLoadedPaths == [])
+        #expect(plan([]).forceLoadedPaths == [])
         #expect(plan(["-force_load", "relative.a"]).forceLoadedPaths == nil)
         #expect(plan(["-force_load"]).forceLoadedPaths == nil)
     }
@@ -49,13 +50,36 @@ struct MacOSLinkerPlanTests {
     func linkArgumentsCanDropForceLoadPairs() {
         let plan = MacOSLinkerPlan(
             cacheKey: "key", executable: "/usr/bin/clang",
-            arguments: ["-force_load", "/a.a", "-Xlinker", "-dead_strip", "-o", "/__kswiftk_link_output__"],
+            arguments: ["-force_load", "/a.a", "-force_load", "/b.a", "-Xlinker", "-dead_strip", "-o", "/__kswiftk_link_output__"],
             dependencies: [:]
         )
         #expect(plan.linkArguments(inputs: ["u.o"], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
             ["u.o", "-Xlinker", "-dead_strip", "-o", "out"])
         #expect(plan.linkArguments(inputs: ["u.o"], output: "out", libraryPaths: [], libraries: []) ==
-            ["u.o", "-force_load", "/a.a", "-Xlinker", "-dead_strip", "-o", "out"])
+            ["u.o", "-force_load", "/a.a", "-force_load", "/b.a", "-Xlinker", "-dead_strip", "-o", "out"])
+
+        let empty = MacOSLinkerPlan(cacheKey: "key", executable: "/usr/bin/clang", arguments: [], dependencies: [:])
+        #expect(empty.linkArguments(inputs: ["u.o"], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["u.o"])
+
+        let relative = MacOSLinkerPlan(
+            cacheKey: "key", executable: "/usr/bin/clang",
+            arguments: ["-force_load", "relative.a", "-o", "/__kswiftk_link_output__"], dependencies: [:]
+        )
+        #expect(relative.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["-o", "out"])
+        let flagShapedPath = MacOSLinkerPlan(
+            cacheKey: "key", executable: "/usr/bin/clang",
+            arguments: ["-force_load", "-o", "/__kswiftk_link_output__"], dependencies: [:]
+        )
+        #expect(flagShapedPath.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["out"])
+        let incomplete = MacOSLinkerPlan(
+            cacheKey: "key", executable: "/usr/bin/clang",
+            arguments: ["-o", "/__kswiftk_link_output__", "-force_load"], dependencies: [:]
+        )
+        #expect(incomplete.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["-o", "out", "-force_load"])
     }
 
     #if os(macOS)
