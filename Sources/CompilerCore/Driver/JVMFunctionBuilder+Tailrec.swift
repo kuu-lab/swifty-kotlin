@@ -3,20 +3,35 @@ import Foundation
 extension JVMFunctionBuilder {
     func prepareTailrec() throws {
         guard declaration.isTailrec, let functionSymbol else { return }
+        let isExtension = program.extensionSymbols.contains(functionSymbol)
+        let hasMethod = program.methods[functionSymbol] != nil
         func visit(_ id: ExprID, result: Bool) {
             TailrecPositionWalker.visit(id, in: arena, isValuePosition: result) { candidate in
-                guard program.sema.bindings.callBinding(for: candidate)?.chosenCallee == functionSymbol,
-                      let node = arena.expr(candidate) else { return }
-                if case .safeMemberCall = node,
-                   !program.extensionSymbols.contains(functionSymbol) { return }
-                if case let .memberCall(receiver, _, _, _, _) = node,
-                   program.methods[functionSymbol] != nil,
-                   !program.extensionSymbols.contains(functionSymbol) {
-                    guard case .thisRef = arena.expr(receiver) else { return }
-                    if let symbol = program.sema.bindings.identifierSymbol(for: receiver),
-                       contextualReceivers[symbol]?.slot != thisValue?.slot { return }
+                guard let node = arena.expr(candidate) else { return }
+                let (isSafeCall, memberReceiver): (Bool, ExprID?) = switch node {
+                case .safeMemberCall: (true, nil)
+                case let .memberCall(receiver, _, _, _, _): (false, receiver)
+                default: (false, nil)
                 }
-                tailrecCalls.insert(candidate)
+                let receiverIsThis = if let memberReceiver, case .thisRef = arena.expr(memberReceiver) {
+                    true
+                } else {
+                    false
+                }
+                let receiverSymbol = memberReceiver.flatMap { program.sema.bindings.identifierSymbol(for: $0) }
+                let receiverBindingMatches = receiverSymbol.map {
+                    contextualReceivers[$0]?.slot == thisValue?.slot
+                } ?? true
+                let input = JVMTailrecCandidateInput(
+                    isSelfCall: program.sema.bindings.callBinding(for: candidate)?.chosenCallee == functionSymbol ? 1 : 0,
+                    isExtension: isExtension ? 1 : 0,
+                    isSafeCall: isSafeCall ? 1 : 0,
+                    isMemberCall: memberReceiver != nil ? 1 : 0,
+                    hasMethod: hasMethod ? 1 : 0,
+                    receiverIsThis: receiverIsThis ? 1 : 0,
+                    receiverBindingMatches: receiverBindingMatches ? 1 : 0
+                )
+                if LeanParser.isJVMTailrecCandidate(input) { tailrecCalls.insert(candidate) }
             }
         }
         switch declaration.body {
@@ -36,11 +51,15 @@ extension JVMFunctionBuilder {
 
     func emitTailrec(_ id: ExprID, symbol: SymbolID, dispatch: JVMValue?, prefix: [JVMValue], values: [JVMValue], masks: [UInt32]) throws -> Bool {
         guard tailrecCalls.contains(id), symbol == functionSymbol, let entry = tailrecEntry else { return false }
-        // Kotlin does not optimize calls that inherit omitted defaults from an
-        // overridden declaration; preserve the ordinary default dispatcher.
-        if masks.contains(where: { $0 != 0 }),
-           let binding = program.sema.bindings.callBinding(for: id),
-           program.defaultOwner(binding.defaultArgumentOwner ?? symbol) != symbol { return false }
+        let hasOmittedArguments = masks.contains { $0 != 0 }
+        let binding = hasOmittedArguments ? program.sema.bindings.callBinding(for: id) : nil
+        let defaultOwner = binding.map { program.defaultOwner($0.defaultArgumentOwner ?? symbol) }
+        let defaults = JVMTailrecDefaultsInput(
+            hasOmittedArguments: hasOmittedArguments ? 1 : 0,
+            hasBinding: binding != nil ? 1 : 0,
+            ownerMatches: defaultOwner == symbol ? 1 : 0
+        )
+        guard LeanParser.allowsJVMTailrecDefaults(defaults) else { return false }
         func snapshot(_ source: JVMValue) throws -> JVMValue {
             let result = try value(source.type)
             instructions.append(.copy(source, result))
@@ -49,7 +68,7 @@ extension JVMFunctionBuilder {
         let inputs = try values.map(snapshot)
         let receiver = try prefix.first.map(snapshot)
         let target = try dispatch.map(snapshot)
-        if masks.contains(where: { $0 != 0 }) {
+        if hasOmittedArguments {
             let savedScopes = scopes, savedExtension = extensionValue, savedContexts = contextualReceivers
             scopes = [[:]]
             extensionValue = receiver ?? extensionValue

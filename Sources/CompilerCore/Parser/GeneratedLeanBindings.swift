@@ -1988,6 +1988,26 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMTailrecCandidateInput: Equatable {
+    let isSelfCall: UInt8
+    let isExtension: UInt8
+    let isSafeCall: UInt8
+    let isMemberCall: UInt8
+    let hasMethod: UInt8
+    let receiverIsThis: UInt8
+    let receiverBindingMatches: UInt8
+}
+struct JVMTailrecCandidateResult: Equatable {
+    let eligible: UInt8
+}
+struct JVMTailrecDefaultsInput: Equatable {
+    let hasOmittedArguments: UInt8
+    let hasBinding: UInt8
+    let ownerMatches: UInt8
+}
+struct JVMTailrecDefaultsResult: Equatable {
+    let eligible: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2391,6 +2411,32 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMTailrecCandidateScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_6e947bf9f11dc58f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMTailrecCandidateInput) -> JVMTailrecCandidateResult? {
+        let raw = entry(row.isSelfCall, row.isExtension, row.isSafeCall, row.isMemberCall, row.hasMethod, row.receiverIsThis, row.receiverBindingMatches)
+        guard raw != .max else { return nil }
+        return JVMTailrecCandidateResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMTailrecDefaultsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_deb8ffa394eb84e7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMTailrecDefaultsInput) -> JVMTailrecDefaultsResult? {
+        let raw = entry(row.hasOmittedArguments, row.hasBinding, row.ownerMatches)
+        guard raw != .max else { return nil }
+        return JVMTailrecDefaultsResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2424,6 +2470,8 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jVMTailrecCandidate: JVMTailrecCandidateScalar
+    let jVMTailrecDefaults: JVMTailrecDefaultsScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2487,5 +2535,9 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jVMTailrecCandidate = JVMTailrecCandidateScalar(resolve: resolve) else { return nil }
+        self.jVMTailrecCandidate = jVMTailrecCandidate
+        guard let jVMTailrecDefaults = JVMTailrecDefaultsScalar(resolve: resolve) else { return nil }
+        self.jVMTailrecDefaults = jVMTailrecDefaults
     }
 }

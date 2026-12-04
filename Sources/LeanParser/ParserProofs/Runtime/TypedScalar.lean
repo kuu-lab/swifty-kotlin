@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.JVMTailrecDefaults
+import ParserProofs.Runtime.JVMTailrecCandidate
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +341,23 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.JVMTailrecCandidate
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMTailrecCandidate.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_6e947bf9f11dc58f_compute]
+def scalar (isSelfCall : UInt8) (isExtension : UInt8) (isSafeCall : UInt8) (isMemberCall : UInt8) (hasMethod : UInt8) (receiverIsThis : UInt8) (receiverBindingMatches : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMTailrecCandidate.run { isSelfCall := isSelfCall, isExtension := isExtension, isSafeCall := isSafeCall, isMemberCall := isMemberCall, hasMethod := hasMethod, receiverIsThis := receiverIsThis, receiverBindingMatches := receiverBindingMatches })} from by
+    unfold ParserProofs.Runtime.JVMTailrecCandidate.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMTailrecCandidate
+namespace ParserProofs.Runtime.JVMTailrecDefaults
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMTailrecDefaults.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_deb8ffa394eb84e7_compute]
+def scalar (hasOmittedArguments : UInt8) (hasBinding : UInt8) (ownerMatches : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMTailrecDefaults.run { hasOmittedArguments := hasOmittedArguments, hasBinding := hasBinding, ownerMatches := ownerMatches })} from by
+    unfold ParserProofs.Runtime.JVMTailrecDefaults.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMTailrecDefaults
