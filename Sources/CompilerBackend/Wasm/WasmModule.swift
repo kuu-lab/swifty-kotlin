@@ -393,28 +393,11 @@ final class WasmModule {
             writeSection(9, payload: elementSection)
         }
 
-        var codeSection: [UInt8] = []
-        writeULEB(UInt64(functionEntries.count), to: &codeSection)
-        for index in functionEntries.indices {
-            let body = bodyByLocalFunctionIndex[index] ?? [0x00, WasmOpcode.end]
-            writeULEB(UInt64(body.count), to: &codeSection)
-            codeSection.append(contentsOf: body)
-        }
-        writeSection(10, payload: codeSection)
+        let bodies = functionEntries.indices.map { bodyByLocalFunctionIndex[$0] }
+        writeSection(10, payload: requireLeanResult(encodeWasmCodeSectionWithLean(bodies)))
 
-        if !dataSegments.isEmpty {
-            var dataSection: [UInt8] = []
-            writeULEB(UInt64(dataSegments.count), to: &dataSection)
-            for segment in dataSegments {
-                dataSection.append(0x00)
-                dataSection.append(WasmOpcode.i32Const)
-                var code = WasmCode()
-                code.s(segment.offset)
-                dataSection.append(contentsOf: code.bytes)
-                dataSection.append(WasmOpcode.end)
-                writeULEB(UInt64(segment.bytes.count), to: &dataSection)
-                dataSection.append(contentsOf: segment.bytes)
-            }
+        let dataSection = requireLeanResult(encodeWasmDataSectionWithLean(dataSegments))
+        if !dataSection.isEmpty {
             writeSection(11, payload: dataSection)
         }
 
