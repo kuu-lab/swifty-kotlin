@@ -62,6 +62,6 @@ struct ExperimentalOptInMarkerNamesTests {
         @OptIn(markerClass = [Other::class, kotlin.ExperimentalVersionOverloading::class])
         @Versioned
         fun api() {}
-        """)
+        """, includeStdlib: false)
     }
 }
