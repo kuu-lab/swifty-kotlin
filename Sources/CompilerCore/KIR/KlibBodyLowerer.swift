@@ -2160,6 +2160,17 @@ final class KlibBodyLowerer {
         case "kotlin.Float": "f"
         default: nil
         }
+        if member == "unaryMinus", let floatPrefix {
+            let arguments = intrinsicArguments(memberAccess, into: &body)
+            guard arguments.count == 1 else {
+                reportUnsupported("floating-point negation intrinsic arguments")
+                return errorExpr(type: resultType, into: &body)
+            }
+            return driver.exprLowerer.emitFloatingPointNegation(
+                arguments[0], primitive: floatPrefix == "d" ? .double : .float, type: resultType,
+                arena: arena, instructions: &body.instructions
+            )
+        }
         let isUnsigned = owner.hasPrefix("kotlin.U")
         let isNumericOrChar = floatPrefix != nil || isUnsigned
             || ["kotlin.Int", "kotlin.Long", "kotlin.Short", "kotlin.Byte", "kotlin.Char"]
@@ -2183,7 +2194,7 @@ final class KlibBodyLowerer {
         case "floorDiv":
             isNumericOrChar ? (isUnsigned ? "kk_op_udiv" : "kk_op_floor_div") : nil
         case "unaryMinus":
-            isNumericOrChar ? floatPrefix.map { "kk_op_\($0)neg" } ?? "kk_op_uminus" : nil
+            isNumericOrChar ? "kk_op_uminus" : nil
         case "inv":
             isNumericOrChar ? "kk_op_inv" : nil
         case "not":

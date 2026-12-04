@@ -57,3 +57,19 @@ fixture_dir="$PWD/Tests/CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21"
 
 Fixture SHA-256:
 `1bf8bbaee11dc4ddeb3e4081659d9d4f4a4dbb23fc398a702997a58402a389e6`.
+
+## Floating-point field initializers
+
+`floating-field-initializers.klib` contains positive and negative Float and
+Double zero initializers. `KlibFloatingFieldInitializerTests` checks the
+constructor imported from this KLIB.
+
+```sh
+fixture_dir="$PWD/Tests/CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21"
+"$KOTLIN_NATIVE_DIR/bin/konanc" "$fixture_dir/FloatingFieldInitializers.kt" \
+  -target macos_arm64 -produce library -module-name klibfieldinitializers \
+  "-Xklib-relative-path-base=$fixture_dir" -o "$fixture_dir/floating-field-initializers"
+```
+
+Fixture SHA-256:
+`8337a270ed87cc19e019d380a7ebe72879b3049c16b82d46e8c3deda9dc8e77b`.
