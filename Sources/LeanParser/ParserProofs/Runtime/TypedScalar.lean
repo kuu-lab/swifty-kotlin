@@ -1,3 +1,7 @@
+import ParserProofs.Runtime.WhenSiblingRetryFinish
+import ParserProofs.Runtime.WhenSiblingRetryAttempts
+import ParserProofs.Runtime.WhenSiblingRetryExpectation
+import ParserProofs.Runtime.WhenSiblingRetryGate
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +354,43 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.WhenSiblingRetryGate
+@[inline] private def packScalar (result : ParserProofs.Runtime.WhenSiblingRetryGate.Result) : UInt16 :=
+  result.willPlan.toUInt16
+@[export kswiftk_scalar_7462ef0cec3fa5af_compute]
+def scalar (hasExpectedType : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.WhenSiblingRetryGate.run { hasExpectedType := hasExpectedType })} from by
+    unfold ParserProofs.Runtime.WhenSiblingRetryGate.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WhenSiblingRetryGate
+namespace ParserProofs.Runtime.WhenSiblingRetryExpectation
+@[inline] private def packScalar (result : ParserProofs.Runtime.WhenSiblingRetryExpectation.Result) : UInt16 :=
+  result.source.toUInt16
+@[export kswiftk_scalar_987ce91b86182f74_compute]
+def scalar (siblingCount : UInt64) (includesCurrent : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.WhenSiblingRetryExpectation.run { siblingCount := siblingCount, includesCurrent := includesCurrent })} from by
+    unfold ParserProofs.Runtime.WhenSiblingRetryExpectation.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WhenSiblingRetryExpectation
+namespace ParserProofs.Runtime.WhenSiblingRetryAttempts
+@[inline] private def packScalar (result : ParserProofs.Runtime.WhenSiblingRetryAttempts.Result) : UInt16 :=
+  result.candidates.toUInt16
+@[export kswiftk_scalar_6134f22d19f515e2_compute]
+def scalar (wasError : UInt8) (conforms : UInt8) (hasErrors : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.WhenSiblingRetryAttempts.run { wasError := wasError, conforms := conforms, hasErrors := hasErrors })} from by
+    unfold ParserProofs.Runtime.WhenSiblingRetryAttempts.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WhenSiblingRetryAttempts
+namespace ParserProofs.Runtime.WhenSiblingRetryFinish
+@[inline] private def packScalar (result : ParserProofs.Runtime.WhenSiblingRetryFinish.Result) : UInt32 :=
+  result.restoreErrors.toUInt32 ||| (result.addSibling.toUInt32 <<< 8)
+@[export kswiftk_scalar_71dd5dd5d9facd7c_compute]
+def scalar (adopted : UInt8) (hasErrors : UInt8) (isNothing : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.WhenSiblingRetryFinish.run { adopted := adopted, hasErrors := hasErrors, isNothing := isNothing })} from by
+    unfold ParserProofs.Runtime.WhenSiblingRetryFinish.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WhenSiblingRetryFinish

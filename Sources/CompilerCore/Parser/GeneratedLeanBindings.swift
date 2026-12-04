@@ -2081,6 +2081,60 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct WhenSiblingRetryGateInput: Equatable {
+    let hasExpectedType: UInt8
+}
+struct WhenSiblingRetryGateResult: Equatable {
+    let willPlan: UInt8
+}
+struct WhenSiblingRetryPlanInput: Equatable {
+    let branches: [UInt64]
+    let errorType: UInt64
+    let nothingType: UInt64
+}
+struct WhenSiblingRetryPlanResult: Equatable {
+    let siblingCount: UInt64
+    let positions: [UInt64]
+}
+extension WhenSiblingRetryPlanInput: LeanScanRequest {
+    static let key: UInt64 = 609504518059868124
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(branches.count)]
+        words.append(contentsOf: self.branches)
+        words.append(UInt64(self.errorType))
+        words.append(UInt64(self.nothingType))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WhenSiblingRetryPlanResult {
+        WhenSiblingRetryPlanResult(siblingCount: words[start + 0], positions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct WhenSiblingRetryExpectationInput: Equatable {
+    let siblingCount: UInt64
+    let includesCurrent: UInt8
+}
+struct WhenSiblingRetryExpectationResult: Equatable {
+    let source: UInt8
+}
+struct WhenSiblingRetryAttemptsInput: Equatable {
+    let wasError: UInt8
+    let conforms: UInt8
+    let hasErrors: UInt8
+}
+struct WhenSiblingRetryAttemptsResult: Equatable {
+    let candidates: UInt8
+}
+struct WhenSiblingRetryFinishInput: Equatable {
+    let adopted: UInt8
+    let hasErrors: UInt8
+    let isNothing: UInt8
+}
+struct WhenSiblingRetryFinishResult: Equatable {
+    let restoreErrors: UInt8
+    let addSibling: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2551,58 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct WhenSiblingRetryGateScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7462ef0cec3fa5af") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WhenSiblingRetryGateInput) -> WhenSiblingRetryGateResult? {
+        let raw = entry(row.hasExpectedType)
+        guard raw != .max else { return nil }
+        return WhenSiblingRetryGateResult(willPlan: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct WhenSiblingRetryExpectationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_987ce91b86182f74") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WhenSiblingRetryExpectationInput) -> WhenSiblingRetryExpectationResult? {
+        let raw = entry(row.siblingCount, row.includesCurrent)
+        guard raw != .max else { return nil }
+        return WhenSiblingRetryExpectationResult(source: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct WhenSiblingRetryAttemptsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_6134f22d19f515e2") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WhenSiblingRetryAttemptsInput) -> WhenSiblingRetryAttemptsResult? {
+        let raw = entry(row.wasError, row.conforms, row.hasErrors)
+        guard raw != .max else { return nil }
+        return WhenSiblingRetryAttemptsResult(candidates: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct WhenSiblingRetryFinishScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_71dd5dd5d9facd7c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WhenSiblingRetryFinishInput) -> WhenSiblingRetryFinishResult? {
+        let raw = entry(row.adopted, row.hasErrors, row.isNothing)
+        guard raw != .max else { return nil }
+        return WhenSiblingRetryFinishResult(restoreErrors: UInt8(truncatingIfNeeded: raw), addSibling: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2637,10 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let whenSiblingRetryGate: WhenSiblingRetryGateScalar
+    let whenSiblingRetryExpectation: WhenSiblingRetryExpectationScalar
+    let whenSiblingRetryAttempts: WhenSiblingRetryAttemptsScalar
+    let whenSiblingRetryFinish: WhenSiblingRetryFinishScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2706,13 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let whenSiblingRetryGate = WhenSiblingRetryGateScalar(resolve: resolve) else { return nil }
+        self.whenSiblingRetryGate = whenSiblingRetryGate
+        guard let whenSiblingRetryExpectation = WhenSiblingRetryExpectationScalar(resolve: resolve) else { return nil }
+        self.whenSiblingRetryExpectation = whenSiblingRetryExpectation
+        guard let whenSiblingRetryAttempts = WhenSiblingRetryAttemptsScalar(resolve: resolve) else { return nil }
+        self.whenSiblingRetryAttempts = whenSiblingRetryAttempts
+        guard let whenSiblingRetryFinish = WhenSiblingRetryFinishScalar(resolve: resolve) else { return nil }
+        self.whenSiblingRetryFinish = whenSiblingRetryFinish
     }
 }
