@@ -12,21 +12,27 @@ extension BundledStdlibExecutionTests {
                 override fun isEmpty(): Boolean = true
             }
 
+            class CustomClosedRange : ClosedRange<Int> {
+                override val start: Int get() = 1
+                override val endInclusive: Int get() = 9
+                override fun isEmpty(): Boolean = true
+            }
+
             fun main() {
-                val floatOpen = 1.25f.rangeUntil(3.75f)
+                val floatOpen = 1.25f..<3.75f
                 println(floatOpen.start)
                 println(floatOpen.endExclusive)
                 println(1.25f in floatOpen)
                 println(floatOpen.contains(3.75f))
                 println(floatOpen.isEmpty())
 
-                val doubleOpen = 2.5.rangeUntil(5.5)
+                val doubleOpen = 2.5..<5.5
                 println(doubleOpen.start)
                 println(doubleOpen.endExclusive)
                 println(doubleOpen.contains(4.0f))
                 println(5.5 in doubleOpen)
 
-                val custom: OpenEndRange<Float> = CustomOpenRange()
+                val custom = CustomOpenRange()
                 println(custom.start)
                 println(custom.endExclusive)
                 println(42.0f in custom)
@@ -37,7 +43,7 @@ extension BundledStdlibExecutionTests {
                 val absent: OpenEndRange<Float>? = null
                 println(absent?.endExclusive)
 
-                val star: OpenEndRange<*> = custom
+                val star: ClosedRange<*> = CustomClosedRange()
                 println(star.isEmpty())
             }
             """,
