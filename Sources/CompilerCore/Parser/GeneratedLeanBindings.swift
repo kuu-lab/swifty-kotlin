@@ -68,6 +68,30 @@ extension DeflateHuffmanInput: LeanScanRequest {
         DeflateHuffmanResult(cells: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KotlinMetadataInput: Equatable {
+    let words: [UInt64]
+    let firstChunkNonempty: UInt64
+    let limit: UInt64
+}
+struct KotlinMetadataResult: Equatable {
+    let status: UInt64
+    let bytes: [UInt64]
+}
+extension KotlinMetadataInput: LeanScanRequest {
+    static let key: UInt64 = 1000026740586275028
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.firstChunkNonempty))
+        words.append(UInt64(self.limit))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KotlinMetadataResult {
+        KotlinMetadataResult(status: words[start + 0], bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8

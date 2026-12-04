@@ -20,6 +20,7 @@ import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.WhenCoverage
 import ParserProofs.Runtime.DeflateHuffman
+import ParserProofs.Runtime.KotlinMetadata
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -169,6 +170,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
 #describe word ParserProofs.Runtime.WhenCoverage.run
 #describe word ParserProofs.Runtime.DeflateHuffman.run
+#describe word ParserProofs.Runtime.KotlinMetadata.run
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run

@@ -78,7 +78,6 @@ enum LeanParser {
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -191,7 +190,6 @@ enum LeanParser {
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
         let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
-        let decodeKotlinMetadata: DecodeKotlinMetadata
         let inlineLabels: InlineLabels
         let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
@@ -522,7 +520,6 @@ enum LeanParser {
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
-                  let decodeKotlinMetadata = dlsym(handle, "kswiftk_lean_parser_kotlin_metadata"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
@@ -574,7 +571,6 @@ enum LeanParser {
                 interfaceMethodSelection: unsafeBitCast(interfaceMethodSelection, to: ComputeInterfaceMethodSelection.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
-                decodeKotlinMetadata: unsafeBitCast(decodeKotlinMetadata, to: DecodeKotlinMetadata.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
@@ -1293,19 +1289,15 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
                 units.append(unit)
             }
         }
-        let firstChunkNonempty: UInt8 = chunks.first?.isEmpty == false ? 1 : 0
-        var output = Array(repeating: UInt8(0), count: min(units.count, budget))
-        let count = units.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { bytes in
-                bindings.decodeKotlinMetadata(
-                    input.baseAddress, input.count, firstChunkNonempty, budget, bytes.baseAddress, bytes.count
-                )
-            }
-        }
-        if count == UInt.max { return nil }
-        guard count <= UInt(output.count) else { throw unavailable }
-        output.removeLast(output.count - Int(count))
-        return output
+        let firstChunkNonempty: UInt64 = chunks.first?.isEmpty == false ? 1 : 0
+        guard let result = runScan(KotlinMetadataInput(
+            words: units.map(UInt64.init),
+            firstChunkNonempty: firstChunkNonempty,
+            limit: UInt64(budget)
+        )) else { throw unavailable }
+        guard result.status == 1 else { return nil }
+        guard result.bytes.allSatisfy({ $0 <= UInt64(UInt8.max) }) else { throw unavailable }
+        return result.bytes.map(UInt8.init)
     }
 
     /// Resolves an entry point from the initialized bundle, or returns `nil` when the bundle or
