@@ -1,4 +1,16 @@
 // DIFF_JVM
+fun printIntShifts(value: Int, amount: Int) {
+    println(value shl amount)
+    println(value shr amount)
+    println(value ushr amount)
+}
+
+fun printLongShifts(value: Long, amount: Int) {
+    println(value shl amount)
+    println(value shr amount)
+    println(value ushr amount)
+}
+
 fun main() {
     var one = 1
     println(one shl 32)
@@ -18,4 +30,12 @@ fun main() {
     println(lone shl 65)
     var lneg = Long.MIN_VALUE
     println(lneg shr 64)
+    printIntShifts(neg, -1)
+    printIntShifts(neg, 32)
+    printIntShifts(neg, 33)
+    printIntShifts(1, -1)
+    printLongShifts(lneg, -1)
+    printLongShifts(lneg, 64)
+    printLongShifts(lneg, 65)
+    printLongShifts(1L, -1)
 }

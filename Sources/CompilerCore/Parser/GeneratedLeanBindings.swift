@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct NativeShiftPlanInput: Equatable {
+    let builtin: UInt8
+}
+struct NativeShiftPlanResult: Equatable {
+    let amountMask: UInt8
+    let opcode: UInt8
+    let operandExtension: UInt8
+    let resultExtension: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct NativeShiftPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_02b10dcb0cbaf71b") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NativeShiftPlanInput) -> NativeShiftPlanResult? {
+        let raw = entry(row.builtin)
+        guard raw != .max else { return nil }
+        return NativeShiftPlanResult(amountMask: UInt8(truncatingIfNeeded: raw), opcode: UInt8(truncatingIfNeeded: raw >> 8), operandExtension: UInt8(truncatingIfNeeded: raw >> 16), resultExtension: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let nativeShiftPlan: NativeShiftPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let nativeShiftPlan = NativeShiftPlanScalar(resolve: resolve) else { return nil }
+        self.nativeShiftPlan = nativeShiftPlan
     }
 }
