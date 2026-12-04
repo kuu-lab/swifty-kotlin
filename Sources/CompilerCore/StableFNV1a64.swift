@@ -8,10 +8,37 @@ package enum StableFNV1a64 {
 
         package init() {}
 
+        package mutating func update<C: Collection>(bytes: C) where C.Element == UInt8 {
+            let copied = bytes.withContiguousStorageIfAvailable { buffer -> Bool in
+                appendContiguous(buffer)
+                return true
+            } ?? false
+            if copied {
+                return
+            }
+            updateSequence(bytes)
+        }
+
         package mutating func update<S: Sequence>(bytes: S) where S.Element == UInt8 {
+            updateSequence(bytes)
+        }
+
+        private mutating func updateSequence<S: Sequence>(_ bytes: S) where S.Element == UInt8 {
             var iterator = bytes.makeIterator()
             while let byte = iterator.next() {
                 pending.append(byte)
+                if pending.count == StableFNV1a64.leanChunkSize {
+                    flushPending()
+                }
+            }
+        }
+
+        private mutating func appendContiguous(_ bytes: UnsafeBufferPointer<UInt8>) {
+            var remaining = bytes[...]
+            while !remaining.isEmpty {
+                let amount = min(StableFNV1a64.leanChunkSize - pending.count, remaining.count)
+                pending.append(contentsOf: remaining.prefix(amount))
+                remaining = remaining.dropFirst(amount)
                 if pending.count == StableFNV1a64.leanChunkSize {
                     flushPending()
                 }

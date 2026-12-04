@@ -965,17 +965,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
-  | 14282602365574457983 =>
+  | 7302348407023322615 =>
     let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
     for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
     let result := ParserProofs.Runtime.FNV1a64.run {
-      bytes := byteArray
-      state := (readWord ctx (2 + packedWords + 0).toUInt64)
+      words := byteArray
+      byteCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      state := (readWord ctx (2 + packedWords + 1).toUInt64)
     }
     writeWord ctx (0 : UInt64) result.state
     return (1 : UInt64)
