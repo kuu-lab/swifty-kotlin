@@ -1932,6 +1932,35 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMJDKPackageBoundaryInput: Equatable {
+    let uppercaseFlags: [UInt8]
+}
+struct JVMJDKPackageBoundaryResult: Equatable {
+    let packageEnd: UInt64
+}
+extension JVMJDKPackageBoundaryInput: LeanScanRequest {
+    static let key: UInt64 = 927484679768045105
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(uppercaseFlags.count)]
+        var index = 0
+        while index < uppercaseFlags.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < uppercaseFlags.count, shift < 64 {
+                word |= UInt64(uppercaseFlags[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMJDKPackageBoundaryResult {
+        JVMJDKPackageBoundaryResult(packageEnd: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
