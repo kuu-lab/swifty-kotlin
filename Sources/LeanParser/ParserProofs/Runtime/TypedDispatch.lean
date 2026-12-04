@@ -62,6 +62,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.StringRuntimeDispatch
+import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -1013,6 +1014,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.linkNameBytes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 17475751234448686791 =>
+    if size.toNat != 1 + 6 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.DeprecationSeverity.run {
+      apiVersion := (readWord ctx (1 + 0).toUInt64)
+      explicitLevel := (readWord ctx (1 + 1).toUInt64)
+      thresholdsPresent := (readWord ctx (1 + 2).toUInt64)
+      warningSince := (readWord ctx (1 + 3).toUInt64)
+      errorSince := (readWord ctx (1 + 4).toUInt64)
+      hiddenSince := (readWord ctx (1 + 5).toUInt64)
+    let outCount := result.words.size
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 7533346091423418855 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
