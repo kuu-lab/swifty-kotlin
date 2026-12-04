@@ -1,8 +1,5 @@
 extension TypeSystem {
-    // Keep standalone type-system clients working when the Lean library is unavailable.
-    // Each fallback row uses Lean's invariant/out/in/star column order, low bits first.
-    private static let projectionCompositionTable =
-        LeanParser.projectionCompositionTable() ?? 0x3242_3411_3210
+    private static let projectionCompositionTable = requireLeanResult(LeanParser.projectionCompositionTable())
 
     func composedProjection(declarationVariance: TypeVariance, useSite: TypeArg) -> Projection {
         let rowShift = switch declarationVariance {

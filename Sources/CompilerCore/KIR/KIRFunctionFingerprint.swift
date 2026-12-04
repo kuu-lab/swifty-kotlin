@@ -216,6 +216,12 @@ final class KIRCanonicalizer {
         private var exprNumbers: [KIRExprID: Int] = [:]
         private var labelNumbers: [Int32: Int] = [:]
         private var parameterIndexBySymbol: [SymbolID: Int] = [:]
+        private var recordingNormalization = false
+        private var exprEventIDs: [UInt32] = []
+        private var labelEventIDs: [UInt32] = []
+        private var normalizationPlan: FingerprintIDNormalizationPlan?
+        private var exprEventIndex = 0
+        private var labelEventIndex = 0
 
         init(canonicalizer: KIRCanonicalizer, function: KIRFunction) {
             self.canonicalizer = canonicalizer
@@ -236,35 +242,78 @@ final class KIRCanonicalizer {
             ].compactMap { $0 }.joined(separator: ",")
             let params = function.params.map { c.typeKey($0.type) }.joined(separator: ",")
             lines.append("fun \(c.symbolKey(function.symbol)) name=\(c.interner.resolve(function.name)) flags=[\(flags)] params=[\(params)] ret=\(c.typeKey(function.returnType))")
+            recordNormalizationEvents()
+            normalizationPlan = LeanParser.fingerprintIDNormalization(exprIDs: exprEventIDs, labelIDs: labelEventIDs)
+            exprNumbers = [:]
+            labelNumbers = [:]
             for instruction in function.body {
                 lines.append(describe(instruction))
             }
             return lines.joined(separator: "\n")
         }
 
-        private mutating func expr(_ id: KIRExprID) -> String {
-            if id == .invalid { return "r!" }
-            if let number = exprNumbers[id] { return "r\(number)" }
+        private mutating func recordNormalizationEvents() {
+            recordingNormalization = true
+            for instruction in function.body {
+                _ = describe(instruction)
+            }
+            recordingNormalization = false
+        }
+
+        private mutating func legacyExpr(_ id: KIRExprID) -> (text: String, isFirst: Bool) {
+            if id == .invalid { return ("r!", false) }
+            if let number = exprNumbers[id] { return ("r\(number)", false) }
             let number = exprNumbers.count
             exprNumbers[id] = number
-            return "r\(number)"
+            return ("r\(number)", true)
+        }
+
+        private mutating func normalizedExpr(_ id: KIRExprID) -> (text: String, isFirst: Bool) {
+            if recordingNormalization {
+                exprEventIDs.append(UInt32(bitPattern: id.rawValue))
+                return legacyExpr(id)
+            }
+            if let plan = normalizationPlan, plan.exprs.indices.contains(exprEventIndex) {
+                let normalized = plan.exprs[exprEventIndex]
+                exprEventIndex += 1
+                if normalized.isInvalid { return ("r!", false) }
+                return ("r\(normalized.number)", normalized.isFirst)
+            }
+            return legacyExpr(id)
+        }
+
+        private mutating func expr(_ id: KIRExprID) -> String {
+            normalizedExpr(id).text
         }
 
         private mutating func optionalExpr(_ id: KIRExprID?) -> String {
             id.map { expr($0) } ?? "_"
         }
 
-        private mutating func label(_ id: Int32) -> String {
+        private mutating func legacyLabel(_ id: Int32) -> String {
             if let number = labelNumbers[id] { return "L\(number)" }
             let number = labelNumbers.count
             labelNumbers[id] = number
             return "L\(number)"
         }
 
+        private mutating func label(_ id: Int32) -> String {
+            if recordingNormalization {
+                labelEventIDs.append(UInt32(bitPattern: id))
+                return legacyLabel(id)
+            }
+            if let plan = normalizationPlan, plan.labels.indices.contains(labelEventIndex) {
+                let normalized = plan.labels[labelEventIndex]
+                labelEventIndex += 1
+                return "L\(normalized.number)"
+            }
+            return legacyLabel(id)
+        }
+
         private mutating func annotatedExpr(_ id: KIRExprID) -> String {
-            let isNew = exprNumbers[id] == nil
-            let name = expr(id)
-            guard isNew, id != .invalid else { return name }
+            let normalized = normalizedExpr(id)
+            let name = normalized.text
+            guard normalized.isFirst, id != .invalid else { return name }
             var annotation = name
             if let type = canonicalizer.arena.exprTypes[id] { annotation += ":\(canonicalizer.typeKey(type))" }
             let index = Int(id.rawValue)

@@ -92,18 +92,15 @@ struct KIRCallSite {
     let result: KIRExprID?
     let canThrow: Bool
     let thrownResult: KIRExprID?
-    let isSuperCall: Bool
-    let qualifiedSuperType: SymbolID?
 }
 
 func kirCalls(in body: [KIRInstruction]) -> [KIRCallSite] {
     body.enumerated().compactMap { index, instruction in
-        guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType) = instruction
+        guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _) = instruction
         else { return nil }
         return KIRCallSite(
             index: index, symbol: symbol, callee: callee, arguments: arguments,
-            result: result, canThrow: canThrow, thrownResult: thrownResult,
-            isSuperCall: isSuperCall, qualifiedSuperType: qualifiedSuperType
+            result: result, canThrow: canThrow, thrownResult: thrownResult
         )
     }
 }

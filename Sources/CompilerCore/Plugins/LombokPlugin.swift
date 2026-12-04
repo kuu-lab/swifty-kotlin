@@ -671,7 +671,6 @@ struct LombokPlugin: CompilerPlugin {
         }
 
         let builderInfo = LombokBuilderClassInfo(
-            targetClassSymbol: classID,
             builderClassSymbol: builderClassID,
             constructorSymbol: builderCtorID,
             setterMethods: setterMethods,

@@ -532,6 +532,78 @@ struct InlineExpansionIndexTests {
     }
 
     @Test
+    func testLeanMandatoryExpansionDecisionTruthTableAndLegacyParity() {
+        // Direct FFI checks cover the proof obligations: known non-bodyless is
+        // never mandatory, known bodyless binds by absent/matching/external
+        // identity first, and the fallback requires one unique bodyless candidate.
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: true, knownSymbolIsBodyless: false,
+            declaredNameExists: true, declaredNameMatches: true, externalNameMatches: false,
+            candidateCount: 1, uniqueCandidateIsBodyless: true
+        ) == false)
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: true, knownSymbolIsBodyless: true,
+            declaredNameExists: false, declaredNameMatches: false, externalNameMatches: false,
+            candidateCount: 0, uniqueCandidateIsBodyless: false
+        ) == true)
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: true, knownSymbolIsBodyless: true,
+            declaredNameExists: true, declaredNameMatches: false, externalNameMatches: true,
+            candidateCount: 0, uniqueCandidateIsBodyless: false
+        ) == true)
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: true, knownSymbolIsBodyless: true,
+            declaredNameExists: true, declaredNameMatches: false, externalNameMatches: false,
+            candidateCount: 1, uniqueCandidateIsBodyless: true
+        ) == true)
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: true, knownSymbolIsBodyless: true,
+            declaredNameExists: true, declaredNameMatches: false, externalNameMatches: false,
+            candidateCount: 2, uniqueCandidateIsBodyless: true
+        ) == false)
+        #expect(LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: false, knownSymbolIsBodyless: false,
+            declaredNameExists: false, declaredNameMatches: false, externalNameMatches: false,
+            candidateCount: 1, uniqueCandidateIsBodyless: true
+        ) == true)
+
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let bodyless = makeFunction("unique", symbol: 10, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let regular = makeFunction("regular", symbol: 11, interner: interner, types: types, isInline: true, isInlineOnly: false)
+        let overloadA = makeFunction("overloaded", symbol: 12, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let overloadB = makeFunction("overloaded", symbol: 13, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let index = InlineExpansionIndex(
+            module: makeModule([bodyless, regular, overloadA, overloadB]),
+            importedInlineFunctions: ImportedInlineFunctionStore()
+        )
+        let byName = index.inlineFunctionsByName
+        let scenarios: [(symbol: SymbolID?, callee: String, external: String?)] = [
+            (bodyless.symbol, "unique", nil),
+            (bodyless.symbol, "rewritten", nil),
+            (bodyless.symbol, "externalUnique", "externalUnique"),
+            (regular.symbol, "regular", nil),
+            (nil, "unique", nil),
+            (nil, "regular", nil),
+            (nil, "overloaded", nil),
+            (nil, "missing", nil),
+        ]
+        for scenario in scenarios {
+            let actual = index.isMandatoryExpansionCall(
+                callSymbol: scenario.symbol, callee: interner.intern(scenario.callee),
+                inlineFunctionsByName: byName, interner: interner,
+                externalLinkName: { _ in scenario.external }
+            )
+            let legacy = index.legacyIsMandatoryExpansionCall(
+                callSymbol: scenario.symbol, callee: interner.intern(scenario.callee),
+                inlineFunctionsByName: byName, interner: interner,
+                externalLinkName: { _ in scenario.external }
+            )
+            #expect(actual == legacy, Comment(rawValue: scenario.callee))
+        }
+    }
+
+    @Test
     func testRecursiveBodylessCalleesFindsSelfLoopMutualAndCycleEntry() {
         let interner = StringInterner()
         let types = TypeSystem()
@@ -569,6 +641,41 @@ struct InlineExpansionIndexTests {
 
         let recursive = index.recursiveBodylessCallees()
         #expect(recursive == [selfCall, even, odd, entry])
+        #expect(recursive == index.legacyRecursiveBodylessCallees())
+    }
+
+    @Test
+    func testLeanInlineRecursiveCalleesSeparatesIndependentComponents() {
+        // 0 and 1 form a mutual cycle, 2 reaches it, and 3 -> 4 is an
+        // independent acyclic component.
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [0], [1], [4], []]) == [0, 1, 2])
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [2], []]) == [])
+        #expect(LeanParser.inlineRecursiveCallees(in: []) == [])
+        #expect(LeanParser.inlineRecursiveCallees(in: [[1, 4]]) == nil)
+    }
+
+    @Test
+    func testRecursiveBodylessCalleesIncludesEmittedInlineOnlyInWideMode() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let emitted = SymbolID(rawValue: 20)
+        let emittedDecl = makeFunction(
+            "emittedRecursive", symbol: emitted.rawValue, interner: interner, types: types,
+            body: [call(to: emitted, callee: "emittedRecursive", interner: interner)],
+            isInline: true, isInlineOnly: false
+        )
+        let index = InlineExpansionIndex(
+            module: makeModule([emittedDecl]),
+            importedInlineFunctions: ImportedInlineFunctionStore()
+        )
+
+        // The default diagnostic graph contains only bodyless functions, so an
+        // emitted inline body is absent even when it is recursive. The wide
+        // graph used when retaining recursive emitted bodies includes it.
+        #expect(index.recursiveBodylessCallees().isEmpty)
+        #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true) == [emitted])
+        #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true)
+            == index.legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: true))
     }
 
     @Test

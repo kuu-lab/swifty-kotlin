@@ -1731,10 +1731,9 @@ extension DataFlowSemaPhase {
         BundledSyntheticStubRegistration.bundledIndex = bundledIndex
         BundledSyntheticStubRegistration.types = types
         let kotlinPkg = ensureKotlinPackage(symbols: symbols, interner: interner)
-        let kotlinPropertiesPkg = ensureKotlinPropertiesPackage(symbols: symbols, interner: interner)
+        _ = ensureKotlinPropertiesPackage(symbols: symbols, interner: interner)
         let registryContext = SyntheticDelegateStubRegistryContext(
             kotlinPkg: kotlinPkg,
-            kotlinPropertiesPkg: kotlinPropertiesPkg,
             bundledIndex: bundledIndex,
             skipStats: skipStats,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,

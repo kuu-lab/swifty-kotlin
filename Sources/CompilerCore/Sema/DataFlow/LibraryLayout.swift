@@ -4,6 +4,14 @@ let maximumImportedNominalLayoutValue = 1_000_000
 
 func canonicalizeMangledTypeParameterIDs(_ signature: String) -> String {
     let bytes = Array(signature.utf8)
+    if let canonicalBytes = LeanParser.canonicalizeMangledTypeParameterIDs(bytes) {
+        return String(decoding: canonicalBytes, as: UTF8.self)
+    }
+    return legacyCanonicalizeMangledTypeParameterIDs(bytes)
+}
+
+/// Compatibility fallback when the bundled Lean runtime is unavailable.
+private func legacyCanonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> String {
     var canonicalIndices: [String: Int] = [:]
     var output: [UInt8] = []
     output.reserveCapacity(bytes.count)

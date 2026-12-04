@@ -233,7 +233,6 @@ extension DataFlowSemaPhase {
         let inlineKIRDir: String?
         let isStdlibArtifact: Bool
         let isKlib: Bool
-        let qualifiedNameString: String?
         private let materializeBody: (() -> ImportedLibrarySymbolRecord?)?
         private(set) var isMaterialized: Bool
 
@@ -244,8 +243,7 @@ extension DataFlowSemaPhase {
             inlineKIRDir: String?,
             isStdlibArtifact: Bool,
             isKlib: Bool = false,
-            materializeBody: (() -> ImportedLibrarySymbolRecord?)? = nil,
-            qualifiedNameString: String? = nil
+            materializeBody: (() -> ImportedLibrarySymbolRecord?)? = nil
         ) {
             self.record = record
             self.symbol = symbol
@@ -254,7 +252,6 @@ extension DataFlowSemaPhase {
             self.isStdlibArtifact = isStdlibArtifact
             self.isKlib = isKlib
             self.materializeBody = materializeBody
-            self.qualifiedNameString = qualifiedNameString
             self.isMaterialized = materializeBody == nil
         }
 

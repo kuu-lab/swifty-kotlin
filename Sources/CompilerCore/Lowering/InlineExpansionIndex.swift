@@ -268,6 +268,57 @@ final class InlineExpansionIndex {
         interner: StringInterner,
         externalLinkName: (SymbolID) -> String?
     ) -> Bool {
+        var hasKnownSymbol = false
+        var knownSymbolIsBodyless = false
+        var declaredNameExists = false
+        var declaredNameMatches = false
+        var externalNameMatches = false
+        if let callSymbol {
+            hasKnownSymbol = true
+            knownSymbolIsBodyless = bodylessInlineSymbols.contains(callSymbol)
+            if knownSymbolIsBodyless {
+                let declaredName = allFunctionsBySymbol[callSymbol]?.name
+                    ?? inlineFunctionsBySymbol[callSymbol]?.name
+                    ?? importedStore.descriptors[callSymbol]?.name
+                declaredNameExists = declaredName != nil
+                declaredNameMatches = callee == declaredName
+                if declaredName != nil, !declaredNameMatches,
+                   let linkName = externalLinkName(callSymbol) {
+                    externalNameMatches = interner.intern(linkName) == callee
+                }
+            }
+        }
+        let candidates = inlineFunctionsByName[callee] ?? []
+        if let decision = LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: hasKnownSymbol,
+            knownSymbolIsBodyless: knownSymbolIsBodyless,
+            declaredNameExists: declaredNameExists,
+            declaredNameMatches: declaredNameMatches,
+            externalNameMatches: externalNameMatches,
+            candidateCount: candidates.count,
+            uniqueCandidateIsBodyless: candidates.count == 1
+                && bodylessInlineSymbols.contains(candidates[0])
+        ) {
+            return decision
+        }
+        return legacyIsMandatoryExpansionCall(
+            callSymbol: callSymbol,
+            callee: callee,
+            inlineFunctionsByName: inlineFunctionsByName,
+            interner: interner,
+            externalLinkName: externalLinkName
+        )
+    }
+
+    /// Legacy binding rule retained as a fallback and regression oracle for
+    /// the Lean mandatory-residue decision.
+    func legacyIsMandatoryExpansionCall(
+        callSymbol: SymbolID?,
+        callee: InternedString,
+        inlineFunctionsByName: [InternedString: [SymbolID]],
+        interner: StringInterner,
+        externalLinkName: (SymbolID) -> String?
+    ) -> Bool {
         if let callSymbol {
             guard bodylessInlineSymbols.contains(callSymbol) else {
                 return false
@@ -290,6 +341,24 @@ final class InlineExpansionIndex {
     }
 
     func recursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
+        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
+        if let positions = leanRecursivePositions(symbols: graph.symbols, edges: graph.edges),
+           positions.count == Set(positions).count {
+            return Set(positions.map { graph.symbols[$0] })
+        }
+        return Self.legacyRecursiveCallees(edges: graph.edges)
+    }
+
+    /// Legacy cycle search retained as a fallback and as a regression oracle
+    /// for the Lean graph calculation.
+    func legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
+        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
+        return Self.legacyRecursiveCallees(edges: graph.edges)
+    }
+
+    private func recursiveCallGraph(
+        includingEmittedInlineFunctions: Bool
+    ) -> (symbols: [SymbolID], edges: [SymbolID: Set<SymbolID>]) {
         let graphSymbols = includingEmittedInlineFunctions
             ? bodylessInlineSymbols.union(inlineFunctionsBySymbol.keys)
             : bodylessInlineSymbols
@@ -311,6 +380,34 @@ final class InlineExpansionIndex {
                 edges[symbol] = targets
             }
         }
+        return (graphSymbols.sorted { $0.rawValue < $1.rawValue }, edges)
+    }
+
+    private func leanRecursivePositions(
+        symbols: [SymbolID],
+        edges: [SymbolID: Set<SymbolID>]
+    ) -> [Int]? {
+        var positionsBySymbol: [SymbolID: Int] = [:]
+        positionsBySymbol.reserveCapacity(symbols.count)
+        for (position, symbol) in symbols.enumerated() {
+            positionsBySymbol[symbol] = position
+        }
+        var adjacency: [[Int]] = []
+        adjacency.reserveCapacity(symbols.count)
+        for symbol in symbols {
+            let targets = edges[symbol] ?? []
+            var row: [Int] = []
+            row.reserveCapacity(targets.count)
+            for target in targets {
+                guard let position = positionsBySymbol[target] else { return nil }
+                row.append(position)
+            }
+            adjacency.append(row.sorted())
+        }
+        return LeanParser.inlineRecursiveCallees(in: adjacency)
+    }
+
+    private static func legacyRecursiveCallees(edges: [SymbolID: Set<SymbolID>]) -> Set<SymbolID> {
         var cyclic: Set<SymbolID> = []
         for (symbol, targets) in edges {
             var visited: Set<SymbolID> = []

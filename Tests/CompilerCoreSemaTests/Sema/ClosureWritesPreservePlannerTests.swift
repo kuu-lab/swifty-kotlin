@@ -58,3 +58,14 @@ struct ClosureWritesPreservePlannerTests {
     }
 
 }
+
+private extension LeanClosureWritesPreservePlanner {
+    static func fallback(writes: [WriteEvidenceInput]) -> Bool {
+        writes.allSatisfy(writePreserves)
+    }
+
+    static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
+        guard write.deferred else { return true }
+        return write.hasValue && write.capturesEmpty && write.typeOk && write.subtypeOk
+    }
+}

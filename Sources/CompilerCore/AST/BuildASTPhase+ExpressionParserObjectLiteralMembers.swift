@@ -1056,51 +1056,29 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func matchingParenIndex(in tokens: [Token], openIndex: Int) -> Int? {
-        guard openIndex < tokens.count,
-              tokens[openIndex].kind == .symbol(.lParen)
-        else {
+        guard let result = LeanParser.scanBalancedDelimiter(
+            in: tokens,
+            from: openIndex,
+            open: .symbol(.lParen),
+            close: .symbol(.rParen),
+            diagnostics: diagnostics
+        ), case let .matched(closeIndex) = result else {
             return nil
         }
-
-        var depth = 1
-        for index in (openIndex + 1) ..< tokens.count {
-            switch tokens[index].kind {
-            case .symbol(.lParen):
-                depth += 1
-            case .symbol(.rParen):
-                depth -= 1
-                if depth == 0 {
-                    return index
-                }
-            default:
-                break
-            }
-        }
-        return nil
+        return closeIndex
     }
 
     private func matchingBraceIndex(in tokens: [Token], openIndex: Int) -> Int? {
-        guard openIndex < tokens.count,
-              tokens[openIndex].kind == .symbol(.lBrace)
-        else {
+        guard let result = LeanParser.scanBalancedDelimiter(
+            in: tokens,
+            from: openIndex,
+            open: .symbol(.lBrace),
+            close: .symbol(.rBrace),
+            diagnostics: diagnostics
+        ), case let .matched(closeIndex) = result else {
             return nil
         }
-
-        var depth = 1
-        for index in (openIndex + 1) ..< tokens.count {
-            switch tokens[index].kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-                if depth == 0 {
-                    return index
-                }
-            default:
-                break
-            }
-        }
-        return nil
+        return closeIndex
     }
 
     private func objectLiteralSetterParameterName(from tokens: [Token]) -> InternedString? {

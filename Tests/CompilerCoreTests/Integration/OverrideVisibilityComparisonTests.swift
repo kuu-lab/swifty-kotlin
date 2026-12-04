@@ -48,3 +48,12 @@ struct OverrideVisibilityComparisonTests {
         #expect(sema.symbols.propertySetterVisibility(for: property) == .internal)
     }
 }
+
+private extension OverrideVisibilityComparison {
+    static func fallbackCompare(_ child: Visibility, _ base: Visibility) -> Self {
+        if child == base { return .equal }
+        if child == .private || base == .public { return .narrower }
+        if base == .private || child == .public { return .wider }
+        return .incomparable
+    }
+}
