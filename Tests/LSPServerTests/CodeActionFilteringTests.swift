@@ -1,13 +1,14 @@
 #if canImport(Testing)
 import CompilerCore
+import Foundation
 @testable import LSPServer
 import Testing
 
 @Suite("LSP.CodeActionFiltering")
 struct CodeActionFilteringTests {
     @Test
-    func cursorAtSharedEndpointKeepsDiagnosticAndActionOrder() throws {
-        let fixture = try Fixture()
+    func cursorAtSharedEndpointKeepsDiagnosticAndActionOrder() {
+        let fixture = Fixture()
         let boundary = LSPPosition(line: 0, character: 7)
         let request = LSPRange(start: boundary, end: boundary)
         let all = ["Extract", "Organize", "Extract again", "Other refactor", "Combining dot", "Quick fix"]
@@ -22,7 +23,7 @@ struct CodeActionFilteringTests {
 
     @Test
     func diagnosticContextMatchesCodeAndFullRangeOnce() throws {
-        let fixture = try Fixture()
+        let fixture = Fixture()
         let current = try #require(DiagnosticsFeature.lspDiagnostics(for: fixture.analysis).first {
             $0.code == "Test-é"
         })
@@ -51,8 +52,8 @@ struct CodeActionFilteringTests {
     }
 
     @Test
-    func kindMatchingUsesCanonicalEqualityAndGraphemeBoundaries() throws {
-        let fixture = try Fixture()
+    func kindMatchingUsesCanonicalEqualityAndGraphemeBoundaries() {
+        let fixture = Fixture()
         let request = LSPRange(
             start: LSPPosition(line: 0, character: 0),
             end: LSPPosition(line: 1, character: 6)
@@ -66,10 +67,23 @@ struct CodeActionFilteringTests {
     private struct Fixture {
         let analysis: Analyzer.Analysis
 
-        init() throws {
+        init() {
             let uri = "file:///tmp/LSPCodeActionSelection.kt"
-            let document = Analyzer().analyze(uri: uri, text: "// abcdef\n// ghijkl\n")
-            let fileID = try #require(document.fileID)
+            let path = Analyzer.path(forURI: uri)
+            let sourceManager = SourceManager()
+            let fileID = sourceManager.addFile(path: path, contents: Data("// abcdef\n// ghijkl\n".utf8))
+            let context = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "CodeActionFiltering",
+                    inputs: [path],
+                    outputPath: "/dev/null",
+                    emit: .object,
+                    target: .hostDefault()
+                ),
+                sourceManager: sourceManager,
+                diagnostics: DiagnosticEngine(),
+                interner: StringInterner()
+            )
 
             func diagnostic(
                 _ code: String, at offsets: ClosedRange<Int>, actions: [(String, String)]
@@ -112,8 +126,8 @@ struct CodeActionFilteringTests {
             ]
             analysis = Analyzer.Analysis(
                 uri: uri,
-                path: document.path,
-                result: FrontendResult(context: document.context, diagnostics: diagnostics),
+                path: path,
+                result: FrontendResult(context: context, diagnostics: diagnostics),
                 fileID: fileID
             )
         }
