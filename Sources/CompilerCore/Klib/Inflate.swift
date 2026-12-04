@@ -368,18 +368,21 @@ package enum Inflater {
             }
             let distanceExtraBits = try reader.bits(distanceExtra[distanceSymbol])
             let distance = distanceBase[distanceSymbol] + distanceExtraBits
-            guard distance <= output.count else {
+            switch LeanParser.klibOverlapCopy(
+                length: length,
+                distance: distance,
+                outputLimit: outputLimit,
+                output: output
+            ) {
+            case .success(let appended):
+                output.reserveCapacity(output.count + appended.count)
+                output.append(contentsOf: appended)
+            case .distanceExceedsOutput:
                 throw KlibFormatError.corruptDeflateStream("distance \(distance) exceeds output")
-            }
-            guard length <= outputLimit - output.count else {
+            case .outputLimitExceeded:
                 throw KlibFormatError.sizeMismatch(
                     "deflate output exceeds declared size \(outputLimit)"
                 )
-            }
-            output.reserveCapacity(output.count + length)
-            let sourceStart = output.count - distance
-            for i in 0 ..< length {
-                output.append(output[sourceStart + i])
             }
         }
     }
