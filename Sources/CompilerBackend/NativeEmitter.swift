@@ -61,6 +61,7 @@ struct NativeEmitter {
     let bindings: LLVMCAPIBindings
     let reusableContext: LLVMCAPIBindings.LLVMContextRef?
     let module: KIRModule
+    let declaredGlobalsBySymbol: [SymbolID: KIRGlobal]
     let threadLocalGCGlobalSymbols: Set<SymbolID>
     let interner: StringInterner
     let moduleName: String
@@ -102,10 +103,18 @@ struct NativeEmitter {
         self.bindings = bindings
         self.reusableContext = reusableContext
         self.module = module
-        self.threadLocalGCGlobalSymbols = Set(module.arena.declarations.compactMap { declaration in
-            guard case let .global(global) = declaration, global.isThreadLocal else { return nil }
-            return global.symbol
-        })
+        var declaredGlobalsBySymbol: [SymbolID: KIRGlobal] = [:]
+        var threadLocalGCGlobalSymbols: Set<SymbolID> = []
+        for case let .global(global) in module.arena.declarations {
+            if declaredGlobalsBySymbol[global.symbol] == nil {
+                declaredGlobalsBySymbol[global.symbol] = global
+            }
+            if global.isThreadLocal {
+                threadLocalGCGlobalSymbols.insert(global.symbol)
+            }
+        }
+        self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
+        self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
         self.typeSystem = typeSystem
