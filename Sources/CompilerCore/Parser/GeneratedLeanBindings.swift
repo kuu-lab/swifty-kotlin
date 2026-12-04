@@ -2046,6 +2046,15 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KIRDefaultFieldInitializerInput: Equatable {
+    let field: UInt8
+    let nullability: UInt8
+    let literal: UInt8
+    let bits: UInt64
+}
+struct KIRDefaultFieldInitializerResult: Equatable {
+    let shouldOmit: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2449,6 +2458,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct KIRDefaultFieldInitializerScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2cd2d87fffe4c5cf") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: KIRDefaultFieldInitializerInput) -> KIRDefaultFieldInitializerResult? {
+        let raw = entry(row.field, row.nullability, row.literal, row.bits)
+        guard raw != .max else { return nil }
+        return KIRDefaultFieldInitializerResult(shouldOmit: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2482,6 +2504,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let kIRDefaultFieldInitializer: KIRDefaultFieldInitializerScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2545,5 +2568,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let kIRDefaultFieldInitializer = KIRDefaultFieldInitializerScalar(resolve: resolve) else { return nil }
+        self.kIRDefaultFieldInitializer = kIRDefaultFieldInitializer
     }
 }
