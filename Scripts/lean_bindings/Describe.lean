@@ -156,6 +156,7 @@ import ParserProofs.Runtime.InlineExprAliasResolution
 import ParserProofs.Runtime.WasmTableSlots
 import ParserProofs.Runtime.WasmLocalSlots
 import ParserProofs.Runtime.NativeNameMangling
+import ParserProofs.Runtime.LinkerForceLoadPlan
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -353,6 +354,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.WasmTableSlots.run
 #describe word ParserProofs.Runtime.WasmLocalSlots.run
 #describe word ParserProofs.Runtime.NativeNameMangling.run
+#describe word ParserProofs.Runtime.LinkerForceLoadPlan.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run

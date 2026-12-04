@@ -3193,6 +3193,26 @@ extension NativeNameManglingInput: LeanScanRequest {
         NativeNameManglingResult(valid: words[start + 0], bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct LinkerForceLoadPlanInput: Equatable {
+    let words: [UInt64]
+}
+struct LinkerForceLoadPlanResult: Equatable {
+    let valid: UInt64
+    let output: [UInt64]
+}
+extension LinkerForceLoadPlanInput: LeanScanRequest {
+    static let key: UInt64 = 102972488926041639
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LinkerForceLoadPlanResult {
+        LinkerForceLoadPlanResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
