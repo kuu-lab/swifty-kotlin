@@ -75,4 +75,13 @@ example : amScan (params [false] [false] [false]) 1 1
 example : amScan (params [false, false] [false, false] [false, false]) 2 2
     [{ positional with bindsToLast := true }, positional] = .failure := by native_decide
 
+example : amCallableValueOrder 3 3 #[2, 0, 1] = some #[1, 2, 0] := by native_decide
+example : amCallableValueOrder 3 3 #[0, 1, 2] = some #[0, 1, 2] := by native_decide
+example : amCallableValueOrder 3 2 #[2, 0, 1] = none := by native_decide
+example : amCallableValueOrder 3 4 #[2, 0, 1] = none := by native_decide
+example : amCallableValueOrder 3 3 #[0, 1] = none := by native_decide
+example : amCallableValueOrder 3 3 #[0, 0, 2] = none := by native_decide
+example : amCallableValueOrder 3 3 #[0, 1, 3] = none := by native_decide
+example : amCallableValueOrder 0 0 #[] = none := by native_decide
+
 end ParserProofs.Tests.ArgumentMapping
