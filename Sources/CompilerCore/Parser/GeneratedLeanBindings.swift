@@ -1988,6 +1988,29 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InlineLambdaReturnSelectionInput: Equatable {
+    let symbols: [UInt64]
+    let hasInvokedSymbol: Bool
+    let invokedSymbol: UInt64
+}
+struct InlineLambdaReturnSelectionResult: Equatable {
+    let indexPlusOne: UInt64
+}
+extension InlineLambdaReturnSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 3856376869650174503
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(symbols.count)]
+        words.append(contentsOf: self.symbols)
+        words.append(self.hasInvokedSymbol ? 1 : 0)
+        words.append(UInt64(self.invokedSymbol))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineLambdaReturnSelectionResult {
+        InlineLambdaReturnSelectionResult(indexPlusOne: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
