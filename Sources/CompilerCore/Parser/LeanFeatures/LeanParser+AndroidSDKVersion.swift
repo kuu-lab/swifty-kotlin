@@ -25,10 +25,6 @@ extension LeanParser {
         return output[0] == 1
     }
 
-    static func androidSDKPlatformVersionMatches(_ lhs: String, _ rhs: String) -> Bool? {
-        androidSDKVersionDecision(operation: 0, lhs, rhs)
-    }
-
     static func androidSDKVersionAscending(_ lhs: String, _ rhs: String) -> Bool? {
         androidSDKVersionDecision(operation: 1, lhs, rhs)
     }
