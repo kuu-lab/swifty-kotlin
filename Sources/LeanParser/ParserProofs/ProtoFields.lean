@@ -51,6 +51,17 @@ private def littleEndian (input : Input) (start width : Nat) : Nat :=
   (List.range width).foldl
     (fun accumulated index => accumulated + input.read (start + index) * 256 ^ index) 0
 
+def readLengthDelimited (input : Input) (position : Nat) : Except ScanError ParsedValue :=
+  match readVarint input position with
+  | .error error => .error error
+  | .ok (rawLength, afterLength) =>
+    if 9223372036854775807 < rawLength then
+      .error .lengthTooLarge
+    else if afterLength + rawLength ≤ input.count then
+      .ok ⟨0, afterLength, rawLength, afterLength + rawLength⟩
+    else
+      .error .truncatedLength
+
 /-- Parses the payload after a tag. `value` is numeric for scalar fields;
     length-delimited fields expose `payloadStart` and `payloadLength` instead. -/
 def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError ParsedValue :=
@@ -64,15 +75,7 @@ def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError Pa
     else
       .error .truncatedFixed64
   else if wire = 2 then
-    match readVarint input afterTag with
-    | .error error => .error error
-    | .ok (rawLength, afterLength) =>
-      if 9223372036854775807 < rawLength then
-        .error .lengthTooLarge
-      else if afterLength + rawLength ≤ input.count then
-        .ok ⟨0, afterLength, rawLength, afterLength + rawLength⟩
-      else
-        .error .truncatedLength
+    readLengthDelimited input afterTag
   else if wire = 5 then
     if afterTag + 4 ≤ input.count then
       .ok ⟨littleEndian input afterTag 4, afterTag, 4, afterTag + 4⟩
@@ -149,6 +152,45 @@ private theorem readVarint_success_bounds (input : Input) (position value next :
   | truncated consumed => simp [decoded] at success
   | overflow consumed => simp [decoded] at success
 
+theorem readLengthDelimited_spec (input : Input) (position : Nat) :
+    readLengthDelimited input position =
+      match ProtoVarint.decodeFrom (protoInput input) position 9 with
+      | .truncated _ => .error .truncatedVarint
+      | .overflow _ => .error .overflowVarint
+      | .success length payloadStart =>
+        if length < 2^63 then
+          if length ≤ input.count - payloadStart ∧ payloadStart ≤ input.count then
+            .ok ⟨0, payloadStart, length, payloadStart + length⟩
+          else .error .truncatedLength
+        else .error .lengthTooLarge := by
+  unfold readLengthDelimited readVarint
+  cases decoded : ProtoVarint.decodeFrom (protoInput input) position 9 with
+  | success length payloadStart =>
+    have intBound : ¬ (9223372036854775807 < length) ↔ length < 2^63 := by omega
+    have rangeBound : payloadStart + length ≤ input.count ↔
+        length ≤ input.count - payloadStart ∧ payloadStart ≤ input.count := by omega
+    by_cases fits : length < 2^63
+    · simp [fits, intBound.mpr fits, rangeBound]
+    · have tooLarge : 9223372036854775807 < length := by omega
+      simp [fits, tooLarge]
+  | truncated next => rfl
+  | overflow next => rfl
+
+theorem readLengthDelimited_read_window (input other : Input) (position : Nat)
+    (count : input.count = other.count)
+    (sameBytes : ∀ index, position ≤ index → index < position + 10 → index < input.count →
+      input.read index = other.read index) :
+    readLengthDelimited input position = readLengthDelimited other position := by
+  have decoded := ProtoVarint.decodeFrom_read_window (protoInput input) (protoInput other)
+    count position 9 (by
+      intro index lower upper valid
+      exact sameBytes index lower (by omega) valid)
+  rw [readLengthDelimited_spec, readLengthDelimited_spec, decoded, count]
+
+theorem parseValue_lengthDelimited (input : Input) (position field : Nat) :
+    parseValue input position field 2 = readLengthDelimited input position := by
+  simp [parseValue]
+
 theorem unsupported_wire_rejected (input : Input) (afterTag field wire : Nat)
     (notVarint : wire ≠ 0) (notFixed64 : wire ≠ 1)
     (notLengthDelimited : wire ≠ 2) (notFixed32 : wire ≠ 5) :
@@ -192,6 +234,7 @@ private theorem parseValue_success_properties (input : Input) (afterTag field wi
       · contradiction
     · split at success
       · next wireIsLengthDelimited =>
+        unfold readLengthDelimited at success
         cases decoded : readVarint input afterTag with
         | error error => simp [decoded] at success
         | ok result =>

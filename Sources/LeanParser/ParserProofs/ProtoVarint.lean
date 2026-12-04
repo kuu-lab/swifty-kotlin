@@ -37,6 +37,26 @@ def decodeFrom (input : Input) (offset : Nat) : Nat → Result
 
 def decode (input : Input) : Result := decodeFrom input 0 9
 
+theorem decodeFrom_read_window (input other : Input) (count : input.count = other.count)
+    (offset slots : Nat)
+    (sameBytes : ∀ index, offset ≤ index → index ≤ offset + slots → index < input.count →
+      input.read index = other.read index) :
+    decodeFrom input offset slots = decodeFrom other offset slots := by
+  induction slots generalizing offset with
+  | zero =>
+    by_cases inBounds : offset < input.count
+    · have same := sameBytes offset (by omega) (by omega) inBounds
+      simp [decodeFrom, inBounds, ← count, same]
+    · simp [decodeFrom, inBounds, ← count]
+  | succ slots ih =>
+    by_cases inBounds : offset < input.count
+    · have same := sameBytes offset (by omega) (by omega) inBounds
+      have tail := ih (offset + 1) (by
+        intro index lower upper valid
+        exact sameBytes index (by omega) (by omega) valid)
+      simp [decodeFrom, inBounds, ← count, same, tail]
+    · simp [decodeFrom, inBounds, ← count]
+
 inductive Reads (input : Input) : Nat → List Nat → Prop where
   | empty : Reads input offset []
   | step (inBounds : offset < input.count) (rest : Reads input (offset + 1) bytes) :
