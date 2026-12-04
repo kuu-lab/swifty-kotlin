@@ -2046,6 +2046,47 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMInlineBodyHeaderInput: Equatable {
+    let isInline: UInt8
+    let hasAnnotations: UInt8
+    let hasContextReceivers: UInt8
+    let hasDefaultArgument: UInt8
+    let hasDirectAssignment: UInt8
+}
+struct JVMInlineBodyHeaderResult: Equatable {
+    let eligible: UInt8
+}
+struct JVMInlineBodyDeferralInput: Equatable {
+    let tokenKinds: [UInt8]
+    let statementGroupCount: UInt64
+}
+struct JVMInlineBodyDeferralResult: Equatable {
+    let eligible: Bool
+}
+extension JVMInlineBodyDeferralInput: LeanScanRequest {
+    static let key: UInt64 = 15427415959383276856
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokenKinds.count)]
+        var index = 0
+        while index < tokenKinds.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < tokenKinds.count, shift < 64 {
+                word |= UInt64(tokenKinds[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.statementGroupCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMInlineBodyDeferralResult {
+        JVMInlineBodyDeferralResult(eligible: words[start + 0] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2449,6 +2490,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMInlineBodyHeaderScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_db578741f6ad0c36") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMInlineBodyHeaderInput) -> JVMInlineBodyHeaderResult? {
+        let raw = entry(row.isInline, row.hasAnnotations, row.hasContextReceivers, row.hasDefaultArgument, row.hasDirectAssignment)
+        guard raw != .max else { return nil }
+        return JVMInlineBodyHeaderResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2482,6 +2536,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jVMInlineBodyHeader: JVMInlineBodyHeaderScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2545,5 +2600,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jVMInlineBodyHeader = JVMInlineBodyHeaderScalar(resolve: resolve) else { return nil }
+        self.jVMInlineBodyHeader = jVMInlineBodyHeader
     }
 }
