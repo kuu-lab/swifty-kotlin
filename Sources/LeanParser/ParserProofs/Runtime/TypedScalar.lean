@@ -341,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.JVMInverseBranch
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
+  result.inverse.toUInt16
+@[export kswiftk_scalar_eb31efc109921687_compute]
+def scalar (opcode : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMInverseBranch.run { opcode := opcode })} from by
+    unfold ParserProofs.Runtime.JVMInverseBranch.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMInverseBranch
 namespace ParserProofs.Runtime.InferredPropertyPublication
 @[inline] private def packScalar (result : ParserProofs.Runtime.InferredPropertyPublication.Result) : UInt16 :=
   result.tag.toUInt16
@@ -351,11 +361,3 @@ def scalar (hasDeclaredType : UInt8) (hasBackingField : UInt8) (hasReceiver : UI
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.InferredPropertyPublication
-namespace ParserProofs.Runtime.JVMInverseBranch
-@[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
-  result.inverse.toUInt16
-@[export kswiftk_scalar_eb31efc109921687_compute]
-def scalar (opcode : UInt8) : UInt16 :=
-  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMInverseBranch.run { opcode := opcode })} from by
-    unfold ParserProofs.Runtime.JVMInverseBranch.run
-end ParserProofs.Runtime.JVMInverseBranch
