@@ -2017,6 +2017,35 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ContextualFunctionConversionInput: Equatable {
+    let sourceContexts: UInt64
+    let sourceHasReceiver: Bool
+    let sourceParams: UInt64
+    let targetContexts: UInt64
+    let targetHasReceiver: Bool
+    let targetParams: UInt64
+}
+struct ContextualFunctionConversionResult: Equatable {
+    let accepted: Bool
+    let contextEnd: UInt64
+    let paramsStart: UInt64
+}
+extension ContextualFunctionConversionInput: LeanWordRequest {
+    static let key: UInt64 = 12059068822264134399
+    static let inputWidth = 6
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.sourceContexts)
+        words[start + 1] = self.sourceHasReceiver ? 1 : 0
+        words[start + 2] = UInt64(self.sourceParams)
+        words[start + 3] = UInt64(self.targetContexts)
+        words[start + 4] = self.targetHasReceiver ? 1 : 0
+        words[start + 5] = UInt64(self.targetParams)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ContextualFunctionConversionResult {
+        ContextualFunctionConversionResult(accepted: words[start + 0] == 1, contextEnd: words[start + 1], paramsStart: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
