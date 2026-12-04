@@ -77,6 +77,7 @@ import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.JVMClassSignatureScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
@@ -212,6 +213,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
 #describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
+#describe word ParserProofs.Runtime.JVMClassSignatureScan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
 #describe word ParserProofs.Runtime.NamedTypeScan.run

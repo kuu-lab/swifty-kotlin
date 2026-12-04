@@ -425,86 +425,44 @@ struct JVMClassReader {
 
     static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
         guard let signature else { return ([], [:], [:]) }
-        let scalars = Array(signature)
-        var index = scalars.first == "<" ? 1 : 0
+        let bytes = Array(signature.utf8)
+        // Each four-word span accounts for at least two signature bytes.
+        let scan = requireLeanResult(LeanParser.runScan(
+            JVMClassSignatureScanInput(bytes: bytes),
+            capacityBoost: 2 * bytes.count
+        ))
+        let spans = scan.spans
+        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw Invalid() }
+
         var names: [String] = []
         var bounds: [String: [String]] = [:]
-
-        func parseReferenceType(depth: Int = 0) throws {
-            guard depth < 64, index < scalars.count else { throw Invalid() }
-            switch scalars[index] {
-            case "[":
-                index += 1
-                try parseType(depth: depth + 1)
-            case "T":
-                index += 1
-                while index < scalars.count, scalars[index] != ";" { index += 1 }
-                guard index < scalars.count else { throw Invalid() }
-                index += 1
-            case "L":
-                index += 1
-                while index < scalars.count {
-                    switch scalars[index] {
-                    case ";": index += 1; return
-                    case "<":
-                        index += 1
-                        while index < scalars.count, scalars[index] != ">" {
-                            if scalars[index] == "*" { index += 1; continue }
-                            if scalars[index] == "+" || scalars[index] == "-" { index += 1 }
-                            try parseReferenceType(depth: depth + 1)
-                        }
-                        guard index < scalars.count else { throw Invalid() }
-                        index += 1
-                    default: index += 1
-                    }
-                }
-                throw Invalid()
-            default: throw Invalid()
-            }
-        }
-        func parseType(depth: Int) throws {
-            guard depth < 64, index < scalars.count else { throw Invalid() }
-            if "BCDFIJSZ".contains(scalars[index]) { index += 1; return }
-            try parseReferenceType(depth: depth)
-        }
-
-        func parseBound(for name: String) throws {
-            let start = index
-            try parseReferenceType()
-            let bound = String(scalars[start..<index])
-            // The first bound decides the erased type of the parameter, so a
-            // leading `Ljava/lang/Object;` must be kept — dropping it would
-            // shift the erasure onto a later interface bound (e.g. Runnable).
-            if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
-                bounds[name, default: []].append(bound)
-            }
-        }
-        if index == 1 {
-            while index < scalars.count, scalars[index] != ">" {
-                let start = index
-                while index < scalars.count, scalars[index] != ":" { index += 1 }
-                guard index < scalars.count, index > start else { throw Invalid() }
-                let name = String(scalars[start..<index])
-                guard JVMProgramBuilder.isIdentifier(name) else { throw Invalid() }
-                names.append(name)
-                index += 1
-                if index < scalars.count, scalars[index] != ":" { try parseBound(for: name) }
-                while index < scalars.count, scalars[index] == ":" {
-                    index += 1
-                    try parseBound(for: name)
-                }
-            }
-            guard index < scalars.count, scalars[index] == ">" else { throw Invalid() }
-            index += 1
-        }
         var supertypes: [String: String] = [:]
-        while index < scalars.count {
-            let start = index
-            try parseReferenceType()
-            let type = String(scalars[start..<index])
-            if type.first == "L", type.contains("<") {
-                let name = String(type.dropFirst().prefix { $0 != "<" && $0 != ";" })
-                supertypes[name] = type
+        for index in stride(from: 0, to: spans.count, by: 4) {
+            guard let start = Int(exactly: spans[index + 1]),
+                  let end = Int(exactly: spans[index + 2]),
+                  start < end, end <= bytes.count
+            else { throw Invalid() }
+
+            switch spans[index] {
+            case 0:
+                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
+            case 1:
+                guard let name = names.last else { throw Invalid() }
+                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
+                // The first bound decides the erased type of the parameter, so a
+                // leading `Ljava/lang/Object;` must be kept — dropping it would
+                // shift the erasure onto a later interface bound (e.g. Runnable).
+                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
+                    bounds[name, default: []].append(bound)
+                }
+            case 2:
+                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw Invalid() }
+                if keyEnd == 0 { continue }
+                guard start + 1 < keyEnd, keyEnd < end else { throw Invalid() }
+                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
+                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
+            default:
+                throw Invalid()
             }
         }
         return (names, bounds, supertypes)
