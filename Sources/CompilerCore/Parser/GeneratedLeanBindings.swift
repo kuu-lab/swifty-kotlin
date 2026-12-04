@@ -1513,6 +1513,27 @@ extension ContextParamsScanInput: LeanScanRequest {
         ContextParamsScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WhereClauseBoundsInput: Equatable {
+    let names: [UInt64]
+    let parameterCount: UInt64
+}
+struct WhereClauseBoundsResult: Equatable {
+    let links: [UInt64]
+}
+extension WhereClauseBoundsInput: LeanScanRequest {
+    static let key: UInt64 = 8571166914786079435
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(names.count)]
+        words.append(contentsOf: self.names)
+        words.append(UInt64(self.parameterCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WhereClauseBoundsResult {
+        WhereClauseBoundsResult(links: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct MangledTypeParameterIDsInput: Equatable {
     let bytes: [UInt8]
 }

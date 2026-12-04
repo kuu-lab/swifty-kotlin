@@ -55,6 +55,7 @@ import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
 import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
+import ParserProofs.Runtime.WhereClauseBounds
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
@@ -895,6 +896,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.output.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 8571166914786079435 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WhereClauseBounds.run {
+      names := byteArray
+      parameterCount := (readWord ctx (2 + packedWords + 0).toUInt64).toNat
+    }
+    let outCount := result.links.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.links.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | 1298536050020693771 =>
     let byteCount := (readWord ctx 1).toNat
