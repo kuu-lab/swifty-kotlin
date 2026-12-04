@@ -712,8 +712,9 @@ extension BuildASTPhase {
         // propagation, annotation-target validation and symbol annotation
         // registration pick them up (KUU-3920 forwarded only `@Suppress`;
         // KUU-4284 forwards every declaration annotation).
-        let localDeclAnnotations = annotationsFromTokens(filtered, interner: interner)
-        let strippedFiltered = Self.skipLeadingLocalAnnotations(filtered, interner: interner)
+        let declarationTokens = Self.skipLeadingLocalDeclarationLabels(filtered)
+        let localDeclAnnotations = annotationsFromTokens(declarationTokens, interner: interner)
+        let strippedFiltered = Self.skipLeadingLocalAnnotations(declarationTokens, interner: interner)
         if let expr = parseLocalFunDeclExpr(from: raw, interner: interner, astArena: astArena) {
             return expr
         }
