@@ -5,6 +5,7 @@ import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.EnumEntryOverride
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
@@ -269,6 +270,16 @@ def scalar (child : UInt8) (base : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.OverrideVisibility
+namespace ParserProofs.Runtime.EnumEntryOverride
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumEntryOverride.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_4b8fde4e4275d2fc_compute]
+def scalar (check : UInt8) (answer : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumEntryOverride.run { check := check, answer := answer })} from by
+    unfold ParserProofs.Runtime.EnumEntryOverride.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumEntryOverride
 namespace ParserProofs.Runtime.ExpressionStart
 @[inline] private def packScalar (result : ParserProofs.Runtime.ExpressionStart.Result) : UInt16 :=
   result.canStart.toUInt16
