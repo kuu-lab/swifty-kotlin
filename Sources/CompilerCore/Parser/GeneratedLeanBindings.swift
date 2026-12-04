@@ -2263,6 +2263,26 @@ extension SerializerMaskInput: LeanScanRequest {
         SerializerMaskResult(allMask: words[start + 0], optionalMask: words[start + 1], requiredMask: words[start + 2])
     }
 }
+struct KlibCompatibilityInput: Equatable {
+    let words: [UInt64]
+}
+struct KlibCompatibilityResult: Equatable {
+    let status: UInt64
+    let reason: UInt64
+}
+extension KlibCompatibilityInput: LeanScanRequest {
+    static let key: UInt64 = 14608468946234447958
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibCompatibilityResult {
+        KlibCompatibilityResult(status: words[start + 0], reason: words[start + 1])
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64
