@@ -81,6 +81,63 @@ struct AndroidSDKLocatorTests {
     }
 
     @Test
+    func versionComparisonHandlesNormalizationNumericOrderAndTieBreaks() throws {
+        try makeSDK { root in
+            try makeBuildTools(root, "35.0.0")
+            try makePlatform(root, "35.0")
+
+            let forward = try AndroidSDKLocator.locate(
+                sdkPath: root.path, buildToolsVersion: nil, compileSdk: "35",
+                environment: [:]
+            )
+            #expect(forward.androidJarPath?.hasSuffix("platforms/android-35.0/android.jar") == true)
+        }
+        try makeSDK { root in
+            try makeBuildTools(root, "35.0.0")
+            try makePlatform(root, "35")
+
+            let reverse = try AndroidSDKLocator.locate(
+                sdkPath: root.path, buildToolsVersion: nil, compileSdk: "35.0",
+                environment: [:]
+            )
+            #expect(reverse.androidJarPath?.hasSuffix("platforms/android-35/android.jar") == true)
+        }
+        try makeSDK { root in
+            try makeBuildTools(root, "9.0.0")
+            try makeBuildTools(root, "10.0.0")
+            try makePlatform(root, "36")
+
+            let toolchain = try AndroidSDKLocator.locate(
+                sdkPath: root.path, buildToolsVersion: nil, compileSdk: nil,
+                environment: [:]
+            )
+            #expect(toolchain.buildToolsDirectory.lastPathComponent == "10.0.0")
+        }
+        try makeSDK { root in
+            try makeBuildTools(root, "35.x.0")
+            try makeBuildTools(root, "35.0.0")
+            try makePlatform(root, "36")
+
+            let toolchain = try AndroidSDKLocator.locate(
+                sdkPath: root.path, buildToolsVersion: nil, compileSdk: nil,
+                environment: [:]
+            )
+            #expect(toolchain.buildToolsDirectory.lastPathComponent == "35.0.0")
+        }
+        try makeSDK { root in
+            try makeBuildTools(root, "35.0.0")
+            try makeBuildTools(root, "35.00.0")
+            try makePlatform(root, "36")
+
+            let toolchain = try AndroidSDKLocator.locate(
+                sdkPath: root.path, buildToolsVersion: nil, compileSdk: nil,
+                environment: [:]
+            )
+            #expect(toolchain.buildToolsDirectory.lastPathComponent == "35.00.0")
+        }
+    }
+
+    @Test
     func resolvesSDKRootFromEnvironment() throws {
         try makeSDK { root in
             try makeBuildTools(root, "36.0.0")

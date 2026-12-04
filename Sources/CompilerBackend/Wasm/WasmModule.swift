@@ -201,31 +201,11 @@ struct WasmCode {
 }
 
 private func wasmUnsignedLEB128(_ value: UInt64) -> [UInt8] {
-    if let encoded = LeanLEB128Encoder.unsigned(value) { return encoded }
-    var bytes: [UInt8] = []
-    var v = value
-    repeat {
-        var byte = UInt8(v & 0x7F)
-        v >>= 7
-        if v != 0 { byte |= 0x80 }
-        bytes.append(byte)
-    } while v != 0
-    return bytes
+    requireLeanResult(LeanLEB128Encoder.unsigned(value))
 }
 
 private func wasmSignedLEB128(_ value: Int64) -> [UInt8] {
-    if let encoded = LeanLEB128Encoder.signed(value) { return encoded }
-    var bytes: [UInt8] = []
-    var v = value
-    while true {
-        let byte = UInt8(UInt64(bitPattern: v) & 0x7F)
-        v >>= 7
-        if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
-            bytes.append(byte)
-            return bytes
-        }
-        bytes.append(byte | 0x80)
-    }
+    requireLeanResult(LeanLEB128Encoder.signed(value))
 }
 
 private func wasmEncodeName(_ string: String) -> [UInt8] {
@@ -243,7 +223,9 @@ final class WasmModule {
     private var globalIndexByName: [String: Int] = [:]
     private var exports: [(name: String, kind: WasmExternalKind, index: Int)] = []
     private var tableFunctions: [Int] = []
-    private var tableSlotByFunction: [Int: Int] = [:]
+    // Memoizes slots already returned by the Lean registrar; registration order
+    // and first-use numbering remain decided by Lean.
+    private var tableSlotCache: [Int: Int] = [:]
     private var dataSegments: [(offset: Int64, bytes: [UInt8])] = []
 
     var exportMemoryName: String?
@@ -292,11 +274,14 @@ final class WasmModule {
     }
 
     func tableSlot(forFunction functionIndex: Int) -> Int {
-        if let existing = tableSlotByFunction[functionIndex] { return existing }
-        let slot = tableFunctions.count
-        tableFunctions.append(functionIndex)
-        tableSlotByFunction[functionIndex] = slot
-        return slot
+        if let cached = tableSlotCache[functionIndex] { return cached }
+        let registration = requireLeanResult(registerWasmTableSlotWithLean(
+            tableFunctions: tableFunctions,
+            functionIndex: functionIndex
+        ))
+        tableFunctions = registration.tableFunctions
+        tableSlotCache[functionIndex] = registration.slot
+        return registration.slot
     }
 
     func addDataSegment(offset: Int64, bytes: [UInt8]) {

@@ -23,11 +23,21 @@ struct CompilerPluginLombokExecutionTests {
         annotation class With(val value: AccessLevel = AccessLevel.PUBLIC)
         annotation class ToString(
             val includeFieldNames: Boolean = true,
-            val onlyExplicitlyIncluded: Boolean = false
-        )
+            val onlyExplicitlyIncluded: Boolean = false,
+            val of: Array<String> = [],
+            val exclude: Array<String> = []
+        ) {
+            annotation class Include
+            annotation class Exclude
+        }
         annotation class EqualsAndHashCode(
-            val onlyExplicitlyIncluded: Boolean = false
-        )
+            val onlyExplicitlyIncluded: Boolean = false,
+            val of: Array<String> = [],
+            val exclude: Array<String> = []
+        ) {
+            annotation class Include
+            annotation class Exclude
+        }
         annotation class AllArgsConstructor(
             val access: AccessLevel = AccessLevel.PUBLIC,
             val staticName: String = ""
@@ -63,6 +73,26 @@ struct CompilerPluginLombokExecutionTests {
             var age: Int = 0
         }
 
+        @ToString(
+            of = ["excluded", "included"],
+            exclude = ["excluded", "plain"],
+            onlyExplicitlyIncluded = true
+        )
+        @EqualsAndHashCode(
+            of = ["excluded", "included"],
+            exclude = ["excluded", "plain"],
+            onlyExplicitlyIncluded = true
+        )
+        class Conflict {
+            @ToString.Exclude
+            @EqualsAndHashCode.Exclude
+            var excluded: String = ""
+            var plain: String = ""
+            @ToString.Include
+            @EqualsAndHashCode.Include
+            var included: String = ""
+        }
+
         fun main() {
             val u1 = User("Alice", 30)
             println(u1.getName())
@@ -80,6 +110,22 @@ struct CompilerPluginLombokExecutionTests {
             println(u1 == u3)
             println(u1 == u2)
             println(u1.hashCode() == u3.hashCode())
+
+            val c1 = Conflict()
+            c1.excluded = "same"
+            c1.plain = "left"
+            c1.included = "match"
+            val c2 = Conflict()
+            c2.excluded = "same"
+            c2.plain = "right"
+            c2.included = "match"
+            val c3 = Conflict()
+            c3.excluded = "same"
+            c3.plain = "right"
+            c3.included = "different"
+            println(c1.toString())
+            println(c1 == c2)
+            println(c1 == c3)
         }
         """
 
@@ -115,6 +161,9 @@ struct CompilerPluginLombokExecutionTests {
             "true",
             "false",
             "true",
+            "Conflict(excluded=same, included=match)",
+            "true",
+            "false",
         ].joined(separator: "\n") + "\n"
         #expect(result.stdout == expected)
     }

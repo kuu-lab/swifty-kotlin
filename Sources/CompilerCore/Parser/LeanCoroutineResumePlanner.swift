@@ -70,16 +70,8 @@ public enum LeanCoroutineResumePlanner {
         )
     }
 
-    public static func fallbackDecision(_ input: Input) -> Decision {
-        Decision(
-            needsDispatcherEntry: input.isFirstBlock || input.hasTransition,
-            exceptionRoute: input.hasThrownResultSlot ? .copyIntoThrownSlot : .exitContinuationAndRethrow,
-            skipCancellationCheck: input.isMutexAcquisition,
-            slotSource: input.hasOverrideSlot ? .override : (input.hasPlanSlot ? .plan : .none)
-        )
-    }
 
     public static func authoritativeDecision(_ input: Input) -> Decision {
-        decision(input) ?? fallbackDecision(input)
+        requireLeanResult(decision(input))
     }
 }

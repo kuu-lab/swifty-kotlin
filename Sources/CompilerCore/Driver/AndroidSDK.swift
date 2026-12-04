@@ -193,13 +193,7 @@ package enum AndroidSDKLocator {
     }
 
     private static func platformVersionMatches(_ lhs: String, _ rhs: String) -> Bool {
-        if lhs == rhs { return true }
-        func normalized(_ value: String) -> [Int] {
-            var parts = value.split(separator: ".").map { Int($0) ?? -1 }
-            while parts.last == 0 { parts.removeLast() }
-            return parts
-        }
-        return normalized(lhs) == normalized(rhs)
+        requireLeanResult(LeanParser.androidSDKPlatformVersionMatches(lhs, rhs))
     }
 
     private static func versionDescending(_ lhs: String, _ rhs: String) -> Bool {
@@ -207,13 +201,6 @@ package enum AndroidSDKLocator {
     }
 
     private static func versionAscending(_ lhs: String, _ rhs: String) -> Bool {
-        let l = lhs.split(separator: ".").map { Int($0) ?? -1 }
-        let r = rhs.split(separator: ".").map { Int($0) ?? -1 }
-        for index in 0..<max(l.count, r.count) {
-            let lv = index < l.count ? l[index] : -1
-            let rv = index < r.count ? r[index] : -1
-            if lv != rv { return lv < rv }
-        }
-        return lhs < rhs
+        requireLeanResult(LeanParser.androidSDKVersionAscending(lhs, rhs))
     }
 }

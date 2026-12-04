@@ -44,10 +44,11 @@ public enum LeanGCRootClearancePlanner {
               let count = Int(exactly: output.first ?? UInt64.max),
               output.count == count + 1
         else { return nil }
+        let allowed = Set(candidates)
         var plan: [Int32] = []
         plan.reserveCapacity(count)
         for word in output.dropFirst() {
-            guard word <= UInt64(Int32.max), let expression = Int32(exactly: word) else { return nil }
+            guard word <= UInt64(Int32.max), let expression = Int32(exactly: word), allowed.contains(expression) else { return nil }
             plan.append(expression)
         }
         return plan

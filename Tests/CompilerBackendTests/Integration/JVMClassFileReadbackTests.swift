@@ -253,5 +253,58 @@ struct JVMClassFileReadbackTests {
         }
     }
 
+    @Test
+    func valueClassMethodHashMatchesKotlincClassfile() throws {
+        try withWorkspace { root in
+            let source = """
+            @JvmInline value class Token(val value: String)
+            class Holder {
+                fun read(token: Token): String = token.value
+                fun token(): Token = Token("x")
+            }
+            """
+            try compile(source, root: root)
+            let candidate = try javap(["-p", "-cp", root.appendingPathComponent("classes").path, "Holder"])
+            #expect(candidate.exitCode == 0, "\(candidate.stderr)")
+            let candidateNames = declaredMethodNames(candidate.stdout)
+            #expect(candidateNames.contains("read-4JFcA1M"), "\(candidate.stdout)")
+            #expect(candidateNames.contains("token-BtjUYRY"), "\(candidate.stdout)")
+
+            let referenceRoot = root.appendingPathComponent("reference")
+            try FileManager.default.createDirectory(at: referenceRoot, withIntermediateDirectories: true)
+            try source.write(to: referenceRoot.appendingPathComponent("Token.kt"), atomically: true, encoding: .utf8)
+            let kotlinc = try CommandRunner.run(
+                executable: CommandRunner.resolveExecutable("kotlinc", fallback: "/usr/bin/kotlinc"),
+                arguments: ["Token.kt", "-d", "classes"],
+                currentDirectoryPath: referenceRoot.path,
+                timeout: 60
+            )
+            try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
+            let reference = try javap(["-p", "-cp", referenceRoot.appendingPathComponent("classes").path, "Holder"])
+            try #require(reference.exitCode == 0, "\(reference.stderr)")
+            let referenceNames = declaredMethodNames(reference.stdout)
+            func hashedNames(_ names: [String]) -> Set<String> {
+                Set(names.filter { name in
+                    guard let suffix = name.split(separator: "-").last else { return false }
+                    return suffix.count == 7 && suffix.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+                })
+            }
+            let candidateHashes = hashedNames(candidateNames)
+            let referenceHashes = hashedNames(referenceNames)
+            #expect(!referenceHashes.isEmpty, "\(reference.stdout)")
+            #expect(candidateHashes == referenceHashes, "candidate: \(candidateHashes), reference: \(referenceHashes)")
+        }
+    }
+
+    private func declaredMethodNames(_ javapOutput: String) -> [String] {
+        javapOutput.split(separator: "\n").compactMap { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("  "), !line.hasPrefix("    "), trimmed.hasSuffix(";"), trimmed.contains("("),
+                  !trimmed.hasPrefix("descriptor:"), !trimmed.hasPrefix("flags:") else { return nil }
+            guard let open = trimmed.lastIndex(of: "(") else { return nil }
+            return trimmed[..<open].split(separator: " ").last.map(String.init)
+        }
+    }
+
 }
 #endif

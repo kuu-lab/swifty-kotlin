@@ -14,8 +14,10 @@ public enum LeanExceptionGuardPlanner {
     }
 
     public static func planTable(_ handlers: [(start: Int?, end: Int?, handler: Int?)]) -> Plan {
-        if let planned = authoritativePlan(handlers) { return planned }
-        return fallbackPlan(handlers)
+        guard let planned = authoritativePlan(handlers) else {
+            preconditionFailure("LeanExceptionGuardPlanner did not return a valid result")
+        }
+        return planned
     }
 
     private static func authoritativePlan(_ handlers: [(start: Int?, end: Int?, handler: Int?)]) -> Plan? {
@@ -40,16 +42,6 @@ public enum LeanExceptionGuardPlanner {
         for i in 0 ..< count {
             let base = 2 + i * 4
             entries.append(Entry(start: Int(output[base]), end: Int(output[base + 1]), handler: Int(output[base + 2]), sourceIndex: Int(output[base + 3])))
-        }
-        return .entries(entries)
-    }
-
-    private static func fallbackPlan(_ handlers: [(start: Int?, end: Int?, handler: Int?)]) -> Plan {
-        var entries: [Entry] = []
-        for (index, h) in handlers.enumerated() {
-            guard let start = h.start, let end = h.end, let handler = h.handler, start <= end else { return .unresolvable }
-            if start == end { continue }
-            entries.append(Entry(start: start, end: end, handler: handler, sourceIndex: index))
         }
         return .entries(entries)
     }
