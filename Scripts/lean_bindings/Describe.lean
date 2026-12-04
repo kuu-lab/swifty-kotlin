@@ -78,6 +78,7 @@ import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
+import ParserProofs.Runtime.InterfacePropertySlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
@@ -214,6 +215,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run
 #describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
 #describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
+#describe word ParserProofs.Runtime.InterfacePropertySlotsScan.run
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
