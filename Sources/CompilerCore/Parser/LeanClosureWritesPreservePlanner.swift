@@ -27,19 +27,10 @@ public enum LeanClosureWritesPreservePlanner {
             if write.subtypeOk { bits += 16 }
             return bits
         }
-        if let result = LeanParser.runScan(ClosureWritesPreserveInput(words: [UInt64(writes.count)] + flags)),
-           result.valid != 0 {
-            return result.preserve != 0
+        guard let result = LeanParser.runScan(ClosureWritesPreserveInput(words: [UInt64(writes.count)] + flags)),
+              result.valid != 0 else {
+            preconditionFailure("LeanClosureWritesPreservePlanner did not return a valid result")
         }
-        return fallback(writes: writes)
-    }
-
-    public static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
-        guard write.deferred else { return true }
-        return write.hasValue && write.capturesEmpty && write.typeOk && write.subtypeOk
-    }
-
-    public static func fallback(writes: [WriteEvidenceInput]) -> Bool {
-        writes.allSatisfy(writePreserves)
+        return result.preserve != 0
     }
 }

@@ -7,16 +7,12 @@ extension BuildASTPhase.ExpressionParser {
         guard matches(.symbol(.lBrace)) else {
             return nil
         }
-        let savedIndex = index
         guard let openBrace = consume() else {
             return nil
         }
 
-        let (bodyTokens, end, balanced) = consumeBalancedBraceBody(fallbackEnd: openBrace.range.end)
-        guard balanced else {
-            index = savedIndex
-            return nil
-        }
+        let (bodyTokens, end, balanced) = consumeBalancedBraceBody(opening: openBrace, rewindIfUnclosed: true)
+        guard balanced else { return nil }
 
         if let arrowIndex = lambdaArrowIndex(in: bodyTokens) {
             let paramTokens = Array(bodyTokens[..<arrowIndex])
@@ -186,7 +182,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         if matches(.symbol(.lBrace)), let openBrace = consume() {
-            (bodyTokens, end, _) = consumeBalancedBraceBody(fallbackEnd: openBrace.range.end)
+            (bodyTokens, end, _) = consumeBalancedBraceBody(opening: openBrace, rewindIfUnclosed: false)
         }
 
         let range = SourceRange(start: objectToken.range.start, end: end)
@@ -245,54 +241,31 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func consumeBalancedBraceBody(
-        fallbackEnd: SourceLocation
+        opening: Token, rewindIfUnclosed: Bool
     ) -> (bodyTokens: [Token], end: SourceLocation, balanced: Bool) {
         let bodyStart = index
-        var depth = 1
-        var end = fallbackEnd
-        while let token = current() {
-            _ = consume()
-            end = token.range.end
-            switch token.kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                break
-            }
+        let openingIndex = bodyStart - 1
+        guard let scanned = LeanParser.scanBraceBody(
+            tokens[openingIndex...], rewindIfUnclosed: rewindIfUnclosed, diagnostics: diagnostics
+        ) else {
+            if rewindIfUnclosed { index = openingIndex }
+            return ([], opening.range.end, false)
         }
-        let bodyEnd = depth == 0 ? index - 1 : index
-        return (Array(tokens[bodyStart..<bodyEnd]), end, depth == 0)
+        index = scanned.cursor
+        let end = scanned.balanced ? tokens[scanned.bodyEnd].range.end : tokens[scanned.bodyEnd - 1].range.end
+        return (Array(tokens[bodyStart..<scanned.bodyEnd]), end, scanned.balanced)
     }
 
     func braceGroupStartsLambdaLiteral() -> Bool {
-        guard matches(.symbol(.lBrace)) else {
+        guard matches(.symbol(.lBrace)),
+              let scanned = LeanParser.scanBraceBody(
+                  tokens[index...], rewindIfUnclosed: true, diagnostics: diagnostics
+              ),
+              scanned.balanced
+        else {
             return false
         }
-        var depth = 0
-        var offset = index
-        while offset < tokens.endIndex {
-            switch tokens[offset].kind {
-            case .symbol(.lBrace):
-                depth += 1
-            case .symbol(.rBrace):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0 {
-                break
-            }
-            offset += 1
-        }
-        guard depth == 0 else {
-            return false
-        }
-        let bodyTokens = Array(tokens[(index + 1) ..< offset])
+        let bodyTokens = Array(tokens[(index + 1) ..< scanned.bodyEnd])
         return lambdaArrowIndex(in: bodyTokens) != nil
     }
 
@@ -398,11 +371,12 @@ extension BuildASTPhase.ExpressionParser {
         else { return nil }
         guard isWellFormedLambdaParamSegment(paramTokens[...]) else { return nil }
         let inner = Array(paramTokens.dropFirst().dropLast())
-        let words = inner.map(lambdaParameterWord)
-        guard let entries = LeanParser.lambdaDestructuringEntries(words) else {
+        guard let scan = leanDestructuringScan(inner[...]) else {
             LeanParser.reportUnavailable(diagnostics, at: inner.first?.range)
             return nil
         }
+        guard scan.valid else { return nil }
+        let entries = scan.entries
         guard !entries.isEmpty else { return nil }
         let names = entries.map { entry -> InternedString? in
             let token = inner[entry.nameIndex]
@@ -502,6 +476,77 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
         return true
+    }
+
+    private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
+        let tokens = Array(inner)
+        guard !tokens.isEmpty, tokens.count <= 32 else { return nil }
+        var words: [UInt64] = []
+        var annotationEnds: [UInt64] = []
+        for (index, token) in tokens.enumerated() {
+            var word = lambdaDestructuringClassCode(of: token.kind)
+            if tokenText(token) != nil {
+                word |= 1 << 5
+            }
+            words.append(word)
+            if token.kind == .symbol(.at),
+               let annotation = AnnotationParsingSupport.parseAnnotation(
+                   from: tokens, start: index, interner: interner, allowUseSiteTarget: true
+               )
+            {
+                annotationEnds.append(UInt64(annotation.nextIndex + 1))
+            } else {
+                annotationEnds.append(0)
+            }
+        }
+        var typeBits: [UInt64] = []
+        typeBits.reserveCapacity(tokens.count * tokens.count)
+        for start in 0 ..< tokens.count {
+            for end in 0 ... tokens.count {
+                var bit: UInt64 = 0
+                if start < end {
+                    let typeTokens = Array(tokens[start ..< end])
+                    var options = TypeRefParserCore.Options.expressionInline
+                    options.allowFunctionType = true
+                    if let parsed = TypeRefParserCore.parseTypeRefPrefix(
+                        typeTokens[...],
+                        interner: interner,
+                        astArena: astArena,
+                        options: options,
+                        diagnostics: nil,
+                        recursionDepth: recursionDepth
+                    ), parsed.consumed == typeTokens.count {
+                        bit = 1
+                    }
+                }
+                typeBits.append(bit)
+            }
+        }
+        return LeanParser.lambdaDestructuringScan(
+            tokenWords: words, annotationEnds: annotationEnds, typeBits: typeBits
+        )
+    }
+
+    private func lambdaDestructuringClassCode(of kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.comma): return 0
+        case .symbol(.assign): return 1
+        case .keyword(.val): return 2
+        case .keyword(.var): return 3
+        case .symbol(.lParen): return 4
+        case .symbol(.rParen): return 5
+        case .symbol(.lBracket): return 6
+        case .symbol(.rBracket): return 7
+        case .symbol(.lBrace): return 8
+        case .symbol(.rBrace): return 9
+        case .symbol(.lessThan): return 10
+        case .symbol(.greaterThan): return 11
+        case .symbol(.at): return 12
+        case .symbol(.colon): return 13
+        case .templateExprStart: return 14
+        case .templateExprEnd: return 15
+        default: return 16
+        }
     }
 
     private func lambdaParameterWord(_ token: Token) -> UInt64 {

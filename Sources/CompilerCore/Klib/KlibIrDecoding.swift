@@ -82,29 +82,17 @@ private extension ProtoFields {
 package enum KlibIrDecoding {
 
     package static func fileEntry(_ proto: ProtoFields) throws -> KlibFileEntry {
-        var lineOffsets = try proto.int32List(2)
-        if lineOffsets.isEmpty {
-            // 2.3.0+: first element absolute, the rest are deltas.
-            var absolute: [Int32] = []
-            for delta in try proto.int32List(5) {
-                absolute.append((absolute.last ?? 0) &+ delta)
-            }
-            lineOffsets = absolute
-        }
-        return KlibFileEntry(
+        KlibFileEntry(
             nameIndex: proto.int32(4),
             nameOld: proto.string(1),
-            lineStartOffsets: lineOffsets,
         )
     }
 
     package static func file(_ proto: ProtoFields) throws -> KlibIrFile {
         try KlibIrFile(
             declarationIds: proto.int32List(1),
-            fileEntry: proto.decoded(2, fileEntry),
             fileEntryId: proto.int32(7),
             fqName: proto.int32List(3),
-            annotations: proto.decodedList(4, annotation),
         )
     }
 
@@ -187,11 +175,7 @@ package enum KlibIrDecoding {
     static func annotation(_ proto: ProtoFields) throws -> KlibAnnotation {
         try KlibAnnotation(
             symbol: proto.symbol(1, name: "annotation.symbol"),
-            constructorTypeArgumentsCount: requiredInt32(proto, 2, "annotation.constructor_type_arguments_count"),
-            memberAccess: proto.decoded(3, memberAccess),
             arguments: proto.decodedList(5, expression),
-            typeArguments: proto.int32List(6),
-            originName: proto.int32(4),
             localCoordinates: proto.localCoordinates(7)
         )
     }
@@ -202,17 +186,13 @@ package enum KlibIrDecoding {
             extensionReceiver: proto.decoded(2, expression),
             regularArguments: proto.nullableExpressionList(3),
             argumentsPre240: proto.nullableExpressionList(6),
-            arguments: [],
-            typeArguments: proto.int32List(4)
+            arguments: []
         )
     }
 
     private static func declarationBase(_ proto: ProtoFields) throws -> KlibDeclBase {
         try KlibDeclBase(
             symbol: proto.symbol(1, name: "declaration.symbol"),
-            originName: requiredInt32(proto, 2, "declaration.origin_name"),
-            globalCoordinates: proto.globalCoordinates(3),
-            localCoordinates: proto.localCoordinates(6),
             flags: KlibIrFlags(raw: proto.int64(4).map { UInt64(bitPattern: $0) } ?? 0),
             annotations: proto.decodedList(5, annotation)
         )
@@ -233,7 +213,6 @@ package enum KlibIrDecoding {
 
     private static func anonymousInit(_ proto: ProtoFields) throws -> KlibAnonymousInit {
         try KlibAnonymousInit(
-            base: proto.required(1, name: "anonymous_init.base", declarationBase),
             bodyIndex: requiredInt32(proto, 2, "anonymous_init.body")
         )
     }
@@ -266,7 +245,6 @@ package enum KlibIrDecoding {
         try KlibEnumEntry(
             base: proto.required(1, name: "enum_entry.base", declarationBase),
             nameIndex: requiredInt32(proto, 2, "enum_entry.name"),
-            initializerIndex: proto.int32(3),
         )
     }
 
@@ -287,7 +265,6 @@ package enum KlibIrDecoding {
 
     private static func localDelegatedProperty(_ proto: ProtoFields) throws -> KlibLocalDelegatedProperty {
         try KlibLocalDelegatedProperty(
-            base: proto.required(1, name: "local_delegated_property.base", declarationBase),
             nameType: proto.nameAndType(2, name: "localDelegatedProperty.name_type"),
             delegate: proto.decoded(3, variable),
             getter: proto.decoded(4, function),
@@ -333,8 +310,7 @@ package enum KlibIrDecoding {
     private static func typeAlias(_ proto: ProtoFields) throws -> KlibTypeAlias {
         try KlibTypeAlias(
             base: proto.required(1, name: "type_alias.base", declarationBase),
-            nameType: proto.nameAndType(2, name: "typeAlias.name_type"),
-            typeParameters: proto.decodedList(3, typeParameter)
+            nameType: proto.nameAndType(2, name: "typeAlias.name_type")
         )
     }
 
@@ -369,16 +345,13 @@ package enum KlibIrDecoding {
     private static func callMemberAccess(
         _ proto: ProtoFields,
         memberAccessField: Int,
-        argumentField: Int,
-        typeArgumentField: Int
+        argumentField: Int
     ) throws -> KlibMemberAccess {
         var access = try proto.decoded(memberAccessField, memberAccess) ?? KlibMemberAccess(
             dispatchReceiver: nil, extensionReceiver: nil,
-            regularArguments: [], argumentsPre240: [], arguments: [], typeArguments: []
+            regularArguments: [], argumentsPre240: [], arguments: []
         )
         access.arguments = try expressionList(proto, field: argumentField)
-        if !proto.has(typeArgumentField) { return access }
-        access.typeArguments = try proto.int32List(typeArgumentField)
         return access
     }
 
@@ -399,7 +372,6 @@ package enum KlibIrDecoding {
     private static func fieldAccess(_ proto: ProtoFields) throws -> KlibFieldAccess {
         try KlibFieldAccess(
             symbol: proto.symbol(1, name: "field_access.symbol"),
-            super: proto.optionalSymbol(2),
             receiver: proto.decoded(3, expression)
         )
     }
@@ -408,9 +380,7 @@ package enum KlibIrDecoding {
         return try KlibLoop(
             loopId: requiredInt32(proto, 1, "loop.loop_id"),
             condition: proto.required(2, name: "loop.condition", expression),
-            label: proto.int32(3),
-            body: proto.decoded(4, expression),
-            originName: proto.int32(5)
+            body: proto.decoded(4, expression)
         )
     }
 
@@ -486,7 +456,7 @@ package enum KlibIrDecoding {
         } else if let value = try proto.message(8) {
             kind = .call(
                 symbol: try value.symbol(1, name: "call.symbol"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 5, typeArgumentField: 6),
+                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 5),
                 super: try value.optionalSymbol(3),
                 originName: value.int32(4)
             )
@@ -494,7 +464,7 @@ package enum KlibIrDecoding {
             kind = .constructorCall(
                 symbol: try value.symbol(1, name: "constructor_call.symbol"),
                 constructorTypeArgumentsCount: try requiredInt32(value, 2, "constructor_call.constructor_type_arguments_count"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 3, argumentField: 5, typeArgumentField: 6),
+                memberAccess: try callMemberAccess(value, memberAccessField: 3, argumentField: 5),
                 originName: value.int32(4)
             )
         } else if let value = try proto.message(10) {
@@ -553,12 +523,12 @@ package enum KlibIrDecoding {
         } else if let value = try proto.message(26) {
             kind = .delegatingConstructorCall(
                 symbol: try value.symbol(1, name: "delegating_constructor_call.symbol"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 3, typeArgumentField: 4)
+                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 3)
             )
         } else if let value = try proto.message(27) {
             kind = .enumConstructorCall(
                 symbol: try value.symbol(1, name: "enum_constructor_call.symbol"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 3, typeArgumentField: 4)
+                memberAccess: try callMemberAccess(value, memberAccessField: 2, argumentField: 3)
             )
         } else if let value = try proto.message(28) {
             kind = .instanceInitializerCall(symbol: try value.symbol(1, name: "instance_initializer_call.symbol"))
@@ -606,7 +576,7 @@ package enum KlibIrDecoding {
         } else if let value = try proto.message(39) {
             kind = .functionReference(
                 symbol: try value.symbol(1, name: "function_reference.symbol"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 3, argumentField: 5, typeArgumentField: 6),
+                memberAccess: try callMemberAccess(value, memberAccessField: 3, argumentField: 5),
                 reflectionTarget: try value.optionalSymbol(4),
                 originName: value.int32(2)
             )
@@ -616,7 +586,7 @@ package enum KlibIrDecoding {
                 getter: try value.optionalSymbol(2),
                 setter: try value.optionalSymbol(3),
                 symbol: try value.symbol(6, name: "property_reference.symbol"),
-                memberAccess: try callMemberAccess(value, memberAccessField: 5, argumentField: 7, typeArgumentField: 8),
+                memberAccess: try callMemberAccess(value, memberAccessField: 5, argumentField: 7),
                 originName: value.int32(4)
             )
         } else if let value = try proto.message(41) {
@@ -650,8 +620,6 @@ package enum KlibIrDecoding {
     }
 
     package static func statement(_ proto: ProtoFields) throws -> KlibIrStatement {
-        let global = proto.globalCoordinates(1)
-        let local = proto.localCoordinates(8)
         let kind: KlibIrStatementKind
 
         if let value = try proto.message(2) {
@@ -676,7 +644,7 @@ package enum KlibIrDecoding {
             throw KlibFormatError.corruptProto("IrStatement has no statement set")
         }
 
-        return KlibIrStatement(kind: kind, globalCoordinates: global, localCoordinates: local)
+        return KlibIrStatement(kind: kind)
     }
 
     private static func requiredInt32(_ proto: ProtoFields, _ field: Int, _ name: String) throws -> Int32 {

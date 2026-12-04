@@ -19,8 +19,6 @@ public enum DocumentURI {
 
 public final class DocumentStore {
     public struct Document {
-        public var uri: String
-        public var languageId: String?
         public var version: Int?
         public var text: String
     }
@@ -29,8 +27,8 @@ public final class DocumentStore {
 
     public init() {}
 
-    public func open(uri: String, languageId: String?, version: Int?, text: String) {
-        documents[uri] = Document(uri: uri, languageId: languageId, version: version, text: text)
+    public func open(uri: String, version: Int?, text: String) {
+        documents[uri] = Document(version: version, text: text)
     }
 
     public func update(uri: String, version: Int?, text: String) {
@@ -39,7 +37,7 @@ public final class DocumentStore {
             existing.text = text
             documents[uri] = existing
         } else {
-            documents[uri] = Document(uri: uri, languageId: nil, version: version, text: text)
+            documents[uri] = Document(version: version, text: text)
         }
     }
 

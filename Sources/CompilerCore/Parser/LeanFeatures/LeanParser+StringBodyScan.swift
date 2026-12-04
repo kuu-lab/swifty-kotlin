@@ -2,7 +2,6 @@ import Foundation
 
 struct StringBodyScanOutcome {
     let terminated: Bool
-    let consumed: Int
     let events: [(type: Int, start: Int, end: Int)]
 }
 
@@ -32,6 +31,6 @@ extension LeanParser {
         for index in 0 ..< eventCount {
             events.append((Int(output[3 + index * 3]), Int(output[4 + index * 3]), Int(output[5 + index * 3])))
         }
-        return StringBodyScanOutcome(terminated: output[0] == 1, consumed: Int(output[1]), events: events)
+        return StringBodyScanOutcome(terminated: output[0] == 1, events: events)
     }
 }

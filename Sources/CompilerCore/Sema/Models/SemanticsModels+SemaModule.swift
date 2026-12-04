@@ -26,7 +26,6 @@ public enum LombokSynthesizedMethodKind: Sendable {
 }
 
 public struct LombokBuilderClassInfo: Sendable {
-    public let targetClassSymbol: SymbolID
     public let builderClassSymbol: SymbolID
     public let constructorSymbol: SymbolID
     public let setterMethods: [SymbolID]
@@ -84,7 +83,6 @@ public struct SerializationClassInfo: Sendable {
     public var generatedSerializerClass: SymbolID?
     public var companionObjectSymbol: SymbolID?
     public var serializerConstructor: SymbolID?
-    public var descriptorProperty: SymbolID?
     public var descriptorGetter: SymbolID?
     public var serializeMethod: SymbolID?
     public var deserializeMethod: SymbolID?
@@ -95,7 +93,6 @@ public struct SerializationClassInfo: Sendable {
         generatedSerializerClass: SymbolID? = nil,
         companionObjectSymbol: SymbolID? = nil,
         serializerConstructor: SymbolID? = nil,
-        descriptorProperty: SymbolID? = nil,
         descriptorGetter: SymbolID? = nil,
         serializeMethod: SymbolID? = nil,
         deserializeMethod: SymbolID? = nil,
@@ -105,7 +102,6 @@ public struct SerializationClassInfo: Sendable {
         self.generatedSerializerClass = generatedSerializerClass
         self.companionObjectSymbol = companionObjectSymbol
         self.serializerConstructor = serializerConstructor
-        self.descriptorProperty = descriptorProperty
         self.descriptorGetter = descriptorGetter
         self.serializeMethod = serializeMethod
         self.deserializeMethod = deserializeMethod
@@ -126,10 +122,8 @@ struct PowerAssertCaptureExpr {
 }
 
 struct PowerAssertCallInfo {
-    let originalCallee: SymbolID
     let messageOverloadCallee: SymbolID
     let callLineText: String
-    let argExprID: ExprID
     let captureExprs: [PowerAssertCaptureExpr]
 }
 

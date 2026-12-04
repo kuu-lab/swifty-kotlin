@@ -25,40 +25,22 @@ extension LeanParser {
         case adoptBlock = 4
     }
 
-    private typealias LambdaBodyPlanEntry = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int
-    ) -> UInt64
-
-    private static let statementPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_lambda_body_statement_plan", as: LambdaBodyPlanEntry.self
-    )
-    private static let blockActionEntry = featureSymbol(
-        "kswiftk_lean_parser_lambda_body_block_action", as: LambdaBodyPlanEntry.self
-    )
-
     static func lambdaBodyStatementProbePlan(
         startsValVar: Bool,
         diagnostics: DiagnosticEngine?,
         fallbackRange: SourceRange?
     ) -> [LambdaBodyProbeStep]? {
-        guard let entry = statementPlanEntry else {
+        guard let result = runScan(LambdaBodyPlanStatementInput(bytes: [startsValVar ? 1 : 0])) else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
-        let input = [UInt64(startsValVar ? 1 : 0)]
-        var output = [UInt64](repeating: 0, count: 32)
-        let outputCapacity = output.count
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress, input.count, outputBuffer.baseAddress, outputCapacity)
-            }
-        }
-        guard written > 0, written <= output.count else {
+        let words = result.output
+        guard let rawCount = words.first, rawCount <= UInt64(Int.max) else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
-        let count = Int(output[0])
-        guard count >= 0, written == 1 + count * 5 else {
+        let count = Int(rawCount)
+        guard count >= 0, words.count == 1 + count * 5 else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
@@ -66,16 +48,16 @@ extension LeanParser {
         steps.reserveCapacity(count)
         for index in 0..<count {
             let base = 1 + index * 5
-            guard let probe = LambdaBodyProbe(rawValue: output[base]) else {
+            guard let probe = LambdaBodyProbe(rawValue: words[base]) else {
                 reportUnavailable(diagnostics, at: fallbackRange)
                 return nil
             }
             steps.append(LambdaBodyProbeStep(
                 probe: probe,
-                rollbackBeforeProbe: output[base + 1] != 0,
-                requiresDiagnosticsChanged: output[base + 2] != 0,
-                rejectOnFailure: output[base + 3] != 0,
-                isPlainExpressionParse: output[base + 4] != 0
+                rollbackBeforeProbe: words[base + 1] != 0,
+                requiresDiagnosticsChanged: words[base + 2] != 0,
+                rejectOnFailure: words[base + 3] != 0,
+                isPlainExpressionParse: words[base + 4] != 0
             ))
         }
         return steps
@@ -90,23 +72,17 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         fallbackRange: SourceRange?
     ) -> LambdaBodyBlockAction? {
-        guard let entry = blockActionEntry else {
+        guard let result = runWordBatch([LambdaBodyPlanBlockInput(
+            rangeCount: UInt64(rangeCount),
+            statementCount: UInt64(statementCount),
+            hasStatementOnly: hasStatementOnlyBody ? 1 : 0,
+            firstRangeAtZero: firstRangeAtZero ? 1 : 0,
+            firstPlainExpression: firstPlainExpression ? 1 : 0
+        )])?.first else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
-        let input: [UInt64] = [
-            UInt64(rangeCount), UInt64(statementCount),
-            hasStatementOnlyBody ? 1 : 0,
-            firstRangeAtZero ? 1 : 0,
-            firstPlainExpression ? 1 : 0,
-        ]
-        var output: UInt64 = 0
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            withUnsafeMutablePointer(to: &output) { outputPointer in
-                entry(inputBuffer.baseAddress, input.count, outputPointer, 1)
-            }
-        }
-        guard written == 1, let action = LambdaBodyBlockAction(rawValue: output) else {
+        guard let action = LambdaBodyBlockAction(rawValue: UInt64(result.action)) else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }

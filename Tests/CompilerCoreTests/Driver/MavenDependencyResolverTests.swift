@@ -43,21 +43,22 @@ struct MavenDependencyResolverTests {
 
     private func module(
         _ coordinate: String, file: String? = nil,
-        dependencies: [(String, String)] = [], constraints: [(String, String)] = [],
-        availableAt: String? = nil, platform: String = "androidJvm"
+        dependencies: [(String, String)] = [], strictDependencies: [(String, String)] = [],
+        constraints: [(String, String)] = [], availableAt: String? = nil, platform: String = "androidJvm"
     ) throws -> String {
         let parsed = try #require(MavenCoordinate(parsing: coordinate))
-        func entries(_ list: [(String, String)]) -> String {
+        func entries(_ list: [(String, String)], strict: Bool = false) -> String {
             list.map { module, version in
                 let parts = module.split(separator: ":")
-                return #"{"group":"\#(parts[0])","module":"\#(parts[1])","version":{"requires":"\#(version)"}}"#
+                let key = strict ? "strictly" : "requires"
+                return #"{"group":"\#(parts[0])","module":"\#(parts[1])","version":{"\#(key)":"\#(version)"}}"#
             }.joined(separator: ",")
         }
         var runtime = #"{"name":"runtime","attributes":{"org.gradle.category":"library","org.gradle.usage":"java-runtime","org.jetbrains.kotlin.platform.type":"\#(platform)"}"#
         if let availableAt, let target = MavenCoordinate(parsing: availableAt) {
             runtime += #","available-at":{"url":"../x","group":"\#(target.module.group)","module":"\#(target.module.artifact)","version":"\#(target.version)"}"#
         } else {
-            runtime += #","dependencies":[\#(entries(dependencies))],"dependencyConstraints":[\#(entries(constraints))]"#
+            runtime += #","dependencies":[\#((entries(dependencies) + (entries(dependencies).isEmpty || strictDependencies.isEmpty ? "" : ",") + entries(strictDependencies, strict: true)))],"dependencyConstraints":[\#(entries(constraints))]"#
             if let file {
                 runtime += #","files":[{"name":"\#(parsed.fileName(file))","url":"\#(parsed.fileName(file))"}]"#
             }
@@ -66,6 +67,24 @@ struct MavenDependencyResolverTests {
         // A Kotlin/Native variant must never be picked for an Android build.
         let native = #"{"name":"native","attributes":{"org.gradle.category":"library","org.gradle.usage":"java-runtime","org.jetbrains.kotlin.platform.type":"native"},"files":[{"name":"wrong.klib","url":"wrong.klib"}]}"#
         return #"{"formatVersion":"1.1","variants":[\#(native),\#(runtime)]}"#
+    }
+
+    private func variantJSON(
+        _ name: String, category: String? = "library", usage: String? = "java-runtime",
+        platform: String? = nil, environment: String? = nil, elements: String? = nil, file: String
+    ) -> String {
+        var pairs: [(String, String)] = []
+        if let category { pairs.append(("org.gradle.category", category)) }
+        if let usage { pairs.append(("org.gradle.usage", usage)) }
+        if let platform { pairs.append(("org.jetbrains.kotlin.platform.type", platform)) }
+        if let environment { pairs.append(("org.gradle.jvm.environment", environment)) }
+        if let elements { pairs.append(("org.gradle.libraryelements", elements)) }
+        let attributes = pairs.map { "\"\($0)\":\"\($1)\"" }.joined(separator: ",")
+        return #"{"name":"\#(name)","attributes":{\#(attributes)},"files":[{"name":"\#(file)","url":"\#(file)"}]}"#
+    }
+
+    private func moduleWithVariants(_ variants: [String]) -> String {
+        #"{"formatVersion":"1.1","variants":[\#(variants.joined(separator: ","))]}"#
     }
 
     @Test
@@ -134,6 +153,114 @@ struct MavenDependencyResolverTests {
                 "g:ui-android:1.0|ui-android-1.0.aar",
                 "g:core:1.2|core-1.2.jar",
             ])
+        }
+    }
+
+    @Test
+    func requestAggregationMatchesLegacyForStrictAndTiedSpellings() {
+        var lowerStrict = MavenDependencyResolver.Requests(version: "2.0", strict: false)
+        lowerStrict.add("1.0", strict: true)
+        #expect(lowerStrict.leanSelectedPosition(strictAware: true) == lowerStrict.legacySelectedPosition(strictAware: true))
+        #expect(lowerStrict.selected == "1.0")
+        #expect(lowerStrict.newest == "2.0")
+
+        var multipleStrict = MavenDependencyResolver.Requests(version: "3.0", strict: false)
+        multipleStrict.add("1.0", strict: true)
+        multipleStrict.add("2.0", strict: true)
+        multipleStrict.add("2.0", strict: true)
+        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == multipleStrict.legacySelectedPosition(strictAware: true))
+        #expect(multipleStrict.selected == "2.0")
+        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == 2)
+
+        var tied = MavenDependencyResolver.Requests(version: "1", strict: false)
+        tied.add("01", strict: false)
+        #expect(tied.leanSelectedPosition(strictAware: true) == tied.legacySelectedPosition(strictAware: true))
+        #expect(tied.selected == "1")
+
+        var tiedReversed = MavenDependencyResolver.Requests(version: "01", strict: false)
+        tiedReversed.add("1", strict: false)
+        #expect(tiedReversed.selected == "01")
+    }
+
+    @Test
+    func strictDependencyWinsEvenWhenLowerThanNormalRequest() throws {
+        try withRepository { repo in
+            try repo.publish("g:app:1.0", files: [
+                ".module": try module("g:app:1.0", file: ".jar", dependencies: [("g:core", "2.0")],
+                                      strictDependencies: [("g:core", "1.0")]),
+                ".jar": "app",
+            ])
+            try repo.publish("g:core:1.0", files: [".module": try module("g:core:1.0", file: ".jar"), ".jar": "strict"])
+            try repo.publish("g:core:2.0", files: [".module": try module("g:core:2.0", file: ".jar"), ".jar": "normal"])
+
+            #expect(try repo.resolve(["g:app:1.0"]) == [
+                "g:app:1.0|app-1.0.jar", "g:core:1.0|core-1.0.jar",
+            ])
+        }
+    }
+
+    @Test
+    func runtimeVariantSelectionPrefersAndroidAndKeepsTieOrder() throws {
+        try withRepository { repo in
+            let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "core-1.0-android.aar")
+            let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "core-1.0-jvm.jar")
+            try repo.publish("g:core:1.0", files: [
+                ".module": moduleWithVariants([jvm, android]),
+                "-android.aar": "android", "-jvm.jar": "jvm",
+            ])
+            #expect(try repo.resolve(["g:core:1.0"]) == ["g:core:1.0|core-1.0-android.aar"])
+
+            let first = variantJSON("first", elements: "jar", file: "tie-1.0-first.jar")
+            let second = variantJSON("second", elements: "jar", file: "tie-1.0-second.jar")
+            try repo.publish("g:tie:1.0", files: [
+                ".module": moduleWithVariants([first, second]),
+                "-first.jar": "first", "-second.jar": "second",
+            ])
+            #expect(try repo.resolve(["g:tie:1.0"]) == ["g:tie:1.0|tie-1.0-first.jar"])
+        }
+    }
+
+    @Test
+    func runtimeVariantSelectionDefaultsOmittedAttributesAndRejectsAllIneligible() throws {
+        try withRepository { repo in
+            let omitted = variantJSON("omitted", file: "plain-1.0.jar")
+            try repo.publish("g:plain:1.0", files: [
+                ".module": moduleWithVariants([omitted]), ".jar": "plain",
+            ])
+            #expect(try repo.resolve(["g:plain:1.0"]) == ["g:plain:1.0|plain-1.0.jar"])
+
+            let badUsage = variantJSON("badUsage", usage: "java-api", file: "bad-1.0.jar")
+            let badPlatform = variantJSON("badPlatform", platform: "native", file: "bad-1.0.jar")
+            let badElements = variantJSON("badElements", elements: "resources", file: "bad-1.0.jar")
+            try repo.publish("g:bad:1.0", files: [".module": moduleWithVariants([badUsage, badPlatform, badElements])])
+            do {
+                _ = try repo.resolve(["g:bad:1.0"])
+                Issue.record("Expected all-ineligible variants to be rejected")
+            } catch MavenResolutionError.metadata(_, let detail) {
+                #expect(detail == "no Android or JVM runtime variant")
+            }
+        }
+    }
+
+    @Test
+    func runtimeVariantLeanPositionsMatchLegacySwift() throws {
+        let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "x-1.0-a.aar")
+        let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "x-1.0-j.jar")
+        let omitted = variantJSON("omitted", file: "x-1.0.jar")
+        let tieA = variantJSON("tieA", elements: "jar", file: "x-1.0-a.jar")
+        let tieB = variantJSON("tieB", elements: "jar", file: "x-1.0-b.jar")
+        let badUsage = variantJSON("badUsage", usage: "java-api", file: "x-1.0.jar")
+        let badPlatform = variantJSON("badPlatform", platform: "native", file: "x-1.0.jar")
+        let badElements = variantJSON("badElements", elements: "resources", file: "x-1.0.jar")
+
+        for variantsJSON in [[jvm, android], [omitted], [tieA, tieB], [badUsage, badPlatform, badElements]] {
+            let data = Data(moduleWithVariants(variantsJSON).utf8)
+            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let variants = try #require(object["variants"] as? [[String: Any]])
+            #expect(
+                MavenDependencyResolver.leanRuntimeVariantSelection(variants)
+                    == .some(MavenDependencyResolver.legacyRuntimeVariantSelection(variants))
+            )
         }
     }
 

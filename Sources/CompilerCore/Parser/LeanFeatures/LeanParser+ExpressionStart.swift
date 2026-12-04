@@ -1,11 +1,10 @@
 import Foundation
 
 extension LeanParser {
-    private typealias CanStartExpressionCall = @convention(c) (UInt8) -> UInt8
 
-    private static let canStartExpressionEntry = featureSymbol(
-        "kswiftk_lean_parser_can_start_expression", as: CanStartExpressionCall.self
-    )
+    private static let expressionStartScalarBinding: ExpressionStartScalar? = {
+        ExpressionStartScalar(resolve: resolveFeatureSymbol)
+    }()
 
     private static func expressionStartInputCode(_ kind: TokenKind) -> UInt8 {
         switch kind {
@@ -51,10 +50,12 @@ extension LeanParser {
     }
 
     static func canStartExpression(_ token: Token, diagnostics: DiagnosticEngine?) -> Bool {
-        guard let entry = canStartExpressionEntry else {
+        guard let result = expressionStartScalarBinding?.call(
+            ExpressionStartInput(token: expressionStartInputCode(token.kind))
+        )?.canStart else {
             reportUnavailable(diagnostics, at: token.range)
             return false
         }
-        return entry(expressionStartInputCode(token.kind)) == 1
+        return result == 1
     }
 }

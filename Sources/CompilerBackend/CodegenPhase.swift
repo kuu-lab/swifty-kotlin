@@ -68,7 +68,6 @@ public final class CodegenPhase: CompilerPhase {
                 if ctx.options.target.isWasm {
                     let path = outputPath(base: ctx.options.outputPath, defaultExtension: "wasm")
                     try emitWasmModule(module: kir, outputPath: path, ctx: ctx)
-                    ctx.storeGeneratedWasmPath(path)
                     return
                 }
                 let path = executableObjectPath(base: ctx.options.outputPath)

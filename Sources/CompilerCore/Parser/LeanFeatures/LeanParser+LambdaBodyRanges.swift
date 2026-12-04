@@ -1,27 +1,21 @@
 import Foundation
 
 extension LeanParser {
-    private static let lambdaBodyRangesEntry = featureSymbol("kswiftk_lean_parser_lambda_body_ranges", as: LambdaBodyRangesPlan.self)
-
-    private typealias LambdaBodyRangesPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    /// Runs the Lean lambda body range scan.
+    /// Runs the Lean lambda body range scan through the generated typed binding.
     /// Input: `[count, tokenWords...]`; returns (start, endExclusive) pairs.
     static func lambdaBodyRangesScan(_ input: [UInt64]) -> [(Int, Int)]? {
-        guard let call = lambdaBodyRangesEntry, input.count >= 1 else { return nil }
-        var output = Array(repeating: UInt64.max, count: 1 + 2 * (input.count + 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
+        guard input.count >= 1, Int(input[0]) == input.count - 1 else { return nil }
+        guard let result = runScan(LambdaBodyRangesInput(words: Array(input.dropFirst()))) else {
+            return nil
         }
-        guard count >= 1, count <= output.count else { return nil }
-        let rangeCount = Int(output[0])
-        guard count == 1 + 2 * rangeCount else { return nil }
+        let words = result.output
+        guard let rawCount = words.first, rawCount <= UInt64(Int.max) else { return nil }
+        let rangeCount = Int(rawCount)
+        guard rangeCount >= 0, words.count == 1 + 2 * rangeCount else { return nil }
         var ranges: [(Int, Int)] = []
         ranges.reserveCapacity(rangeCount)
         for i in 0 ..< rangeCount {
-            ranges.append((Int(output[1 + 2 * i]), Int(output[2 + 2 * i])))
+            ranges.append((Int(words[1 + 2 * i]), Int(words[2 + 2 * i])))
         }
         return ranges
     }

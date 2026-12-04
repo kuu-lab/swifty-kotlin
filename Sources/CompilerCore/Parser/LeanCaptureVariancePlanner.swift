@@ -12,11 +12,6 @@ public enum LeanCaptureVariancePlanner {
            let variance = Variance(rawValue: UInt64(tag)) {
             return variance
         }
-        return fallback(outer, with: inner)
-    }
-
-    private static func fallback(_ outer: Variance, with inner: Variance) -> Variance {
-        if outer == .invariant || inner == .invariant { return .invariant }
-        return outer == inner ? .out : .in
+        preconditionFailure("LeanCaptureVariancePlanner did not return a valid result")
     }
 }

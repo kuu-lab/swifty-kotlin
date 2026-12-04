@@ -22,7 +22,7 @@ struct IndexedLibraryPackageLookupTests {
         var claimed: [Int] = []
         let provider = DataFlowSemaPhase.IndexedLibrarySource(
             importOrder: 0, indexedFile: file, interner: interner,
-            moduleFQN: nil, isStdlibArtifact: false, symbols: symbols,
+            moduleFQN: nil, symbols: symbols,
             rejectedEntryIndices: [5]
         ) { index, _ in
             claimed.append(index)
@@ -58,7 +58,7 @@ struct IndexedLibraryPackageLookupTests {
             ])))
             return DataFlowSemaPhase.IndexedLibrarySource(
                 importOrder: order, indexedFile: file, interner: interner,
-                moduleFQN: nil, isStdlibArtifact: false, symbols: symbols
+                moduleFQN: nil, symbols: symbols
             ) { _, _ in nil }
         }
         let first = try provider("other.Root", order: 0)
