@@ -2046,6 +2046,35 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JoinToStringDefaultMaskInput: Equatable {
+    let argumentLabels: [UInt64]
+    let separatorLabel: UInt64
+    let prefixLabel: UInt64
+    let postfixLabel: UInt64
+    let limitLabel: UInt64
+    let truncatedLabel: UInt64
+}
+struct JoinToStringDefaultMaskResult: Equatable {
+    let mask: UInt64
+}
+extension JoinToStringDefaultMaskInput: LeanScanRequest {
+    static let key: UInt64 = 7664674892816010428
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(argumentLabels.count)]
+        words.append(contentsOf: self.argumentLabels)
+        words.append(UInt64(self.separatorLabel))
+        words.append(UInt64(self.prefixLabel))
+        words.append(UInt64(self.postfixLabel))
+        words.append(UInt64(self.limitLabel))
+        words.append(UInt64(self.truncatedLabel))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JoinToStringDefaultMaskResult {
+        JoinToStringDefaultMaskResult(mask: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
