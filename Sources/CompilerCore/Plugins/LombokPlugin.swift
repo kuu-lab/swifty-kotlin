@@ -984,12 +984,32 @@ struct LombokPlugin: CompilerPlugin {
     }
 
     private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
-        var config = LombokConfigFile()
+        var loadedFiles: [[String]] = []
         for rawPath in paths {
             guard !rawPath.isEmpty,
                   let content = try? String(contentsOfFile: rawPath, encoding: .utf8)
             else { continue }
-            for rawLine in content.components(separatedBy: .newlines) {
+            loadedFiles.append(content.components(separatedBy: .newlines))
+        }
+
+        if let evaluated = LeanParser.lombokConfig(files: loadedFiles) {
+            return LombokConfigFile(
+                accessorsFluent: evaluated.accessorsFluent,
+                accessorsChain: evaluated.accessorsChain,
+                accessorsPrefix: evaluated.accessorsPrefix,
+                getterNoIsPrefix: evaluated.getterNoIsPrefix,
+                toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
+                toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
+                equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
+                builderClassName: evaluated.builderClassName,
+                logFieldName: evaluated.logFieldName,
+                logFieldIsStatic: evaluated.logFieldIsStatic
+            )
+        }
+
+        var config = LombokConfigFile()
+        for lines in loadedFiles {
+            for rawLine in lines {
                 let line = rawLine.trimmingCharacters(in: .whitespaces)
                 if line.isEmpty || line.hasPrefix("#") { continue }
                 if let plusRange = line.range(of: "+=") {
