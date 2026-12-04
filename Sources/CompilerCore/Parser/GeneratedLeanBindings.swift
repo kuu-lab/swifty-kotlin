@@ -3067,6 +3067,26 @@ extension BlockNormalizationInput: LeanScanRequest {
         BlockNormalizationResult(valid: words[start + 0], entries: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct JVMNameHashInput: Equatable {
+    let words: [UInt64]
+}
+struct JVMNameHashResult: Equatable {
+    let valid: UInt64
+    let bytes: [UInt64]
+}
+extension JVMNameHashInput: LeanScanRequest {
+    static let key: UInt64 = 6910070989278069954
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMNameHashResult {
+        JVMNameHashResult(valid: words[start + 0], bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64

@@ -117,6 +117,7 @@ import ParserProofs.Runtime.FinallyCleanupPlan
 import ParserProofs.Runtime.InterfaceMethodSelection
 import ParserProofs.Runtime.SignatureVariancePrefix
 import ParserProofs.Runtime.BlockNormalization
+import ParserProofs.Runtime.JVMNameHash
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -1887,6 +1888,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.entries.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.entries.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 6910070989278069954 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMNameHash.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    let outCount := result.bytes.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.bytes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
