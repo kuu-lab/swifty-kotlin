@@ -1,11 +1,10 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Testing
 
 @Suite
 struct FunctionValueSAMWrapperExecutionTests {
-    @Test(arguments: [OptimizationLevel.O0, .O2])
-    func nullableAndDirectWrappersPreserveEvaluationOrder(optLevel: OptimizationLevel) throws {
+    @Test(arguments: [false, true])
+    func nullableAndDirectWrappersPreserveEvaluationOrder(optimized: Bool) throws {
         try assertKotlinOutput(
             """
             fun interface Action { fun run() }
@@ -56,7 +55,7 @@ struct FunctionValueSAMWrapperExecutionTests {
             invoke direct
 
             """,
-            optLevel: optLevel,
+            optLevel: optimized ? .O2 : .O0,
             includeStdlib: false
         )
     }
