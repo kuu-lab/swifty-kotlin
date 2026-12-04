@@ -34,13 +34,17 @@ struct CompilerPluginLombokTests {
     )
     annotation class ToString(
         val includeFieldNames: Boolean = true,
-        val onlyExplicitlyIncluded: Boolean = false
+        val onlyExplicitlyIncluded: Boolean = false,
+        val of: Array<String> = [],
+        val exclude: Array<String> = []
     ) {
         annotation class Include
         annotation class Exclude
     }
     annotation class EqualsAndHashCode(
-        val onlyExplicitlyIncluded: Boolean = false
+        val onlyExplicitlyIncluded: Boolean = false,
+        val of: Array<String> = [],
+        val exclude: Array<String> = []
     ) {
         annotation class Include
         annotation class Exclude
@@ -225,6 +229,76 @@ struct CompilerPluginLombokTests {
             #expect(!methods.contains("isEnabled"))
             #expect(methods.contains("setEnabled"))
             #expect(methods.contains("withCount"))
+        }
+    }
+
+    @Test
+    func conflictingOfAndExcludeSelectPropertiesInDeclarationOrder() throws {
+        let userSource = """
+        package com.example
+
+        import lombok.EqualsAndHashCode
+        import lombok.ToString
+
+        @ToString(
+            of = ["excluded", "included"],
+            exclude = ["excluded", "plain"],
+            onlyExplicitlyIncluded = true
+        )
+        @EqualsAndHashCode(
+            of = ["excluded", "included"],
+            exclude = ["excluded", "plain"],
+            onlyExplicitlyIncluded = true
+        )
+        class Conflicting {
+            @ToString.Exclude
+            @EqualsAndHashCode.Exclude
+            val excluded: String = ""
+            val plain: String = ""
+            @ToString.Include
+            @EqualsAndHashCode.Include
+            val included: String = ""
+        }
+        """
+
+        try withTemporaryFiles(contents: [lombokStubs, userSource]) { paths in
+            let ctx = makeCompilationContext(
+                inputs: paths,
+                emit: .kirDump,
+                includeStdlib: false
+            )
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            // Array-valued annotation constructors need the real kotlin.Array symbols;
+            // the selection metadata exercised here is still recorded without stdlib.
+            let selectionBlockingErrors = errors.filter { diagnostic in
+                diagnostic.message != "Unresolved reference 'kotlin'."
+                    && diagnostic.message != "No viable overload found for call."
+                    && diagnostic.message != "Annotation default values must be compile-time constants."
+            }
+            #expect(selectionBlockingErrors.isEmpty, "Unexpected Sema errors: \(selectionBlockingErrors.map(\.message))")
+
+            let symbols = try #require(ctx.sema?.symbols)
+            let sema = try #require(ctx.sema)
+            let interner = ctx.interner
+            let classID = try #require(symbols.lookup(fqName: [
+                interner.intern("com"), interner.intern("example"), interner.intern("Conflicting"),
+            ]))
+
+            var selectedByMethod: [String: [String]] = [:]
+            for (methodID, kind) in sema.lombokMethods {
+                guard symbols.symbol(methodID) != nil else { continue }
+                switch kind {
+                case let .toStringMethod(ownerClass, properties, _) where ownerClass == classID:
+                    selectedByMethod["toString"] = properties.compactMap { symbols.symbol($0) }.map { interner.resolve($0.name) }
+                case let .equalsMethod(ownerClass, properties) where ownerClass == classID:
+                    selectedByMethod["equals"] = properties.compactMap { symbols.symbol($0) }.map { interner.resolve($0.name) }
+                default:
+                    break
+                }
+            }
+            #expect(selectedByMethod["toString"] == ["excluded", "included"])
+            #expect(selectedByMethod["equals"] == ["excluded", "included"])
         }
     }
 

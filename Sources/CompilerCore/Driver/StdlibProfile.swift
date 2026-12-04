@@ -44,24 +44,24 @@ public enum StdlibProfile: String, CaseIterable, Sendable {
     }
 
     public func includes(package: String) -> Bool {
-        switch self {
-        case .full:
-            return true
-        case .minimal:
-            return !Self.isExcludedFromMinimal(package: package)
-        }
+        let profile: UInt8 = self == .full ? 0 : 1
+        let decisions = requireLeanResult(LeanParser.stdlibPackageInclusions(
+            profile: profile,
+            exactExcluded: Self.minimalExcludedExactPackages.sorted(),
+            prefixExcluded: Self.minimalExcludedPackagePrefixes,
+            packages: [package]
+        ))
+        return decisions[0]
     }
 
     public static func isExcludedFromMinimal(package: String) -> Bool {
-        if minimalExcludedExactPackages.contains(package) {
-            return true
-        }
-        for prefix in minimalExcludedPackagePrefixes
-            where package == prefix || package.hasPrefix(prefix + ".")
-        {
-            return true
-        }
-        return false
+        let decisions = requireLeanResult(LeanParser.stdlibPackageInclusions(
+            profile: 1,
+            exactExcluded: minimalExcludedExactPackages.sorted(),
+            prefixExcluded: minimalExcludedPackagePrefixes,
+            packages: [package]
+        ))
+        return !decisions[0]
     }
 
     static func declaredPackage(in contents: Data) -> String {

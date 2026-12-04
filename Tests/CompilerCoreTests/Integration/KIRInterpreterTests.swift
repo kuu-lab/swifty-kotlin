@@ -17,6 +17,52 @@ struct KIRInterpreterTests {
         return KIRInterpreter.run(context: ctx)
     }
 
+
+    private func analyzeGraphInstructions(
+        entryBody: (StringInterner) -> [KIRInstruction],
+        otherFunctions: (StringInterner) -> [(name: String, body: [KIRInstruction])]
+    ) -> String? {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let sema = SemaModule(
+            symbols: SymbolTable(),
+            types: types,
+            bindings: BindingTable(),
+            diagnostics: DiagnosticEngine()
+        )
+        let arena = KIRArena()
+        func makeFunction(symbol: Int32, name: String, body: [KIRInstruction]) -> KIRFunction {
+            KIRFunction(
+                symbol: SymbolID(rawValue: symbol),
+                name: interner.intern(name),
+                params: [],
+                returnType: types.unitType,
+                body: body,
+                isSuspend: false,
+                isInline: false
+            )
+        }
+        let entry = makeFunction(symbol: 1, name: "main", body: entryBody(interner))
+        _ = arena.appendDecl(.function(entry))
+        for (offset, item) in otherFunctions(interner).enumerated() {
+            let function = makeFunction(symbol: Int32(offset + 2), name: item.name, body: item.body)
+            _ = arena.appendDecl(.function(function))
+        }
+        let kir = KIRModule(files: [], arena: arena)
+        return KIRInterpreterEngine(kir: kir, sema: sema, interner: interner)
+            .analyzeForTesting(entry: entry)
+    }
+
+    private func callUser(_ symbol: Int32, _ interner: StringInterner) -> KIRInstruction {
+        .call(
+            symbol: SymbolID(rawValue: symbol),
+            callee: interner.intern("user\(symbol)"),
+            arguments: [],
+            result: nil,
+            canThrow: false
+        )
+    }
+
     @Test
     func recognisesQualifiedStdlibInitializerSymbols() {
         #expect(KIRInterpreter.isStdlibInitSymbolName(
@@ -122,6 +168,51 @@ struct KIRInterpreterTests {
         true
 
         """))
+    }
+
+    @Test
+    func ignoresUnsupportedInstructionsInUnreachableFunctions() throws {
+        let reason = analyzeGraphInstructions(
+            entryBody: { _ in [.returnUnit] },
+            otherFunctions: { interner in
+                [("dead", [
+                    .call(
+                        callee: interner.intern("unsupported_external"),
+                        arguments: [],
+                        result: nil,
+                        canThrow: false
+                    ),
+                    .returnUnit,
+                ])]
+            }
+        )
+        #expect(reason == nil)
+    }
+
+    @Test
+    func multipleFailureCandidatesKeepDepthFirstStackOrder() throws {
+        let reason = analyzeGraphInstructions(
+            entryBody: { interner in
+                [
+                    callUser(2, interner),
+                    callUser(3, interner),
+                    .returnUnit,
+                ]
+            },
+            otherFunctions: { interner in
+                let unsupported: KIRInstruction = .call(
+                    callee: interner.intern("unsupported_external"),
+                    arguments: [],
+                    result: nil,
+                    canThrow: false
+                )
+                return [
+                    ("firstFailure", [unsupported, .returnUnit]),
+                    ("secondFailure", [unsupported, .returnUnit]),
+                ]
+            }
+        )
+        #expect(reason?.contains("in secondFailure") == true)
     }
 
     @Test
