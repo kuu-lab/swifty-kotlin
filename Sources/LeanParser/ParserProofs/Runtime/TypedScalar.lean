@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.InheritedInterfaceAccessors
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +340,13 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.InheritedInterfaceAccessors
+@[inline] private def packScalar (result : ParserProofs.Runtime.InheritedInterfaceAccessors.Result) : UInt32 :=
+  result.needsGetter.toUInt32 ||| (result.needsSetter.toUInt32 <<< 8) ||| (result.isComplete.toUInt32 <<< 16)
+@[export kswiftk_scalar_83797700523995ae_compute]
+def scalar (needsGetter : UInt8) (needsSetter : UInt8) (supportsSetter : UInt8) (candidateIsMutable : UInt8) (getterMatches : UInt8) (setterMatches : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.InheritedInterfaceAccessors.run { needsGetter := needsGetter, needsSetter := needsSetter, supportsSetter := supportsSetter, candidateIsMutable := candidateIsMutable, getterMatches := getterMatches, setterMatches := setterMatches })} from by
+    unfold ParserProofs.Runtime.InheritedInterfaceAccessors.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InheritedInterfaceAccessors
