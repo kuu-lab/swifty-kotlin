@@ -22,16 +22,21 @@ val receiver: Grid get() { trace += "receiver;"; return grid }
 val row: Int get() { trace += "row;"; return 1 }
 fun column(): Int { trace += "column;"; return 2 }
 
+fun expectUpdate(result: Value, expectedResult: Int, expectedStored: Int, expectedTrace: String) {
+    if (result.value != expectedResult || grid.stored.value != expectedStored || trace != expectedTrace) {
+        val failure: Any? = null
+        failure!!
+    }
+    trace = ""
+}
+
 fun main() {
     val previous = receiver[row, column()]++
-    println("${previous.value}/${grid.stored.value} $trace")
-    trace = ""
+    expectUpdate(previous, 10, 22, "receiver;row;column;get(1,2);inc;set(1,2);")
     val current = --receiver[row, column()]
-    println("${current.value}/${grid.stored.value} $trace")
-    trace = ""
+    expectUpdate(current, 42, 42, "receiver;row;column;get(1,2);dec;set(1,2);get(1,2);")
     val property = receiver.property++
-    println("${property.value}/${grid.stored.value} $trace")
-    trace = ""
+    expectUpdate(property, 42, 86, "receiver;read;inc;write;")
     val updated = --receiver.property
-    println("${updated.value}/${grid.stored.value} $trace")
+    expectUpdate(updated, 170, 170, "receiver;read;dec;write;read;")
 }
