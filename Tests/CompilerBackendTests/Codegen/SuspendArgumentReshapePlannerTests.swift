@@ -40,3 +40,11 @@ struct SuspendArgumentReshapePlannerTests {
         }
     }
 }
+
+private extension LeanSuspendArgumentReshapePlanner {
+    static func fallbackReshape(argCount: Int, masks: Int) -> [Int] {
+        let dropCount = masks == 0 ? 0 : masks + 1
+        let keepCount = max(argCount - dropCount, 0)
+        return Array(0 ..< keepCount) + [argCount] + (0 ..< dropCount).map { keepCount + $0 }
+    }
+}

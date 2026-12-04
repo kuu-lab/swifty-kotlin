@@ -16,16 +16,15 @@ extension JVMBackendTests {
         ]
         for (expectedValid, descriptors) in [(true, valid), (false, invalid)] {
             for var descriptor in descriptors {
-                let (params, result) = try descriptor.withUTF8 { bytes in
+                try descriptor.withUTF8 { bytes in
                     let ends = try #require(LeanParser.methodDescriptorEnds(bytes))
                     #expect(!ends.isEmpty == expectedValid)
-                    let legacy = try? JVMDescriptor.fallbackParse(bytes)
-                    return (legacy?.0, legacy?.1)
                 }
                 let actual = try? JVMDescriptor.parse(descriptor)
                 #expect((actual != nil) == expectedValid)
-                #expect(actual?.0 == params)
-                #expect(actual?.1 == result)
+                if let (params, result) = actual {
+                    #expect("(" + params.map(\.descriptor).joined() + ")" + result.descriptor == descriptor)
+                }
             }
         }
     }

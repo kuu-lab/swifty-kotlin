@@ -411,25 +411,39 @@ package final class MavenDependencyResolver {
             pom.properties[key] = value
         }
         // Versions this POM manages explicitly win over imported BOMs; among
-        // BOMs the first import wins, as in Maven.
+        // BOMs the first import wins, as in Maven. Lean performs that merge.
+        let inheritedManagedEntries = pom.managedVersions.map { module, version in
+            LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
+        }
+        var explicitManagedEntries: [LeanMavenManagedVersionEntry] = []
         var imports: [MavenCoordinate] = []
         for managed in root.child("dependencyManagement")?.child("dependencies")?.children("dependency") ?? [] {
             guard let module = pom.key(managed), let version = managed.value("version").map(pom.expand) else { continue }
             if managed.value("type") == "pom", managed.value("scope") == "import" {
                 imports.append(try Self.coordinate(group: module.group, artifact: module.artifact, version: version))
             } else {
-                pom.managedVersions[module] = version
+                explicitManagedEntries.append(
+                    LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
+                )
             }
         }
-        let explicit = Set(pom.managedVersions.keys)
-        var imported: [MavenModuleID: String] = [:]
+        var bomEntries: [[LeanMavenManagedVersionEntry]] = []
         for bom in imports {
-            for (module, version) in try loadPOM(bom, visiting: visiting).managedVersions
-                where imported[module] == nil && !explicit.contains(module) {
-                imported[module] = version
-            }
+            bomEntries.append(
+                try loadPOM(bom, visiting: visiting).managedVersions.map { module, version in
+                    LeanMavenManagedVersionEntry(group: module.group, artifact: module.artifact, version: version)
+                }
+            )
         }
-        pom.managedVersions.merge(imported) { current, _ in current }
+        let mergedManagedEntries = requireLeanResult(mergeMavenManagedVersionsWithLean(
+            inherited: inheritedManagedEntries,
+            explicit: explicitManagedEntries,
+            boms: bomEntries
+        ))
+        pom.managedVersions = [:]
+        for entry in mergedManagedEntries {
+            pom.managedVersions[MavenModuleID(group: entry.group, artifact: entry.artifact)] = entry.version
+        }
         var dependencies = pom.dependencies
         for dependency in root.child("dependencies")?.children("dependency") ?? [] {
             let key = pom.key(dependency)
