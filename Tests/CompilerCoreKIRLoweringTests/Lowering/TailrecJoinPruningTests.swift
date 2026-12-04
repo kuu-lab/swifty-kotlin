@@ -61,21 +61,21 @@ struct TailrecJoinPruningTests {
             n % 2 == 0 -> if (acc > 0) count(n - 1, acc + 2) else count(n - 2, acc + 3)
             else -> if (acc < 0) -1 else count(n - 1, acc + 1)
         }
-        """)
+        """, includeStdlib: false)
         let function = try findKIRFunction(
             named: "count", in: #require(context.kir), interner: context.interner
         )
 
-        var labels: Set<Int32> = []
+        var labels: [Int32] = []
+        var jumps: [Int32] = []
         var targets: Set<Int32> = []
-        var loopJumps = 0
         for instruction in function.body {
             switch instruction {
             case let .label(label):
-                labels.insert(label)
+                labels.append(label)
             case let .jump(target):
                 targets.insert(target)
-                if target >= tailrecLoopLabelBase { loopJumps += 1 }
+                jumps.append(target)
             case let .jumpIfEqual(_, _, target), let .jumpIfNotNull(_, target):
                 targets.insert(target)
             case let .call(symbol, _, _, _, _, _, _, _):
@@ -84,8 +84,9 @@ struct TailrecJoinPruningTests {
                 break
             }
         }
-        #expect(loopJumps == 3)
-        #expect(targets.contains { $0 < tailrecLoopLabelBase })
+        let loopLabel = try #require(labels.first)
+        #expect(jumps.filter { $0 == loopLabel }.count == 3)
+        #expect(targets.contains { $0 != loopLabel })
         #expect(targets.isSubset(of: labels))
     }
 }
