@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.JVMSerializerDefaults
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 13600993444959954361 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.JVMSerializerDefaults.run {
+        typeTag := (readWord ctx (1 + i * 5 + 0).toUInt64).toUInt8
+        nullability := (readWord ctx (1 + i * 5 + 1).toUInt64).toUInt8
+        literalTag := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
+        negated := ((readWord ctx (1 + i * 5 + 3).toUInt64) == 1)
+        bits := (readWord ctx (1 + i * 5 + 4).toUInt64)
+      }
+      writeWord ctx (i * 4 + 0).toUInt64 result.kind.toUInt64
+      writeWord ctx (i * 4 + 1).toUInt64 (if result.nullable then 1 else 0)
+      writeWord ctx (i * 4 + 2).toUInt64 result.defaultTag.toUInt64
+      writeWord ctx (i * 4 + 3).toUInt64 result.bits
+    return (count * 4).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
