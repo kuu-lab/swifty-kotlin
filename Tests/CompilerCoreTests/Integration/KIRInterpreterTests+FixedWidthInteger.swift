@@ -1,7 +1,26 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 extension KIRInterpreterTests {
+    @Test
+    func fixedWidthIntegerBuiltinsExecuteKotlinSource() throws {
+        let context = makeContextFromSource("""
+        fun main() {
+            val dividend = -23
+            val divisor = 5
+            val result = dividend / divisor
+            if (result != -4) {
+                val zero = 0
+                result / zero
+            }
+        }
+        """, emit: .library, includeStdlib: false)
+        try runToLowering(context)
+        assertExpectedDiagnostics([], in: context)
+        #expect(KIRInterpreter.run(context: context) == .completed(stdout: ""))
+    }
+
     @Test
     func fixedWidthIntegerBuiltinsPreserveInterpreterValues() {
         let cases: [(String, [Int64], Int64)] = [
