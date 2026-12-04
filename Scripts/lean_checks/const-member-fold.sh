@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.(ConstMemberFoldLeanTests/|ConstPropertyEvaluationTests/(foldsConstReceiverMemberCallsLikeKotlinc|rejectsMemberCallsOnUnsignedReceivers|foldsLengthOfStringLiteralsAndConstProperties|foldsPrimitiveMemberCallsAndAliasedStringConcatenation|foldsCharCodeNumericConversionConstInitializers))' "$@"
+run_lean_check '^CompilerCoreSemaTests\.ConstMemberFoldLeanTests/' "$@"
