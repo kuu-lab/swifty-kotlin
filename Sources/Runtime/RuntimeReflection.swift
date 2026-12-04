@@ -1025,7 +1025,6 @@ public func __kk_kconstructor_create(
         nameRaw: nameRaw,
         arity: arity,
         returnTypeRaw: returnTypeRaw,
-        fnPtr: fnPtr,
         isPrimary: isPrimary != 0,
         visibilityRaw: visibilityRaw,
         declaringClassRaw: declaringClassRaw

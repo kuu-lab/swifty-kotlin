@@ -102,14 +102,6 @@ package enum Inflater {
             self.index = bytes.startIndex
         }
 
-        var isByteAligned: Bool { bitCount % 8 == 0 }
-
-        mutating func alignToByte() {
-            let drop = bitCount % 8
-            bitBuffer >>= drop
-            bitCount -= drop
-        }
-
         mutating func peek(_ count: Int) -> Int? {
             precondition(count <= 32)
             while bitCount < count {
@@ -134,41 +126,81 @@ package enum Inflater {
             return value
         }
 
-        mutating func alignedByte() throws -> UInt8 {
-            precondition(isByteAligned)
-            if bitCount > 0 {
-                let value = UInt8(bitBuffer & 0xFF)
-                bitBuffer >>= 8
-                bitCount -= 8
-                return value
-            }
-            guard index < bytes.endIndex else {
-                throw KlibFormatError.corruptDeflateStream("unexpected end of input in stored block")
-            }
-            let value = bytes[index]
-            index = bytes.index(after: index)
-            return value
+        mutating func setBytePosition(_ offset: Int) {
+            precondition((0 ... bytes.count).contains(offset))
+            index = bytes.index(bytes.startIndex, offsetBy: offset)
+            bitBuffer = 0
+            bitCount = 0
         }
     }
 
     private static func inflateStored(reader: inout BitReader, into output: inout [UInt8], outputLimit: Int) throws {
-        reader.alignToByte()
-        let lenLo = Int(try reader.alignedByte())
-        let lenHi = Int(try reader.alignedByte())
-        let nlenLo = Int(try reader.alignedByte())
-        let nlenHi = Int(try reader.alignedByte())
-        let len = lenLo | (lenHi << 8)
-        let nlen = nlenLo | (nlenHi << 8)
-        guard len == ~nlen & 0xFFFF else {
-            throw KlibFormatError.corruptDeflateStream("stored block LEN/NLEN mismatch")
+        let inputCount = reader.bytes.count
+        let indexOffset = reader.bytes.distance(from: reader.bytes.startIndex, to: reader.index)
+        let bufferedBytes = reader.bitCount / 8
+        guard indexOffset >= bufferedBytes else {
+            throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
         }
-        guard len <= outputLimit - output.count else {
+        let alignedOffset = indexOffset - bufferedBytes
+        var header = [UInt64](repeating: 0, count: 4)
+        if alignedOffset < inputCount {
+            let base = reader.bytes.index(reader.bytes.startIndex, offsetBy: alignedOffset)
+            for offset in 0 ..< min(4, inputCount - alignedOffset) {
+                header[offset] = UInt64(reader.bytes[reader.bytes.index(base, offsetBy: offset)])
+            }
+        }
+        guard
+            let bitCountWord = UInt64(exactly: reader.bitCount),
+            let indexWord = UInt64(exactly: indexOffset),
+            let inputCountWord = UInt64(exactly: inputCount),
+            let outputRemainingWord = UInt64(exactly: outputLimit - output.count)
+        else {
+            throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
+        }
+        let input = [
+            bitCountWord,
+            indexWord,
+            inputCountWord,
+            outputRemainingWord,
+            header[0],
+            header[1],
+            header[2],
+            header[3],
+        ]
+        guard let cells = LeanParser.klibStoredBlock(input), let status = cells.first else {
+            throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
+        }
+        switch status {
+        case 0:
+            guard cells.count == 6,
+                  let alignedPosition = Int(exactly: cells[1]),
+                  let length = Int(exactly: cells[2]),
+                  let copyStart = Int(exactly: cells[3]),
+                  let copyEnd = Int(exactly: cells[4]),
+                  let nextPosition = Int(exactly: cells[5]),
+                  alignedPosition == alignedOffset,
+                  copyStart == alignedPosition + 4,
+                  copyEnd == copyStart + length,
+                  nextPosition == copyEnd,
+                  copyEnd <= inputCount
+            else {
+                throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
+            }
+            let start = reader.bytes.index(reader.bytes.startIndex, offsetBy: copyStart)
+            let end = reader.bytes.index(reader.bytes.startIndex, offsetBy: copyEnd)
+            output.reserveCapacity(output.count + length)
+            output.append(contentsOf: reader.bytes[start ..< end])
+            reader.setBytePosition(nextPosition)
+        case 1:
+            throw KlibFormatError.corruptDeflateStream("unexpected end of input in stored block")
+        case 2:
+            throw KlibFormatError.corruptDeflateStream("stored block LEN/NLEN mismatch")
+        case 3:
             throw KlibFormatError.sizeMismatch(
                 "deflate output exceeds declared size \(outputLimit)"
             )
-        }
-        for _ in 0 ..< len {
-            output.append(try reader.alignedByte())
+        default:
+            throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
         }
     }
 

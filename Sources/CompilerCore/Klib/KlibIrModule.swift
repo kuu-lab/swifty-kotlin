@@ -16,8 +16,6 @@ import Foundation
 package struct KlibIrModule {
     package static let irDirectory = "ir"
 
-    package let container: KlibContainer
-
     private let files: KlibIrTable?
     private let fileEntries: KlibIrMultiTable?
     private let declarations: KlibIrDeclarationMultiTable?
@@ -28,7 +26,6 @@ package struct KlibIrModule {
     private let signatureDebugInfos: KlibIrMultiTable?
 
     package init(container: KlibContainer) throws {
-        self.container = container
         func read(_ name: String) throws -> [UInt8]? {
             let path = "\(Self.irDirectory)/\(name)"
             guard container.contains(path) else { return nil }

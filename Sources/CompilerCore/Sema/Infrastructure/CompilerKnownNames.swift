@@ -202,21 +202,8 @@ enum KnownCollectionKind {
 package struct KnownCompilerNames {
 
     let byte: InternedString
-    let short: InternedString
     let int: InternedString
-    let long: InternedString
-    let float: InternedString
-    let double: InternedString
-    let boolean: InternedString
-    let char: InternedString
     let string: InternedString
-    let uint: InternedString
-    let ulong: InternedString
-    let ubyte: InternedString
-    let ushort: InternedString
-    let any: InternedString
-    let unit: InternedString
-    let nothing: InternedString
 
     let map: InternedString
     let mutableMap: InternedString
@@ -340,8 +327,6 @@ package struct KnownCompilerNames {
     let distinct: InternedString
     let distinctBy: InternedString
     let drop: InternedString
-    let dropLastWhile: InternedString
-    let dropWhile: InternedString
     let eachCount: InternedString
     let elementAt: InternedString
     let elementAtOrElse: InternedString
@@ -358,8 +343,6 @@ package struct KnownCompilerNames {
     let firstNotNullOfOrNull: InternedString
     let firstOrNull: InternedString
     let flatMapIndexed: InternedString
-    let flatMapIndexedTo: InternedString
-    let flatMapTo: InternedString
     let flatten: InternedString
     let fold: InternedString
     let foldIndexed: InternedString
@@ -377,7 +360,6 @@ package struct KnownCompilerNames {
     let last: InternedString
     let lastIndexOf: InternedString
     let lastOrNull: InternedString
-    let mapIndexedNotNull: InternedString
     let maxBy: InternedString
     let maxByOrNull: InternedString
     let maxOf: InternedString
@@ -440,7 +422,6 @@ package struct KnownCompilerNames {
     let sumByDouble: InternedString
     let sumOf: InternedString
     let take: InternedString
-    let takeLastWhile: InternedString
     let toBooleanArray: InternedString
     let toByteArray: InternedString
     let toCharArray: InternedString
@@ -745,21 +726,8 @@ package struct KnownCompilerNames {
 
     private init(uncachedInterner interner: StringInterner) {
         byte = interner.intern("Byte")
-        short = interner.intern("Short")
         int = interner.intern("Int")
-        long = interner.intern("Long")
-        float = interner.intern("Float")
-        double = interner.intern("Double")
-        boolean = interner.intern("Boolean")
-        char = interner.intern("Char")
         string = interner.intern("String")
-        uint = interner.intern("UInt")
-        ulong = interner.intern("ULong")
-        ubyte = interner.intern("UByte")
-        ushort = interner.intern("UShort")
-        any = interner.intern("Any")
-        unit = interner.intern("Unit")
-        nothing = interner.intern("Nothing")
 
         map = interner.intern("Map")
         mutableMap = interner.intern("MutableMap")
@@ -998,8 +966,6 @@ package struct KnownCompilerNames {
         distinct = interner.intern("distinct")
         distinctBy = interner.intern("distinctBy")
         drop = interner.intern("drop")
-        dropLastWhile = interner.intern("dropLastWhile")
-        dropWhile = interner.intern("dropWhile")
         eachCount = interner.intern("eachCount")
         elementAt = interner.intern("elementAt")
         elementAtOrElse = interner.intern("elementAtOrElse")
@@ -1016,8 +982,6 @@ package struct KnownCompilerNames {
         firstNotNullOfOrNull = interner.intern("firstNotNullOfOrNull")
         firstOrNull = interner.intern("firstOrNull")
         flatMapIndexed = interner.intern("flatMapIndexed")
-        flatMapIndexedTo = interner.intern("flatMapIndexedTo")
-        flatMapTo = interner.intern("flatMapTo")
         flatten = interner.intern("flatten")
         fold = interner.intern("fold")
         foldIndexed = interner.intern("foldIndexed")
@@ -1035,7 +999,6 @@ package struct KnownCompilerNames {
         last = interner.intern("last")
         lastIndexOf = interner.intern("lastIndexOf")
         lastOrNull = interner.intern("lastOrNull")
-        mapIndexedNotNull = interner.intern("mapIndexedNotNull")
         maxBy = interner.intern("maxBy")
         maxByOrNull = interner.intern("maxByOrNull")
         maxOf = interner.intern("maxOf")
@@ -1098,7 +1061,6 @@ package struct KnownCompilerNames {
         sumByDouble = interner.intern("sumByDouble")
         sumOf = interner.intern("sumOf")
         take = interner.intern("take")
-        takeLastWhile = interner.intern("takeLastWhile")
         toBooleanArray = interner.intern("toBooleanArray")
         toByteArray = interner.intern("toByteArray")
         toCharArray = interner.intern("toCharArray")

@@ -203,11 +203,7 @@ package enum KlibTypeArgument: Equatable {
 
 package struct KlibAnnotation {
     package var symbol: KlibSymbolRef
-    package var constructorTypeArgumentsCount: Int32
-    package var memberAccess: KlibMemberAccess?
     package var arguments: [KlibIrExpression]
-    package var typeArguments: [Int32]
-    package var originName: Int32?
     package var localCoordinates: KlibCoordinates?
 }
 
@@ -221,9 +217,6 @@ package enum KlibIrType {
 
 package struct KlibDeclBase {
     package var symbol: KlibSymbolRef
-    package var originName: Int32
-    package var globalCoordinates: KlibCoordinates?
-    package var localCoordinates: KlibCoordinates?
     package var flags: KlibIrFlags
     package var annotations: [KlibAnnotation]
 }
@@ -234,7 +227,6 @@ package struct KlibNameAndType: Equatable {
 }
 
 package struct KlibAnonymousInit {
-    package var base: KlibDeclBase
     package var bodyIndex: Int32
 }
 
@@ -259,7 +251,6 @@ package struct KlibConstructor {
 package struct KlibEnumEntry {
     package var base: KlibDeclBase
     package var nameIndex: Int32
-    package var initializerIndex: Int32?
 }
 
 package struct KlibField {
@@ -285,7 +276,6 @@ package struct KlibFunction {
 }
 
 package struct KlibLocalDelegatedProperty {
-    package var base: KlibDeclBase
     package var nameType: KlibNameAndType
     package var delegate: KlibVariable?
     package var getter: KlibFunction?
@@ -322,7 +312,6 @@ package struct KlibTypeParameter {
 package struct KlibTypeAlias {
     package var base: KlibDeclBase
     package var nameType: KlibNameAndType
-    package var typeParameters: [KlibTypeParameter]
 }
 
 package enum KlibIrDeclaration {
@@ -352,21 +341,17 @@ package struct KlibMemberAccess {
     package var argumentsPre240: [KlibIrExpression?]
     /// 2.4+ `argument` list on the call message itself.
     package var arguments: [KlibIrExpression]
-    package var typeArguments: [Int32]
 }
 
 package struct KlibFieldAccess {
     package var symbol: KlibSymbolRef
-    package var `super`: KlibSymbolRef?
     package var receiver: KlibIrExpression?
 }
 
 package struct KlibLoop {
     package var loopId: Int32
     package var condition: KlibIrExpression
-    package var label: Int32?
     package var body: KlibIrExpression?
-    package var originName: Int32?
 }
 
 package enum KlibTypeOperator: Int {
@@ -473,8 +458,6 @@ package enum KlibIrStatementKind {
 
 package struct KlibIrStatement {
     package var kind: KlibIrStatementKind
-    package var globalCoordinates: KlibCoordinates?
-    package var localCoordinates: KlibCoordinates?
 }
 
 package struct KlibFileEntry {
@@ -482,13 +465,10 @@ package struct KlibFileEntry {
     /// older klibs.
     package var nameIndex: Int32?
     package var nameOld: String?
-    package var lineStartOffsets: [Int32]
 }
 
 package struct KlibIrFile {
     package var declarationIds: [Int32]
-    package var fileEntry: KlibFileEntry?
     package var fileEntryId: Int32?
     package var fqName: [Int32]
-    package var annotations: [KlibAnnotation]
 }
