@@ -9,6 +9,7 @@ import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMReifiedType
@@ -273,6 +274,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMAnnotationPrimitive
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMAnnotationPrimitive.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_a97fa3441ed64440_compute]
+def scalar (sourceTag : UInt8) (targetTag : UInt8) (isTaggedIntegral : UInt8) (intBits : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMAnnotationPrimitive.run { sourceTag := sourceTag, targetTag := targetTag, isTaggedIntegral := isTaggedIntegral, intBits := intBits })} from by
+    unfold ParserProofs.Runtime.JVMAnnotationPrimitive.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMAnnotationPrimitive
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16

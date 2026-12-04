@@ -119,6 +119,11 @@ uint64_t kswiftk_scalar_058966ac12a1be76(uint8_t sourceTag, uint8_t targetTag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_058966ac12a1be76_compute(sourceTag, targetTag);
 }
+extern uint16_t kswiftk_scalar_a97fa3441ed64440_compute(uint8_t sourceTag, uint8_t targetTag, uint8_t isTaggedIntegral, uint32_t intBits);
+uint16_t kswiftk_scalar_a97fa3441ed64440(uint8_t sourceTag, uint8_t targetTag, uint8_t isTaggedIntegral, uint32_t intBits) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a97fa3441ed64440_compute(sourceTag, targetTag, isTaggedIntegral, intBits);
+}
 extern uint16_t kswiftk_scalar_f420f4945be3ca8a_compute(uint8_t tag);
 uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
