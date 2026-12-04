@@ -42,3 +42,9 @@ struct DefaultMaskLayoutPlannerTests {
         #expect(LeanDefaultMaskLayoutPlanner.wordCount(paramCount: 0) == 0)
     }
 }
+
+private extension LeanDefaultMaskLayoutPlanner {
+    static func fallbackLayout(paramCount: Int, indices: Int) -> (wordCount: Int, positions: [(word: Int, bit: Int)]) {
+        (wordCount: (paramCount + 31) / 32, positions: (0 ..< indices).map { (word: $0 / 32, bit: $0 % 32) })
+    }
+}
