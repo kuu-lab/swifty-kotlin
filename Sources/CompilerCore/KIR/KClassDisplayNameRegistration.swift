@@ -37,50 +37,17 @@ private func localKClassCastName(
         return nil
     }
 
-    let symbols = sema.symbols.allSymbols()
-    let enclosingCallables = symbols.filter { candidate in
-        guard candidate.kind == .function || candidate.kind == .constructor,
-              candidate.id != symbolID,
-              sema.symbols.parentSymbol(for: candidate.id) != symbolID,
-              let candidateRange = candidate.declSite
-        else {
-            return false
-        }
-        return candidateRange.contains(declarationRange)
+    guard let owner = LeanParser.localKClassCastOwner(
+        for: symbol, range: declarationRange, anonymous: isAnonymousObject, symbols: sema.symbols
+    ), let enclosingCallable = sema.symbols.symbol(owner.id) else {
+        return nil
     }
-    let enclosingCallable = enclosingCallables.min { lhs, rhs in
-        guard let lhsRange = lhs.declSite, let rhsRange = rhs.declSite else { return false }
-        let lhsLength = lhsRange.end.offset - lhsRange.start.offset
-        let rhsLength = rhsRange.end.offset - rhsRange.start.offset
-        return lhsLength == rhsLength ? lhs.id.rawValue < rhs.id.rawValue : lhsLength < rhsLength
-    }
-    guard let enclosingCallable else { return nil }
 
-    let ownerName = enclosingCallable.fqName.map { interner.resolve($0) }.joined(separator: ".")
-    guard !ownerName.isEmpty else { return nil }
-
-    let localName: String
-    if isAnonymousObject {
-        let ownerRange = enclosingCallable.declSite!
-        let anonymousSiblings = symbols.filter { candidate in
-            guard candidate.id != symbolID,
-                  sema.symbols.isObjectLiteralSynthetic(candidate.id),
-                  let candidateRange = candidate.declSite
-            else {
-                return false
-            }
-            return ownerRange.contains(candidateRange)
-                && candidateRange.start.file == declarationRange.start.file
-        }
-        let precedingCount = anonymousSiblings.filter { candidate in
-            guard let candidateRange = candidate.declSite else { return false }
-            return candidateRange.start.offset < declarationRange.start.offset
-        }.count
-        localName = String(precedingCount + 1)
-    } else {
-        localName = interner.resolve(symbol.name)
-    }
-    return "\(ownerName)$\(localName)"
+    return LeanParser.renderLocalKClassCastName(
+        owner: enclosingCallable.fqName.map { interner.resolve($0) },
+        name: interner.resolve(symbol.name),
+        ordinal: owner.ordinal
+    )
 }
 
 func emitKClassCastNameRegistration(
