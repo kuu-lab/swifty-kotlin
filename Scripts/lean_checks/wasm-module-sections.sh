@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\\.WasmModuleSectionEncodingTests/' "$@"
+run_lean_check '^CompilerBackendTests\.WasmModuleSectionEncodingTests/' "$@"
