@@ -5,17 +5,30 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop() throws {
-        let ctx = try kirContext(from: """
-        operator fun Int.rangeTo(end: String): IntRange = 3..5
+        let ranges = """
+        package kotlin.ranges
 
-        fun sum(start: Int, end: String): Int {
-            var total = 0
-            for (item in start..end) { total += item }
-            return total
+        class IntRange(val first: Int, val last: Int) {
+            operator fun iterator(): RangeIterator = RangeIterator()
         }
-        """)
+
+        class RangeIterator {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): Int = 0
+        }
+        """
+        let source = """
+        import kotlin.ranges.IntRange
+
+        operator fun Int.rangeTo(end: String): IntRange = IntRange(3, 5)
+
+        fun iterate(start: Int, end: String) {
+            for (item in start..end) {}
+        }
+        """
+        let ctx = try kirContext(from: [ranges, source], includeStdlib: false)
         let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "sum", in: module, interner: ctx.interner)
+        let body = try findKIRFunctionBody(named: "iterate", in: module, interner: ctx.interner)
         let rangeToCalls = kirCalls(in: body).filter { $0.callee == ctx.interner.intern("rangeTo") }
         let startCalls = kirCalls(to: .rangeFirst, in: body, interner: ctx.interner)
         let endCalls = kirCalls(to: .rangeLast, in: body, interner: ctx.interner)
