@@ -101,23 +101,6 @@ package final class MavenDependencyResolver {
             entries[selectedPosition(strictAware: true)].version
         }
 
-        func legacySelectedPosition(strictAware: Bool) -> Int {
-            let strictOnly = strictAware && entries.contains(where: \.strict)
-            var best: Int?
-            for (index, entry) in entries.enumerated() {
-                if strictOnly && !entry.strict { continue }
-                guard let current = best else {
-                    best = index
-                    continue
-                }
-                if MavenVersion.isNewer(entry.version, than: entries[current].version) {
-                    best = index
-                }
-            }
-            guard let best else { preconditionFailure("Requests always contain their initial request") }
-            return best
-        }
-
         func leanSelectedPosition(strictAware: Bool) -> Int? {
             var input = [UInt64(entries.count)]
             for entry in entries {
@@ -133,7 +116,7 @@ package final class MavenDependencyResolver {
         }
 
         private func selectedPosition(strictAware: Bool) -> Int {
-            leanSelectedPosition(strictAware: strictAware) ?? legacySelectedPosition(strictAware: strictAware)
+            requireLeanResult(leanSelectedPosition(strictAware: strictAware))
         }
     }
 
@@ -222,11 +205,7 @@ package final class MavenDependencyResolver {
             throw MavenResolutionError.metadata(coordinate.description, detail: "no variants")
         }
         let selectedIndex: Int?
-        if let leanSelection = Self.leanRuntimeVariantSelection(variants) {
-            selectedIndex = leanSelection
-        } else {
-            selectedIndex = Self.legacyRuntimeVariantSelection(variants)
-        }
+        selectedIndex = requireLeanResult(Self.leanRuntimeVariantSelection(variants))
         guard let selectedIndex else {
             throw MavenResolutionError.metadata(
                 coordinate.description, detail: "no Android or JVM runtime variant"
@@ -294,36 +273,7 @@ package final class MavenDependencyResolver {
         return .some(result.position)
     }
 
-    static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
-        variants.indices.compactMap { index in
-            runtimeScore(variants[index]).map { (index, $0) }
-        }.max(by: { $0.1 < $1.1 })?.0
-    }
-
     /// Higher is better; nil means the variant is not a runtime library.
-    private static func runtimeScore(_ variant: [String: Any]) -> Int? {
-        let attributes = variant["attributes"] as? [String: Any] ?? [:]
-        func value(_ key: String) -> String? { attributes[key] as? String }
-        guard value("org.gradle.category") ?? "library" == "library",
-              value("org.gradle.usage") == "java-runtime" else { return nil }
-        var score = 0
-        switch value("org.jetbrains.kotlin.platform.type") {
-        case "androidJvm": score += 4
-        case "jvm": score += 2
-        case nil: score += 1
-        default: return nil
-        }
-        switch value("org.gradle.jvm.environment") {
-        case "android": score += 2
-        case "standard-jvm": score -= 1
-        default: break
-        }
-        if value("org.gradle.libraryelements") ?? "jar" != "jar" && value("org.gradle.libraryelements") != "aar" {
-            return nil
-        }
-        return score
-    }
-
     /// Maven POM 4.0.0, including parent inheritance of properties and
     /// `dependencyManagement` versions.
     private func pomDescriptor(_ coordinate: MavenCoordinate) throws -> Descriptor {
