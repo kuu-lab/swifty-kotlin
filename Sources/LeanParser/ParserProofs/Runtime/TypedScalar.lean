@@ -1,4 +1,6 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.JvmStaticCallPlan
+import ParserProofs.Runtime.JvmStaticWrapperLayout
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +342,26 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.JvmStaticWrapperLayout
+@[inline] private def packScalar (result : ParserProofs.Runtime.JvmStaticWrapperLayout.Result) : UInt32 :=
+  result.parameterOffset.toUInt32 ||| (result.returnsValue.toUInt32 <<< 8)
+@[export kswiftk_scalar_c4075d58f0d7c1dd_compute]
+def scalar (parameterCount : UInt64) (valueParameterCount : UInt64) (returnsUnit : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JvmStaticWrapperLayout.run { parameterCount := parameterCount, valueParameterCount := valueParameterCount, returnsUnit := returnsUnit })} from by
+    unfold ParserProofs.Runtime.JvmStaticWrapperLayout.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JvmStaticWrapperLayout
+namespace ParserProofs.Runtime.JvmStaticCallPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JvmStaticCallPlan.Result) : UInt64 :=
+  result.argumentOffset.toUInt64 ||| (result.canThrow.toUInt64 <<< 8) ||| (result.hasThrownResult.toUInt64 <<< 16) ||| (result.isSuperCall.toUInt64 <<< 24) ||| (result.hasQualifiedSuperType.toUInt64 <<< 32)
+@[export kswiftk_scalar_d7403555a1ae7ed4_compute]
+def scalar (isVirtual : UInt8) (dropsReceiver : UInt8) (hasArguments : UInt8) (canThrow : UInt8) (hasThrownResult : UInt8) (isSuperCall : UInt8) (hasQualifiedSuperType : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.JvmStaticCallPlan.run { isVirtual := isVirtual, dropsReceiver := dropsReceiver, hasArguments := hasArguments, canThrow := canThrow, hasThrownResult := hasThrownResult, isSuperCall := isSuperCall, hasQualifiedSuperType := hasQualifiedSuperType })} from by
+    unfold ParserProofs.Runtime.JvmStaticCallPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JvmStaticCallPlan
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

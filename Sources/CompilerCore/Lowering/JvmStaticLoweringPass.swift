@@ -18,7 +18,7 @@ final class JvmStaticLoweringPass: LoweringPass {
             guard case let .function(function) = decl else {
                 continue
             }
-            if isJvmStaticCompanionMember(function.symbol, symbols: sema.symbols) {
+            if companionSymbolForJvmStaticMember(functionSymbol: function.symbol, symbols: sema.symbols) != nil {
                 return true
             }
         }
@@ -51,7 +51,7 @@ final class JvmStaticLoweringPass: LoweringPass {
                 let ownerInfo = symbols.symbol(ownerSymbol),
                 let functionInfo = symbols.symbol(function.symbol),
                 let signature = symbols.functionSignature(for: function.symbol),
-                signature.receiverType != nil
+                let receiverType = signature.receiverType
             else {
                 continue
             }
@@ -62,7 +62,11 @@ final class JvmStaticLoweringPass: LoweringPass {
             wrapperFlags.insert(.synthetic)
             wrapperFlags.insert(.static)
 
-            let hasExplicitReceiverParam = function.params.count == signature.parameterTypes.count + 1
+            let layout = LeanParser.jvmStaticWrapperLayout(
+                parameterCount: function.params.count,
+                valueParameterCount: signature.parameterTypes.count,
+                returnsUnit: function.returnType == unitType
+            )
 
             let wrapperSymbol = symbols.define(
                 kind: .function,
@@ -99,13 +103,13 @@ final class JvmStaticLoweringPass: LoweringPass {
                 symbols.setAnnotations(annotations, for: wrapperSymbol)
             }
 
-            let wrapperParams = hasExplicitReceiverParam ? Array(function.params.dropFirst()) : function.params
+            let wrapperParams = Array(function.params.dropFirst(Int(layout.parameterOffset)))
             let wrapperBody = buildWrapperBody(
                 wrapperParams: wrapperParams,
                 originalFunction: function,
                 companionSymbol: companionSymbol,
-                companionReceiverType: signature.receiverType,
-                unitType: unitType,
+                companionReceiverType: receiverType,
+                returnsValue: layout.returnsValue != 0,
                 arena: arena
             )
             let wrapperFunction = KIRFunction(
@@ -122,7 +126,7 @@ final class JvmStaticLoweringPass: LoweringPass {
             wrappersByOriginal[function.symbol] = WrapperInfo(
                 symbol: wrapperSymbol,
                 name: wrapperName,
-                dropsReceiverArgumentAtCallSite: hasExplicitReceiverParam
+                dropsReceiverArgumentAtCallSite: layout.parameterOffset != 0
             )
         }
 
@@ -146,15 +150,6 @@ final class JvmStaticLoweringPass: LoweringPass {
         module.recordLowering(Self.name)
     }
 
-    private func isJvmStaticCompanionMember(_ symbol: SymbolID, symbols: SymbolTable) -> Bool {
-        guard companionSymbolForJvmStaticMember(functionSymbol: symbol, symbols: symbols) != nil else {
-            return false
-        }
-        return symbols.annotations(for: symbol).contains { ann in
-            KnownCompilerAnnotation.jvmStatic.matches(ann.annotationFQName)
-        }
-    }
-
     private func companionSymbolForJvmStaticMember(
         functionSymbol: SymbolID,
         symbols: SymbolTable
@@ -170,7 +165,11 @@ final class JvmStaticLoweringPass: LoweringPass {
         guard ownerInfo.kind == .class || ownerInfo.kind == .interface else {
             return nil
         }
-        guard symbols.companionObjectSymbol(for: ownerSymbol) == parentSymbol else {
+        guard symbols.companionObjectSymbol(for: ownerSymbol) == parentSymbol,
+              symbols.annotations(for: functionSymbol).contains(where: {
+                  KnownCompilerAnnotation.jvmStatic.matches($0.annotationFQName)
+              })
+        else {
             return nil
         }
         return parentSymbol
@@ -180,18 +179,14 @@ final class JvmStaticLoweringPass: LoweringPass {
         wrapperParams: [KIRParameter],
         originalFunction: KIRFunction,
         companionSymbol: SymbolID,
-        companionReceiverType: TypeID?,
-        unitType: TypeID,
+        companionReceiverType: TypeID,
+        returnsValue: Bool,
         arena: KIRArena
     ) -> [KIRInstruction] {
         var body: [KIRInstruction] = [.beginBlock]
-        var forwardedArgs: [KIRExprID] = []
-
-        if let receiverType = companionReceiverType {
-            let receiverExpr = arena.appendExpr(.symbolRef(companionSymbol), type: receiverType)
-            body.append(.constValue(result: receiverExpr, value: .symbolRef(companionSymbol)))
-            forwardedArgs.append(receiverExpr)
-        }
+        let receiverExpr = arena.appendExpr(.symbolRef(companionSymbol), type: companionReceiverType)
+        body.append(.constValue(result: receiverExpr, value: .symbolRef(companionSymbol)))
+        var forwardedArgs = [receiverExpr]
 
         for param in wrapperParams {
             let expr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
@@ -199,21 +194,15 @@ final class JvmStaticLoweringPass: LoweringPass {
             forwardedArgs.append(expr)
         }
 
-        if originalFunction.returnType == unitType {
-            body.append(.call(symbol: originalFunction.symbol, callee: originalFunction.name, arguments: forwardedArgs, result: nil, canThrow: false))
-            body.append(.returnUnit)
-        } else {
-            let callResult = arena.appendTemporary(type: originalFunction.returnType
-            )
-            body.append(.call(
-                symbol: originalFunction.symbol,
-                callee: originalFunction.name,
-                arguments: forwardedArgs,
-                result: callResult,
-                canThrow: false
-            ))
-            body.append(.returnValue(callResult))
-        }
+        let callResult = returnsValue ? arena.appendTemporary(type: originalFunction.returnType) : nil
+        body.append(.call(
+            symbol: originalFunction.symbol,
+            callee: originalFunction.name,
+            arguments: forwardedArgs,
+            result: callResult,
+            canThrow: false
+        ))
+        body.append(callResult.map(KIRInstruction.returnValue) ?? .returnUnit)
 
         body.append(.endBlock)
         return body
@@ -224,42 +213,40 @@ final class JvmStaticLoweringPass: LoweringPass {
         wrappersByOriginal: [SymbolID: WrapperInfo]
     ) -> [KIRInstruction] {
         body.map { instruction in
+            let call: (
+                symbol: SymbolID?, arguments: [KIRExprID], result: KIRExprID?, canThrow: Bool,
+                thrownResult: KIRExprID?, isSuperCall: Bool, qualifiedSuperType: SymbolID?, isVirtual: Bool
+            )
             switch instruction {
-            case let .call(symbol, callee: _, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-                guard let symbol, let wrapper = wrappersByOriginal[symbol] else {
-                    return instruction
-                }
-                var rewrittenArgs = arguments
-                if wrapper.dropsReceiverArgumentAtCallSite, !rewrittenArgs.isEmpty {
-                    rewrittenArgs.removeFirst()
-                }
-                return .call(
-                    symbol: wrapper.symbol,
-                    callee: wrapper.name,
-                    arguments: rewrittenArgs,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    isSuperCall: isSuperCall,
-                    qualifiedSuperType: qualifiedSuperType
-                )
-
-            case let .virtualCall(symbol, callee: _, receiver: _, arguments, result, canThrow, thrownResult, dispatch: _):
-                guard let symbol, let wrapper = wrappersByOriginal[symbol] else {
-                    return instruction
-                }
-                return .call(
-                    symbol: wrapper.symbol,
-                    callee: wrapper.name,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult
-                )
-
+            case let .call(symbol, _, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                call = (symbol, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType, false)
+            case let .virtualCall(symbol, _, _, arguments, result, canThrow, thrownResult, _):
+                call = (symbol, arguments, result, canThrow, thrownResult, false, nil, true)
             default:
                 return instruction
             }
+            guard let symbol = call.symbol, let wrapper = wrappersByOriginal[symbol] else {
+                return instruction
+            }
+            let plan = LeanParser.jvmStaticCallPlan(
+                isVirtual: call.isVirtual,
+                dropsReceiver: wrapper.dropsReceiverArgumentAtCallSite,
+                hasArguments: !call.arguments.isEmpty,
+                canThrow: call.canThrow,
+                hasThrownResult: call.thrownResult != nil,
+                isSuperCall: call.isSuperCall,
+                hasQualifiedSuperType: call.qualifiedSuperType != nil
+            )
+            return .call(
+                symbol: wrapper.symbol,
+                callee: wrapper.name,
+                arguments: Array(call.arguments.dropFirst(Int(plan.argumentOffset))),
+                result: call.result,
+                canThrow: plan.canThrow != 0,
+                thrownResult: plan.hasThrownResult != 0 ? call.thrownResult : nil,
+                isSuperCall: plan.isSuperCall != 0,
+                qualifiedSuperType: plan.hasQualifiedSuperType != 0 ? call.qualifiedSuperType : nil
+            )
         }
     }
 }

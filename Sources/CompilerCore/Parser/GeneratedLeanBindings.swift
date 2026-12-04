@@ -1573,6 +1573,31 @@ extension JvmOverloadsPlanInput: LeanScanRequest {
         JvmOverloadsPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JvmStaticWrapperLayoutInput: Equatable {
+    let parameterCount: UInt64
+    let valueParameterCount: UInt64
+    let returnsUnit: UInt8
+}
+struct JvmStaticWrapperLayoutResult: Equatable {
+    let parameterOffset: UInt8
+    let returnsValue: UInt8
+}
+struct JvmStaticCallPlanInput: Equatable {
+    let isVirtual: UInt8
+    let dropsReceiver: UInt8
+    let hasArguments: UInt8
+    let canThrow: UInt8
+    let hasThrownResult: UInt8
+    let isSuperCall: UInt8
+    let hasQualifiedSuperType: UInt8
+}
+struct JvmStaticCallPlanResult: Equatable {
+    let argumentOffset: UInt8
+    let canThrow: UInt8
+    let hasThrownResult: UInt8
+    let isSuperCall: UInt8
+    let hasQualifiedSuperType: UInt8
+}
 struct MetroQualifierKeyInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2484,6 +2509,32 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JvmStaticWrapperLayoutScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_c4075d58f0d7c1dd") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JvmStaticWrapperLayoutInput) -> JvmStaticWrapperLayoutResult? {
+        let raw = entry(row.parameterCount, row.valueParameterCount, row.returnsUnit)
+        guard raw != .max else { return nil }
+        return JvmStaticWrapperLayoutResult(parameterOffset: UInt8(truncatingIfNeeded: raw), returnsValue: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct JvmStaticCallPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_d7403555a1ae7ed4") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JvmStaticCallPlanInput) -> JvmStaticCallPlanResult? {
+        let raw = entry(row.isVirtual, row.dropsReceiver, row.hasArguments, row.canThrow, row.hasThrownResult, row.isSuperCall, row.hasQualifiedSuperType)
+        guard raw != .max else { return nil }
+        return JvmStaticCallPlanResult(argumentOffset: UInt8(truncatingIfNeeded: raw), canThrow: UInt8(truncatingIfNeeded: raw >> 8), hasThrownResult: UInt8(truncatingIfNeeded: raw >> 16), isSuperCall: UInt8(truncatingIfNeeded: raw >> 24), hasQualifiedSuperType: UInt8(truncatingIfNeeded: raw >> 32))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2581,8 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jvmStaticWrapperLayout: JvmStaticWrapperLayoutScalar
+    let jvmStaticCallPlan: JvmStaticCallPlanScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2647,10 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jvmStaticWrapperLayout = JvmStaticWrapperLayoutScalar(resolve: resolve) else { return nil }
+        self.jvmStaticWrapperLayout = jvmStaticWrapperLayout
+        guard let jvmStaticCallPlan = JvmStaticCallPlanScalar(resolve: resolve) else { return nil }
+        self.jvmStaticCallPlan = jvmStaticCallPlan
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
