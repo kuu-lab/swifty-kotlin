@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.EnumHashCode
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.EnumHashCode
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumHashCode.Result) : UInt16 :=
+  result.emit.toUInt16
+@[export kswiftk_scalar_875404b853ab8094_compute]
+def scalar (enumHashCodeName : UInt8) (anyHashCodeLink : UInt8) (hasFirstArgument : UInt8) (receiver : UInt32) (firstArgument : UInt32) (enumClass : UInt8) (nonNullClass : UInt8) (classID : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumHashCode.run { enumHashCodeName := enumHashCodeName, anyHashCodeLink := anyHashCodeLink, hasFirstArgument := hasFirstArgument, receiver := receiver, firstArgument := firstArgument, enumClass := enumClass, nonNullClass := nonNullClass, classID := classID })} from by
+    unfold ParserProofs.Runtime.EnumHashCode.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumHashCode

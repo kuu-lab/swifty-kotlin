@@ -10,25 +10,30 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> Bool {
         guard let chosenCallee,
-              sema.symbols.symbol(chosenCallee)?.fqName == ["kotlin", "Enum", "hashCode"].map(interner.intern),
-              sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_hashCode",
-              arguments.first == receiver.loweredID,
               let receiverType = receiver.type(in: sema),
-              let (receiverClassType, receiverClassSymbol) = resolveClassTypeSymbol(
-                  sema.types.makeNonNullable(receiverType), sema: sema
-              ),
-              receiverClassType.nullability == .nonNull,
-              receiverClassSymbol.kind == .enumClass
+              let receiverClass = resolveClassTypeSymbol(receiverType, sema: sema)
         else {
             return false
         }
 
-        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: receiverClassType.classSymbol,
-            symbols: sema.symbols,
-            interner: interner
+        let isEnum = receiverClass.symbol.kind == .enumClass
+        let classID = isEnum ? RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: receiverClass.classType.classSymbol, sema: sema, interner: interner
+        ) : 0
+        let fqName = sema.symbols.symbol(chosenCallee)?.fqName
+        let linkName = sema.symbols.externalLinkName(for: chosenCallee)
+        let firstArgument = arguments.first
+        let input = EnumHashCodeInput(
+            enumHashCodeName: fqName == ["kotlin", "Enum", "hashCode"].map(interner.intern) ? 1 : 0,
+            anyHashCodeLink: linkName == "kk_any_member_hashCode" ? 1 : 0,
+            hasFirstArgument: firstArgument == nil ? 0 : 1,
+            receiver: UInt32(bitPattern: receiver.loweredID.rawValue),
+            firstArgument: UInt32(bitPattern: firstArgument?.rawValue ?? 0),
+            enumClass: isEnum ? 1 : 0,
+            nonNullClass: receiverClass.classType.nullability == .nonNull ? 1 : 0,
+            classID: UInt64(bitPattern: classID)
         )
-        guard classID != 0 else { return false }
+        guard LeanParser.shouldEmitEnumHashCode(input) else { return false }
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let ordinal = arena.appendTemporary(type: intType)

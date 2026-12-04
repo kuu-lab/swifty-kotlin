@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_875404b853ab8094_compute(uint8_t enumHashCodeName, uint8_t anyHashCodeLink, uint8_t hasFirstArgument, uint32_t receiver, uint32_t firstArgument, uint8_t enumClass, uint8_t nonNullClass, uint64_t classID);
+uint16_t kswiftk_scalar_875404b853ab8094(uint8_t enumHashCodeName, uint8_t anyHashCodeLink, uint8_t hasFirstArgument, uint32_t receiver, uint32_t firstArgument, uint8_t enumClass, uint8_t nonNullClass, uint64_t classID) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_875404b853ab8094_compute(enumHashCodeName, anyHashCodeLink, hasFirstArgument, receiver, firstArgument, enumClass, nonNullClass, classID);
+}
