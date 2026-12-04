@@ -159,3 +159,9 @@ uint16_t kswiftk_scalar_33735700d2f7d10f(uint8_t hasDeclaredType, uint8_t hasBac
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_33735700d2f7d10f_compute(hasDeclaredType, hasBackingField, hasReceiver, hasDelegate, hasInitializer, isVar, hasContextReceivers, hasTypeParameters, getterHasReturnType, getterBody, hasSetter, setterHasBody);
 }
+
+extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
+uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_eb31efc109921687_compute(opcode);
+}
