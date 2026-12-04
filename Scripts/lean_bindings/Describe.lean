@@ -36,6 +36,7 @@ import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
+import ParserProofs.Runtime.ProtoFixed64
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.LambdaBodyPlanStatement
 import ParserProofs.Runtime.LambdaBodyPlanBlock
@@ -170,6 +171,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.TypeAliasCycles.run
 #describe word ParserProofs.Runtime.KIRLabelVerification.run
 #describe word ParserProofs.Runtime.ProtoVarint.run
+#describe word ParserProofs.Runtime.ProtoFixed64.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
 #describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
