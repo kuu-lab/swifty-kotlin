@@ -1,3 +1,6 @@
+import ParserProofs.Runtime.LoopIteratorReceiver
+import ParserProofs.Runtime.LoopOperatorLookup
+import ParserProofs.Runtime.LoopOperatorEligibility
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +353,33 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.LoopOperatorEligibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.LoopOperatorEligibility.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_a70ab4050fda6b07_compute]
+def scalar (memberExtension : UInt8) (expectedMemberExtension : UInt8) (isOperator : UInt8) (zeroParameters : UInt8) (synthetic : UInt8) (sourceBacked : UInt8) (excludeUnbackedSynthetic : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LoopOperatorEligibility.run { memberExtension := memberExtension, expectedMemberExtension := expectedMemberExtension, isOperator := isOperator, zeroParameters := zeroParameters, synthetic := synthetic, sourceBacked := sourceBacked, excludeUnbackedSynthetic := excludeUnbackedSynthetic })} from by
+    unfold ParserProofs.Runtime.LoopOperatorEligibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LoopOperatorEligibility
+namespace ParserProofs.Runtime.LoopOperatorLookup
+@[inline] private def packScalar (result : ParserProofs.Runtime.LoopOperatorLookup.Result) : UInt16 :=
+  result.nextStep.toUInt16
+@[export kswiftk_scalar_f9ee1e1565d5c676_compute]
+def scalar (step : UInt8) (outcome : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LoopOperatorLookup.run { step := step, outcome := outcome })} from by
+    unfold ParserProofs.Runtime.LoopOperatorLookup.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LoopOperatorLookup
+namespace ParserProofs.Runtime.LoopIteratorReceiver
+@[inline] private def packScalar (result : ParserProofs.Runtime.LoopIteratorReceiver.Result) : UInt16 :=
+  result.receiver.toUInt16
+@[export kswiftk_scalar_be499f29322c1fc3_compute]
+def scalar (resolvedCall : UInt8) (directIterator : UInt8) (identityExtension : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LoopIteratorReceiver.run { resolvedCall := resolvedCall, directIterator := directIterator, identityExtension := identityExtension })} from by
+    unfold ParserProofs.Runtime.LoopIteratorReceiver.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LoopIteratorReceiver
