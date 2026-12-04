@@ -5,6 +5,12 @@ import Testing
 @Suite("Signature class references planner")
 struct SignatureClassRefsPlannerTests {
     @Test
+    func serializedReferencesCanExceedTheSignatureByteCount() {
+        let references = LeanSignatureClassRefsPlanner.classReferences(in: "Ljava/util/List<TT;>;")
+        #expect(references == ["java/util/List"])
+    }
+
+    @Test
     func preservesNestedClassReferencesInLongSignatures() {
         let outer = String(repeating: "A", count: 2050)
         let signature = "L\(outer)<LB<TT;>.C;>;"
@@ -55,6 +61,19 @@ struct SignatureClassRefsPlannerTests {
     func nestedNamesMapped() {
         let refs = LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: "Lcom/foo/Outer.Inner;")
         #expect(refs.contains("com/foo/Outer$Inner"))
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func emitsClassfileWithExpandedGenericSignatureReferences() throws {
+        try withWorkspace { root in
+            let (exit, diagnostics) = try compile("""
+            class GenericSignaturePayload<T>(val value: T)
+            fun payload(): GenericSignaturePayload<String> = GenericSignaturePayload("value")
+            """, root: root, mode: .jvmJar)
+            #expect(exit == 0, "\(diagnostics.map(\.message))")
+        }
     }
 }
 
