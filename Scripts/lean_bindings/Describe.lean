@@ -106,6 +106,8 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.AnnotationDuplicateUses
+import ParserProofs.Runtime.AnnotationRepeatability
 
 open Lean Meta Elab Command
 
@@ -240,4 +242,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe word ParserProofs.Runtime.AnnotationDuplicateUses.run
+#describe scalar ParserProofs.Runtime.AnnotationRepeatability.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run

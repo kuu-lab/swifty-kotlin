@@ -920,7 +920,9 @@ extension DataFlowSemaPhase {
     ) {
         guard annotations.count > 1 else { return }
 
-        var seenUseSitesByAnnotation: [SymbolID: Set<String>] = [:]
+        var uses: [(symbol: SymbolID, range: SourceRange?)] = []
+        var useSiteIDs: [String: UInt64] = [:]
+        var words: [UInt64] = []
         for annotation in annotations {
             guard let annotationSymbolID = resolveAnnotationSymbol(
                 named: annotation.name,
@@ -935,19 +937,26 @@ extension DataFlowSemaPhase {
             }
 
             let useSiteTarget = annotation.useSiteTarget?.lowercased() ?? ""
-            guard seenUseSitesByAnnotation[annotationSymbolID, default: []].insert(useSiteTarget).inserted else {
-                let isRepeatable = symbols.annotations(for: annotationSymbolID).contains {
-                    KnownCompilerAnnotation.repeatable.matches($0.annotationFQName)
-                        || KnownCompilerAnnotation.jvmRepeatable.matches($0.annotationFQName)
-                }
-                if !isRepeatable {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE",
-                        "This annotation is not repeatable.",
-                        range: annotation.constructionTokens?.first?.range
-                    )
-                }
-                continue
+            let useSiteID = useSiteIDs[useSiteTarget, default: UInt64(useSiteIDs.count)]
+            useSiteIDs[useSiteTarget] = useSiteID
+            uses.append((annotationSymbolID, annotation.constructionTokens?.first?.range))
+            words.append(UInt64(annotationSymbolID.rawValue))
+            words.append(useSiteID)
+        }
+        guard uses.count > 1 else { return }
+
+        let result = requireLeanResult(LeanParser.runScan(AnnotationDuplicateUsesInput(words: words)))
+        precondition(result.duplicates.count == uses.count)
+        for (use, duplicate) in zip(uses, result.duplicates) where duplicate != 0 {
+            let metadata = symbols.annotations(for: use.symbol)
+            let hasRepeatable = metadata.contains { KnownCompilerAnnotation.repeatable.matches($0.annotationFQName) }
+            let hasJvmRepeatable = metadata.contains { KnownCompilerAnnotation.jvmRepeatable.matches($0.annotationFQName) }
+            if LeanParser.rejectDuplicateAnnotation(hasRepeatable: hasRepeatable, hasJvmRepeatable: hasJvmRepeatable) {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE",
+                    "This annotation is not repeatable.",
+                    range: use.range
+                )
             }
         }
     }

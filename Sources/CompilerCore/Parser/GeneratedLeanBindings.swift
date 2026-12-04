@@ -2075,6 +2075,32 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotationDuplicateUsesInput: Equatable {
+    let words: [UInt64]
+}
+struct AnnotationDuplicateUsesResult: Equatable {
+    let duplicates: [UInt64]
+}
+extension AnnotationDuplicateUsesInput: LeanScanRequest {
+    static let key: UInt64 = 14813293335822355791
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationDuplicateUsesResult {
+        AnnotationDuplicateUsesResult(duplicates: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct AnnotationRepeatabilityInput: Equatable {
+    let hasRepeatable: UInt8
+    let hasJvmRepeatable: UInt8
+}
+struct AnnotationRepeatabilityResult: Equatable {
+    let reject: UInt8
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
@@ -2484,6 +2510,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct AnnotationRepeatabilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0db57d890b27582c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: AnnotationRepeatabilityInput) -> AnnotationRepeatabilityResult? {
+        let raw = entry(row.hasRepeatable, row.hasJvmRepeatable)
+        guard raw != .max else { return nil }
+        return AnnotationRepeatabilityResult(reject: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2569,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let annotationRepeatability: AnnotationRepeatabilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2634,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let annotationRepeatability = AnnotationRepeatabilityScalar(resolve: resolve) else { return nil }
+        self.annotationRepeatability = annotationRepeatability
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
