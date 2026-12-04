@@ -5,6 +5,7 @@ import ParserProofs.Runtime.KotlinMetadata
 import ParserProofs.Runtime.SourceLineStarts
 import ParserProofs.Runtime.KlibStoredBlock
 import ParserProofs.Runtime.KlibOverlapCopy
+import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -225,6 +226,19 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       length := (readWord ctx (2 + packedWords + 0).toUInt64)
       distance := (readWord ctx (2 + packedWords + 1).toUInt64)
       outputLimit := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 12625166570871188339 =>
+    if size.toNat != 1 + 5 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.KlibDynamicCodeLengths.run {
+      target := (readWord ctx (1 + 0).toUInt64)
+      position := (readWord ctx (1 + 1).toUInt64)
+      previous := (readWord ctx (1 + 2).toUInt64)
+      symbol := (readWord ctx (1 + 3).toUInt64)
+      extra := (readWord ctx (1 + 4).toUInt64)
     }
     let outCount := result.output.size
     for j in [0:outCount] do

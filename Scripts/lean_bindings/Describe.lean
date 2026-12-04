@@ -24,6 +24,7 @@ import ParserProofs.Runtime.KotlinMetadata
 import ParserProofs.Runtime.SourceLineStarts
 import ParserProofs.Runtime.KlibStoredBlock
 import ParserProofs.Runtime.KlibOverlapCopy
+import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -177,6 +178,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.SourceLineStarts.run
 #describe word ParserProofs.Runtime.KlibStoredBlock.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run
+#describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run

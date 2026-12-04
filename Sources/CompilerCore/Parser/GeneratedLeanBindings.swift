@@ -182,6 +182,33 @@ extension KlibOverlapCopyInput: LeanScanRequest {
         KlibOverlapCopyResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibDynamicCodeLengthsInput: Equatable {
+    let target: UInt64
+    let position: UInt64
+    let previous: UInt64
+    let symbol: UInt64
+    let extra: UInt64
+}
+struct KlibDynamicCodeLengthsResult: Equatable {
+    let output: [UInt64]
+}
+extension KlibDynamicCodeLengthsInput: LeanScanRequest {
+    static let key: UInt64 = 12625166570871188339
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.target))
+        words.append(UInt64(self.position))
+        words.append(UInt64(self.previous))
+        words.append(UInt64(self.symbol))
+        words.append(UInt64(self.extra))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibDynamicCodeLengthsResult {
+        KlibDynamicCodeLengthsResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8
