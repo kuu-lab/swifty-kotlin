@@ -209,6 +209,33 @@ extension KlibDynamicCodeLengthsInput: LeanScanRequest {
         KlibDynamicCodeLengthsResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LocalDestructuringInput: Equatable {
+    let words: [UInt64]
+    let afterKeyword: UInt64
+    let bareFullForm: UInt64
+}
+struct LocalDestructuringResult: Equatable {
+    let status: UInt64
+    let opening: UInt64
+    let closing: UInt64
+    let initializerStart: UInt64
+    let entries: [UInt64]
+}
+extension LocalDestructuringInput: LeanScanRequest {
+    static let key: UInt64 = 2679050050315756395
+    static let outputWidth = 5
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.afterKeyword))
+        words.append(UInt64(self.bareFullForm))
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LocalDestructuringResult {
+        LocalDestructuringResult(status: words[start + 0], opening: words[start + 1], closing: words[start + 2], initializerStart: words[start + 3], entries: (0 ..< max(0, written - 4)).map { words[start + 4 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8

@@ -6,6 +6,7 @@ import ParserProofs.Runtime.SourceLineStarts
 import ParserProofs.Runtime.KlibStoredBlock
 import ParserProofs.Runtime.KlibOverlapCopy
 import ParserProofs.Runtime.KlibDynamicCodeLengths
+import ParserProofs.Runtime.LocalDestructuring
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -244,6 +245,27 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 2679050050315756395 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LocalDestructuring.run {
+      words := byteArray
+      afterKeyword := (readWord ctx (2 + packedWords + 0).toUInt64)
+      bareFullForm := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.opening
+    writeWord ctx (2 : UInt64) result.closing
+    writeWord ctx (3 : UInt64) result.initializerStart
+    let outCount := result.entries.size
+    for j in [0:outCount] do
+      writeWord ctx (4 + j).toUInt64 (result.entries.getD j 0)
+    return ((4 + outCount) : Nat).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2

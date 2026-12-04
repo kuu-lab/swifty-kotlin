@@ -38,10 +38,6 @@ enum LeanParser {
     typealias ScanStringLiteral = @convention(c) (
         UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
-    typealias WriteLocalDestructuring = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void
-    typealias ScanLocalDestructuring = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, WriteLocalDestructuring, Int, Int, UInt8
-    ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
     typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
@@ -156,7 +152,6 @@ enum LeanParser {
         let functionParameterBoundary: FunctionParameterBoundary
         let defaultValueSeparator: DefaultValueSeparatorScan
         let scanStringLiteral: ScanStringLiteral
-        let localDestructuring: ScanLocalDestructuring
         let lookahead: Lookahead
         let classifyBeforeNewline: ClassifyToken
         let classifySplitOnNewline: ClassifyToken
@@ -289,49 +284,13 @@ enum LeanParser {
         var entries: [Entry] = []
     }
 
-    private struct LocalDestructuringState {
-        let tokens: [Token]
-        let interner: StringInterner
-        var plan: LocalDestructuringPlan?
-    }
+
 
     // Token codes match LocalDestructuringFFI.decode. Only a plain `_` is a discard.
-    private static let readLocalDestructuringToken: ReadToken = { state, index in
-        let state = state.assumingMemoryBound(to: LocalDestructuringState.self)
-        guard state.pointee.tokens.indices.contains(index) else { return 0 }
-        switch state.pointee.tokens[index].kind {
-        case .missing: return 1
-        case let .identifier(name): return state.pointee.interner.resolve(name) == "_" ? 3 : 2
-        case .keyword(.val): return 4
-        case .keyword(.var): return 5
-        case .backtickedIdentifier, .keyword, .softKeyword: return 2
-        case .symbol(.comma): return 6
-        case .symbol(.assign): return 7
-        case .symbol(.lParen): return 8
-        case .symbol(.rParen): return 9
-        case .symbol(.lBracket): return 10
-        case .symbol(.rBracket): return 11
-        case .symbol(.lBrace): return 12
-        case .symbol(.rBrace): return 13
-        case .symbol(.lessThan): return 14
-        case .symbol(.greaterThan): return 15
-        default: return 0
-        }
-    }
+
 
     // The header carries absolute bounds. Entry rows carry one-based name indexes and a binding code.
-    private static let writeLocalDestructuringRow: WriteLocalDestructuring = { state, first, second, third in
-        let state = state.assumingMemoryBound(to: LocalDestructuringState.self)
-        if state.pointee.plan == nil {
-            state.pointee.plan = LocalDestructuringPlan(opening: first, closing: second, initializerStart: third)
-        } else {
-            state.pointee.plan?.entries.append(.init(
-                name: first == 0 ? nil : first - 1,
-                property: second == 0 ? nil : second - 1,
-                isMutable: third == 0 ? nil : third == 2
-            ))
-        }
-    }
+
 
     private static let readWhereClauseToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -487,7 +446,6 @@ enum LeanParser {
                   let functionParameterBoundary = dlsym(handle, "kswiftk_lean_parser_function_parameter_boundary"),
                   let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
                   let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
-                  let localDestructuring = dlsym(handle, "kswiftk_lean_parser_local_destructuring"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
                   let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
                   let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
@@ -535,7 +493,6 @@ enum LeanParser {
                 functionParameterBoundary: unsafeBitCast(functionParameterBoundary, to: FunctionParameterBoundary.self),
                 defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
                 scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
-                localDestructuring: unsafeBitCast(localDestructuring, to: ScanLocalDestructuring.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
                 classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
                 classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
@@ -2059,17 +2016,52 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
             return nil
         }
-        var state = LocalDestructuringState(tokens: tokens, interner: interner)
-        let status = withUnsafeMutablePointer(to: &state) { pointer in
-            bindings.localDestructuring(
-                UnsafeMutableRawPointer(pointer), readLocalDestructuringToken, writeLocalDestructuringRow,
-                tokens.count, afterKeyword, startIndex == -1 ? 1 : 0
-            )
+        let words: [UInt64] = tokens.map { token in
+            switch token.kind {
+            case .missing: return 1
+            case let .identifier(name): return interner.resolve(name) == "_" ? 3 : 2
+            case .keyword(.val): return 4
+            case .keyword(.var): return 5
+            case .backtickedIdentifier, .keyword, .softKeyword: return 2
+            case .symbol(.comma): return 6
+            case .symbol(.assign): return 7
+            case .symbol(.lParen): return 8
+            case .symbol(.rParen): return 9
+            case .symbol(.lBracket): return 10
+            case .symbol(.rBracket): return 11
+            case .symbol(.lBrace): return 12
+            case .symbol(.rBrace): return 13
+            case .symbol(.lessThan): return 14
+            case .symbol(.greaterThan): return 15
+            default: return 0
+            }
         }
-        if status == UInt64.max {
+        guard let result = runScan(
+            LocalDestructuringInput(words: words, afterKeyword: UInt64(afterKeyword), bareFullForm: startIndex == -1 ? 1 : 0),
+            capacityBoost: tokens.count * 3 + 4
+        ) else {
             reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
+            return nil
         }
-        return status == 1 ? state.plan : nil
+        guard result.status == 1 else { return nil }
+        var plan = LocalDestructuringPlan(
+            opening: Int(result.opening),
+            closing: Int(result.closing),
+            initializerStart: Int(result.initializerStart)
+        )
+        let triples = result.entries
+        guard triples.count % 3 == 0 else { return nil }
+        for index in stride(from: 0, to: triples.count, by: 3) {
+            let name = triples[index]
+            let property = triples[index + 1]
+            let binding = triples[index + 2]
+            plan.entries.append(.init(
+                name: name == 0 ? nil : Int(name) - 1,
+                property: property == 0 ? nil : Int(property) - 1,
+                isMutable: binding == 0 ? nil : binding == 2
+            ))
+        }
+        return plan
     }
 
     static func scanBalancedGroup(
