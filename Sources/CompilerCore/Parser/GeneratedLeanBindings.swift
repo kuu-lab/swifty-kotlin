@@ -28,6 +28,46 @@ extension ExternalCalleeEntryKeyInput: LeanWordRequest {
         ExternalCalleeEntryKeyResult(key: words[start + 0])
     }
 }
+struct WhenCoverageInput: Equatable {
+    let words: [UInt64]
+    let hasElse: UInt64
+}
+struct WhenCoverageResult: Equatable {
+    let exhaustive: UInt64
+}
+extension WhenCoverageInput: LeanScanRequest {
+    static let key: UInt64 = 17660082056971984107
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.hasElse))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WhenCoverageResult {
+        WhenCoverageResult(exhaustive: words[start + 0])
+    }
+}
+struct DeflateHuffmanInput: Equatable {
+    let words: [UInt64]
+}
+struct DeflateHuffmanResult: Equatable {
+    let cells: [UInt64]
+}
+extension DeflateHuffmanInput: LeanScanRequest {
+    static let key: UInt64 = 17721092747583225449
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DeflateHuffmanResult {
+        DeflateHuffmanResult(cells: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8
