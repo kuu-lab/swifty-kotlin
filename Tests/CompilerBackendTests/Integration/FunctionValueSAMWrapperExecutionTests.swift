@@ -9,54 +9,51 @@ struct FunctionValueSAMWrapperExecutionTests {
             """
             fun interface Action { fun run() }
 
-            fun mark(label: String): Int {
-                println(label)
-                return 0
+            var trace = 0
+
+            fun record(step: Int) {
+                trace = trace * 10 + step
+            }
+
+            fun argument(step: Int): Int {
+                record(step)
+                return step
             }
 
             fun nullableAction(present: Boolean): (() -> Unit)? {
-                println("make nullable")
+                record(2)
                 if (!present) return null
-                return { println("invoke nullable") }
+                return { record(6) }
             }
 
             fun directAction(): () -> Unit {
-                println("make direct")
-                return { println("invoke direct") }
+                record(2)
+                return { record(7) }
             }
 
             fun accept(before: Int, action: Action?, after: Int) {
-                println("accept")
-                if (action == null) println("null") else action.run()
+                record(4)
+                if (action == null) record(5) else action.run()
             }
 
             fun main() {
-                accept(mark("before"), nullableAction(false), mark("after"))
-                accept(mark("before"), nullableAction(true), mark("after"))
-                accept(mark("before"), directAction(), mark("after"))
+                accept(argument(1), nullableAction(false), argument(3))
+                println(trace)
+
+                trace = 0
+                accept(argument(1), nullableAction(true), argument(3))
+                println(trace)
+
+                trace = 0
+                accept(argument(1), directAction(), argument(3))
+                println(trace)
             }
             """,
             moduleName: "FunctionValueSAMWrapperOrder",
-            expected: """
-            before
-            make nullable
-            after
-            accept
-            null
-            before
-            make nullable
-            after
-            accept
-            invoke nullable
-            before
-            make direct
-            after
-            accept
-            invoke direct
-
-            """,
+            expected: "12345\n12346\n12347\n",
             optLevel: optimized ? .O2 : .O0,
-            includeStdlib: false
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
         )
     }
 }
