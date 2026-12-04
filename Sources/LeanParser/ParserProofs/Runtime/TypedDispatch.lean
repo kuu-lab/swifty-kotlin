@@ -90,6 +90,7 @@ import ParserProofs.Runtime.KlibCompatibility
 import ParserProofs.Runtime.RuntimeVariant
 import ParserProofs.Runtime.SerializerProperties
 import ParserProofs.Runtime.TestInheritance
+import ParserProofs.Runtime.StdlibTemplate
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -1462,6 +1463,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (2 + j).toUInt64 (result.removeIds.getD j 0)
     return ((2 + outCount) : Nat).toUInt64
+  | 2755719116915017874 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.StdlibTemplate.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.line
+    writeWord ctx (2 : UInt64) result.reason
+    let outCount := result.triples.size
+    for j in [0:outCount] do
+      writeWord ctx (3 + j).toUInt64 (result.triples.getD j 0)
+    return ((3 + outCount) : Nat).toUInt64
   | 5040675871388700524 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

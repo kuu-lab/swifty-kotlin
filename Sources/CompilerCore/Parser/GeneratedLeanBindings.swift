@@ -2361,6 +2361,28 @@ extension TestInheritanceInput: LeanScanRequest {
         TestInheritanceResult(kept: words[start + 0], annotations: words[start + 1], removeIds: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct StdlibTemplateInput: Equatable {
+    let words: [UInt64]
+}
+struct StdlibTemplateResult: Equatable {
+    let status: UInt64
+    let line: UInt64
+    let reason: UInt64
+    let triples: [UInt64]
+}
+extension StdlibTemplateInput: LeanScanRequest {
+    static let key: UInt64 = 2755719116915017874
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StdlibTemplateResult {
+        StdlibTemplateResult(status: words[start + 0], line: words[start + 1], reason: words[start + 2], triples: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64

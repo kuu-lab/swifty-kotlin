@@ -121,6 +121,7 @@ import ParserProofs.Runtime.KlibCompatibility
 import ParserProofs.Runtime.RuntimeVariant
 import ParserProofs.Runtime.SerializerProperties
 import ParserProofs.Runtime.TestInheritance
+import ParserProofs.Runtime.StdlibTemplate
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -282,6 +283,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.RuntimeVariant.run
 #describe word ParserProofs.Runtime.SerializerProperties.run
 #describe word ParserProofs.Runtime.TestInheritance.run
+#describe word ParserProofs.Runtime.StdlibTemplate.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
