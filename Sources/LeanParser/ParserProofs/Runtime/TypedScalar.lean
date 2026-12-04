@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.SnapshotTypeReference
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.SnapshotTypeReference
+@[inline] private def packScalar (result : ParserProofs.Runtime.SnapshotTypeReference.Result) : UInt16 :=
+  result.discriminator.toUInt16
+@[export kswiftk_scalar_34d636919bd2b2b7_compute]
+def scalar (discriminator : UInt8) (availableFields : UInt16) (captured : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SnapshotTypeReference.run { discriminator := discriminator, availableFields := availableFields, captured := captured })} from by
+    unfold ParserProofs.Runtime.SnapshotTypeReference.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SnapshotTypeReference
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
