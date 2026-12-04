@@ -989,6 +989,30 @@ extension IndexedAccessControlInput: LeanWordRequest {
         IndexedAccessControlResult(packed: words[start + 0])
     }
 }
+struct IncrementDecrementDesugaringInput: Equatable {
+    let components: [UInt64]
+    let target: UInt8
+    let isPrefix: Bool
+}
+struct IncrementDecrementDesugaringResult: Equatable {
+    let order: UInt8
+    let captures: [UInt64]
+}
+extension IncrementDecrementDesugaringInput: LeanScanRequest {
+    static let key: UInt64 = 16254647159669610762
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(components.count)]
+        words.append(contentsOf: self.components)
+        words.append(UInt64(self.target))
+        words.append(self.isPrefix ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IncrementDecrementDesugaringResult {
+        IncrementDecrementDesugaringResult(order: UInt8(words[start + 0]), captures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct DeclarationVisibilityPlanInput: Equatable {
     let mask: UInt8
 }
