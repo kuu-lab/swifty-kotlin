@@ -20,7 +20,10 @@ extension LeanParser {
 
         appendDeclaration(target.id, parent: .invalid, range: range, callable: false, anonymous: anonymous)
         for candidate in symbols.allSymbols() {
-            guard let candidateRange = candidate.declSite else { continue }
+            guard let candidateRange = candidate.declSite,
+                  candidateRange.start.file == range.start.file else {
+                continue
+            }
             let callable = candidate.kind == .function || candidate.kind == .constructor
             let anonymousSibling = anonymous && symbols.isObjectLiteralSynthetic(candidate.id)
             guard callable || anonymousSibling else { continue }
