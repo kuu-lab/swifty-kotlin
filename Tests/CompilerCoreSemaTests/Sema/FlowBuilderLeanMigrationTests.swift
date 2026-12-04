@@ -5,45 +5,64 @@ import Testing
 
 @Suite
 struct FlowBuilderLeanMigrationTests {
-    @Test(arguments: [
-        ("fun result() = flow { Unit }", "Any"),
-        ("fun result(): Flow<*> = flow { Unit }", "Any"),
-        ("fun result(): Flow<*> = flow { emit(1) }", "Int"),
-        ("fun result(): Flow<Any> = flow<Long> { emit(1) }", "Long"),
-        ("fun result(): Flow<Long> = flow { emit(1) }", "Long"),
-        ("fun result(source: Flow<String>) = flow { emitAll(source) }", "String"),
-        ("fun result(source: Flow<*>) = flow { emitAll(source); emit(1) }", "Int"),
-        ("fun result(source: Flow<String>) = flow { emitAll(source); emit(1) }", "Any"),
-    ])
-    func selectsBuilderElement(_ declaration: String, _ expectedElement: String) throws {
-        let ctx = try semaContext(from: """
-        import kotlinx.coroutines.flow.*
-        \(declaration)
-        """)
-        let (sema, call) = try flowCall(in: ctx)
-        let elementType = try #require(sema.bindings.flowElementType(forExpr: call))
-        #expect(sema.types.renderType(elementType) == expectedElement)
+    private static let flowDeclarations = """
+    package kotlinx.coroutines.flow
+
+    interface FlowCollector<in T> {
+        suspend fun emit(value: T)
+    }
+    suspend fun <T> emitAll(flow: Flow<T>) {}
+    """
+
+    @Test
+    func selectsBuilderElements() throws {
+        let cases = [
+            ("fun result() = flow { }", "Any"),
+            ("fun result(): Flow<*> = flow { }", "Any"),
+            ("fun result(): Flow<*> = flow { emit(1) }", "Int"),
+            ("fun result(): Flow<Any> = flow<Long> { emit(1) }", "Long"),
+            ("fun result(): Flow<Long> = flow { emit(1) }", "Long"),
+            ("fun result(source: Flow<String>) = flow { emitAll(source) }", "String"),
+            ("fun result(source: Flow<*>) = flow { emitAll(source); emit(1) }", "Int"),
+            ("fun result(source: Flow<String>) = flow { emitAll(source); emit(1) }", "Any"),
+        ]
+        let sources = cases.enumerated().map { index, testCase in
+            """
+            package testcase\(index)
+            import kotlinx.coroutines.flow.*
+            \(testCase.0)
+            """
+        }
+        let ctx = try semaContext(from: sources + [Self.flowDeclarations], includeStdlib: false)
+        for (index, (declaration, expectedElement)) in cases.enumerated() {
+            let (sema, call) = try flowCall(in: ctx, path: ctx.options.inputs[index])
+            let elementType = try #require(sema.bindings.flowElementType(forExpr: call))
+            #expect(sema.types.renderType(elementType) == expectedElement, "\(declaration)")
+        }
     }
 
     @Test
     func nestedFlowCollectorShadowsBuilderEmit() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContext(from: ["""
         import kotlinx.coroutines.flow.*
+
+        fun withCollector(receiver: FlowCollector<String>, block: suspend FlowCollector<String>.() -> Unit) {}
 
         class Enclosing {
             fun emit(value: Int) {}
 
             fun result(other: FlowCollector<String>) = flow {
-                with(other) { emit("other") }
+                withCollector(other) { emit("other") }
                 emit(1)
             }
         }
-        """)
-        let (sema, call) = try flowCall(in: ctx)
+        """, Self.flowDeclarations], includeStdlib: false)
+        let path = ctx.options.inputs[0]
+        let (sema, call) = try flowCall(in: ctx, path: path)
         #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
 
         let ast = try #require(ctx.ast)
-        let emits = unqualifiedCalls(named: "emit", in: ast, ctx: ctx)
+        let emits = unqualifiedCalls(named: "emit", in: ast, path: path, ctx: ctx)
         #expect(emits.count == 2)
         let boundEmits = emits.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
         let callee = try #require(boundEmits.first)
@@ -86,16 +105,18 @@ struct FlowBuilderLeanMigrationTests {
         ) == .noEvidence)
     }
 
-    private func flowCall(in ctx: CompilationContext) throws -> (SemaModule, ExprID) {
+    private func flowCall(in ctx: CompilationContext, path: String) throws -> (SemaModule, ExprID) {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let calls = unqualifiedCalls(named: "flow", in: ast, ctx: ctx)
+        let calls = unqualifiedCalls(named: "flow", in: ast, path: path, ctx: ctx)
         #expect(calls.count == 1)
         return (sema, try #require(calls.first))
     }
 
-    private func unqualifiedCalls(named name: String, in ast: ASTModule, ctx: CompilationContext) -> [ExprID] {
-        allExprIDs(in: ast, path: ctx.options.inputs[0], ctx: ctx) { _, expr in
+    private func unqualifiedCalls(
+        named name: String, in ast: ASTModule, path: String, ctx: CompilationContext
+    ) -> [ExprID] {
+        allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
                   case let .nameRef(calleeName, _) = ast.arena.expr(callee)
             else { return false }
