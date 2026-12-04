@@ -1800,6 +1800,28 @@ extension InterpreterGraphInput: LeanScanRequest {
         InterpreterGraphResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct DelegateFactoryCandidateTiersInput: Equatable {
+    let words: [UInt64]
+    let hasExplicitReceiver: Bool
+}
+struct DelegateFactoryCandidateTiersResult: Equatable {
+    let valid: Bool
+    let tiers: [UInt64]
+}
+extension DelegateFactoryCandidateTiersInput: LeanScanRequest {
+    static let key: UInt64 = 6769347550076026747
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.hasExplicitReceiver ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DelegateFactoryCandidateTiersResult {
+        DelegateFactoryCandidateTiersResult(valid: words[start + 0] == 1, tiers: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct EntryPointSelectionInput: Equatable {
     let bytes: [UInt8]
     let hasExplicit: UInt64
