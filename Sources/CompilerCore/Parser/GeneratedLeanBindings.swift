@@ -2017,6 +2017,25 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct NamedTypeArgumentDiagnosticsInput: Equatable {
+    let segments: [UInt64]
+}
+struct NamedTypeArgumentDiagnosticsResult: Equatable {
+    let decisions: [UInt64]
+}
+extension NamedTypeArgumentDiagnosticsInput: LeanScanRequest {
+    static let key: UInt64 = 13083438454274782143
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(segments.count)]
+        words.append(contentsOf: self.segments)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NamedTypeArgumentDiagnosticsResult {
+        NamedTypeArgumentDiagnosticsResult(decisions: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
