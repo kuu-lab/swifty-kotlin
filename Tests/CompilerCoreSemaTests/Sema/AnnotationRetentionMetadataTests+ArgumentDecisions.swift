@@ -3,23 +3,23 @@ import Testing
 
 extension AnnotationRetentionMetadataTests {
     @Test(arguments: [
-        ("value = ((\u{200B}AnnotationRetention.SOURCE\u{00A0}))", AnnotationRetentionKind.source),
-        ("\r\n ((.kotlin..annotation.AnnotationRetention.BINARY.))\t", .binary),
-        ("value = ((RUNTIME))", .runtime),
-        ("((UNKNOWN))", .runtime),
-        ("(BINARY)(SOURCE)", .runtime),
-        ("((BINARY)", .runtime),
-        ("((BINARY)))", .runtime),
-        ("AnnotationRetention . BINARY", .runtime),
-        ("=key= ((BINARY))", .binary),
-        ("SOURCE=", .source),
-        ("key==BINARY", .runtime),
-        ("x=\u{0301}BINARY", .runtime),
-        ("prefix.\u{0301}BINARY", .runtime),
-        ("", .runtime),
+        ("value = ((\u{200B}AnnotationRetention.SOURCE\u{00A0}))", "SOURCE"),
+        ("\r\n ((.kotlin..annotation.AnnotationRetention.BINARY.))\t", "BINARY"),
+        ("value = ((RUNTIME))", "RUNTIME"),
+        ("((UNKNOWN))", "RUNTIME"),
+        ("(BINARY)(SOURCE)", "RUNTIME"),
+        ("((BINARY)", "RUNTIME"),
+        ("((BINARY)))", "RUNTIME"),
+        ("AnnotationRetention . BINARY", "RUNTIME"),
+        ("=key= ((BINARY))", "BINARY"),
+        ("SOURCE=", "SOURCE"),
+        ("key==BINARY", "RUNTIME"),
+        ("x=\u{0301}BINARY", "RUNTIME"),
+        ("prefix.\u{0301}BINARY", "RUNTIME"),
+        ("", "RUNTIME"),
     ])
-    func classifiesLegacyRetentionSpellings(argument: String, expected: AnnotationRetentionKind) {
-        #expect(LeanParser.annotationRetentionKind(argument) == expected)
+    func classifiesLegacyRetentionSpellings(argument: String, expected: String) {
+        #expect(LeanParser.annotationRetentionKind(argument).rawValue == expected)
     }
 
     @Test
