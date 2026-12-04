@@ -528,6 +528,28 @@ extension FlatStringArgumentInput: LeanScanRequest {
         FlatStringArgumentResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct RuntimeFactorySignatureInput: Equatable {
+    let words: [UInt64]
+    let logicalCount: UInt64
+}
+struct RuntimeFactorySignatureResult: Equatable {
+    let valid: Bool
+    let isMatch: Bool
+}
+extension RuntimeFactorySignatureInput: LeanScanRequest {
+    static let key: UInt64 = 16570105883394611761
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.logicalCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RuntimeFactorySignatureResult {
+        RuntimeFactorySignatureResult(valid: words[start + 0] == 1, isMatch: words[start + 1] == 1)
+    }
+}
 struct LabeledLambdaBindingInput: Equatable {
     let words: [UInt64]
 }
