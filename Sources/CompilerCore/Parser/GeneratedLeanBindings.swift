@@ -1429,6 +1429,42 @@ extension NamedTypeScanInput: LeanScanRequest {
         NamedTypeScanResult(success: UInt8(words[start + 0]), consumed: words[start + 1], nullable: UInt8(words[start + 2]), segments: words[start + 3])
     }
 }
+struct NullableTypeRefInput: Equatable {
+    let leafKind: UInt8
+    let annotationDepth: UInt8
+    let grouped: Bool
+    let nullable: Bool
+    let isSuspend: Bool
+    let hasContextReceivers: Bool
+    let innerNullable: Bool
+    let innerSuspend: Bool
+}
+struct NullableTypeRefResult: Equatable {
+    let action: UInt8
+    let nullable: Bool
+    let isSuspend: Bool
+    let annotations: [UInt64]
+}
+extension NullableTypeRefInput: LeanScanRequest {
+    static let key: UInt64 = 14496420639054678080
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.leafKind))
+        words.append(UInt64(self.annotationDepth))
+        words.append(self.grouped ? 1 : 0)
+        words.append(self.nullable ? 1 : 0)
+        words.append(self.isSuspend ? 1 : 0)
+        words.append(self.hasContextReceivers ? 1 : 0)
+        words.append(self.innerNullable ? 1 : 0)
+        words.append(self.innerSuspend ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NullableTypeRefResult {
+        NullableTypeRefResult(action: UInt8(words[start + 0]), nullable: words[start + 1] == 1, isSuspend: words[start + 2] == 1, annotations: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct InlineAccessorScanInput: Equatable {
     let tokens: [UInt64]
     let sibling: UInt8

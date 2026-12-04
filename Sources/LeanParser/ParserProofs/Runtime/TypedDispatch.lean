@@ -51,6 +51,7 @@ import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
+import ParserProofs.Runtime.NullableTypeRef
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
 import ParserProofs.Runtime.InlineBodyScan
@@ -838,6 +839,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (2 : UInt64) result.nullable.toUInt64
     writeWord ctx (3 : UInt64) result.segments
     return (4 : UInt64)
+  | 14496420639054678080 =>
+    if size.toNat != 1 + 8 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.NullableTypeRef.run {
+      leafKind := (readWord ctx (1 + 0).toUInt64).toUInt8
+      annotationDepth := (readWord ctx (1 + 1).toUInt64).toUInt8
+      grouped := ((readWord ctx (1 + 2).toUInt64) == 1)
+      nullable := ((readWord ctx (1 + 3).toUInt64) == 1)
+      isSuspend := ((readWord ctx (1 + 4).toUInt64) == 1)
+      hasContextReceivers := ((readWord ctx (1 + 5).toUInt64) == 1)
+      innerNullable := ((readWord ctx (1 + 6).toUInt64) == 1)
+      innerSuspend := ((readWord ctx (1 + 7).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.action.toUInt64
+    writeWord ctx (1 : UInt64) (if result.nullable then 1 else 0)
+    writeWord ctx (2 : UInt64) (if result.isSuspend then 1 else 0)
+    let outCount := result.annotations.size
+    for j in [0:outCount] do
+      writeWord ctx (3 + j).toUInt64 (result.annotations.getD j 0)
+    return ((3 + outCount) : Nat).toUInt64
   | 7491024883668192756 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
