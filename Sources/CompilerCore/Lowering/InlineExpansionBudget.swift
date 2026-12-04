@@ -41,7 +41,7 @@ final class InlineExpansionBudget {
             Int(operation.rawValue),
             limits.work, limits.instructions, limits.expressions, limits.nesting,
             work, nesting, arena.map { $0.expressions.count - initialExpressionCount } ?? 0,
-            Int(symbol?.rawValue ?? 0), bodyCount, isInline ? 1 : 0, count, outputCount, inputAncestry.count,
+            Int(UInt32(bitPattern: symbol?.rawValue ?? 0)), bodyCount, isInline ? 1 : 0, count, outputCount, inputAncestry.count,
         ]
         var input: [UInt64] = []
         input.reserveCapacity(scalarValues.count + inputAncestry.count)
@@ -50,8 +50,7 @@ final class InlineExpansionBudget {
             input.append(word)
         }
         for active in inputAncestry {
-            guard active.rawValue >= 0 else { return nil }
-            input.append(UInt64(active.rawValue))
+            input.append(UInt64(UInt32(bitPattern: active.rawValue)))
         }
         return LeanInlineExpansionBudget.evaluate(input)
     }
@@ -61,74 +60,57 @@ final class InlineExpansionBudget {
     }
 
     func consumeWork(_ count: Int, arena: KIRArena) -> Bool {
-        if let result = leanOperation(.consumeWork, arena: arena, count: count),
+        guard let result = leanOperation(.consumeWork, arena: arena, count: count),
            result.count == 2, result[0] <= 1,
-           let updatedWork = decodeInt(result[1]) {
-            let accepted = result[0] == 1
-            work = updatedWork
-            return accepted
+           let updatedWork = decodeInt(result[1]) else {
+            preconditionFailure("Invalid Lean inline budget result")
         }
-        guard count <= limits.work - work,
-              arena.expressions.count - initialExpressionCount <= limits.expressions
-        else { return false }
-        work += count
-        return true
+        let accepted = result[0] == 1
+        work = updatedWork
+        return accepted
     }
 
     func enter(_ function: KIRFunction, arena: KIRArena, isInline: Bool = false) -> Bool {
-        if let result = leanOperation(
+        guard let result = leanOperation(
             .enter, arena: arena, symbol: function.symbol, bodyCount: function.body.count, isInline: isInline
         ), result.count == 3, result[0] <= 1,
            let updatedWork = decodeInt(result[1]),
-           let updatedNesting = decodeInt(result[2]) {
-            work = updatedWork
-            guard result[0] == 1 else { return false }
-            ancestry.append(function.symbol)
-            if isInline { inlineSymbols.insert(function.symbol) }
-            nesting = updatedNesting
-            return true
+           let updatedNesting = decodeInt(result[2]) else {
+            preconditionFailure("Invalid Lean inline budget result")
         }
-        guard consumeWork(ancestry.count, arena: arena),
-              !ancestry.contains(function.symbol), nesting < limits.nesting,
-              function.body.count <= limits.instructions,
-              consumeWork(max(1, function.body.count), arena: arena)
-        else { return false }
+        work = updatedWork
+        guard result[0] == 1 else { return false }
         ancestry.append(function.symbol)
         if isInline { inlineSymbols.insert(function.symbol) }
-        nesting += 1
+        nesting = updatedNesting
         return true
     }
 
     func leave() {
-        if let result = leanOperation(.leave),
+        guard let result = leanOperation(.leave),
            result.count == 2, result[0] <= 1,
-           let updatedNesting = decodeInt(result[1]) {
-            if result[0] == 1 {
-                ancestry.removeLast()
-                nesting = updatedNesting
-                return
-            }
+           let updatedNesting = decodeInt(result[1]) else {
+            preconditionFailure("Invalid Lean inline budget result")
         }
+        guard result[0] == 1 else { return }
         ancestry.removeLast()
-        nesting -= 1
+        nesting = updatedNesting
     }
 
     func permitsOutput(_ count: Int, arena: KIRArena) -> Bool {
-        if let result = leanOperation(.permitsOutput, arena: arena, count: count),
-           result.count == 1, result[0] <= 1 {
-            return result[0] == 1
+        guard let result = leanOperation(.permitsOutput, arena: arena, count: count),
+           result.count == 1, result[0] <= 1 else {
+            preconditionFailure("Invalid Lean inline budget result")
         }
-        return count <= limits.instructions
-            && arena.expressions.count - initialExpressionCount <= limits.expressions
+        return result[0] == 1
     }
 
     func permitsAdditional(_ count: Int, outputCount: Int, arena: KIRArena) -> Bool {
-        if let result = leanOperation(
+        guard let result = leanOperation(
             .permitsAdditional, arena: arena, count: count, outputCount: outputCount
-        ), result.count == 1, result[0] <= 1 {
-            return result[0] == 1
+        ), result.count == 1, result[0] <= 1 else {
+            preconditionFailure("Invalid Lean inline budget result")
         }
-        return count <= limits.instructions - outputCount
-            && count <= limits.expressions - (arena.expressions.count - initialExpressionCount)
+        return result[0] == 1
     }
 }

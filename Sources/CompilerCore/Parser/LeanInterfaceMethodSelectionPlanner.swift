@@ -15,13 +15,7 @@ enum LeanInterfaceMethodSelectionPlanner {
         return output.map { $0 == UInt64.max ? nil : Int($0) }
     }
 
-    static func fallbackSelection(presenceMatrix rows: [[Bool]], ownerCount: Int) -> [Int?] {
-        rows.map { row in
-            row.firstIndex(of: true)
-        }
-    }
-
     static func authoritativeSelection(presenceMatrix rows: [[Bool]], ownerCount: Int) -> [Int?] {
-        selection(presenceMatrix: rows, ownerCount: ownerCount) ?? fallbackSelection(presenceMatrix: rows, ownerCount: ownerCount)
+        requireLeanResult(selection(presenceMatrix: rows, ownerCount: ownerCount))
     }
 }

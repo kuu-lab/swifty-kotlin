@@ -233,87 +233,16 @@ extension BuildASTPhase {
     }
 
     func inlineAccessorStartIndex(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
-        if tokens.count <= 4096 {
-            var input: [UInt64] = [UInt64(tokens.count), bodyIsSiblingBlock ? 1 : 0]
-            input.reserveCapacity(2 + tokens.count)
-            for token in tokens {
-                input.append(classifyInlineAccessorToken(token.kind))
-            }
-            if let result = LeanParser.inlineAccessorScan(input) {
-                return result == 0 ? nil : result - 1
-            }
+        var input: [UInt64] = [UInt64(tokens.count), bodyIsSiblingBlock ? 1 : 0]
+        input.reserveCapacity(2 + tokens.count)
+        for token in tokens {
+            input.append(classifyInlineAccessorToken(token.kind))
         }
-        return inlineAccessorStartIndexFallback(in: tokens, bodyIsSiblingBlock: bodyIsSiblingBlock)
-    }
-
-    private func inlineAccessorStartIndexFallback(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
-        for (index, token) in tokens.enumerated() {
-            let isAccessorKeyword = switch token.kind {
-            case .softKeyword(.get), .softKeyword(.set):
-                true
-            default:
-                false
-            }
-            guard isAccessorKeyword else { continue }
-            if index > 0 {
-                switch tokens[index - 1].kind {
-                case .symbol(.dot), .symbol(.questionDot):
-                    continue
-                default:
-                    break
-                }
-            }
-            if case .softKeyword(.set) = token.kind,
-               isBareDefaultSetter(in: tokens[...], at: index)
-            {
-                return index
-            }
-            guard index + 1 < tokens.count,
-                  tokens[index + 1].kind == .symbol(.lParen)
-            else {
-                continue
-            }
-            let afterClose = skipBalancedBracket(
-                in: tokens,
-                from: index + 1,
-                open: .symbol(.lParen),
-                close: .symbol(.rParen)
-            )
-            guard afterClose > index + 1 else {
-                continue
-            }
-            var bodyStart = afterClose
-            if bodyStart < tokens.count, tokens[bodyStart].kind == .symbol(.colon) {
-                bodyStart += 1
-                var typeDepth = BracketDepth()
-                while bodyStart < tokens.count {
-                    if typeDepth.isAtTopLevel {
-                        switch tokens[bodyStart].kind {
-                        case .symbol(.assign), .symbol(.lBrace):
-                            break
-                        default:
-                            typeDepth.track(tokens[bodyStart].kind)
-                            bodyStart += 1
-                            continue
-                        }
-                        break
-                    }
-                    typeDepth.track(tokens[bodyStart].kind)
-                    bodyStart += 1
-                }
-            }
-            guard bodyStart < tokens.count else {
-                if bodyIsSiblingBlock { return index }
-                continue
-            }
-            switch tokens[bodyStart].kind {
-            case .symbol(.assign), .symbol(.lBrace):
-                return index
-            default:
-                continue
-            }
+        guard let result = LeanParser.inlineAccessorScan(input) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
         }
-        return nil
+        return result == 0 ? nil : result - 1
     }
 
     private func isBareDefaultSetter(in tokens: ArraySlice<Token>, at index: Int) -> Bool {

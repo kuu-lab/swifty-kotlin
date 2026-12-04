@@ -93,6 +93,7 @@ func makeContextFromSource(
     moduleName: String = "TestModule",
     frontendFlags: [String] = [],
     emit: EmitMode = .kirDump,
+    includeStdlib: Bool = true,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let fakePath = FileManager.default.temporaryDirectory
@@ -102,6 +103,7 @@ func makeContextFromSource(
         moduleName: moduleName,
         emit: emit,
         frontendFlags: frontendFlags,
+        includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
     _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
