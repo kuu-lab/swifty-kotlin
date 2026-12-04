@@ -32,15 +32,16 @@ extension LoweringPassRegressionTests {
         interface A : H<A>
 
         fun main() {
-            println(A::parent.returnType.toString())
-            println(H<A>::parent.returnType.toString())
+            A::parent.returnType.toString()
+            H<A>::parent.returnType.toString()
         }
         """
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "InheritedGenericPropRef",
-                emit: .kirDump
+                emit: .kirDump,
+                includeStdlib: false
             )
             try runToLowering(ctx)
             #expect(
