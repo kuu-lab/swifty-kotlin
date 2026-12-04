@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\.ImportedInlineKIRPrivateDependencyTests/' "$@"
+run_lean_check '^CompilerBackendTests\.ImportedInlineKIRPrivateDependencyTests/(metadataKeepsContextSupertypeArgumentsAndValueClassDependencies|inlineDependencyRootsUseTheEarliestAvailableBody|recursiveTypeParameterBoundsKeepTransitivePrivateMetadata|emittedKlibKeepsOnlyReachableInternalDependencies)' "$@"

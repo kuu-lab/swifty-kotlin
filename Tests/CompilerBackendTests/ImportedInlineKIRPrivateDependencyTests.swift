@@ -142,6 +142,55 @@ struct ImportedInlineKIRPrivateDependencyTests {
     }
 
     @Test
+    func emittedKlibKeepsOnlyReachableInternalDependencies() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let librarySource = directory.appendingPathComponent("Library.kt")
+        try """
+        package inlinefixture
+
+        @PublishedApi internal fun seed(): Int = 17
+        @PublishedApi internal fun unused(): Int = 0
+        inline fun answer(value: () -> Int): Int = seed() + value()
+        """.write(to: librarySource, atomically: true, encoding: .utf8)
+        let libraryBase = directory.appendingPathComponent("InlineFixture")
+        let driver = makeTestDriver()
+        try assertCompilationSucceeded(driver.runForTesting(options: CompilerOptions(
+            moduleName: "InlineFixture", inputs: [librarySource.path], outputPath: libraryBase.path,
+            emit: .library, target: .wasmWASI, includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+
+        let library = libraryBase.appendingPathExtension("kklib")
+        let data = try Data(contentsOf: library.appendingPathComponent("metadata.bin"))
+        let metadata = try #require(IndexedMetadataFile(data: data))
+        let records = metadata.entries.map(\.record)
+        let seed = try #require(records.first { $0.fqName == "inlinefixture.seed" })
+        #expect(seed.visibility == .internal)
+        #expect(!records.contains { $0.fqName == "inlinefixture.unused" })
+        let answer = try #require(records.first { $0.fqName == "inlinefixture.answer" })
+        let inlineBody = library.appendingPathComponent("inline-kir")
+            .appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: answer.mangledName))
+        #expect(FileManager.default.fileExists(atPath: inlineBody.path))
+
+        let consumerSource = directory.appendingPathComponent("Main.kt")
+        try """
+        import inlinefixture.answer
+
+        fun main() { val result = answer { 25 } }
+        """.write(to: consumerSource, atomically: true, encoding: .utf8)
+        let output = directory.appendingPathComponent("main.wasm")
+        try assertCompilationSucceeded(driver.runForTesting(options: CompilerOptions(
+            moduleName: "InlineConsumer", inputs: [consumerSource.path], outputPath: output.path,
+            emit: .executable, searchPaths: [library.path], target: .wasmWASI,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+        let wasm = try Data(contentsOf: output)
+        #expect(wasm.starts(with: [0x00, 0x61, 0x73, 0x6D]))
+    }
+
+    @Test
     func defaultGlobalAndPrivateNominalDependenciesRemainImplementationDetails() throws {
         let producer = """
         package dependencies
