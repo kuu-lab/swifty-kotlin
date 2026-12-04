@@ -857,6 +857,47 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct KlibIdSignatureVariantInput: Equatable {
+    let commonWire: UInt8
+    let fileLocalWire: UInt8
+    let accessorWire: UInt8
+    let scopedLocalWire: UInt8
+    let compositeWire: UInt8
+    let localWire: UInt8
+    let fileWire: UInt8
+}
+struct KlibIdSignatureVariantResult: Equatable {
+    let field: UInt8
+}
+struct KlibIdSignatureScalarsInput: Equatable {
+    let hasFixedMemberId: Bool
+    let fixedMemberId: UInt64
+    let hasVarintMemberId: Bool
+    let varintMemberId: UInt64
+    let hasFlags: Bool
+    let flags: UInt64
+}
+struct KlibIdSignatureScalarsResult: Equatable {
+    let hasMemberId: Bool
+    let memberId: UInt64
+    let flags: UInt64
+}
+extension KlibIdSignatureScalarsInput: LeanWordRequest {
+    static let key: UInt64 = 6882831347600845963
+    static let inputWidth = 6
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasFixedMemberId ? 1 : 0
+        words[start + 1] = UInt64(self.fixedMemberId)
+        words[start + 2] = self.hasVarintMemberId ? 1 : 0
+        words[start + 3] = UInt64(self.varintMemberId)
+        words[start + 4] = self.hasFlags ? 1 : 0
+        words[start + 5] = UInt64(self.flags)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibIdSignatureScalarsResult {
+        KlibIdSignatureScalarsResult(hasMemberId: words[start + 0] == 1, memberId: words[start + 1], flags: words[start + 2])
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -2341,6 +2382,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct KlibIdSignatureVariantScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0f04963bc570fc4e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: KlibIdSignatureVariantInput) -> KlibIdSignatureVariantResult? {
+        let raw = entry(row.commonWire, row.fileLocalWire, row.accessorWire, row.scopedLocalWire, row.compositeWire, row.localWire, row.fileWire)
+        guard raw != .max else { return nil }
+        return KlibIdSignatureVariantResult(field: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2519,6 +2573,7 @@ struct LeanScalarBindings: Sendable {
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let klibIdSignatureVariant: KlibIdSignatureVariantScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
@@ -2572,6 +2627,8 @@ struct LeanScalarBindings: Sendable {
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let klibIdSignatureVariant = KlibIdSignatureVariantScalar(resolve: resolve) else { return nil }
+        self.klibIdSignatureVariant = klibIdSignatureVariant
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }

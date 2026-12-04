@@ -10,6 +10,7 @@ import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.KlibIdSignatureVariant
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
@@ -230,6 +231,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.KlibIdSignatureVariant
+@[inline] private def packScalar (result : ParserProofs.Runtime.KlibIdSignatureVariant.Result) : UInt16 :=
+  result.field.toUInt16
+@[export kswiftk_scalar_0f04963bc570fc4e_compute]
+def scalar (commonWire : UInt8) (fileLocalWire : UInt8) (accessorWire : UInt8) (scopedLocalWire : UInt8) (compositeWire : UInt8) (localWire : UInt8) (fileWire : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.KlibIdSignatureVariant.run { commonWire := commonWire, fileLocalWire := fileLocalWire, accessorWire := accessorWire, scopedLocalWire := scopedLocalWire, compositeWire := compositeWire, localWire := localWire, fileWire := fileWire })} from by
+    unfold ParserProofs.Runtime.KlibIdSignatureVariant.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.KlibIdSignatureVariant
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32
