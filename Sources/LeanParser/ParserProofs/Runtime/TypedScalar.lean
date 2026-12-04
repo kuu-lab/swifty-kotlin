@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.MemberPropertyRecheck
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.MemberPropertyRecheck
+@[inline] private def packScalar (result : ParserProofs.Runtime.MemberPropertyRecheck.Result) : UInt16 :=
+  result.recheck.toUInt16
+@[export kswiftk_scalar_2ff4518d8f92ced1_compute]
+def scalar (hasGetter : UInt8) (hasInitializer : UInt8) (hasDelegate : UInt8) (hasBackingField : UInt8) (hasNestedClasses : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.MemberPropertyRecheck.run { hasGetter := hasGetter, hasInitializer := hasInitializer, hasDelegate := hasDelegate, hasBackingField := hasBackingField, hasNestedClasses := hasNestedClasses })} from by
+    unfold ParserProofs.Runtime.MemberPropertyRecheck.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.MemberPropertyRecheck
