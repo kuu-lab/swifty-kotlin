@@ -2081,6 +2081,25 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct CoroutineBuilderReturnPlanInput: Equatable {
+    let isAsync: UInt8
+    let isNullableTimeout: UInt8
+    let isLambdaLiteral: UInt8
+    let hasLambdaBodyType: UInt8
+    let hasFunctionValueReturnType: UInt8
+}
+struct CoroutineBuilderReturnPlanResult: Equatable {
+    let bodySource: UInt8
+    let returnAction: UInt8
+}
+struct DeferredReturnPlanInput: Equatable {
+    let parameterCount: UInt64
+    let argumentCount: UInt64
+    let hasElement: UInt8
+}
+struct DeferredReturnPlanResult: Equatable {
+    let action: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2516,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct CoroutineBuilderReturnPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_442d5895dd63b666") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CoroutineBuilderReturnPlanInput) -> CoroutineBuilderReturnPlanResult? {
+        let raw = entry(row.isAsync, row.isNullableTimeout, row.isLambdaLiteral, row.hasLambdaBodyType, row.hasFunctionValueReturnType)
+        guard raw != .max else { return nil }
+        return CoroutineBuilderReturnPlanResult(bodySource: UInt8(truncatingIfNeeded: raw), returnAction: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct DeferredReturnPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9b377219419a865a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: DeferredReturnPlanInput) -> DeferredReturnPlanResult? {
+        let raw = entry(row.parameterCount, row.argumentCount, row.hasElement)
+        guard raw != .max else { return nil }
+        return DeferredReturnPlanResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2576,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let coroutineBuilderReturnPlan: CoroutineBuilderReturnPlanScalar
+    let deferredReturnPlan: DeferredReturnPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2643,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let coroutineBuilderReturnPlan = CoroutineBuilderReturnPlanScalar(resolve: resolve) else { return nil }
+        self.coroutineBuilderReturnPlan = coroutineBuilderReturnPlan
+        guard let deferredReturnPlan = DeferredReturnPlanScalar(resolve: resolve) else { return nil }
+        self.deferredReturnPlan = deferredReturnPlan
     }
 }
