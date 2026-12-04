@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.IteratorBridgePlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.IteratorBridgePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.IteratorBridgePlan.Result) : UInt32 :=
+  result.action.toUInt32 ||| (result.resultKind.toUInt32 <<< 8) ||| (result.thrownChannel.toUInt32 <<< 16)
+@[export kswiftk_scalar_aab5fdac230950c0_compute]
+def scalar (callee : UInt8) (ulongRange : UInt8) (uintType : UInt8) (list : UInt8) (set : UInt8) (map : UInt8) (ulongRangeIterator : UInt8) (listIterator : UInt8) (mapIterator : UInt8) (builder : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.IteratorBridgePlan.run { callee := callee, ulongRange := ulongRange, uintType := uintType, list := list, set := set, map := map, ulongRangeIterator := ulongRangeIterator, listIterator := listIterator, mapIterator := mapIterator, builder := builder })} from by
+    unfold ParserProofs.Runtime.IteratorBridgePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.IteratorBridgePlan
