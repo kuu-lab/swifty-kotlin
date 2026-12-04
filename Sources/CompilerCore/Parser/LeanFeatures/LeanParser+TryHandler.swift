@@ -1,7 +1,6 @@
 import Foundation
 
 struct TryHandlerOutcome {
-    let isHandlerKeyword: Bool
     let accepts: Bool
 }
 
@@ -22,6 +21,6 @@ extension LeanParser {
             }
         }
         guard count == 2 else { return nil }
-        return TryHandlerOutcome(isHandlerKeyword: output[0] == 1, accepts: output[1] == 1)
+        return TryHandlerOutcome(accepts: output[1] == 1)
     }
 }

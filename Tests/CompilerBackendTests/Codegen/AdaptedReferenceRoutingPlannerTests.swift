@@ -4,7 +4,6 @@ import Testing
 
 @Suite("Adapted reference routing planner")
 struct AdaptedReferenceRoutingPlannerTests {
-
     @Test("every input is routed and parameter order is preserved")
     func exhaustiveSmallRoutingParity() {
         var state: UInt64 = 88172645463325252

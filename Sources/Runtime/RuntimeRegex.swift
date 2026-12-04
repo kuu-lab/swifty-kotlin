@@ -104,12 +104,10 @@ final class RuntimeMatchResultBox {
 }
 
 final class RuntimeMatchGroupBox {
-    let value: String
     let rangeStart: Int
     let rangeEnd: Int
 
-    init(value: String, rangeStart: Int, rangeEnd: Int) {
-        self.value = value
+    init(rangeStart: Int, rangeEnd: Int) {
         self.rangeStart = rangeStart
         self.rangeEnd = rangeEnd
     }
@@ -974,7 +972,7 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
             groupValues.append(groupValue)
             let startIndex = unitRange.lowerBound
             let endIndex = unitRange.upperBound - 1
-            groups.append(RuntimeMatchGroupBox(value: groupValue, rangeStart: startIndex, rangeEnd: endIndex))
+            groups.append(RuntimeMatchGroupBox(rangeStart: startIndex, rangeEnd: endIndex))
         } else {
             groupValues.append("")
             groups.append(nil)

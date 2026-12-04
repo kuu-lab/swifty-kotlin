@@ -7,7 +7,6 @@ final class StableRenderContext {
     let arena: ASTArena
     let contract: GoldenSemaRenderingContract
 
-    private let sourceManager: SourceManager
     private let symbolFQ: [Int32: String]
     private let publicSymbolFQ: [Int32: String]
     private let publicReferenceKeys: [Int32: String]
@@ -31,7 +30,6 @@ final class StableRenderContext {
         self.sema = sema
         self.interner = interner
         self.arena = ast.arena
-        self.sourceManager = sourceManager
         self.contract = contract
         self.exprKeys = Self.buildExprKeys(arena: ast.arena, sourceManager: sourceManager)
         self.fileKeys = Self.buildFileKeys(sourceManager: sourceManager)

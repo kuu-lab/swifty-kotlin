@@ -119,7 +119,7 @@ public final class Server: @unchecked Sendable {
             return
         }
         let doc = parsed.textDocument
-        store.open(uri: doc.uri, languageId: doc.languageId, version: doc.version, text: doc.text)
+        store.open(uri: doc.uri, version: doc.version, text: doc.text)
         let generation = beginGeneration(for: doc.uri)
         analyzeAndPublish(
             uri: doc.uri,

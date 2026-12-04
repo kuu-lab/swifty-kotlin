@@ -59,7 +59,6 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
 public struct WasmEmissionResult: Sendable {
     public let bytes: [UInt8]
     public let stubbedCallees: [String]
-    public let notes: [String]
 }
 
 final class WasmModuleContext {
@@ -1523,8 +1522,7 @@ public struct WasmEmitter {
 
         return WasmEmissionResult(
             bytes: ctx.module.encode(),
-            stubbedCallees: ctx.stubbedCallees.sorted(),
-            notes: ctx.notes
+            stubbedCallees: ctx.stubbedCallees.sorted()
         )
     }
 
