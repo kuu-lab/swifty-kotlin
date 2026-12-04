@@ -10,6 +10,12 @@ extension ExprLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        func emitLiteral(_ symbol: InternedString, into instructions: inout [KIRInstruction]) -> KIRExprID {
+            let id = arena.appendExpr(.stringLiteral(symbol), type: stringType)
+            instructions.append(.constValue(result: id, value: .stringLiteral(symbol)))
+            return id
+        }
+
         // A template whose interpolated parts are all compile-time constants
         // is itself a compile-time constant on the JVM — folded into one
         // interned literal, so identical non-const initializers such as
@@ -25,21 +31,26 @@ extension ExprLowerer {
         if let foldedText = collector.constantStringConcatOperandText(
             exprID, ast: ast, sema: sema, interner: interner
         ) {
-            let foldedSymbol = interner.intern(foldedText)
-            let literalID = arena.appendExpr(.stringLiteral(foldedSymbol), type: stringType)
-            instructions.append(.constValue(result: literalID, value: .stringLiteral(foldedSymbol)))
-            return literalID
+            return emitLiteral(interner.intern(foldedText), into: &instructions)
         }
+
+        let plan = requireLeanResult(LeanParser.stringTemplatePlan(parts))
         var partIDs: [KIRExprID] = []
-        for part in parts {
-            switch part {
-            case let .literal(interned):
-                let partID = arena.appendExpr(.stringLiteral(interned), type: stringType)
-                instructions.append(.constValue(result: partID, value: .stringLiteral(interned)))
-                partIDs.append(partID)
-            case let .expression(exprID):
+        partIDs.reserveCapacity(parts.count)
+        var result: KIRExprID?
+        for step in plan {
+            switch step {
+            case let .literal(index):
+                guard case let .literal(symbol) = parts[index] else {
+                    preconditionFailure("Expected a string template literal at index \(index)")
+                }
+                partIDs.append(emitLiteral(symbol, into: &instructions))
+            case let .interpolate(index):
+                guard case let .expression(partExpr) = parts[index] else {
+                    preconditionFailure("Expected a string template expression at index \(index)")
+                }
                 let lowered = lowerExpr(
-                    exprID,
+                    partExpr,
                     ast: ast,
                     sema: sema,
                     arena: arena,
@@ -47,39 +58,41 @@ extension ExprLowerer {
                     propertyConstantInitializers: propertyConstantInitializers,
                     instructions: &instructions
                 )
-                let exprType = sema.bindings.exprTypes[exprID] ?? arena.exprType(lowered)
-                if let exprType, exprType != stringType {
-                    let converted = driver.callLowerer.emitAnyToStringWithNullGuard(
-                        valueID: lowered,
-                        valueType: exprType,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
+                let valueType = sema.bindings.exprTypes[partExpr] ?? arena.exprType(lowered)
+                let conversion = requireLeanResult(LeanParser.stringTemplateConversion(
+                    valueType: valueType, stringType: stringType, types: sema.types
+                ))
+                let partID: KIRExprID
+                switch conversion {
+                case .identity:
+                    partID = lowered
+                case .nullableString:
+                    partID = driver.callLowerer.emitNullableStringConversion(
+                        valueID: lowered, stringType: stringType, arena: arena,
+                        interner: interner, instructions: &instructions
                     )
-                    partIDs.append(converted)
-                } else {
-                    partIDs.append(lowered)
+                case .runtime:
+                    partID = driver.callLowerer.emitRuntimeStringConversion(
+                        valueID: lowered, valueType: requireLeanResult(valueType), sema: sema, arena: arena,
+                        interner: interner, instructions: &instructions
+                    )
                 }
+                partIDs.append(partID)
+            case .empty:
+                result = emitLiteral(interner.intern(""), into: &instructions)
+            case .useFirst:
+                result = partIDs[0]
+            case let .concatenate(right):
+                let concatResult = arena.appendTemporary(type: stringType)
+                instructions.append(.call(
+                    callee: interner.intern("__kk_string_concat_flat"),
+                    arguments: [requireLeanResult(result), partIDs[right]],
+                    result: concatResult,
+                    canThrow: false
+                ))
+                result = concatResult
             }
         }
-        if partIDs.isEmpty {
-            let emptyStr = interner.intern("")
-            let id = arena.appendExpr(.stringLiteral(emptyStr), type: stringType)
-            instructions.append(.constValue(result: id, value: .stringLiteral(emptyStr)))
-            return id
-        }
-        var accumulated = partIDs[0]
-        for i in 1 ..< partIDs.count {
-            let concatResult = arena.appendTemporary(type: stringType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_string_concat_flat"),
-                arguments: [accumulated, partIDs[i]],
-                result: concatResult,
-                canThrow: false
-            ))
-            accumulated = concatResult
-        }
-        return accumulated
+        return requireLeanResult(result)
     }
 }
