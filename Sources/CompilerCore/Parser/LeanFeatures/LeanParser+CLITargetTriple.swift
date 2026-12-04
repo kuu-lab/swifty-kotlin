@@ -2,7 +2,7 @@ package func parseCLITargetTriple(_ value: String) -> TargetTriple? {
     let indices = Array(value.indices) + [value.endIndex]
     // The legacy separator is a whole Swift Character. A hyphen with a combining mark is not a separator.
     let graphemes = indices.dropLast().map { value[$0].asciiValue ?? UInt8.max }
-    let result = requireLeanResult(LeanParser.runScan(LeanParser.CLITargetTripleInput(graphemes: graphemes)))
+    let result = requireLeanResult(LeanParser.runScan(CLITargetTripleInput(graphemes: graphemes)))
     switch result.kind {
     case 0:
         return nil
