@@ -857,6 +857,37 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct ProtoFixed32Input: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoFixed32Result: Equatable {
+    let success: Bool
+    let consumed: UInt8
+    let value: UInt32
+}
+extension ProtoFixed32Input: LeanScanRequest {
+    static let key: UInt64 = 6805157903309526678
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed32Result {
+        ProtoFixed32Result(success: words[start + 0] == 1, consumed: UInt8(words[start + 1]), value: UInt32(words[start + 2]))
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
