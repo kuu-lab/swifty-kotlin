@@ -664,6 +664,12 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct JVMReifiedTypeInput: Equatable {
+    let shape: UInt8
+}
+struct JVMReifiedTypeResult: Equatable {
+    let step: UInt8
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2277,6 +2283,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMReifiedTypeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9c02b17ea4dbc018") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMReifiedTypeInput) -> JVMReifiedTypeResult? {
+        let raw = entry(row.shape)
+        guard raw != .max else { return nil }
+        return JVMReifiedTypeResult(step: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2442,6 +2461,7 @@ struct LeanScalarBindings: Sendable {
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let jVMReifiedType: JVMReifiedTypeScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
@@ -2494,6 +2514,8 @@ struct LeanScalarBindings: Sendable {
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let jVMReifiedType = JVMReifiedTypeScalar(resolve: resolve) else { return nil }
+        self.jVMReifiedType = jVMReifiedType
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
