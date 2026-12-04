@@ -2081,6 +2081,26 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct FlowBuilderReceiverInput: Equatable {
+    let hasSession: UInt8
+    let hasReceiver: UInt8
+    let currentThis: UInt64
+    let outerThis: UInt64
+}
+struct FlowBuilderReceiverResult: Equatable {
+    let lookupEmit: UInt8
+}
+struct FlowBuilderElementInput: Equatable {
+    let hasPreferred: UInt8
+    let preferredType: UInt32
+    let projectionKind: UInt8
+    let projectedType: UInt32
+    let hasEmissions: UInt8
+}
+struct FlowBuilderElementResult: Equatable {
+    let tag: UInt8
+    let type: UInt32
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2517,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct FlowBuilderReceiverScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_c333128a2bddf5dc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FlowBuilderReceiverInput) -> FlowBuilderReceiverResult? {
+        let raw = entry(row.hasSession, row.hasReceiver, row.currentThis, row.outerThis)
+        guard raw != .max else { return nil }
+        return FlowBuilderReceiverResult(lookupEmit: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct FlowBuilderElementScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt32, UInt8, UInt32, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_385012fb2c3d5dda") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FlowBuilderElementInput) -> FlowBuilderElementResult? {
+        let raw = entry(row.hasPreferred, row.preferredType, row.projectionKind, row.projectedType, row.hasEmissions)
+        guard raw != .max else { return nil }
+        return FlowBuilderElementResult(tag: UInt8(truncatingIfNeeded: raw), type: UInt32(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2577,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let flowBuilderReceiver: FlowBuilderReceiverScalar
+    let flowBuilderElement: FlowBuilderElementScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2644,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let flowBuilderReceiver = FlowBuilderReceiverScalar(resolve: resolve) else { return nil }
+        self.flowBuilderReceiver = flowBuilderReceiver
+        guard let flowBuilderElement = FlowBuilderElementScalar(resolve: resolve) else { return nil }
+        self.flowBuilderElement = flowBuilderElement
     }
 }
