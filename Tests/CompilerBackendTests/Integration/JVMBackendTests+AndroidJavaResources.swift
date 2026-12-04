@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerBackend
+import Foundation
 import Testing
 
 extension JVMBackendTests {
@@ -30,6 +31,30 @@ extension JVMBackendTests {
     ])
     func apkJavaResourceFilterExcludes(_ path: String) {
         #expect(!AndroidPackaging.isPackagedJavaResource(path))
+    }
+
+    @Test
+    func apkJavaResourceFilterStagesSelectedJarEntries() throws {
+        try withWorkspace { root in
+            let service = "META-INF/services/app.Plugin"
+            let config = "資料/é/config.json"
+            let contents = Data("fixture".utf8)
+            let jar = try JVMJarArchive.emit(
+                className: "app/Fixture", classFile: Data(), hasMain: false,
+                classes: [
+                    (service, contents), (config, contents), ("META-INF/LICENSE.txt", contents),
+                    ("META-INF/versions/9/config.json", contents), ("assets/", Data()),
+                ]
+            )
+            let input = root.appendingPathComponent("fixture.jar")
+            try jar.write(to: input)
+            let staging = root.appendingPathComponent("apk-extra", isDirectory: true)
+            let written = try AndroidPackaging.stageJavaResources(from: [input.path], into: staging)
+            #expect(written == [service, config])
+            for path in [service, config] {
+                #expect(try Data(contentsOf: staging.appendingPathComponent(path)) == contents)
+            }
+        }
     }
 }
 #endif
