@@ -2081,6 +2081,35 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct LazyDelegateArgumentsInput: Equatable {
+    let modeFlags: [UInt8]
+}
+struct LazyDelegateArgumentsResult: Equatable {
+    let lockSlot: UInt64
+}
+extension LazyDelegateArgumentsInput: LeanScanRequest {
+    static let key: UInt64 = 16890371449918112735
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(modeFlags.count)]
+        var index = 0
+        while index < modeFlags.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < modeFlags.count, shift < 64 {
+                word |= UInt64(modeFlags[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LazyDelegateArgumentsResult {
+        LazyDelegateArgumentsResult(lockSlot: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
