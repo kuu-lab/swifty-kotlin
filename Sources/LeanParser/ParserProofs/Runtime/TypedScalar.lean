@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.FlowBuilderElement
+import ParserProofs.Runtime.FlowBuilderReceiver
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +352,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.FlowBuilderReceiver
+@[inline] private def packScalar (result : ParserProofs.Runtime.FlowBuilderReceiver.ReceiverResult) : UInt16 :=
+  result.lookupEmit.toUInt16
+@[export kswiftk_scalar_c333128a2bddf5dc_compute]
+def scalar (hasSession : UInt8) (hasReceiver : UInt8) (currentThis : UInt64) (outerThis : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FlowBuilderReceiver.run { hasSession := hasSession, hasReceiver := hasReceiver, currentThis := currentThis, outerThis := outerThis })} from by
+    unfold ParserProofs.Runtime.FlowBuilderReceiver.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FlowBuilderReceiver
+namespace ParserProofs.Runtime.FlowBuilderElement
+@[inline] private def packScalar (result : ParserProofs.Runtime.FlowBuilderElement.ElementResult) : UInt64 :=
+  result.tag.toUInt64 ||| (result.type.toUInt64 <<< 8)
+@[export kswiftk_scalar_385012fb2c3d5dda_compute]
+def scalar (hasPreferred : UInt8) (preferredType : UInt32) (projectionKind : UInt8) (projectedType : UInt32) (hasEmissions : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.FlowBuilderElement.run { hasPreferred := hasPreferred, preferredType := preferredType, projectionKind := projectionKind, projectedType := projectedType, hasEmissions := hasEmissions })} from by
+    unfold ParserProofs.Runtime.FlowBuilderElement.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FlowBuilderElement

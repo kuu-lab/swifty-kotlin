@@ -38,8 +38,9 @@ extension CallTypeChecker {
             var flowBuilderCtx = ctx.with(implicitReceiverType: sema.types.anyType)
             flowBuilderCtx.isFlowBuilderLambdaScope = true
             let flowInference = FlowBuilderInferenceSession(
-                expectedElementType: resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-                    ?? flowBuilderElementType(expectedType, ctx: ctx),
+                expectedElementType: flowBuilderElementEvidence(
+                    from: expectedType, explicit: resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs), ctx: ctx
+                ),
                 outerThisSymbol: locals[interner.intern("this")]?.symbol
             )
             flowBuilderCtx.flowBuilderInference = flowInference

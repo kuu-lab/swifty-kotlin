@@ -159,3 +159,13 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_c333128a2bddf5dc_compute(uint8_t hasSession, uint8_t hasReceiver, uint64_t currentThis, uint64_t outerThis);
+uint16_t kswiftk_scalar_c333128a2bddf5dc(uint8_t hasSession, uint8_t hasReceiver, uint64_t currentThis, uint64_t outerThis) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_c333128a2bddf5dc_compute(hasSession, hasReceiver, currentThis, outerThis);
+}
+extern uint64_t kswiftk_scalar_385012fb2c3d5dda_compute(uint8_t hasPreferred, uint32_t preferredType, uint8_t projectionKind, uint32_t projectedType, uint8_t hasEmissions);
+uint64_t kswiftk_scalar_385012fb2c3d5dda(uint8_t hasPreferred, uint32_t preferredType, uint8_t projectionKind, uint32_t projectedType, uint8_t hasEmissions) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_385012fb2c3d5dda_compute(hasPreferred, preferredType, projectionKind, projectedType, hasEmissions);
+}

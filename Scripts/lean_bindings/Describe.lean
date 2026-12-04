@@ -99,6 +99,8 @@ import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.FlowBuilderReceiver
+import ParserProofs.Runtime.FlowBuilderElement
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
@@ -241,3 +243,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe scalar ParserProofs.Runtime.FlowBuilderReceiver.run
+#describe scalar ParserProofs.Runtime.FlowBuilderElement.run

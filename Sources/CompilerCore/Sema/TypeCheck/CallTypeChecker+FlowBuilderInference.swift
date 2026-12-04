@@ -9,23 +9,25 @@ final class FlowBuilderInferenceSession {
     }
 
     func elementType(types: TypeSystem) -> TypeID {
-        expectedElementType ?? (emittedTypes.isEmpty ? types.anyType : types.lub(emittedTypes))
+        switch LeanParser.flowBuilderElementPlan(
+            preferred: expectedElementType, projection: nil, hasEmissions: !emittedTypes.isEmpty
+        ) {
+        case let .fixed(type): return type
+        case .joinEmissions: return types.lub(emittedTypes)
+        case .noEvidence: return types.anyType
+        }
     }
 }
 
 extension CallTypeChecker {
     func flowBuilderEmitHasReceiverMember(ctx: TypeInferenceContext, locals: LocalBindings) -> Bool {
-        // Only a receiver introduced inside the builder lambda shadows the
-        // FlowCollector. When `this` is still the receiver from the `flow { }`
-        // boundary — e.g. the enclosing class, which
-        // `syncingImplicitReceiver` can restore over the synthetic Any
-        // placeholder — its `emit` member does not take precedence.
-        if let session = ctx.flowBuilderInference,
-           locals[ctx.interner.intern("this")]?.symbol == session.outerThisSymbol
-        {
-            return false
-        }
-        guard let receiverType = ctx.implicitReceiverType else { return false }
+        let session = ctx.flowBuilderInference
+        guard LeanParser.shouldLookupFlowBuilderEmit(
+            hasSession: session != nil,
+            hasReceiver: ctx.implicitReceiverType != nil,
+            currentThis: locals[ctx.interner.intern("this")]?.symbol,
+            outerThis: session?.outerThisSymbol
+        ), let receiverType = ctx.implicitReceiverType else { return false }
         return !driver.helpers.collectMemberFunctionCandidates(
             named: ctx.interner.intern("emit"),
             receiverType: ctx.sema.types.makeNonNullable(receiverType),
@@ -44,19 +46,25 @@ extension CallTypeChecker {
         ]
     }
 
-    func flowBuilderElementType(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeID? {
+    func flowBuilderElementEvidence(
+        from type: TypeID?,
+        explicit: TypeID? = nil,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let result = LeanParser.flowBuilderElementPlan(
+            preferred: explicit, projection: flowBuilderProjection(type, ctx: ctx), hasEmissions: false
+        )
+        guard case let .fixed(type) = result else { return nil }
+        return type
+    }
+
+    private func flowBuilderProjection(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeArg? {
         guard let type,
               case let .classType(classType) = ctx.sema.types.kind(of: type),
               let symbol = ctx.sema.symbols.symbol(classType.classSymbol),
-              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern),
-              let argument = classType.args.first
+              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern)
         else { return nil }
-        switch argument {
-        case let .invariant(type), let .in(type), let .out(type):
-            return type
-        case .star:
-            return nil
-        }
+        return classType.args.first
     }
 
     func recordFlowBuilderEmission(_ type: TypeID, range: SourceRange?, ctx: TypeInferenceContext) {
@@ -83,8 +91,8 @@ extension CallTypeChecker {
               ctx.sema.symbols.functionSignature(for: symbol.id)?.receiverType == nil,
               let argumentIndex = binding.parameterMapping.first(where: { $0.value == 0 })?.key,
               args.indices.contains(argumentIndex),
-              let elementType = flowBuilderElementType(
-                  ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
+              let elementType = flowBuilderElementEvidence(
+                  from: ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
               )
         else { return }
         recordFlowBuilderEmission(elementType, range: ctx.ast.arena.exprRange(id), ctx: ctx)
