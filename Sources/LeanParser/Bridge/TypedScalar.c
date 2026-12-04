@@ -154,3 +154,13 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint16_t kswiftk_scalar_6e947bf9f11dc58f_compute(uint8_t isSelfCall, uint8_t isExtension, uint8_t isSafeCall, uint8_t isMemberCall, uint8_t hasMethod, uint8_t receiverIsThis, uint8_t receiverBindingMatches);
+uint16_t kswiftk_scalar_6e947bf9f11dc58f(uint8_t isSelfCall, uint8_t isExtension, uint8_t isSafeCall, uint8_t isMemberCall, uint8_t hasMethod, uint8_t receiverIsThis, uint8_t receiverBindingMatches) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_6e947bf9f11dc58f_compute(isSelfCall, isExtension, isSafeCall, isMemberCall, hasMethod, receiverIsThis, receiverBindingMatches);
+}
+extern uint16_t kswiftk_scalar_deb8ffa394eb84e7_compute(uint8_t hasOmittedArguments, uint8_t hasBinding, uint8_t ownerMatches);
+uint16_t kswiftk_scalar_deb8ffa394eb84e7(uint8_t hasOmittedArguments, uint8_t hasBinding, uint8_t ownerMatches) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_deb8ffa394eb84e7_compute(hasOmittedArguments, hasBinding, ownerMatches);
+}
