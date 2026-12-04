@@ -17,7 +17,7 @@ struct NormalCompletionLeanTests {
 
     private func check(
         _ shape: LeanParser.CompletionShape, inlined: Bool = false, count: Int = 0,
-        _ expected: Bool, _ probes: [Probe], sourceLocation: SourceLocation = #_sourceLocation
+        _ expected: Bool, _ probes: [Probe], sourceLocation: Testing.SourceLocation = #_sourceLocation
     ) {
         var visited: [Probe] = []
         let actual = LeanParser.normalCompletion(shape, inlined: inlined, count: count) { query, index in
