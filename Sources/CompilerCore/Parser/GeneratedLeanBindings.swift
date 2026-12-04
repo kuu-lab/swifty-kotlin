@@ -568,6 +568,41 @@ extension TypeAliasCyclesInput: LeanScanRequest {
         TypeAliasCyclesResult(valid: UInt8(words[start + 0]), cyclic: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct TypeAliasEntryInput: Equatable {
+    let visited: [UInt64]
+    let symbol: UInt64
+    let depth: UInt32
+    let limit: UInt32
+}
+struct TypeAliasEntryResult: Equatable {
+    let decision: UInt8
+}
+extension TypeAliasEntryInput: LeanScanRequest {
+    static let key: UInt64 = 4002692052549469288
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(visited.count)]
+        words.append(contentsOf: self.visited)
+        words.append(UInt64(self.symbol))
+        words.append(UInt64(self.depth))
+        words.append(UInt64(self.limit))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TypeAliasEntryResult {
+        TypeAliasEntryResult(decision: UInt8(words[start + 0]))
+    }
+}
+struct TypeAliasTargetInput: Equatable {
+    let isAlias: UInt8
+    let isExpect: UInt8
+    let actualKind: UInt8
+    let nullable: UInt8
+}
+struct TypeAliasTargetResult: Equatable {
+    let route: UInt8
+    let makeNullable: UInt8
+}
 struct KIRLabelVerificationInput: Equatable {
     let words: [UInt64]
 }
@@ -2328,6 +2363,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct TypeAliasTargetScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8796044be7605873") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: TypeAliasTargetInput) -> TypeAliasTargetResult? {
+        let raw = entry(row.isAlias, row.isExpect, row.actualKind, row.nullable)
+        guard raw != .max else { return nil }
+        return TypeAliasTargetResult(route: UInt8(truncatingIfNeeded: raw), makeNullable: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2518,6 +2566,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let typeAliasTarget: TypeAliasTargetScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2570,6 +2619,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let typeAliasTarget = TypeAliasTargetScalar(resolve: resolve) else { return nil }
+        self.typeAliasTarget = typeAliasTarget
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }

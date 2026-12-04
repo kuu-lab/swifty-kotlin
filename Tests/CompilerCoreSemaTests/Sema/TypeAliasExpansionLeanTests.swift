@@ -1,0 +1,111 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct TypeAliasExpansionLeanTests {
+    @Test
+    func expandsNullableExpectedTypeThroughAnActualAlias() throws {
+        let ctx = try semaContext(from: [
+            """
+            expect class Platform
+            typealias MaybePlatform = Platform?
+            """,
+            """
+            class Implementation
+            actual typealias Platform = Implementation
+            fun readsNullable(value: MaybePlatform): Implementation? = value
+            fun suppliesNull(): MaybePlatform = null
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let alias = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("MaybePlatform")]))
+        let implementation = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Implementation")]))
+        let expected = sema.types.make(.classType(ClassType(
+            classSymbol: implementation, args: [], nullability: .nullable
+        )))
+        #expect(TypeCheckHelpers().expandTypeAlias(
+            alias, typeArgs: [], sema: sema, visited: [], depth: 0
+        ) == expected)
+    }
+
+    @Test(arguments: [true, false])
+    func preservesTypeArgumentsAndNullabilityAcrossExpectActualLinks(actualIsAlias: Bool) {
+        let fixture = makeHelpersFixture()
+        let alias = define("Alias", kind: .typeAlias, in: fixture)
+        let expected = define("Expected", kind: .class, flags: .expectDeclaration, in: fixture)
+        let actualClass = define("Implementation", kind: .class, flags: .actualDeclaration, in: fixture)
+        let actualAlias = define("ImplementationAlias", kind: .typeAlias, flags: .actualDeclaration, in: fixture)
+        let parameter = define("T", kind: .typeParameter, in: fixture)
+        let parameterType = fixture.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let args: [TypeArg] = [.invariant(fixture.types.intType)]
+        let declared = fixture.types.make(.classType(ClassType(
+            classSymbol: expected, args: args, nullability: .nullable
+        )))
+        fixture.symbols.setTypeAliasUnderlyingType(declared, for: alias)
+        fixture.symbols.setTypeAliasTypeParameters([parameter], for: actualAlias)
+
+        let helpers = TypeCheckHelpers()
+        #expect(helpers.expandTypeAlias(alias, typeArgs: [], sema: fixture.sema, visited: [], depth: 0) == declared)
+        fixture.symbols.setExpectActualLink(expect: expected, actual: actualIsAlias ? actualAlias : actualClass)
+        if actualIsAlias {
+            #expect(helpers.expandTypeAlias(alias, typeArgs: [], sema: fixture.sema, visited: [], depth: 0) == declared)
+            fixture.symbols.setTypeAliasUnderlyingType(fixture.types.make(.classType(ClassType(
+                classSymbol: actualClass, args: [.invariant(parameterType)], nullability: .nonNull
+            ))), for: actualAlias)
+        }
+
+        let result = fixture.types.make(.classType(ClassType(
+            classSymbol: actualClass, args: args, nullability: .nullable
+        )))
+        #expect(helpers.expandTypeAlias(alias, typeArgs: [], sema: fixture.sema, visited: [], depth: 0) == result)
+    }
+
+    @Test
+    func keepsDepthAndCycleDiagnosticsAtTheAliasDeclaration() {
+        let fixture = makeHelpersFixture()
+        let firstRange = makeRange(start: 0, end: 1)
+        let secondRange = makeRange(start: 2, end: 3)
+        let first = define("First", kind: .typeAlias, range: firstRange, in: fixture)
+        let second = define("Second", kind: .typeAlias, range: secondRange, in: fixture)
+        let secondType = fixture.types.make(.classType(ClassType(classSymbol: second, args: [], nullability: .nullable)))
+        fixture.symbols.setTypeAliasUnderlyingType(secondType, for: first)
+        fixture.symbols.setTypeAliasUnderlyingType(fixture.types.intType, for: second)
+        let helpers = TypeCheckHelpers()
+
+        #expect(helpers.expandTypeAlias(
+            first, typeArgs: [], sema: fixture.sema, visited: [], depth: 30, diagnostics: fixture.diagnostics
+        ) == fixture.types.make(.primitive(.int, .nullable)))
+        #expect(helpers.expandTypeAlias(
+            first, typeArgs: [], sema: fixture.sema, visited: [], depth: 31, diagnostics: fixture.diagnostics
+        ) == nil)
+        #expect(fixture.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ALIAS-DEPTH" }
+            .compactMap(\.primaryRange) == [secondRange])
+
+        let firstType = fixture.types.make(.classType(ClassType(classSymbol: first, args: [], nullability: .nonNull)))
+        fixture.symbols.setTypeAliasUnderlyingType(firstType, for: second)
+        DataFlowSemaPhase().validateTypeAliasCycles(
+            symbols: fixture.symbols, types: fixture.types, diagnostics: fixture.diagnostics
+        )
+
+        #expect(helpers.expandTypeAlias(
+            first, typeArgs: [], sema: fixture.sema, visited: [], depth: 0, diagnostics: fixture.diagnostics
+        ) == nil)
+        #expect(helpers.expandTypeAlias(
+            first, typeArgs: [], sema: fixture.sema, visited: [first], depth: 32, diagnostics: fixture.diagnostics
+        ) == nil)
+        let diagnostics = fixture.diagnostics.diagnostics
+        #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-ALIAS-CYCLE" }
+            .compactMap(\.primaryRange) == [firstRange, secondRange])
+        #expect(diagnostics.count == 3)
+    }
+
+    private func define(
+        _ name: String, kind: SymbolKind, flags: SymbolFlags = [],
+        range: SourceRange? = nil, in fixture: HelpersFixture
+    ) -> SymbolID {
+        let name = fixture.interner.intern(name)
+        return fixture.symbols.define(kind: kind, name: name, fqName: [name],
+                                      declSite: range, visibility: .public, flags: flags)
+    }
+}

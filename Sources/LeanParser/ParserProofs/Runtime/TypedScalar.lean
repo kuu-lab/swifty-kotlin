@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.TypeAliasTarget
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
@@ -220,6 +221,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.TypeAliasTarget
+@[inline] private def packScalar (result : ParserProofs.Runtime.TypeAliasTarget.Result) : UInt32 :=
+  result.route.toUInt32 ||| (result.makeNullable.toUInt32 <<< 8)
+@[export kswiftk_scalar_8796044be7605873_compute]
+def scalar (isAlias : UInt8) (isExpect : UInt8) (actualKind : UInt8) (nullable : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.TypeAliasTarget.run { isAlias := isAlias, isExpect := isExpect, actualKind := actualKind, nullable := nullable })} from by
+    unfold ParserProofs.Runtime.TypeAliasTarget.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.TypeAliasTarget
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16
