@@ -49,6 +49,7 @@ import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.BinaryOperator
@@ -183,6 +184,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
+#describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
 #describe scalar ParserProofs.Runtime.ExpressionStart.run
 #describe scalar ParserProofs.Runtime.BinaryOperator.run
