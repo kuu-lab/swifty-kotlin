@@ -1,6 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_crc32_compute(size_t context, uint64_t input_count, lean_object *world);
+extern lean_object *kswiftk_lean_crc32_continue(size_t context, uint64_t input_count, lean_object *world);
 
 typedef struct {
     const uint64_t *input;
@@ -39,6 +40,18 @@ uint64_t kswiftk_lean_parser_crc32(const uint64_t *input, size_t input_count,
     crc32_io io = {.input = input, .input_count = input_count, .output = output,
                           .capacity = capacity, .written = 0, .invalid = 0};
     lean_object *result = kswiftk_lean_crc32_compute((size_t)&io, input_count, lean_io_mk_world());
+    uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
+    return io.invalid || io.written != count ? UINT64_MAX : count;
+}
+
+uint64_t kswiftk_lean_parser_crc32_continue(const uint64_t *input, size_t input_count,
+                                            uint64_t *output, size_t capacity) {
+    if (!kswiftk_lean_bridge_prepare_thread()) {
+        return UINT64_MAX;
+    }
+    crc32_io io = {.input = input, .input_count = input_count, .output = output,
+                          .capacity = capacity, .written = 0, .invalid = 0};
+    lean_object *result = kswiftk_lean_crc32_continue((size_t)&io, input_count, lean_io_mk_world());
     uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
     return io.invalid || io.written != count ? UINT64_MAX : count;
 }
