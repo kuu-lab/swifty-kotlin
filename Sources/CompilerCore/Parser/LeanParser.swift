@@ -105,7 +105,6 @@ enum LeanParser {
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
@@ -176,7 +175,6 @@ enum LeanParser {
         let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
         let inlineLabels: InlineLabels
-        let finallyCleanupPlan: FinallyCleanupPlan
         let externalPhysicalSignature: ExternalPhysicalSignature
         let lambdaParameterRanges: ScanLambdaParameterRanges
     }
@@ -467,7 +465,6 @@ enum LeanParser {
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
                   let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
-                  let finallyCleanupPlan = dlsym(handle, "kswiftk_lean_parser_finally_cleanup"),
                   let externalPhysicalSignature = dlsym(handle, "kswiftk_lean_parser_externsig"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
@@ -515,7 +512,6 @@ enum LeanParser {
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
                 inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
-                finallyCleanupPlan: unsafeBitCast(finallyCleanupPlan, to: FinallyCleanupPlan.self),
                 externalPhysicalSignature: unsafeBitCast(externalPhysicalSignature, to: ExternalPhysicalSignature.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
@@ -951,15 +947,11 @@ enum LeanParser {
 
 
     static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
-        guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(input.count, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard let result = runScan(
+            FinallyCleanupPlanInput(words: input),
+            capacityBoost: input.count + 4
+        ), result.valid != 0 else { return nil }
+        return result.plan
     }
 
     static func virtualCallPlan(_ input: [UInt64], argumentCount: Int) -> [UInt64]? {

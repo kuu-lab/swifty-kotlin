@@ -28,6 +28,7 @@ import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.LocalDestructuring
 import ParserProofs.Runtime.ConstructorDelegation
 import ParserProofs.Runtime.GCRootFramePlan
+import ParserProofs.Runtime.FinallyCleanupPlan
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -185,6 +186,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LocalDestructuring.run
 #describe word ParserProofs.Runtime.ConstructorDelegation.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
+#describe word ParserProofs.Runtime.FinallyCleanupPlan.run
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
