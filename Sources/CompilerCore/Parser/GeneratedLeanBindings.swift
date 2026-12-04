@@ -664,6 +664,51 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct JVMReifiedBodyScanInput: Equatable {
+    let words: [UInt64]
+    let codeSize: UInt64
+}
+struct JVMReifiedBodyScanResult: Equatable {
+    let status: UInt8
+    let sites: [UInt64]
+}
+extension JVMReifiedBodyScanInput: LeanScanRequest {
+    static let key: UInt64 = 17602661134313509734
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.codeSize))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMReifiedBodyScanResult {
+        JVMReifiedBodyScanResult(status: UInt8(words[start + 0]), sites: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct JVMInstructionLengthScanInput: Equatable {
+    let code: [UInt64]
+    let pc: UInt64
+    let codeSize: UInt64
+}
+struct JVMInstructionLengthScanResult: Equatable {
+    let length: UInt64
+}
+extension JVMInstructionLengthScanInput: LeanScanRequest {
+    static let key: UInt64 = 2704635017750801624
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(code.count)]
+        words.append(contentsOf: self.code)
+        words.append(UInt64(self.pc))
+        words.append(UInt64(self.codeSize))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMInstructionLengthScanResult {
+        JVMInstructionLengthScanResult(length: words[start + 0])
+    }
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
