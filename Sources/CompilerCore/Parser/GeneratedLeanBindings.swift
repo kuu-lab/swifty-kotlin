@@ -2117,6 +2117,60 @@ extension UnclosedStatementDelimiterInput: LeanScanRequest {
         UnclosedStatementDelimiterResult(unclosed: words[start + 0])
     }
 }
+struct TemplateScanInput: Equatable {
+    let bytes: [UInt8]
+    let pos: UInt64
+    let depth: UInt64
+}
+struct TemplateScanResult: Equatable {
+    let stopReason: UInt64
+    let depthAtStop: UInt64
+    let events: [UInt64]
+}
+extension TemplateScanInput: LeanScanRequest {
+    static let key: UInt64 = 8680750743435145680
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.pos))
+        words.append(UInt64(self.depth))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TemplateScanResult {
+        TemplateScanResult(stopReason: words[start + 0], depthAtStop: words[start + 1], events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
+struct WhenBranchBodyEndInput: Equatable {
+    let words: [UInt64]
+}
+struct WhenBranchBodyEndResult: Equatable {
+    let endOffset: UInt64
+}
+extension WhenBranchBodyEndInput: LeanScanRequest {
+    static let key: UInt64 = 14441710429805594704
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WhenBranchBodyEndResult {
+        WhenBranchBodyEndResult(endOffset: words[start + 0])
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64

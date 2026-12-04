@@ -80,6 +80,8 @@ import ParserProofs.Runtime.WhenBranchHeader
 import ParserProofs.Runtime.TryHandlerDecision
 import ParserProofs.Runtime.TypeArgumentsEnd
 import ParserProofs.Runtime.UnclosedStatementDelimiter
+import ParserProofs.Runtime.TemplateScan
+import ParserProofs.Runtime.WhenBranchBodyEnd
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -1288,6 +1290,38 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       words := byteArray
     }
     writeWord ctx (0 : UInt64) result.unclosed
+    return (1 : UInt64)
+  | 8680750743435145680 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.TemplateScan.run {
+      bytes := byteArray
+      pos := (readWord ctx (2 + packedWords + 0).toUInt64)
+      depth := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.stopReason
+    writeWord ctx (1 : UInt64) result.depthAtStop
+    let outCount := result.events.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
+  | 14441710429805594704 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WhenBranchBodyEnd.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.endOffset
     return (1 : UInt64)
   | 5040675871388700524 =>
     let byteCount := (readWord ctx 1).toNat
