@@ -93,6 +93,8 @@ import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
+import ParserProofs.Runtime.ErasedVirtualReceiverErasure
+import ParserProofs.Runtime.ErasedVirtualReceiverCheckcast
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -158,7 +160,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
@@ -226,6 +229,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.JvmOverloadsPlan.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
+#describe word ParserProofs.Runtime.ErasedVirtualReceiverErasure.run
+#describe scalar ParserProofs.Runtime.ErasedVirtualReceiverCheckcast.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
 #describe word ParserProofs.Runtime.DeprecationSeverity.run

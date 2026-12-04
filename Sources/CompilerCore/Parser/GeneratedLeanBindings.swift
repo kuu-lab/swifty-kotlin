@@ -1637,6 +1637,39 @@ extension ErasedBridgeChecksInput: LeanScanRequest {
         ErasedBridgeChecksResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ErasedVirtualReceiverErasureInput: Equatable {
+    let words: [UInt64]
+    let rootCount: UInt64
+    let isIntersection: UInt8
+}
+struct ErasedVirtualReceiverErasureResult: Equatable {
+    let index: UInt64
+}
+extension ErasedVirtualReceiverErasureInput: LeanScanRequest {
+    static let key: UInt64 = 5689415008233194612
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.rootCount))
+        words.append(UInt64(self.isIntersection))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ErasedVirtualReceiverErasureResult {
+        ErasedVirtualReceiverErasureResult(index: words[start + 0])
+    }
+}
+struct ErasedVirtualReceiverCheckcastInput: Equatable {
+    let hasName: UInt8
+    let isEnum: UInt8
+    let isInterface: UInt8
+    let isSynthetic: UInt8
+    let erasureCoversOwner: UInt8
+}
+struct ErasedVirtualReceiverCheckcastResult: Equatable {
+    let needed: UInt8
+}
 struct IntroducedAtPlansInput: Equatable {
     let bytes: [UInt8]
     let parameterCount: UInt64
@@ -2484,6 +2517,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ErasedVirtualReceiverCheckcastScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ae2a471a7ecd46a7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ErasedVirtualReceiverCheckcastInput) -> ErasedVirtualReceiverCheckcastResult? {
+        let raw = entry(row.hasName, row.isEnum, row.isInterface, row.isSynthetic, row.erasureCoversOwner)
+        guard raw != .max else { return nil }
+        return ErasedVirtualReceiverCheckcastResult(needed: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2576,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let erasedVirtualReceiverCheckcast: ErasedVirtualReceiverCheckcastScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2641,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let erasedVirtualReceiverCheckcast = ErasedVirtualReceiverCheckcastScalar(resolve: resolve) else { return nil }
+        self.erasedVirtualReceiverCheckcast = erasedVirtualReceiverCheckcast
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
