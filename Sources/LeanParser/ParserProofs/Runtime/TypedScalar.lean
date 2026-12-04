@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.LambdaReturnTypeProbe
+import ParserProofs.Runtime.LambdaReturnTypeStart
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +352,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.LambdaReturnTypeStart
+@[inline] private def packScalar (result : ParserProofs.Runtime.LambdaReturnTypeStart.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_462f05381a8402bb_compute]
+def scalar (blocked : UInt8) (annotated : UInt8) (unresolvedImplicitParameter : UInt8) (inputOnly : UInt8) (functionParameterCount : UInt64) (functionArgumentCount : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LambdaReturnTypeStart.run { blocked := blocked, annotated := annotated, unresolvedImplicitParameter := unresolvedImplicitParameter, inputOnly := inputOnly, functionParameterCount := functionParameterCount, functionArgumentCount := functionArgumentCount })} from by
+    unfold ParserProofs.Runtime.LambdaReturnTypeStart.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LambdaReturnTypeStart
+namespace ParserProofs.Runtime.LambdaReturnTypeProbe
+@[inline] private def packScalar (result : ParserProofs.Runtime.LambdaReturnTypeProbe.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_5e2f39237cf5a0ad_compute]
+def scalar (viableCount : UInt64) (literalCount : UInt64) (literalIsInputOnly : UInt8) (allExternal : UInt8) (annotated : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.LambdaReturnTypeProbe.run { viableCount := viableCount, literalCount := literalCount, literalIsInputOnly := literalIsInputOnly, allExternal := allExternal, annotated := annotated })} from by
+    unfold ParserProofs.Runtime.LambdaReturnTypeProbe.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.LambdaReturnTypeProbe
