@@ -884,6 +884,16 @@ struct OverrideVisibilityInput: Equatable {
 struct OverrideVisibilityResult: Equatable {
     let comparison: UInt8
 }
+struct PublicAPIVisibilityInput: Equatable {
+    let visibility: UInt8
+    let allowProtected: UInt8
+    let packageRestricted: UInt8
+    let inheritsOwner: UInt8
+    let publishedAPI: UInt8
+}
+struct PublicAPIVisibilityResult: Equatable {
+    let action: UInt8
+}
 struct ExpressionStartInput: Equatable {
     let token: UInt8
 }
@@ -2358,6 +2368,19 @@ struct OverrideVisibilityScalar: Sendable {
         return OverrideVisibilityResult(comparison: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PublicAPIVisibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_59299288a20ac1aa") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PublicAPIVisibilityInput) -> PublicAPIVisibilityResult? {
+        let raw = entry(row.visibility, row.allowProtected, row.packageRestricted, row.inheritsOwner, row.publishedAPI)
+        guard raw != .max else { return nil }
+        return PublicAPIVisibilityResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ExpressionStartScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2475,6 +2498,7 @@ struct LeanScalarBindings: Sendable {
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
+    let publicAPIVisibility: PublicAPIVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
     let binaryPrecedence: BinaryPrecedenceScalar
@@ -2531,6 +2555,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
+        guard let publicAPIVisibility = PublicAPIVisibilityScalar(resolve: resolve) else { return nil }
+        self.publicAPIVisibility = publicAPIVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
         self.expressionStart = expressionStart
         guard let binaryOperator = BinaryOperatorScalar(resolve: resolve) else { return nil }
