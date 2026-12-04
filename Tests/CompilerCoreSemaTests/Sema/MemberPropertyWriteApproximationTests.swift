@@ -11,7 +11,7 @@ import Testing
             other.value = 1
         }
         fun reject(box: Box<out Int>) { box.value = 1 }
-        """, expecting: [.error("KSWIFTK-SEMA-0470")])
+        """, expecting: [.error("KSWIFTK-SEMA-0470")], includeStdlib: false)
     }
 
     @Test func functionInputsFlipTheBoundAndKeepNullability() {
