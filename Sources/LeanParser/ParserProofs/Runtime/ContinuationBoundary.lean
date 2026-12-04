@@ -3,7 +3,7 @@ import ParserProofs.ContinuationBoundary
 namespace ParserProofs.Runtime.ContinuationBoundary
 
 structure Request where
-  previous : Array UInt64
+  previous : List Nat
   nextFirst : UInt64
   nextSecond : UInt64
   oracle : UInt64
@@ -11,8 +11,8 @@ structure Request where
 structure Decision where
   continues : Bool
 
-def run (request : Request) : Decision :=
-  let previous := request.previous.toList.map UInt64.toNat
+@[inline] def run (request : Request) : Decision :=
+  let previous := request.previous
   let last := previous.getLast?.getD 0
   let penultimate := if previous.length >= 2 then
     (previous.drop (previous.length - 2)).head?.getD 0

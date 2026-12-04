@@ -116,6 +116,8 @@ private def describeRecord (name : Name) : MetaM Json := do
     | .app (.const arr _) (.const elem []) =>
       if arr == ``Array && elem == ``UInt64 then
         return Json.arr #[toJson field.toString, toJson "Array UInt64"]
+      else if arr == ``List && elem == ``Nat then
+        return Json.arr #[toJson field.toString, toJson "List Nat"]
       else throwError "unsupported field {field}: {type}"
     | _ => throwError "unsupported field {field}: {type}"
   if fields.isEmpty then throwError "empty record {name}"
