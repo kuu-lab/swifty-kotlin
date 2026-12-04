@@ -2046,6 +2046,42 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ManagedCachePruneInput: Equatable {
+    let rows: [UInt8]
+    let now: UInt64
+    let byteLimit: UInt64
+}
+struct ManagedCachePruneResult: Equatable {
+    let reclaimLow: UInt64
+    let reclaimHigh: UInt64
+    let mandatoryCount: UInt64
+    let indices: [UInt64]
+}
+extension ManagedCachePruneInput: LeanScanRequest {
+    static let key: UInt64 = 11862469644375975228
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(rows.count)]
+        var index = 0
+        while index < rows.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < rows.count, shift < 64 {
+                word |= UInt64(rows[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.now))
+        words.append(UInt64(self.byteLimit))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ManagedCachePruneResult {
+        ManagedCachePruneResult(reclaimLow: words[start + 0], reclaimHigh: words[start + 1], mandatoryCount: words[start + 2], indices: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
