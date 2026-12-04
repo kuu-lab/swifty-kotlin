@@ -106,6 +106,42 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.AnonymousFunctionStart
+import ParserProofs.Runtime.BlockCommentScan
+import ParserProofs.Runtime.CRC32
+import ParserProofs.Runtime.CatchParameter
+import ParserProofs.Runtime.ContinuationBoundary
+import ParserProofs.Runtime.DoBodyScan
+import ParserProofs.Runtime.ExplicitTypeArgsScan
+import ParserProofs.Runtime.ForHeaderBoundary
+import ParserProofs.Runtime.FunctionTypeCallableReceiver
+import ParserProofs.Runtime.InnermostExpr
+import ParserProofs.Runtime.JSONRPCFrame
+import ParserProofs.Runtime.JavaProperties
+import ParserProofs.Runtime.KlibCompatibility
+import ParserProofs.Runtime.KlibFunctionTypeShape
+import ParserProofs.Runtime.KlibWobblyTF8
+import ParserProofs.Runtime.LSPEditRangeConst
+import ParserProofs.Runtime.LSPEditRangeOverride
+import ParserProofs.Runtime.LayoutKeySlots
+import ParserProofs.Runtime.ManifestWrap
+import ParserProofs.Runtime.PostfixDispatch
+import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.ProtoFields
+import ParserProofs.Runtime.RawStringQuoteRun
+import ParserProofs.Runtime.SerializerMask
+import ParserProofs.Runtime.StatementKind
+import ParserProofs.Runtime.StatementRanges
+import ParserProofs.Runtime.StringBodyScan
+import ParserProofs.Runtime.TailScan
+import ParserProofs.Runtime.TemplateScan
+import ParserProofs.Runtime.TrailingLambdaAcceptance
+import ParserProofs.Runtime.TryHandlerDecision
+import ParserProofs.Runtime.TypeArgumentsEnd
+import ParserProofs.Runtime.UnclosedStatementDelimiter
+import ParserProofs.Runtime.WhenBranchBodyEnd
+import ParserProofs.Runtime.WhenBranchHeader
+import ParserProofs.Runtime.XMLEntity
 
 open Lean Meta Elab Command
 
@@ -241,3 +277,39 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.AnonymousFunctionStart.run
+#describe word ParserProofs.Runtime.BlockCommentScan.run
+#describe word ParserProofs.Runtime.CRC32.run
+#describe word ParserProofs.Runtime.CatchParameter.run
+#describe word ParserProofs.Runtime.ContinuationBoundary.run
+#describe word ParserProofs.Runtime.DoBodyScan.run
+#describe word ParserProofs.Runtime.ExplicitTypeArgsScan.run
+#describe word ParserProofs.Runtime.ForHeaderBoundary.run
+#describe word ParserProofs.Runtime.FunctionTypeCallableReceiver.run
+#describe word ParserProofs.Runtime.InnermostExpr.run
+#describe word ParserProofs.Runtime.JSONRPCFrame.run
+#describe word ParserProofs.Runtime.JavaProperties.run
+#describe word ParserProofs.Runtime.KlibCompatibility.run
+#describe word ParserProofs.Runtime.KlibFunctionTypeShape.run
+#describe word ParserProofs.Runtime.KlibWobblyTF8.run
+#describe word ParserProofs.Runtime.LSPEditRangeConst.run
+#describe word ParserProofs.Runtime.LSPEditRangeOverride.run
+#describe word ParserProofs.Runtime.LayoutKeySlots.run
+#describe word ParserProofs.Runtime.ManifestWrap.run
+#describe word ParserProofs.Runtime.PostfixDispatch.run
+#describe word ParserProofs.Runtime.PrefixUnaryDispatch.run
+#describe word ParserProofs.Runtime.ProtoFields.run
+#describe word ParserProofs.Runtime.RawStringQuoteRun.run
+#describe word ParserProofs.Runtime.SerializerMask.run
+#describe word ParserProofs.Runtime.StatementKind.run
+#describe word ParserProofs.Runtime.StatementRanges.run
+#describe word ParserProofs.Runtime.StringBodyScan.run
+#describe word ParserProofs.Runtime.TailScan.run
+#describe word ParserProofs.Runtime.TemplateScan.run
+#describe word ParserProofs.Runtime.TrailingLambdaAcceptance.run
+#describe word ParserProofs.Runtime.TryHandlerDecision.run
+#describe word ParserProofs.Runtime.TypeArgumentsEnd.run
+#describe word ParserProofs.Runtime.UnclosedStatementDelimiter.run
+#describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
+#describe word ParserProofs.Runtime.WhenBranchHeader.run
+#describe word ParserProofs.Runtime.XMLEntity.run

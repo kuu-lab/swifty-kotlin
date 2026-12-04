@@ -1,0 +1,27 @@
+/-
+Record-shaped continuation boundary decision for the generated scan binding.
+-/
+import ParserProofs.ContinuationBoundary
+
+namespace ParserProofs.Runtime.ContinuationBoundary
+
+open ParserProofs
+
+structure Input where
+  prevClasses : Array UInt64
+  nextFirst : UInt64
+  nextSecond : UInt64
+  oracle : UInt64
+
+structure Result where
+  decision : Bool
+
+def run (input : Input) : Result :=
+  let prev := input.prevClasses.toList.map UInt64.toNat
+  let prevLast := prev.getLast?.getD 0
+  let prevPrev := match prev with
+    | _ :: _ :: _ => (prev.drop (prev.length - 2)).head?.getD 0
+    | _ => 0
+  ⟨cbDecide prev prevLast prevPrev input.nextFirst.toNat input.nextSecond.toNat input.oracle.toNat⟩
+
+end ParserProofs.Runtime.ContinuationBoundary
