@@ -1988,6 +1988,25 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WasmDispatcherBlocksScanInput: Equatable {
+    let words: [UInt64]
+}
+struct WasmDispatcherBlocksScanResult: Equatable {
+    let output: [UInt64]
+}
+extension WasmDispatcherBlocksScanInput: LeanScanRequest {
+    static let key: UInt64 = 36700893161915283
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmDispatcherBlocksScanResult {
+        WasmDispatcherBlocksScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
