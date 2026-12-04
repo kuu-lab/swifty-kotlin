@@ -5,6 +5,27 @@ import Testing
 
 extension LoweringPassRegressionTests {
     @Test
+    func testInheritedGenericPropertyReferenceLeanSubstitution() throws {
+        let variables = (0 ... 4).map { TypeVarID(rawValue: Int32($0)) }
+        let first = TypeID(rawValue: 40)
+        let second = TypeID(rawValue: Int32.min)
+        let third = TypeID.invalid
+        let assignments = try #require(LeanParser.liftedTypeArgumentSubstitution(
+            variables: [variables[2], variables[0], nil, variables[4], variables[1]],
+            arguments: [.invariant(first), .star, .invariant(first), .out(second), .in(third), .invariant(first)]
+        ))
+        #expect(assignments == [variables[2]: first, variables[4]: second, variables[1]: third])
+
+        let shortAssignments = try #require(LeanParser.liftedTypeArgumentSubstitution(
+            variables: variables.map(Optional.some),
+            arguments: [.invariant(first)]
+        ))
+        #expect(shortAssignments == [variables[0]: first])
+        #expect(LeanParser.liftedTypeArgumentSubstitution(variables: [variables[0]], arguments: [.star]) == [:])
+        #expect(LeanParser.liftedTypeArgumentSubstitution(variables: [], arguments: [.invariant(first)]) == [:])
+    }
+
+    @Test
     func testInheritedGenericPropertyReferenceTagsSubstitutedReturnType() throws {
         let source = """
         interface H<T> { val parent: T? }
