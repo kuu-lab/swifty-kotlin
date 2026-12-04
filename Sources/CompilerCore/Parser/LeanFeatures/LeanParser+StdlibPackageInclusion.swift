@@ -55,9 +55,11 @@ extension LeanParser {
         let capacity = input.count - sourceStart + 1
         guard let output = runStdlibPackageInclusion(input, capacity: capacity),
               let included = output.first, included <= 1,
-              output.dropFirst().allSatisfy({ $0 <= 0xFF }),
-              let package = String(validating: output.dropFirst().map(UInt8.init), as: UTF8.self)
+              output.dropFirst().allSatisfy({ $0 <= 0xFF })
         else { return nil }
+        let bytes = output.dropFirst().map(UInt8.init)
+        let package = String(decoding: bytes, as: UTF8.self)
+        guard package.utf8.elementsEqual(bytes) else { return nil }
         return (package, included == 1)
     }
 
