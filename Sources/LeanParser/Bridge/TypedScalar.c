@@ -89,6 +89,11 @@ uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedS
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
 }
+extern uint16_t kswiftk_scalar_a1a2640177b522f7_compute(uint64_t argumentCount, uint8_t hasResolvedSymbol, uint64_t qualifiedNameCount, uint8_t hasKotlinPrefix, uint8_t hasIoPrefix, uint32_t resolvedName, uint32_t callee, uint32_t printName, uint32_t printlnName);
+uint16_t kswiftk_scalar_a1a2640177b522f7(uint64_t argumentCount, uint8_t hasResolvedSymbol, uint64_t qualifiedNameCount, uint8_t hasKotlinPrefix, uint8_t hasIoPrefix, uint32_t resolvedName, uint32_t callee, uint32_t printName, uint32_t printlnName) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a1a2640177b522f7_compute(argumentCount, hasResolvedSymbol, qualifiedNameCount, hasKotlinPrefix, hasIoPrefix, resolvedName, callee, printName, printlnName);
+}
 extern uint32_t kswiftk_scalar_02719ffed554c847_compute(uint16_t occupied, uint16_t existing, uint8_t tag);
 uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;

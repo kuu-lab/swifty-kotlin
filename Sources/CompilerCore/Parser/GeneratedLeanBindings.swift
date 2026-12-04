@@ -180,6 +180,20 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct ConsolePrintRewriteInput: Equatable {
+    let argumentCount: UInt64
+    let hasResolvedSymbol: UInt8
+    let qualifiedNameCount: UInt64
+    let hasKotlinPrefix: UInt8
+    let hasIoPrefix: UInt8
+    let resolvedName: UInt32
+    let callee: UInt32
+    let printName: UInt32
+    let printlnName: UInt32
+}
+struct ConsolePrintRewriteResult: Equatable {
+    let action: UInt8
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2280,6 +2294,19 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ConsolePrintRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt8, UInt64, UInt8, UInt8, UInt32, UInt32, UInt32, UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a1a2640177b522f7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ConsolePrintRewriteInput) -> ConsolePrintRewriteResult? {
+        let raw = entry(row.argumentCount, row.hasResolvedSymbol, row.qualifiedNameCount, row.hasKotlinPrefix, row.hasIoPrefix, row.resolvedName, row.callee, row.printName, row.printlnName)
+        guard raw != .max else { return nil }
+        return ConsolePrintRewriteResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2469,6 +2496,7 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let consolePrintRewrite: ConsolePrintRewriteScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
@@ -2519,6 +2547,8 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let consolePrintRewrite = ConsolePrintRewriteScalar(resolve: resolve) else { return nil }
+        self.consolePrintRewrite = consolePrintRewrite
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }

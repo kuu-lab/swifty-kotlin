@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.ConsolePrintRewrite
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -209,6 +210,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.ConsolePrintRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.ConsolePrintRewrite.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_a1a2640177b522f7_compute]
+def scalar (argumentCount : UInt64) (hasResolvedSymbol : UInt8) (qualifiedNameCount : UInt64) (hasKotlinPrefix : UInt8) (hasIoPrefix : UInt8) (resolvedName : UInt32) (callee : UInt32) (printName : UInt32) (printlnName : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ConsolePrintRewrite.run { argumentCount := argumentCount, hasResolvedSymbol := hasResolvedSymbol, qualifiedNameCount := qualifiedNameCount, hasKotlinPrefix := hasKotlinPrefix, hasIoPrefix := hasIoPrefix, resolvedName := resolvedName, callee := callee, printName := printName, printlnName := printlnName })} from by
+    unfold ParserProofs.Runtime.ConsolePrintRewrite.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ConsolePrintRewrite
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

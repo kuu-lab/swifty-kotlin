@@ -104,6 +104,7 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.ConsolePrintRewrite
 
 open Lean Meta Elab Command
 
@@ -152,6 +153,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
+#describe scalar ParserProofs.Runtime.ConsolePrintRewrite.run
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
