@@ -109,6 +109,11 @@ uint64_t kswiftk_scalar_058966ac12a1be76(uint8_t sourceTag, uint8_t targetTag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_058966ac12a1be76_compute(sourceTag, targetTag);
 }
+extern uint16_t kswiftk_scalar_b4d7127b4004625a_compute(uint8_t operation, uint8_t receiver, uint8_t argument, uint64_t argumentCount, uint8_t isSpread, uint8_t label, uint8_t declaration, uint64_t nameCount, uint8_t isKotlinPackage, uint8_t member, uint8_t owner);
+uint16_t kswiftk_scalar_b4d7127b4004625a(uint8_t operation, uint8_t receiver, uint8_t argument, uint64_t argumentCount, uint8_t isSpread, uint8_t label, uint8_t declaration, uint64_t nameCount, uint8_t isKotlinPackage, uint8_t member, uint8_t owner) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_b4d7127b4004625a_compute(operation, receiver, argument, argumentCount, isSpread, label, declaration, nameCount, isKotlinPackage, member, owner);
+}
 extern uint16_t kswiftk_scalar_f420f4945be3ca8a_compute(uint8_t tag);
 uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

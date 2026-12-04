@@ -871,6 +871,22 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMScalarDivisionInput: Equatable {
+    let operation: UInt8
+    let receiver: UInt8
+    let argument: UInt8
+    let argumentCount: UInt64
+    let isSpread: UInt8
+    let label: UInt8
+    let declaration: UInt8
+    let nameCount: UInt64
+    let isKotlinPackage: UInt8
+    let member: UInt8
+    let owner: UInt8
+}
+struct JVMScalarDivisionResult: Equatable {
+    let plan: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2332,6 +2348,19 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMScalarDivisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt64, UInt8, UInt8, UInt8, UInt64, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b4d7127b4004625a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMScalarDivisionInput) -> JVMScalarDivisionResult? {
+        let raw = entry(row.operation, row.receiver, row.argument, row.argumentCount, row.isSpread, row.label, row.declaration, row.nameCount, row.isKotlinPackage, row.member, row.owner)
+        guard raw != .max else { return nil }
+        return JVMScalarDivisionResult(plan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2473,6 +2502,7 @@ struct LeanScalarBindings: Sendable {
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMScalarDivision: JVMScalarDivisionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2527,6 +2557,8 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMScalarDivision = JVMScalarDivisionScalar(resolve: resolve) else { return nil }
+        self.jVMScalarDivision = jVMScalarDivision
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
