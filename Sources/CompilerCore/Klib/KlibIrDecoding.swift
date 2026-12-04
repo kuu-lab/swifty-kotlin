@@ -97,50 +97,109 @@ package enum KlibIrDecoding {
     }
 
     package static func idSignature(_ proto: ProtoFields) throws -> KlibIdSignature {
-        if let common = try proto.message(1) {
-            // `member_uniq_id` moved from varint (3) to fixed64 (6) in 2.4.0.
+        func lastWire(_ field: Int) -> UInt8 {
+            switch proto.wireValues(field).last {
+            case .varint: return 0
+            case .fixed64: return 1
+            case .bytes: return 2
+            case .fixed32: return 5
+            case nil: return .max
+            }
+        }
+
+        let input = KlibIdSignatureVariantInput(
+            commonWire: lastWire(1),
+            fileLocalWire: lastWire(2),
+            accessorWire: lastWire(3),
+            scopedLocalWire: lastWire(4),
+            compositeWire: lastWire(5),
+            localWire: lastWire(6),
+            fileWire: lastWire(7)
+        )
+        guard let variant = LeanParser.bindings?.scalars.klibIdSignatureVariant.call(input) else {
+            throw KlibFormatError.corruptProto("Lean IdSignature variant selector unavailable")
+        }
+        let field = Int(variant.field)
+
+        func selectedMessage() throws -> ProtoFields {
+            guard let message = try proto.message(field) else {
+                throw KlibFormatError.corruptProto("invalid Lean IdSignature variant field \(field)")
+            }
+            return message
+        }
+
+        switch field {
+        case 0:
+            throw KlibFormatError.corruptProto("IdSignature has no id_sig set")
+        case 1:
+            let common = try selectedMessage()
+            let packageFqName = try common.int32List(1)
+            let declarationFqName = try common.int32List(2)
+            // Kotlin 2.4 writes member_uniq_id as fixed64 in field 6.
+            let scalars = try idSignatureScalars(
+                fixedMemberId: common.fixed64(6), varintMemberId: common.varint(3), flags: common.varint(4)
+            )
             return .common(
-                packageFqName: try common.int32List(1),
-                declarationFqName: try common.int32List(2),
-                memberId: common.fixed64(6).map { Int64(bitPattern: $0) } ?? common.int64(3),
-                flags: common.int64(4) ?? 0,
+                packageFqName: packageFqName,
+                declarationFqName: declarationFqName,
+                memberId: scalars.hasMemberId ? Int64(bitPattern: scalars.memberId) : nil,
+                flags: Int64(bitPattern: scalars.flags),
                 debugInfo: common.int32(5)
             )
-        }
-        if let private_ = try proto.message(2) {
+        case 2:
+            let privateSignature = try selectedMessage()
             return .fileLocal(
-                container: try requiredInt32(private_, 1, "private_sig.container"),
-                localId: try requiredInt64(private_, 2, "private_sig.local_id")
+                container: try requiredInt32(privateSignature, 1, "private_sig.container"),
+                localId: try requiredInt64(privateSignature, 2, "private_sig.local_id")
             )
-        }
-        if let accessor = try proto.message(3) {
+        case 3:
+            let accessor = try selectedMessage()
+            let propertySignature = try requiredInt32(accessor, 1, "accessor_sig.property_signature")
+            let name = try requiredInt32(accessor, 2, "accessor_sig.name")
+            let hashId = try requiredInt64(accessor, 3, "accessor_sig.accessor_hash_id")
+            let scalars = try idSignatureScalars(flags: accessor.varint(4))
             return .accessor(
-                propertySignature: try requiredInt32(accessor, 1, "accessor_sig.property_signature"),
-                name: try requiredInt32(accessor, 2, "accessor_sig.name"),
-                hashId: try requiredInt64(accessor, 3, "accessor_sig.accessor_hash_id"),
-                flags: accessor.int64(4) ?? 0,
+                propertySignature: propertySignature,
+                name: name,
+                hashId: hashId,
+                flags: Int64(bitPattern: scalars.flags),
                 debugInfo: accessor.int32(5)
             )
-        }
-        if let scoped = proto.int32(4) {
-            return .scopedLocal(scoped)
-        }
-        if let composite = try proto.message(5) {
+        case 4:
+            return .scopedLocal(try requiredInt32(proto, field, "scoped_local_sig"))
+        case 5:
+            let composite = try selectedMessage()
             return .composite(
                 container: try requiredInt32(composite, 1, "composite_sig.container_sig"),
                 inner: try requiredInt32(composite, 2, "composite_sig.inner_sig")
             )
-        }
-        if let local = try proto.message(6) {
-            return .local(
-                fqName: try local.int32List(1),
-                hash: local.int64(2)
-            )
-        }
-        if try proto.message(7) != nil || proto.has(7) {
+        case 6:
+            let local = try selectedMessage()
+            return .local(fqName: try local.int32List(1), hash: local.int64(2))
+        case 7:
+            // A length-delimited file marker still validates its nested message.
+            _ = try proto.message(field)
             return .file
+        default:
+            throw KlibFormatError.corruptProto("invalid Lean IdSignature variant field \(field)")
         }
-        throw KlibFormatError.corruptProto("IdSignature has no id_sig set")
+    }
+
+    private static func idSignatureScalars(
+        fixedMemberId: UInt64? = nil, varintMemberId: UInt64? = nil, flags: UInt64?
+    ) throws -> KlibIdSignatureScalarsResult {
+        let input = KlibIdSignatureScalarsInput(
+            hasFixedMemberId: fixedMemberId != nil,
+            fixedMemberId: fixedMemberId ?? 0,
+            hasVarintMemberId: varintMemberId != nil,
+            varintMemberId: varintMemberId ?? 0,
+            hasFlags: flags != nil,
+            flags: flags ?? 0
+        )
+        guard let result = LeanParser.runWordBatch([input])?.first else {
+            throw KlibFormatError.corruptProto("Lean IdSignature scalar resolver unavailable")
+        }
+        return result
     }
 
     package static func type(_ proto: ProtoFields) throws -> KlibIrType {
