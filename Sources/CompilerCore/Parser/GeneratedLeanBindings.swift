@@ -832,6 +832,34 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibChunkInt32Input: Equatable {
+    let byteCount: UInt64
+    let offsetBits: UInt64
+    let first: UInt8
+    let second: UInt8
+    let third: UInt8
+    let fourth: UInt8
+}
+struct KlibChunkInt32Result: Equatable {
+    let valid: Bool
+    let bits: UInt32
+}
+extension KlibChunkInt32Input: LeanWordRequest {
+    static let key: UInt64 = 17644647633092352903
+    static let inputWidth = 6
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.byteCount)
+        words[start + 1] = UInt64(self.offsetBits)
+        words[start + 2] = UInt64(self.first)
+        words[start + 3] = UInt64(self.second)
+        words[start + 4] = UInt64(self.third)
+        words[start + 5] = UInt64(self.fourth)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibChunkInt32Result {
+        KlibChunkInt32Result(valid: words[start + 0] == 1, bits: UInt32(words[start + 1]))
+    }
+}
 struct KlibBinaryEncodingInput: Equatable {
     let code: UInt64
     let usesZigZag: UInt8
