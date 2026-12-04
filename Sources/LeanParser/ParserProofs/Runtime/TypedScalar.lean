@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.WasmMaterializedShim
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.WasmMaterializedShim
+@[inline] private def packScalar (result : ParserProofs.Runtime.WasmMaterializedShim.Result) : UInt32 :=
+  result.probeOrder.toUInt32
+@[export kswiftk_scalar_c7d0e5f6e76d5fae_compute]
+def scalar (hasLinkPrefix : UInt8) (isImportedLibrary : UInt8) (hasInnerName : UInt8) (isSyntheticInnerName : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.WasmMaterializedShim.run { hasLinkPrefix := hasLinkPrefix, isImportedLibrary := isImportedLibrary, hasInnerName := hasInnerName, isSyntheticInnerName := isSyntheticInnerName })} from by
+    unfold ParserProofs.Runtime.WasmMaterializedShim.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WasmMaterializedShim

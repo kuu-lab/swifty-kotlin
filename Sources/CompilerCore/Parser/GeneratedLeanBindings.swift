@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct WasmMaterializedShimInput: Equatable {
+    let hasLinkPrefix: UInt8
+    let isImportedLibrary: UInt8
+    let hasInnerName: UInt8
+    let isSyntheticInnerName: UInt8
+}
+struct WasmMaterializedShimResult: Equatable {
+    let probeOrder: UInt16
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct WasmMaterializedShimScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_c7d0e5f6e76d5fae") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WasmMaterializedShimInput) -> WasmMaterializedShimResult? {
+        let raw = entry(row.hasLinkPrefix, row.isImportedLibrary, row.hasInnerName, row.isSyntheticInnerName)
+        guard raw != .max else { return nil }
+        return WasmMaterializedShimResult(probeOrder: UInt16(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let wasmMaterializedShim: WasmMaterializedShimScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let wasmMaterializedShim = WasmMaterializedShimScalar(resolve: resolve) else { return nil }
+        self.wasmMaterializedShim = wasmMaterializedShim
     }
 }
