@@ -268,6 +268,57 @@ final class InlineExpansionIndex {
         interner: StringInterner,
         externalLinkName: (SymbolID) -> String?
     ) -> Bool {
+        var hasKnownSymbol = false
+        var knownSymbolIsBodyless = false
+        var declaredNameExists = false
+        var declaredNameMatches = false
+        var externalNameMatches = false
+        if let callSymbol {
+            hasKnownSymbol = true
+            knownSymbolIsBodyless = bodylessInlineSymbols.contains(callSymbol)
+            if knownSymbolIsBodyless {
+                let declaredName = allFunctionsBySymbol[callSymbol]?.name
+                    ?? inlineFunctionsBySymbol[callSymbol]?.name
+                    ?? importedStore.descriptors[callSymbol]?.name
+                declaredNameExists = declaredName != nil
+                declaredNameMatches = callee == declaredName
+                if declaredName != nil, !declaredNameMatches,
+                   let linkName = externalLinkName(callSymbol) {
+                    externalNameMatches = interner.intern(linkName) == callee
+                }
+            }
+        }
+        let candidates = inlineFunctionsByName[callee] ?? []
+        if let decision = LeanParser.inlineMandatoryExpansion(
+            hasKnownSymbol: hasKnownSymbol,
+            knownSymbolIsBodyless: knownSymbolIsBodyless,
+            declaredNameExists: declaredNameExists,
+            declaredNameMatches: declaredNameMatches,
+            externalNameMatches: externalNameMatches,
+            candidateCount: candidates.count,
+            uniqueCandidateIsBodyless: candidates.count == 1
+                && bodylessInlineSymbols.contains(candidates[0])
+        ) {
+            return decision
+        }
+        return legacyIsMandatoryExpansionCall(
+            callSymbol: callSymbol,
+            callee: callee,
+            inlineFunctionsByName: inlineFunctionsByName,
+            interner: interner,
+            externalLinkName: externalLinkName
+        )
+    }
+
+    /// Legacy binding rule retained as a fallback and regression oracle for
+    /// the Lean mandatory-residue decision.
+    func legacyIsMandatoryExpansionCall(
+        callSymbol: SymbolID?,
+        callee: InternedString,
+        inlineFunctionsByName: [InternedString: [SymbolID]],
+        interner: StringInterner,
+        externalLinkName: (SymbolID) -> String?
+    ) -> Bool {
         if let callSymbol {
             guard bodylessInlineSymbols.contains(callSymbol) else {
                 return false

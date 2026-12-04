@@ -120,6 +120,7 @@ import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StringBodyScan
 import ParserProofs.Runtime.TailScan
 import ParserProofs.Runtime.FingerprintIDNormalization
+import ParserProofs.Runtime.ComparableCharComponents
 
 open Lean Meta Elab Command
 
@@ -269,4 +270,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.StatementRanges.run
 #describe word ParserProofs.Runtime.StringBodyScan.run
 #describe word ParserProofs.Runtime.TailScan.run
+#describe word ParserProofs.Runtime.ComparableCharComponents.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
