@@ -1,5 +1,6 @@
 @testable import CompilerCore
 import Testing
+@testable import CompilerTestSupport
 
 @Suite
 struct PublicAPIVisibilityTests {
@@ -78,6 +79,19 @@ struct PublicAPIVisibilityTests {
         #expect(checker.isPublicAPI(functionSymbol, allowProtected: false))
         #expect(metadataReads == [hidden, function, published])
         #expect(signatureReads == [constructor, function])
+    }
+
+    @Test
+    func diagnosesNonPublicCallsFromPublicInlineFunctions() throws {
+        _ = try semaContext(
+            from: """
+            private fun hidden(): Int = 1
+            inline fun exposed(): Int = hidden()
+            internal inline fun moduleOnly(): Int = hidden()
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0045", containing: "'hidden'")],
+            includeStdlib: false
+        )
     }
 
     private func define(
