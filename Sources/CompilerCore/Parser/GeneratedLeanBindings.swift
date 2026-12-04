@@ -568,6 +568,32 @@ extension TypeAliasCyclesInput: LeanScanRequest {
         TypeAliasCyclesResult(valid: UInt8(words[start + 0]), cyclic: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct TypeAliasConstructorBindingInput: Equatable {
+    let words: [UInt64]
+    let classCount: UInt64
+    let ownerCount: UInt64
+    let originalCount: UInt64
+}
+struct TypeAliasConstructorBindingResult: Equatable {
+    let valid: Bool
+    let routes: [UInt64]
+}
+extension TypeAliasConstructorBindingInput: LeanScanRequest {
+    static let key: UInt64 = 6263318065334944029
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.classCount))
+        words.append(UInt64(self.ownerCount))
+        words.append(UInt64(self.originalCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TypeAliasConstructorBindingResult {
+        TypeAliasConstructorBindingResult(valid: words[start + 0] == 1, routes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct KIRLabelVerificationInput: Equatable {
     let words: [UInt64]
 }

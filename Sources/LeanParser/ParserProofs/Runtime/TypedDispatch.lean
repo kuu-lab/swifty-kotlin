@@ -16,6 +16,7 @@ import ParserProofs.Runtime.InlineThrowRoute
 import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
+import ParserProofs.Runtime.TypeAliasConstructorBinding
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
@@ -338,6 +339,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.cyclic.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.cyclic.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 6263318065334944029 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.TypeAliasConstructorBinding.run {
+      words := byteArray
+      classCount := (readWord ctx (2 + packedWords + 0).toUInt64).toNat
+      ownerCount := (readWord ctx (2 + packedWords + 1).toUInt64).toNat
+      originalCount := (readWord ctx (2 + packedWords + 2).toUInt64).toNat
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    let outCount := result.routes.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.routes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | 11037578596896942424 =>
     let byteCount := (readWord ctx 1).toNat
