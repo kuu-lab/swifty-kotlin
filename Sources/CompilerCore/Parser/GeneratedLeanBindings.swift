@@ -1957,6 +1957,37 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct MavenCoordinateInput: Equatable {
+    let characters: [UInt8]
+}
+struct MavenCoordinateResult: Equatable {
+    let valid: Bool
+    let firstColon: UInt64
+    let secondColon: UInt64
+}
+extension MavenCoordinateInput: LeanScanRequest {
+    static let key: UInt64 = 7523325475242427434
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(characters.count)]
+        var index = 0
+        while index < characters.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < characters.count, shift < 64 {
+                word |= UInt64(characters[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MavenCoordinateResult {
+        MavenCoordinateResult(valid: words[start + 0] == 1, firstColon: words[start + 1], secondColon: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

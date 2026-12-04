@@ -26,9 +26,11 @@ package struct MavenCoordinate: Hashable, Sendable, CustomStringConvertible {
     }
 
     package init?(parsing text: String) {
-        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty && !$0.contains("/") }) else { return nil }
-        self.init(module: MavenModuleID(group: parts[0], artifact: parts[1]), version: parts[2])
+        guard let parts = LeanParser.parseMavenCoordinate(text) else { return nil }
+        self.init(
+            module: MavenModuleID(group: String(parts.group), artifact: String(parts.artifact)),
+            version: String(parts.version)
+        )
     }
 
     package var description: String { "\(module):\(version)" }
