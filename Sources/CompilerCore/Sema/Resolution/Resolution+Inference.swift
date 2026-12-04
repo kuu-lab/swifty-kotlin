@@ -6,28 +6,20 @@ extension OverloadResolver {
         inputConstraints: [VariableConstraint],
         ctx: SemaModule
     ) -> Bool {
-        for symbol in signature.typeParameterSymbols {
+        let required: [(variable: TypeVarID, inferred: TypeID)] = signature.typeParameterSymbols.compactMap { symbol in
             guard ctx.symbols.annotations(for: symbol).contains(where: {
                 $0.annotationFQName == KnownCompilerAnnotation.onlyInputTypes.qualifiedName
             }),
                 let variable = typeVarBySymbol[symbol],
                 let inferred = substitution[variable]
-            else { continue }
-            // A common supertype synthesized from unrelated inputs is not an
-            // input type. A supplied Any/Any? is, and permits erased membership.
-            let mentioned = inputConstraints.contains { constraint in
-                switch (constraint.left, constraint.right) {
-                case let (.type(type), .variable(other)), let (.variable(other), .type(type)):
-                    return other == variable && type == inferred
-                default:
-                    return false
-                }
-            }
-            if !mentioned {
-                return false
-            }
+            else { return nil }
+            return (variable, inferred)
         }
-        return true
+        guard !required.isEmpty else { return true }
+        return requireLeanResult(LeanParser.satisfiesOnlyInputTypes(
+            required: required,
+            inputConstraints: inputConstraints
+        ))
     }
 
     func checkForUninferredTypeVariables(
