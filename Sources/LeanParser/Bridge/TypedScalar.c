@@ -54,6 +54,11 @@ uint16_t kswiftk_scalar_813a1d17ee4a8155(uint8_t rightIsNullable, uint8_t shape)
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_813a1d17ee4a8155_compute(rightIsNullable, shape);
 }
+extern uint16_t kswiftk_scalar_4a5856aa3e896764_compute(uint8_t hasDeclaredType, uint8_t hasBackingField, uint8_t hasReceiver, uint8_t hasResolvedReceiver, uint8_t isVar, uint8_t hasTypeParameters, uint8_t hasContextReceivers, uint8_t getter, uint8_t getterHasReturnType, uint8_t setter, uint8_t hasInitializer, uint8_t hasDelegate, uint8_t isLazyDelegate, uint8_t hasDelegateParameters, uint8_t hasDelegateExpressionBody);
+uint16_t kswiftk_scalar_4a5856aa3e896764(uint8_t hasDeclaredType, uint8_t hasBackingField, uint8_t hasReceiver, uint8_t hasResolvedReceiver, uint8_t isVar, uint8_t hasTypeParameters, uint8_t hasContextReceivers, uint8_t getter, uint8_t getterHasReturnType, uint8_t setter, uint8_t hasInitializer, uint8_t hasDelegate, uint8_t isLazyDelegate, uint8_t hasDelegateParameters, uint8_t hasDelegateExpressionBody) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_4a5856aa3e896764_compute(hasDeclaredType, hasBackingField, hasReceiver, hasResolvedReceiver, isVar, hasTypeParameters, hasContextReceivers, getter, getterHasReturnType, setter, hasInitializer, hasDelegate, isLazyDelegate, hasDelegateParameters, hasDelegateExpressionBody);
+}
 extern uint16_t kswiftk_scalar_33e5142dd43d9058_compute(uint8_t targetIsSuspendFunction, uint8_t kind, uint8_t isSuspend, uint8_t nonNull);
 uint16_t kswiftk_scalar_33e5142dd43d9058(uint8_t targetIsSuspendFunction, uint8_t kind, uint8_t isSuspend, uint8_t nonNull) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
