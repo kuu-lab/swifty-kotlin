@@ -18,6 +18,18 @@ struct StableFNV1a64Tests {
     }
 
     @Test
+    func digestReturnsRawUInt64Vectors() {
+        #expect(StableFNV1a64.digest("hello") == 0xA430_D846_80AA_BD0B)
+        #expect(StableFNV1a64.digest(bytes: Data([0x00, 0xFF])) == 0x0831_C907_B4EA_2B60)
+
+        var hasher = StableFNV1a64.Hasher()
+        hasher.update(bytes: "he".utf8)
+        #expect(hasher.digest() == StableFNV1a64.digest("he"))
+        hasher.update(bytes: "llo".utf8)
+        #expect(hasher.digest() == 0xA430_D846_80AA_BD0B)
+    }
+
+    @Test
     func zeroPadsLeadingZeroHashesByDefault() {
         let value = "leading-zero-200"
 

@@ -10,6 +10,16 @@ import Testing
 struct StdlibSemaSnapshotArchiveTests {
     private let target = TargetTriple.hostDefault()
 
+    @Test
+    func fingerprintKeepsKnownCompositeHashVector() {
+        let data = Data("FNV fingerprint".utf8) + Data([0x00, 0xFF]) + Data("probe".utf8)
+
+        #expect(
+            StdlibSemaSnapshotArchive.fingerprint(data)
+                == "22-dcf9d90996563182-6ad5d0993b2d0cc0"
+        )
+    }
+
     // MARK: - load gating
 
     @Test

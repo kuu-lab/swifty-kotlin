@@ -210,10 +210,9 @@ public enum StdlibSemaSnapshotArchive {
     }
 
     static func fingerprint(_ data: Data) -> String {
-        var first: UInt64 = 0xcbf29ce484222325
+        let first = StableFNV1a64.digest(bytes: data)
         var second: UInt64 = 0x9e3779b97f4a7c15
         for byte in data {
-            first = (first ^ UInt64(byte)) &* 0x100000001b3
             second ^= UInt64(byte) &+ 0x9e3779b97f4a7c15 &+ (second << 6) &+ (second >> 2)
         }
         return "\(data.count)-\(String(first, radix: 16))-\(String(second, radix: 16))"
