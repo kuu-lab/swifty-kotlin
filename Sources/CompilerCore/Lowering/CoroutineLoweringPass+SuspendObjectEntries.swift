@@ -11,88 +11,65 @@ extension CoroutineLoweringPass {
         symbolByExprRaw: [Int32: SymbolID],
         using rewrite: SuspendRewriteContext
     ) -> [Int: (objectExpr: KIRExprID, slotExpr: KIRExprID, thunkSymbol: SymbolID)] {
-        guard let sema = rewrite.ctx.sema else { return [:] }
-        var suspendInterfaceTypeIDs: Set<Int64> = []
-        for (_, symbol) in sema.types.suspendFunctionNInterfaceSymbols {
-            suspendInterfaceTypeIDs.insert(
-                RuntimeTypeCheckToken.stableNominalTypeID(
-                    symbol: symbol, sema: sema, interner: rewrite.ctx.interner
-                )
-            )
+        guard let sema = rewrite.ctx.sema, !sema.types.suspendFunctionNInterfaceSymbols.isEmpty else {
+            return [:]
         }
-        guard !suspendInterfaceTypeIDs.isEmpty else { return [:] }
-
         let interner = rewrite.ctx.interner
         let ifaceRegisterCallee = interner.intern("kk_object_register_itable_iface")
         let methodRegisterCallee = interner.intern("kk_object_register_itable_method")
-
-        var intLiteralByExprRaw: [Int32: Int64] = [:]
-        var ambiguousLiteralExprRaws: Set<Int32> = []
-        for instruction in function.body {
-            guard case let .constValue(result, .intLiteral(value)) = instruction else {
-                continue
-            }
-            let raw = result.rawValue
-            if let existing = intLiteralByExprRaw[raw], existing != value {
-                intLiteralByExprRaw.removeValue(forKey: raw)
-                ambiguousLiteralExprRaws.insert(raw)
-            } else if !ambiguousLiteralExprRaws.contains(raw) {
-                intLiteralByExprRaw[raw] = value
-            }
+        guard function.body.contains(where: { instruction in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return false }
+            return callee == ifaceRegisterCallee && arguments.count == 3
+        }) else {
+            return [:]
         }
 
-        var propagated = true
-        while propagated {
-            propagated = false
-            for instruction in function.body {
-                guard case let .copy(from, to) = instruction else {
-                    continue
-                }
-                let sourceRaw = from.rawValue
-                let destinationRaw = to.rawValue
-                if ambiguousLiteralExprRaws.contains(sourceRaw) {
-                    if ambiguousLiteralExprRaws.insert(destinationRaw).inserted {
-                        intLiteralByExprRaw.removeValue(forKey: destinationRaw)
-                        propagated = true
-                    }
-                    continue
-                }
-                guard let value = intLiteralByExprRaw[sourceRaw],
-                      !ambiguousLiteralExprRaws.contains(destinationRaw)
-                else {
-                    continue
-                }
-                if let existing = intLiteralByExprRaw[destinationRaw] {
-                    if existing != value {
-                        intLiteralByExprRaw.removeValue(forKey: destinationRaw)
-                        ambiguousLiteralExprRaws.insert(destinationRaw)
-                        propagated = true
-                    }
-                    continue
-                }
-                intLiteralByExprRaw[destinationRaw] = value
-                propagated = true
-            }
+        let suspendInterfaces = sema.types.suspendFunctionNInterfaceSymbols
+        var words = [UInt64(suspendInterfaces.count)]
+        words.append(contentsOf: suspendInterfaces.values.map { symbol in
+            UInt64(bitPattern: RuntimeTypeCheckToken.stableNominalTypeID(
+                symbol: symbol, sema: sema, interner: interner
+            ))
+        })
+
+        func exprWord(_ expr: KIRExprID) -> UInt64 {
+            UInt64(UInt32(bitPattern: expr.rawValue))
         }
 
-        var suspendSlotExprRaws: Set<Int32> = []
-        var registrations: [Int: (objectExpr: KIRExprID, slotExpr: KIRExprID, thunkSymbol: SymbolID)] = [:]
+        var hasMethod = false
         for (index, instruction) in function.body.enumerated() {
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
-                continue
+            switch instruction {
+            case let .constValue(result, .intLiteral(value)):
+                words.append(contentsOf: [0, exprWord(result), UInt64(bitPattern: value)])
+            case let .copy(from, to):
+                words.append(contentsOf: [1, exprWord(from), exprWord(to)])
+            case let .call(_, callee, arguments, _, _, _, _, _)
+                where callee == ifaceRegisterCallee && arguments.count == 3:
+                words.append(contentsOf: [2, exprWord(arguments[1]), exprWord(arguments[2])])
+            case let .call(_, callee, arguments, _, _, _, _, _)
+                where callee == methodRegisterCallee && arguments.count == 4:
+                words.append(contentsOf: [3, exprWord(arguments[1]), UInt64(index)])
+                hasMethod = true
+            default:
+                break
             }
-            if callee == ifaceRegisterCallee,
-               arguments.count == 3,
-               let interfaceTypeID = intLiteralByExprRaw[arguments[1].rawValue],
-               suspendInterfaceTypeIDs.contains(interfaceTypeID)
-            {
-                suspendSlotExprRaws.insert(arguments[2].rawValue)
-                continue
+        }
+        guard hasMethod else { return [:] }
+        let request = SuspendObjectEntryScanInput(words: words)
+        let result = requireLeanResult(LeanParser.runScan(request))
+        precondition(result.valid == 1)
+
+        var registrations: [Int: (objectExpr: KIRExprID, slotExpr: KIRExprID, thunkSymbol: SymbolID)] = [:]
+        var previousIndex = -1
+        for word in result.registrations {
+            guard let index = Int(exactly: word), index > previousIndex, index < function.body.count,
+                  case let .call(_, callee, arguments, _, _, _, _, _) = function.body[index],
+                  callee == methodRegisterCallee, arguments.count == 4
+            else {
+                preconditionFailure("Invalid suspend object entry registration")
             }
-            guard callee == methodRegisterCallee,
-                  arguments.count == 4,
-                  suspendSlotExprRaws.contains(arguments[1].rawValue),
-                  let functionSymbol = symbolByExprRaw[arguments[3].rawValue],
+            previousIndex = index
+            guard let functionSymbol = symbolByExprRaw[arguments[3].rawValue],
                   let thunkSymbol = suspendInvokeThunkSymbol(
                       forRegisteredSymbol: functionSymbol,
                       using: rewrite
