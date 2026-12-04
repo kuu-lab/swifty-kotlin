@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JavaCollectionsSignatureProjection
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JavaCollectionsSignatureProjection
+@[inline] private def packScalar (result : ParserProofs.Runtime.JavaCollectionsSignatureProjection.Result) : UInt16 :=
+  result.platform.toUInt16
+@[export kswiftk_scalar_f0042cb4f731b6e8_compute]
+def scalar (method : UInt8) (position : UInt8) (variance : UInt8) (kind : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JavaCollectionsSignatureProjection.run { method := method, position := position, variance := variance, kind := kind })} from by
+    unfold ParserProofs.Runtime.JavaCollectionsSignatureProjection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JavaCollectionsSignatureProjection

@@ -5,29 +5,10 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> [TypeID] {
-        guard parameters.count == 1,
-              isJavaCollectionsViewMethod(fqName, interner: interner),
-              case let .classType(parameter) = types.kind(of: parameters[0])
-        else { return parameters }
-        let args = parameter.args.map { argument -> TypeArg in
-            switch argument {
-            case let .invariant(type):
-                return .invariant(javaCollectionsPlatformArgument(type, types: types))
-            case let .out(type):
-                if interner.resolve(fqName[3]) == "newSetFromMap",
-                   case .primitive(.boolean, _) = types.kind(of: type) {
-                    return .out(types.withNullability(.platformType, for: type))
-                }
-                return .out(javaCollectionsPlatformArgument(type, types: types))
-            default: return argument
-            }
-        }
-        return [types.make(.classType(ClassType(
-            classSymbol: parameter.classSymbol,
-            args: args,
-            enclosingTypeArgs: parameter.enclosingTypeArgs,
-            nullability: parameter.nullability
-        )))]
+        guard parameters.count == 1 else { return parameters }
+        return [projectJavaCollectionsSignature(
+            parameters[0], fqName: fqName, position: .parameter, types: types, interner: interner
+        )]
     }
 
     func javaCollectionsReturnType(
@@ -36,30 +17,48 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> TypeID {
-        guard isJavaCollectionsViewMethod(fqName, interner: interner),
-              case let .classType(result) = types.kind(of: type)
+        projectJavaCollectionsSignature(
+            type, fqName: fqName, position: .result, types: types, interner: interner
+        )
+    }
+
+    private func projectJavaCollectionsSignature(
+        _ type: TypeID,
+        fqName: [InternedString],
+        position: LeanParser.JavaCollectionsSignaturePosition,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> TypeID {
+        guard case let .classType(collection) = types.kind(of: type),
+              fqName.count == 4,
+              fqName.starts(with: KnownCompilerNames(interner: interner).javaUtilCollectionsPackageFQName)
         else { return type }
-        let args = result.args.map { argument -> TypeArg in
-            guard case let .invariant(element) = argument else { return argument }
-            return .invariant(javaCollectionsPlatformArgument(element, types: types))
+
+        let methodName = interner.resolve(fqName[3])
+        let arguments = collection.args.map { argument -> TypeArg in
+            let variance: TypeVariance
+            switch argument {
+            case .invariant: variance = .invariant
+            case .out: variance = .out
+            case .in: variance = .in
+            case .star: return argument
+            }
+            return argument.mapTypes { argumentType in
+                guard LeanParser.javaCollectionsSignatureUsesPlatformType(
+                    methodName: methodName,
+                    position: position,
+                    variance: variance,
+                    argumentKind: types.kind(of: argumentType)
+                ) else { return argumentType }
+                return types.withNullability(.platformType, for: argumentType)
+            }
         }
+        guard arguments != collection.args else { return type }
         return types.make(.classType(ClassType(
-            classSymbol: result.classSymbol,
-            args: args,
-            enclosingTypeArgs: result.enclosingTypeArgs,
-            nullability: result.nullability
+            classSymbol: collection.classSymbol,
+            args: arguments,
+            enclosingTypeArgs: collection.enclosingTypeArgs,
+            nullability: collection.nullability
         )))
-    }
-
-    private func javaCollectionsPlatformArgument(_ type: TypeID, types: TypeSystem) -> TypeID {
-        guard case .typeParam = types.kind(of: type) else { return type }
-        return types.withNullability(.platformType, for: type)
-    }
-
-    private func isJavaCollectionsViewMethod(_ fqName: [InternedString], interner: StringInterner) -> Bool {
-        guard fqName.count == 4,
-              ["unmodifiableList", "unmodifiableSet", "unmodifiableMap", "newSetFromMap"].contains(interner.resolve(fqName[3]))
-        else { return false }
-        return fqName.starts(with: KnownCompilerNames(interner: interner).javaUtilCollectionsPackageFQName)
     }
 }
