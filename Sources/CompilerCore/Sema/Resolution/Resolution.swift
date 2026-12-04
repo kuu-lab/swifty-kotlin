@@ -282,6 +282,7 @@ extension OverloadResolver {
         implicitReceiverType: TypeID? = nil,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
         preserveMemberExtensionAmbiguity: Bool = false,
+        preferInferredArguments: Bool = true,
         resultIsDiscarded: Bool = false,
         ctx: SemaModule
     ) -> ResolvedCall {
@@ -291,6 +292,7 @@ extension OverloadResolver {
                 candidates: candidates, call: call, expectedType: expectedType,
                 implicitReceiverType: implicitReceiverType, candidateArgumentTypes: candidateArgumentTypes,
                 preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments,
                 resultIsDiscarded: resultIsDiscarded, ctx: ctx
             )
         }
@@ -307,13 +309,15 @@ extension OverloadResolver {
         implicitReceiverType: TypeID? = nil,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
         preserveMemberExtensionAmbiguity: Bool,
+        preferInferredArguments: Bool,
         resultIsDiscarded: Bool = false,
         ctx: SemaModule
     ) -> ResolvedCall {
         // --- cache lookup ---
         // Per-candidate overrides, extension ambiguity rules, and discarded-result
         // inference bypass the shared cache because they are call-site specific.
-        guard !preserveMemberExtensionAmbiguity,
+        guard preferInferredArguments,
+              !preserveMemberExtensionAmbiguity,
               !resultIsDiscarded,
               candidateArgumentTypes.isEmpty,
               call.typeAliasConstructor == nil,
@@ -326,6 +330,7 @@ extension OverloadResolver {
                 implicitReceiverType: implicitReceiverType,
                 candidateArgumentTypes: candidateArgumentTypes,
                 preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments,
                 resultIsDiscarded: resultIsDiscarded,
                 ctx: ctx
             )
@@ -357,6 +362,7 @@ extension OverloadResolver {
             implicitReceiverType: implicitReceiverType,
             candidateArgumentTypes: [:],
             preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+            preferInferredArguments: preferInferredArguments,
             resultIsDiscarded: false,
             ctx: ctx
         )
@@ -371,6 +377,7 @@ extension OverloadResolver {
         implicitReceiverType: TypeID?,
         candidateArgumentTypes: [SymbolID: [Int: TypeID]],
         preserveMemberExtensionAmbiguity: Bool,
+        preferInferredArguments: Bool,
         resultIsDiscarded: Bool,
         ctx: SemaModule
     ) -> ResolvedCall {
@@ -389,7 +396,8 @@ extension OverloadResolver {
             call: call,
             typeSystem: ctx.types,
             candidateFailures: candidateFailures,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity
+            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+            preferInferredArguments: preferInferredArguments
         )
         guard resolved.diagnostic?.code == "KSWIFTK-SEMA-0003" else {
             return resolved
@@ -421,7 +429,8 @@ extension OverloadResolver {
             call: recoveredCall,
             typeSystem: ctx.types,
             candidateFailures: recoveredFailures,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity
+            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+            preferInferredArguments: preferInferredArguments
         )
         return recovered.diagnostic == nil ? recovered : resolved
     }
@@ -2447,14 +2456,16 @@ extension OverloadResolver {
         call: CallExpr,
         typeSystem: TypeSystem,
         candidateFailures: [Diagnostic],
-        preserveMemberExtensionAmbiguity: Bool
+        preserveMemberExtensionAmbiguity: Bool,
+        preferInferredArguments: Bool
     ) -> ResolvedCall {
         let context = OverloadSelectionContext(
             resolver: self,
             candidates: viable,
             call: call,
             typeSystem: typeSystem,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity
+            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+            preferInferredArguments: preferInferredArguments
         )
         let decision = withUnsafePointer(to: context) { context in
             LeanParser.selectOverload(
@@ -2580,6 +2591,7 @@ extension OverloadResolver {
         let call: CallExpr
         let typeSystem: TypeSystem
         let preserveMemberExtensionAmbiguity: Bool
+        let preferInferredArguments: Bool
 
         func query(_ kind: UInt8, left: Int, right: Int) -> UInt64 {
             guard let kind = Query(rawValue: kind) else {
@@ -2596,7 +2608,7 @@ extension OverloadResolver {
             case .atLeastAsSpecific:
                 return resolver.isMoreSpecificCandidate(candidate, than: candidates[right], call: call, typeSystem: typeSystem) ? 1 : 0
             case .naturallySatisfied:
-                return isNaturallySatisfied(candidate) ? 1 : 0
+                return preferInferredArguments && isNaturallySatisfied(candidate) ? 1 : 0
             case .collapsibleMember:
                 // Imported singleton members are independently bound callables.
                 let symbol = candidate.symbol
