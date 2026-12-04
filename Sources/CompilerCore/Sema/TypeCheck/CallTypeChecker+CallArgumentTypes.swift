@@ -152,15 +152,12 @@ extension CallTypeChecker {
                    ctx.sema.symbols.annotations(for: signature.valueParameterSymbols[parameterIndex]),
                    forParameter: true
                ),
-               let targetType = implicitSignedIntegerCoercionTargetType(
+               let coercion = implicitSignedIntegerCoercion(
                    value, parameterType: parameterType, types: ctx.sema.types
-               ),
-               let convertedConstant = implicitSignedIntegerCoercionConstant(
-                   value, to: parameterType, types: ctx.sema.types
                )
             {
-                ctx.sema.bindings.bindExprType(argument.expr, type: targetType)
-                ctx.sema.bindings.bindConstExprValue(argument.expr, value: convertedConstant)
+                ctx.sema.bindings.bindExprType(argument.expr, type: coercion.type)
+                ctx.sema.bindings.bindConstExprValue(argument.expr, value: coercion.constant)
                 continue
             }
             _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: parameterType)

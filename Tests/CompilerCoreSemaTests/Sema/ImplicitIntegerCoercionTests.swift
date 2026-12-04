@@ -18,6 +18,73 @@ struct ImplicitIntegerCoercionTests {
     }
 
     @Test
+    func signedCoercionPreservesUnsignedBoundsAndLiteralKinds() {
+        let types = TypeSystem()
+        let boundaries: [(type: TypeID, max: Int64, zero: KIRExprKind, upper: KIRExprKind)] = [
+            (types.ubyteType, 255, .intLiteral(0), .intLiteral(255)),
+            (types.ushortType, 65_535, .intLiteral(0), .intLiteral(65_535)),
+            (types.uintType, 4_294_967_295, .uintLiteral(0), .uintLiteral(4_294_967_295)),
+            (types.ulongType, .max, .ulongLiteral(0), .ulongLiteral(UInt64(Int64.max))),
+        ]
+
+        for boundary in boundaries {
+            for target in [boundary.type, types.makeNullable(boundary.type)] {
+                for (value, literal) in [(0, boundary.zero), (boundary.max, boundary.upper)] {
+                    let coercion = implicitSignedIntegerCoercion(value, parameterType: target, types: types)
+                    #expect(coercion?.type == boundary.type)
+                    #expect(coercion?.constant == literal)
+                }
+                for value in [Int64.min, -1] {
+                    #expect(implicitSignedIntegerCoercion(value, parameterType: target, types: types) == nil)
+                }
+                if boundary.max < Int64.max {
+                    #expect(implicitSignedIntegerCoercion(boundary.max + 1, parameterType: target, types: types) == nil)
+                }
+            }
+        }
+
+        for target in [types.intType, types.longType, types.stringType, types.anyType] {
+            #expect(implicitSignedIntegerCoercion(0, parameterType: target, types: types) == nil)
+        }
+    }
+
+    @Test
+    func annotatedNullableParameterUsesNonNullableArgumentAndUnsignedLiteral() throws {
+        let ctx = try kirContext(
+            from: [
+                """
+                package kotlin.internal
+                annotation class ImplicitIntegerCoercion
+                """,
+                """
+                import kotlin.internal.ImplicitIntegerCoercion
+
+                @ImplicitIntegerCoercion const val UINT_MAX = 4294967295L
+
+                fun takeNullable(@ImplicitIntegerCoercion value: UInt?) {}
+                fun main() { takeNullable(UINT_MAX) }
+                """,
+            ],
+            frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"],
+            includeStdlib: false
+        )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(calls(named: "takeNullable", in: ast, interner: ctx.interner).first)
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let signature = try #require(sema.symbols.functionSignature(for: callee))
+        #expect(signature.parameterTypes == [sema.types.makeNullable(sema.types.uintType)])
+        guard case let .call(_, _, arguments, _) = ast.arena.expr(call),
+              let argument = arguments.first
+        else {
+            Issue.record("Expected a nullable UInt call argument")
+            return
+        }
+        #expect(sema.bindings.exprType(for: argument.expr) == sema.types.uintType)
+        #expect(sema.bindings.constExprValue(for: argument.expr) == .uintLiteral(4_294_967_295))
+    }
+
+    @Test
     func annotatedIntegerConstantsAndLiteralsCoerceToUnsignedParameters() throws {
         let sources = [
             """
@@ -183,13 +250,11 @@ struct ImplicitIntegerCoercionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "Expected conversion to require its language feature: \(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected diagnostics: \(errors)")
-        }
+        _ = try semaContext(
+            from: sources,
+            expecting: [.error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch")],
+            includeStdlib: false
+        )
     }
 }
 #endif
