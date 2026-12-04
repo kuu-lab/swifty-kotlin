@@ -59,6 +59,14 @@ import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.InterpreterGraph
+import ParserProofs.Runtime.EntryPointSelection
+import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.LombokPropertySelection
+import ParserProofs.Runtime.FingerprintIDNormalization
+import ParserProofs.Runtime.AnnotationMemberType
+import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AnonymousFunctionStart
 import ParserProofs.Runtime.BlockCommentScan
 import ParserProofs.Runtime.CRC32
@@ -70,39 +78,31 @@ import ParserProofs.Runtime.ForHeaderBoundary
 import ParserProofs.Runtime.FunctionTypeCallableReceiver
 import ParserProofs.Runtime.InnermostExpr
 import ParserProofs.Runtime.JSONRPCFrame
+import ParserProofs.Runtime.JavaProperties
+import ParserProofs.Runtime.KlibCompatibility
 import ParserProofs.Runtime.KlibFunctionTypeShape
 import ParserProofs.Runtime.KlibWobblyTF8
-import ParserProofs.Runtime.LayoutKeySlots
 import ParserProofs.Runtime.LSPEditRangeConst
 import ParserProofs.Runtime.LSPEditRangeOverride
-import ParserProofs.Runtime.TrailingLambdaAcceptance
-import ParserProofs.Runtime.WhenBranchHeader
-import ParserProofs.Runtime.TryHandlerDecision
-import ParserProofs.Runtime.TypeArgumentsEnd
-import ParserProofs.Runtime.UnclosedStatementDelimiter
-import ParserProofs.Runtime.TemplateScan
-import ParserProofs.Runtime.WhenBranchBodyEnd
-import ParserProofs.Runtime.XMLEntity
-import ParserProofs.Runtime.JavaProperties
-import ParserProofs.Runtime.ProtoFields
-import ParserProofs.Runtime.SerializerMask
-import ParserProofs.Runtime.KlibCompatibility
+import ParserProofs.Runtime.LayoutKeySlots
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
+import ParserProofs.Runtime.ProtoFields
 import ParserProofs.Runtime.RawStringQuoteRun
+import ParserProofs.Runtime.SerializerMask
 import ParserProofs.Runtime.StatementKind
 import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StringBodyScan
 import ParserProofs.Runtime.TailScan
-import ParserProofs.Runtime.ComparableCharComponents
-import ParserProofs.Runtime.InterpreterGraph
-import ParserProofs.Runtime.EntryPointSelection
-import ParserProofs.Runtime.IntroducedAtVersion
-import ParserProofs.Runtime.LombokPropertySelection
-import ParserProofs.Runtime.FingerprintIDNormalization
-import ParserProofs.Runtime.AnnotationMemberType
-import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.TemplateScan
+import ParserProofs.Runtime.TrailingLambdaAcceptance
+import ParserProofs.Runtime.TryHandlerDecision
+import ParserProofs.Runtime.TypeArgumentsEnd
+import ParserProofs.Runtime.UnclosedStatementDelimiter
+import ParserProofs.Runtime.WhenBranchBodyEnd
+import ParserProofs.Runtime.WhenBranchHeader
+import ParserProofs.Runtime.XMLEntity
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -990,6 +990,138 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 5725094308085006713 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ComparableCharComponents.run {
+      bytes := byteArray
+      candidateCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      edgeCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      badCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 780433323971533884 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.InterpreterGraph.run {
+      bytes := byteArray
+      functionCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      entryIndex := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 16717103165025579330 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.EntryPointSelection.run {
+      bytes := byteArray
+      hasExplicit := (readWord ctx (2 + packedWords + 0).toUInt64)
+      candidateCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 13349461975393858628 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.IntroducedAtVersion.run {
+      bytes := byteArray
+      leftLength := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 10552698999520536290 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.LombokPropertySelection.run {
+      bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 9165971876522533824 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.FingerprintIDNormalization.run {
+      bytes := byteArray
+      exprCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      labelCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 1166553164766236722 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.AnnotationMemberType.run {
+      bytes := byteArray
+      nodeCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 644319983633374454 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ReflectionMetadataSerialization.run {
+      bytes := byteArray
+      recordCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 1895075383454800444 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -1163,6 +1295,35 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (2 : UInt64) result.second
     writeWord ctx (3 : UInt64) result.third
     return (4 : UInt64)
+  | 7459984761685964769 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JavaProperties.run {
+      units := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 14608468946234447958 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.KlibCompatibility.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.reason
+    return (2 : UInt64)
   | 7954474842283596035 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -1194,22 +1355,6 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.units.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
-  | 341371741530639762 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.LayoutKeySlots.run {
-      bytes := byteArray
-      separator := (readWord ctx (2 + packedWords + 0).toUInt64)
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
   | 14069052550029808533 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -1239,177 +1384,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.status
     writeWord ctx (1 : UInt64) result.pos
     return (2 : UInt64)
-  | 15497111474930731852 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.TrailingLambdaAcceptance.run {
-      words := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.accept
-    return (1 : UInt64)
-  | 11817967067220597830 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.WhenBranchHeader.run {
-      words := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.accept
-    return (1 : UInt64)
-  | 9804668784315260291 =>
-    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
-    let count := (size.toNat - 1) / 2
-    for i in [0:count] do
-      let result := ParserProofs.Runtime.TryHandlerDecision.run {
-        current := (readWord ctx (1 + i * 2 + 0).toUInt64)
-        next := (readWord ctx (1 + i * 2 + 1).toUInt64)
-      }
-      writeWord ctx (i * 2 + 0).toUInt64 result.isHandlerKeyword
-      writeWord ctx (i * 2 + 1).toUInt64 result.accepts
-    return (count * 2).toUInt64
-  | 762211780007632494 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.TypeArgumentsEnd.run {
-      tokens := byteArray
-      startPos := (readWord ctx (2 + packedWords + 0).toUInt64)
-    }
-    writeWord ctx (0 : UInt64) result.endIndex
-    return (1 : UInt64)
-  | 5048054804818543636 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.UnclosedStatementDelimiter.run {
-      words := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.unclosed
-    return (1 : UInt64)
-  | 8680750743435145680 =>
+  | 341371741530639762 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
     let mut arr : Array UInt8 := #[]
     for j in [0:byteCount] do
       arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
     let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.TemplateScan.run {
+    let result := ParserProofs.Runtime.LayoutKeySlots.run {
       bytes := byteArray
-      pos := (readWord ctx (2 + packedWords + 0).toUInt64)
-      depth := (readWord ctx (2 + packedWords + 1).toUInt64)
-    }
-    writeWord ctx (0 : UInt64) result.stopReason
-    writeWord ctx (1 : UInt64) result.depthAtStop
-    let outCount := result.events.size
-    for j in [0:outCount] do
-      writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
-    return ((2 + outCount) : Nat).toUInt64
-  | 14441710429805594704 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.WhenBranchBodyEnd.run {
-      words := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.endOffset
-    return (1 : UInt64)
-  | 16841777485051131175 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.XMLEntity.run {
-      scalars := byteArray
-      start := (readWord ctx (2 + packedWords + 0).toUInt64)
-    }
-    writeWord ctx (0 : UInt64) result.status
-    writeWord ctx (1 : UInt64) result.scalar
-    writeWord ctx (2 : UInt64) result.next
-    return (3 : UInt64)
-  | 7459984761685964769 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.JavaProperties.run {
-      units := byteArray
+      separator := (readWord ctx (2 + packedWords + 0).toUInt64)
     }
     let outCount := result.words.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
-  | 3292694370595107726 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.ProtoFields.run {
-      bytes := byteArray
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 15029622875119945515 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.SerializerMask.run {
-      flags := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.allMask
-    writeWord ctx (1 : UInt64) result.optionalMask
-    writeWord ctx (2 : UInt64) result.requiredMask
-    return (3 : UInt64)
-  | 14608468946234447958 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := byteCount
-    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt64 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (readWord ctx (2 + j).toUInt64)
-    let byteArray := arr
-    let result := ParserProofs.Runtime.KlibCompatibility.run {
-      words := byteArray
-    }
-    writeWord ctx (0 : UInt64) result.status
-    writeWord ctx (1 : UInt64) result.reason
-    return (2 : UInt64)
   | 5040675871388700524 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -1448,6 +1438,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.action
     return (count * 1).toUInt64
+  | 3292694370595107726 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ProtoFields.run {
+      bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 8008259891665985044 =>
     if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 1
@@ -1457,6 +1462,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.bodyEnd
     return (count * 1).toUInt64
+  | 15029622875119945515 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.SerializerMask.run {
+      flags := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.allMask
+    writeWord ctx (1 : UInt64) result.optionalMask
+    writeWord ctx (2 : UInt64) result.requiredMask
+    return (3 : UInt64)
   | 3599184528723130398 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -1516,25 +1536,7 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.encoded
     return (count * 1).toUInt64
-  | 5725094308085006713 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.ComparableCharComponents.run {
-      bytes := byteArray
-      candidateCount := (readWord ctx (2 + packedWords + 0).toUInt64)
-      edgeCount := (readWord ctx (2 + packedWords + 1).toUInt64)
-      badCount := (readWord ctx (2 + packedWords + 2).toUInt64)
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 780433323971533884 =>
+  | 8680750743435145680 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
     if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
@@ -1542,111 +1544,109 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:byteCount] do
       arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
     let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.InterpreterGraph.run {
+    let result := ParserProofs.Runtime.TemplateScan.run {
       bytes := byteArray
-      functionCount := (readWord ctx (2 + packedWords + 0).toUInt64)
-      entryIndex := (readWord ctx (2 + packedWords + 1).toUInt64)
+      pos := (readWord ctx (2 + packedWords + 0).toUInt64)
+      depth := (readWord ctx (2 + packedWords + 1).toUInt64)
     }
-    let outCount := result.words.size
+    writeWord ctx (0 : UInt64) result.stopReason
+    writeWord ctx (1 : UInt64) result.depthAtStop
+    let outCount := result.events.size
     for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 16717103165025579330 =>
+      writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
+  | 15497111474930731852 =>
     let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.EntryPointSelection.run {
-      bytes := byteArray
-      hasExplicit := (readWord ctx (2 + packedWords + 0).toUInt64)
-      candidateCount := (readWord ctx (2 + packedWords + 1).toUInt64)
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 13349461975393858628 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.IntroducedAtVersion.run {
-      bytes := byteArray
-      leftLength := (readWord ctx (2 + packedWords + 0).toUInt64)
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 10552698999520536290 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
+    let packedWords := byteCount
     if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
+    let mut arr : Array UInt64 := #[]
     for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.LombokPropertySelection.run {
-      bytes := byteArray
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.TrailingLambdaAcceptance.run {
+      words := byteArray
     }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 9165971876522533824 =>
+    writeWord ctx (0 : UInt64) result.accept
+    return (1 : UInt64)
+  | 9804668784315260291 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.TryHandlerDecision.run {
+        current := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        next := (readWord ctx (1 + i * 2 + 1).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.isHandlerKeyword
+      writeWord ctx (i * 2 + 1).toUInt64 result.accepts
+    return (count * 2).toUInt64
+  | 762211780007632494 =>
     let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
-    for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.FingerprintIDNormalization.run {
-      bytes := byteArray
-      exprCount := (readWord ctx (2 + packedWords + 0).toUInt64)
-      labelCount := (readWord ctx (2 + packedWords + 1).toUInt64)
-    }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 1166553164766236722 =>
-    let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
+    let packedWords := byteCount
     if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
+    let mut arr : Array UInt64 := #[]
     for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.AnnotationMemberType.run {
-      bytes := byteArray
-      nodeCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.TypeArgumentsEnd.run {
+      tokens := byteArray
+      startPos := (readWord ctx (2 + packedWords + 0).toUInt64)
     }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
-  | 644319983633374454 =>
+    writeWord ctx (0 : UInt64) result.endIndex
+    return (1 : UInt64)
+  | 5048054804818543636 =>
     let byteCount := (readWord ctx 1).toNat
-    let packedWords := (byteCount + 7) / 8
-    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
-    let mut arr : Array UInt8 := #[]
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
     for j in [0:byteCount] do
-      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
-    let byteArray := ByteArray.mk arr
-    let result := ParserProofs.Runtime.ReflectionMetadataSerialization.run {
-      bytes := byteArray
-      recordCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.UnclosedStatementDelimiter.run {
+      words := byteArray
     }
-    let outCount := result.words.size
-    for j in [0:outCount] do
-      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
-    return ((0 + outCount) : Nat).toUInt64
+    writeWord ctx (0 : UInt64) result.unclosed
+    return (1 : UInt64)
+  | 14441710429805594704 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WhenBranchBodyEnd.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.endOffset
+    return (1 : UInt64)
+  | 11817967067220597830 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WhenBranchHeader.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.accept
+    return (1 : UInt64)
+  | 16841777485051131175 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.XMLEntity.run {
+      scalars := byteArray
+      start := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.scalar
+    writeWord ctx (2 : UInt64) result.next
+    return (3 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
