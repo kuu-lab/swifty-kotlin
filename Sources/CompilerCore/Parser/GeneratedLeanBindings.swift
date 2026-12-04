@@ -2046,6 +2046,25 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct IncrementalFileChangesInput: Equatable {
+    let rows: [UInt64]
+}
+struct IncrementalFileChangesResult: Equatable {
+    let positions: [UInt64]
+}
+extension IncrementalFileChangesInput: LeanScanRequest {
+    static let key: UInt64 = 9412856136039333141
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(rows.count)]
+        words.append(contentsOf: self.rows)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IncrementalFileChangesResult {
+        IncrementalFileChangesResult(positions: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
