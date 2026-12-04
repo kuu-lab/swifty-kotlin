@@ -1901,7 +1901,6 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
-<<<<<<< HEAD
 struct LombokConfigInput: Equatable {
     let bytes: [UInt8]
 }
@@ -1931,8 +1930,6 @@ extension LombokConfigInput: LeanScanRequest {
         LombokConfigResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
-||||||| 72154b4b0d
-=======
 struct LinkerArgumentTokenizeInput: Equatable {
     let bytes: [UInt8]
 }
@@ -1962,7 +1959,6 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
->>>>>>> origin/master
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

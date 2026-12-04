@@ -229,9 +229,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
-<<<<<<< HEAD
 #describe word ParserProofs.Runtime.LombokConfig.run
-||||||| 72154b4b0d
-=======
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
->>>>>>> origin/master
