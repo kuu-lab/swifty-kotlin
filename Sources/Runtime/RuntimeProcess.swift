@@ -249,11 +249,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private var exitMonitorStarted = false
 
     private let streamLock = NSLock()
-    private var inputStreamBox: RuntimeInputStreamBox?
-    private var outputStreamBox: RuntimeOutputStreamBox?
-    private var errorStreamBox: RuntimeInputStreamBox?
-    private var nullInputStreamBox: RuntimeInputStreamBox?
-    private var nullOutputStreamBox: RuntimeOutputStreamBox?
     private var inputStreamRawValue = 0
     private var outputStreamRawValue = 0
     private var errorStreamRawValue = 0
@@ -365,7 +360,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private func sharedNullInputStreamRaw() -> Int {
         if nullInputStreamRawValue != 0 { return nullInputStreamRawValue }
         let box = RuntimeInputStreamBox(data: Data())
-        nullInputStreamBox = box
         nullInputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
         return nullInputStreamRawValue
     }
@@ -373,7 +367,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private func sharedNullOutputStreamRaw() -> Int {
         if nullOutputStreamRawValue != 0 { return nullOutputStreamRawValue }
         let box = RuntimeOutputStreamBox(sink: RuntimeNullOutputStreamSink())
-        nullOutputStreamBox = box
         nullOutputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         return nullOutputStreamRawValue
     }
@@ -384,7 +377,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
         if inputStreamRawValue != 0 { return inputStreamRawValue }
         if let stdoutPipe {
             let box = RuntimeProcessPipeInputStreamBox(fileHandle: stdoutPipe.fileHandleForReading)
-            inputStreamBox = box
             inputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
         } else {
             inputStreamRawValue = sharedNullInputStreamRaw()
@@ -398,7 +390,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
         if outputStreamRawValue != 0 { return outputStreamRawValue }
         if let stdinPipe {
             let box = RuntimeOutputStreamBox(sink: RuntimeProcessPipeOutputSink(fileHandle: stdinPipe.fileHandleForWriting))
-            outputStreamBox = box
             outputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         } else {
             outputStreamRawValue = sharedNullOutputStreamRaw()
@@ -412,7 +403,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
         if errorStreamRawValue != 0 { return errorStreamRawValue }
         if let stderrPipe {
             let box = RuntimeProcessPipeInputStreamBox(fileHandle: stderrPipe.fileHandleForReading)
-            errorStreamBox = box
             errorStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
         } else {
             errorStreamRawValue = sharedNullInputStreamRaw()

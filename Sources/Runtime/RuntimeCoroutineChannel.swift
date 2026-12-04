@@ -80,7 +80,6 @@ final class SuspendedSender: @unchecked Sendable {
 
 final class SuspendedReceiver: @unchecked Sendable {
     let semaphore: DispatchSemaphore
-    let continuation: Int
     var resumeClosure: (@Sendable () -> Void)?
     private var rootedResultValue: RuntimeGCRootedValue?
     var result: Int? {
@@ -90,9 +89,8 @@ final class SuspendedReceiver: @unchecked Sendable {
     func rootedResult() -> Int? { rootedResultValue?.rootedValue() }
     var cancelledWakeup: Bool = false
 
-    init(semaphore: DispatchSemaphore, continuation: Int) {
+    init(semaphore: DispatchSemaphore) {
         self.semaphore = semaphore
-        self.continuation = continuation
     }
 }
 
@@ -461,7 +459,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             return .closed
         }
 
-        let receiverEntry = SuspendedReceiver(semaphore: DispatchSemaphore(value: 0), continuation: continuation)
+        let receiverEntry = SuspendedReceiver(semaphore: DispatchSemaphore(value: 0))
 
         receiverQueue.enqueue(.suspended(receiverEntry))
         lock.unlock()
