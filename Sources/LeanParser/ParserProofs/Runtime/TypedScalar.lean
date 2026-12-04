@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.JavaCollectionsFlex
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -209,6 +210,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.JavaCollectionsFlex
+@[inline] private def packScalar (result : ParserProofs.Runtime.JavaCollectionsFlex.DecisionResult) : UInt16 :=
+  result.shouldFlex.toUInt16
+@[export kswiftk_scalar_87c567ee335057a7_compute]
+def scalar (nullability : UInt8) (captured : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JavaCollectionsFlex.run { nullability := nullability, captured := captured })} from by
+    unfold ParserProofs.Runtime.JavaCollectionsFlex.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JavaCollectionsFlex
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

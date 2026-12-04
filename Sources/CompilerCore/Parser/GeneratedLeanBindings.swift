@@ -180,6 +180,13 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct JavaCollectionsFlexInput: Equatable {
+    let nullability: UInt8
+    let captured: UInt8
+}
+struct JavaCollectionsFlexResult: Equatable {
+    let shouldFlex: UInt8
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2046,6 +2053,70 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JavaCollectionsSignatureInput: Equatable {
+    let methodAndArguments: [UInt8]
+    let methodLength: UInt64
+}
+struct JavaCollectionsSignatureResult: Equatable {
+    let isPlatform: Bool
+}
+extension JavaCollectionsSignatureInput: LeanScanRequest {
+    static let key: UInt64 = 12873222207239801017
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(methodAndArguments.count)]
+        var index = 0
+        while index < methodAndArguments.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < methodAndArguments.count, shift < 64 {
+                word |= UInt64(methodAndArguments[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.methodLength))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JavaCollectionsSignatureResult {
+        JavaCollectionsSignatureResult(isPlatform: words[start + 0] == 1)
+    }
+}
+struct JavaCollectionsWarningInput: Equatable {
+    let arguments: [UInt8]
+    let explicitCount: UInt64
+    let expectedCount: UInt64
+}
+struct JavaCollectionsWarningResult: Equatable {
+    let shouldWarn: Bool
+}
+extension JavaCollectionsWarningInput: LeanScanRequest {
+    static let key: UInt64 = 16278085209533169718
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(arguments.count)]
+        var index = 0
+        while index < arguments.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < arguments.count, shift < 64 {
+                word |= UInt64(arguments[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.explicitCount))
+        words.append(UInt64(self.expectedCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JavaCollectionsWarningResult {
+        JavaCollectionsWarningResult(shouldWarn: words[start + 0] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2280,6 +2351,19 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JavaCollectionsFlexScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_87c567ee335057a7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JavaCollectionsFlexInput) -> JavaCollectionsFlexResult? {
+        let raw = entry(row.nullability, row.captured)
+        guard raw != .max else { return nil }
+        return JavaCollectionsFlexResult(shouldFlex: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2469,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let javaCollectionsFlex: JavaCollectionsFlexScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
@@ -2519,6 +2604,8 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let javaCollectionsFlex = JavaCollectionsFlexScalar(resolve: resolve) else { return nil }
+        self.javaCollectionsFlex = javaCollectionsFlex
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
