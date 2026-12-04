@@ -1672,6 +1672,46 @@ extension IntroducedAtPlansInput: LeanScanRequest {
         IntroducedAtPlansResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct IntroducedAtWrapperInput: Equatable {
+    let words: [UInt64]
+    let parameterCount: UInt64
+    let valueCount: UInt64
+    let reifiedCount: UInt64
+    let isInline: Bool
+    let preservesDefaults: Bool
+    let defaultCount: UInt64
+    let varargCount: UInt64
+    let nonLocalReturnCount: UInt64
+    let unsafeVarianceCount: UInt64
+}
+struct IntroducedAtWrapperResult: Equatable {
+    let valid: Bool
+    let prefixCount: UInt64
+    let valueEnd: UInt64
+    let metadata: [UInt64]
+}
+extension IntroducedAtWrapperInput: LeanScanRequest {
+    static let key: UInt64 = 12459102151898692737
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.valueCount))
+        words.append(UInt64(self.reifiedCount))
+        words.append(self.isInline ? 1 : 0)
+        words.append(self.preservesDefaults ? 1 : 0)
+        words.append(UInt64(self.defaultCount))
+        words.append(UInt64(self.varargCount))
+        words.append(UInt64(self.nonLocalReturnCount))
+        words.append(UInt64(self.unsafeVarianceCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IntroducedAtWrapperResult {
+        IntroducedAtWrapperResult(valid: words[start + 0] == 1, prefixCount: words[start + 1], valueEnd: words[start + 2], metadata: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct ComparableCharComponentsInput: Equatable {
     let bytes: [UInt8]
     let candidateCount: UInt64

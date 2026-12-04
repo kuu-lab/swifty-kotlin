@@ -38,13 +38,26 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
             guard case let .function(function) = decl,
                   let functionInfo = symbols.symbol(function.symbol),
                   let signature = symbols.functionSignature(for: function.symbol),
-                  let plans = overloadPlans(for: function, symbols: symbols),
-                  let layout = parameterLayout(for: function, signature: signature)
+                  let plans = overloadPlans(for: function, symbols: symbols)
             else {
                 continue
             }
 
             for plan in plans {
+                guard let wrapperLayout = try LeanParser.introducedAtWrapperLayout(
+                    parameterCount: function.params.count,
+                    isInline: function.isInline,
+                    signature: signature,
+                    retainedIndices: plan.valueParameterIndices,
+                    preservesDefaults: plan.preservesDefaultValues
+                ) else {
+                    continue
+                }
+                let layout = FunctionParameterLayout(
+                    prefixParameters: Array(function.params[..<wrapperLayout.prefixEnd]),
+                    valueParameters: Array(function.params[wrapperLayout.prefixEnd ..< wrapperLayout.valueEnd]),
+                    reifiedTokenParameters: Array(function.params[wrapperLayout.valueEnd...])
+                )
                 let wrapperParameters = layout.prefixParameters
                     + plan.valueParameterIndices.map { layout.valueParameters[$0] }
                     + layout.reifiedTokenParameters
@@ -64,7 +77,8 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
                 }
 
                 let wrapperSignature = makeSignature(
-                    for: plan,
+                    retaining: plan.valueParameterIndices,
+                    layout: wrapperLayout,
                     original: signature
                 )
                 symbols.setFunctionSignature(wrapperSignature, for: wrapperSymbol)
@@ -100,11 +114,7 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
                     sourceRange: function.sourceRange
                 )))
 
-                guard plan.preservesDefaultValues,
-                      wrapperSignature.valueParameterHasDefaultValues.contains(true)
-                else {
-                    continue
-                }
+                guard wrapperSignature.valueParameterHasDefaultValues.contains(true) else { continue }
 
                 let defaultStub = buildDefaultStub(
                     function: function,
@@ -253,30 +263,11 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         }
     }
 
-    private func parameterLayout(
-        for function: KIRFunction,
-        signature: FunctionSignature
-    ) -> FunctionParameterLayout? {
-        let reifiedTokenCount = function.isInline ? signature.reifiedTypeParameterIndices.count * 2 : 0
-        let prefixCount = function.params.count - signature.parameterTypes.count - reifiedTokenCount
-        guard prefixCount >= 0,
-              function.params.count >= reifiedTokenCount,
-              prefixCount + signature.parameterTypes.count + reifiedTokenCount == function.params.count
-        else {
-            return nil
-        }
-
-        return FunctionParameterLayout(
-            prefixParameters: Array(function.params.prefix(prefixCount)),
-            valueParameters: Array(function.params.dropFirst(prefixCount).prefix(signature.parameterTypes.count)),
-            reifiedTokenParameters: reifiedTokenCount == 0
-                ? []
-                : Array(function.params.suffix(reifiedTokenCount))
-        )
-    }
-
-    private func makeSignature(for plan: OverloadPlan, original: FunctionSignature) -> FunctionSignature {
-        let indices = plan.valueParameterIndices
+    private func makeSignature(
+        retaining indices: [Int],
+        layout: LeanParser.IntroducedAtWrapperLayout,
+        original: FunctionSignature
+    ) -> FunctionSignature {
         return FunctionSignature(
             receiverType: original.receiverType,
             contextReceiverTypes: original.contextReceiverTypes,
@@ -287,24 +278,12 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
             isSuspend: original.isSuspend,
             canThrow: original.canThrow,
             valueParameterSymbols: indices.map { original.valueParameterSymbols[$0] },
-            valueParameterUnsafeVarianceTypeParameterSymbols: indices.compactMap {
-                original.valueParameterUnsafeVarianceTypeParameterSymbols.indices.contains($0)
-                    ? original.valueParameterUnsafeVarianceTypeParameterSymbols[$0]
-                    : nil
+            valueParameterUnsafeVarianceTypeParameterSymbols: layout.unsafeVarianceIndices.map {
+                original.valueParameterUnsafeVarianceTypeParameterSymbols[$0]
             },
-            valueParameterHasDefaultValues: indices.map { index in
-                plan.preservesDefaultValues
-                    && original.valueParameterHasDefaultValues.indices.contains(index)
-                    && original.valueParameterHasDefaultValues[index]
-            },
-            valueParameterIsVararg: indices.map { index in
-                original.valueParameterIsVararg.indices.contains(index)
-                    && original.valueParameterIsVararg[index]
-            },
-            valueParameterAllowsNonLocalReturn: indices.map { index in
-                original.valueParameterAllowsNonLocalReturn.indices.contains(index)
-                    && original.valueParameterAllowsNonLocalReturn[index]
-            },
+            valueParameterHasDefaultValues: layout.defaults,
+            valueParameterIsVararg: layout.varargs,
+            valueParameterAllowsNonLocalReturn: layout.nonLocalReturns,
             hasExplicitInlineParameterMetadata: original.hasExplicitInlineParameterMetadata,
             typeParameterSymbols: original.typeParameterSymbols,
             reifiedTypeParameterIndices: original.reifiedTypeParameterIndices,
