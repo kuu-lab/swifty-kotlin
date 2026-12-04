@@ -2081,6 +2081,61 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct BuilderReceiverSessionInput: Equatable {
+    let finalized: UInt8
+    let memberExtension: UInt8
+    let classParameters: UInt64
+}
+struct BuilderReceiverSessionResult: Equatable {
+    let isOpen: UInt8
+}
+struct BuilderReceiverVariableReferencesInput: Equatable {
+    let symbols: [UInt64]
+    let sessionSymbolCount: UInt64
+}
+struct BuilderReceiverVariableReferencesResult: Equatable {
+    let referenced: Bool
+}
+extension BuilderReceiverVariableReferencesInput: LeanScanRequest {
+    static let key: UInt64 = 17451459981683247972
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(symbols.count)]
+        words.append(contentsOf: self.symbols)
+        words.append(UInt64(self.sessionSymbolCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BuilderReceiverVariableReferencesResult {
+        BuilderReceiverVariableReferencesResult(referenced: words[start + 0] == 1)
+    }
+}
+struct BuilderReceiverConstraintSelectionInput: Equatable {
+    let words: [UInt64]
+    let sessionSymbolCount: UInt64
+    let sessionVariableCount: UInt64
+    let constraintCount: UInt64
+}
+struct BuilderReceiverConstraintSelectionResult: Equatable {
+    let valid: Bool
+    let indices: [UInt64]
+}
+extension BuilderReceiverConstraintSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 3801700532741529489
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.sessionSymbolCount))
+        words.append(UInt64(self.sessionVariableCount))
+        words.append(UInt64(self.constraintCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BuilderReceiverConstraintSelectionResult {
+        BuilderReceiverConstraintSelectionResult(valid: words[start + 0] == 1, indices: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2552,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct BuilderReceiverSessionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2ab77e1775e041dc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BuilderReceiverSessionInput) -> BuilderReceiverSessionResult? {
+        let raw = entry(row.finalized, row.memberExtension, row.classParameters)
+        guard raw != .max else { return nil }
+        return BuilderReceiverSessionResult(isOpen: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2599,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let builderReceiverSession: BuilderReceiverSessionScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2665,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let builderReceiverSession = BuilderReceiverSessionScalar(resolve: resolve) else { return nil }
+        self.builderReceiverSession = builderReceiverSession
     }
 }
