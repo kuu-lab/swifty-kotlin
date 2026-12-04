@@ -89,6 +89,21 @@ uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedS
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
 }
+extern uint16_t kswiftk_scalar_02537d676f7d5db0_compute(uint8_t boxIsSuspend, uint8_t expectedIsSuspend, uint64_t boxContextCount, uint64_t expectedContextCount, uint8_t boxHasReceiver, uint8_t expectedHasReceiver, uint64_t boxParameterCount, uint64_t expectedParameterCount);
+uint16_t kswiftk_scalar_02537d676f7d5db0(uint8_t boxIsSuspend, uint8_t expectedIsSuspend, uint64_t boxContextCount, uint64_t expectedContextCount, uint8_t boxHasReceiver, uint8_t expectedHasReceiver, uint64_t boxParameterCount, uint64_t expectedParameterCount) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_02537d676f7d5db0_compute(boxIsSuspend, expectedIsSuspend, boxContextCount, expectedContextCount, boxHasReceiver, expectedHasReceiver, boxParameterCount, expectedParameterCount);
+}
+extern uint16_t kswiftk_scalar_4b820750f09d654f_compute(uint8_t expectedIsErased, uint32_t boxTypeID, uint32_t expectedTypeID);
+uint16_t kswiftk_scalar_4b820750f09d654f(uint8_t expectedIsErased, uint32_t boxTypeID, uint32_t expectedTypeID) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_4b820750f09d654f_compute(expectedIsErased, boxTypeID, expectedTypeID);
+}
+extern uint32_t kswiftk_scalar_f1aa733034170c1d_compute(uint8_t boxIsNonNullValue);
+uint32_t kswiftk_scalar_f1aa733034170c1d(uint8_t boxIsNonNullValue) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_f1aa733034170c1d_compute(boxIsNonNullValue);
+}
 extern uint32_t kswiftk_scalar_02719ffed554c847_compute(uint16_t occupied, uint16_t existing, uint8_t tag);
 uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;

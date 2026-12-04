@@ -300,6 +300,34 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
+struct FunctionValueBoxShapeInput: Equatable {
+    let boxIsSuspend: UInt8
+    let expectedIsSuspend: UInt8
+    let boxContextCount: UInt64
+    let expectedContextCount: UInt64
+    let boxHasReceiver: UInt8
+    let expectedHasReceiver: UInt8
+    let boxParameterCount: UInt64
+    let expectedParameterCount: UInt64
+}
+struct FunctionValueBoxShapeResult: Equatable {
+    let compatible: UInt8
+}
+struct FunctionValueBoxParameterInput: Equatable {
+    let expectedIsErased: UInt8
+    let boxTypeID: UInt32
+    let expectedTypeID: UInt32
+}
+struct FunctionValueBoxParameterResult: Equatable {
+    let compatible: UInt8
+}
+struct FunctionValueBoxReturnInput: Equatable {
+    let boxIsNonNullValue: UInt8
+}
+struct FunctionValueBoxReturnResult: Equatable {
+    let compatibleWithoutBox: UInt8
+    let compatibleWithBox: UInt8
+}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
@@ -2315,6 +2343,45 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct FunctionValueBoxShapeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt64, UInt64, UInt8, UInt8, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_02537d676f7d5db0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FunctionValueBoxShapeInput) -> FunctionValueBoxShapeResult? {
+        let raw = entry(row.boxIsSuspend, row.expectedIsSuspend, row.boxContextCount, row.expectedContextCount, row.boxHasReceiver, row.expectedHasReceiver, row.boxParameterCount, row.expectedParameterCount)
+        guard raw != .max else { return nil }
+        return FunctionValueBoxShapeResult(compatible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct FunctionValueBoxParameterScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt32, UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4b820750f09d654f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FunctionValueBoxParameterInput) -> FunctionValueBoxParameterResult? {
+        let raw = entry(row.expectedIsErased, row.boxTypeID, row.expectedTypeID)
+        guard raw != .max else { return nil }
+        return FunctionValueBoxParameterResult(compatible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct FunctionValueBoxReturnScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f1aa733034170c1d") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FunctionValueBoxReturnInput) -> FunctionValueBoxReturnResult? {
+        let raw = entry(row.boxIsNonNullValue)
+        guard raw != .max else { return nil }
+        return FunctionValueBoxReturnResult(compatibleWithoutBox: UInt8(truncatingIfNeeded: raw), compatibleWithBox: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2517,6 +2584,9 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let functionValueBoxShape: FunctionValueBoxShapeScalar
+    let functionValueBoxParameter: FunctionValueBoxParameterScalar
+    let functionValueBoxReturn: FunctionValueBoxReturnScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
@@ -2568,6 +2638,12 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let functionValueBoxShape = FunctionValueBoxShapeScalar(resolve: resolve) else { return nil }
+        self.functionValueBoxShape = functionValueBoxShape
+        guard let functionValueBoxParameter = FunctionValueBoxParameterScalar(resolve: resolve) else { return nil }
+        self.functionValueBoxParameter = functionValueBoxParameter
+        guard let functionValueBoxReturn = FunctionValueBoxReturnScalar(resolve: resolve) else { return nil }
+        self.functionValueBoxReturn = functionValueBoxReturn
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
