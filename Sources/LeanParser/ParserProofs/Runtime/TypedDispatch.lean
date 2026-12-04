@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.DelegateMemberDispatch
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 10696467089836856346 =>
+    if size.toNat != 1 + 3 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.DelegateMemberDispatch.run {
+      knownInterfaceSlot := ((readWord ctx (1 + 0).toUInt64) == 1)
+      hasDispatchReceiver := ((readWord ctx (1 + 1).toUInt64) == 1)
+      resolution := (readWord ctx (1 + 2).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.route.toUInt64
+    writeWord ctx (1 : UInt64) (if result.usesDispatchReceiver then 1 else 0)
+    let outCount := result.argumentGroups.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.argumentGroups.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
