@@ -10,7 +10,6 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.PoolPlacement
-import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.PhysicalFieldIndex
@@ -28,6 +27,17 @@ import ParserProofs.Runtime.NullabilitySubtype
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.CaptureVariance
+import ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.ExternalCalleeNames
+@[inline] private def packScalar (result : ParserProofs.Runtime.ExternalCalleeNames.AliasResult) : UInt16 :=
+  result.alias.toUInt16
+@[export kswiftk_scalar_ced5abede17e171a_compute]
+def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ExternalCalleeNames.run { kind := kind, hasValidResolvedSymbol := hasValidResolvedSymbol })} from by
+    unfold ParserProofs.Runtime.ExternalCalleeNames.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ExternalCalleeNames
 namespace ParserProofs.Runtime.CaptureVariance
 @[inline] private def packScalar (result : ParserProofs.Runtime.CaptureVariance.ComposeResult) : UInt16 :=
   result.tag.toUInt16
@@ -198,16 +208,6 @@ def scalar (first : UInt8) (second : UInt8) (third : UInt8) (fourth : UInt8) (fi
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SymbolRecognition
-namespace ParserProofs.Runtime.ExternalCalleeNames
-@[inline] private def packScalar (result : ParserProofs.Runtime.ExternalCalleeNames.AliasResult) : UInt16 :=
-  result.alias.toUInt16
-@[export kswiftk_scalar_ced5abede17e171a_compute]
-def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
-  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ExternalCalleeNames.run { kind := kind, hasValidResolvedSymbol := hasValidResolvedSymbol })} from by
-    unfold ParserProofs.Runtime.ExternalCalleeNames.run
-    try dsimp only
-    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
-end ParserProofs.Runtime.ExternalCalleeNames
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

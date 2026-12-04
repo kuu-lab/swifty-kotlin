@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -91,6 +92,7 @@ import ParserProofs.Runtime.RuntimeVariant
 import ParserProofs.Runtime.SerializerProperties
 import ParserProofs.Runtime.TestInheritance
 import ParserProofs.Runtime.StdlibTemplate
+import ParserProofs.Runtime.ASTModifiers
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -109,6 +111,18 @@ opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit
 @[export kswiftk_typed_compute]
 def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
   match readWord ctx 0 with
+  | 8877210739550935899 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ExternalCalleeEntryKey.run {
+        rawKey := (readWord ctx (1 + i * 4 + 0).toUInt64)
+        canonicalStringLengthKey := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        kind := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 4 + 3).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.key
+    return (count * 1).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2
@@ -1481,6 +1495,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (3 + j).toUInt64 (result.triples.getD j 0)
     return ((3 + outCount) : Nat).toUInt64
+  | 8678409372846283736 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ASTModifiers.run {
+      words := byteArray
+      site := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status
+    let outCount := result.triples.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.triples.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 5040675871388700524 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

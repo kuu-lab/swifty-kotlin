@@ -124,7 +124,6 @@ enum LeanParser {
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
-    typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
 
     typealias WasmBranchDepth = @convention(c) (
         UnsafePointer<Int32>?, Int, UInt32, UnsafeMutablePointer<UInt64>?
@@ -171,7 +170,6 @@ enum LeanParser {
         let annotationPrefix: ScanAnnotationPrefix
         let propertyAccessor: FlaggedScan
         let scanGroup: ScanGroup
-        let calleeEntryKey: CalleeEntryKey
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeIdentifier: RecognizeIdentifier
@@ -505,7 +503,6 @@ enum LeanParser {
                   let annotationPrefix = dlsym(handle, "kswiftk_lean_parser_annotation_prefix"),
                   let propertyAccessor = dlsym(handle, "kswiftk_lean_parser_property_accessor"),
                   let scanGroup = dlsym(handle, "kswiftk_lean_parser_scan_group"),
-                  let calleeEntryKey = dlsym(handle, "kswiftk_lean_parser_callee_entry_key"),
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
@@ -556,7 +553,6 @@ enum LeanParser {
                 annotationPrefix: unsafeBitCast(annotationPrefix, to: ScanAnnotationPrefix.self),
                 propertyAccessor: unsafeBitCast(propertyAccessor, to: FlaggedScan.self),
                 scanGroup: unsafeBitCast(scanGroup, to: ScanGroup.self),
-                calleeEntryKey: unsafeBitCast(calleeEntryKey, to: CalleeEntryKey.self),
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
@@ -697,9 +693,14 @@ enum LeanParser {
 
     ) -> UInt64? {
 
-        guard let bindings, let argumentCount = UInt64(exactly: argumentCount) else { return nil }
+        guard let argumentCount = UInt64(exactly: argumentCount) else { return nil }
 
-        return bindings.calleeEntryKey(rawKey, canonicalStringLengthKey, kind, argumentCount)
+        return runWordBatch([ExternalCalleeEntryKeyInput(
+            rawKey: rawKey,
+            canonicalStringLengthKey: canonicalStringLengthKey,
+            kind: kind,
+            argumentCount: argumentCount
+        )])?.first?.key
 
     }
 

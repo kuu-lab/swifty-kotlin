@@ -17,6 +17,7 @@ import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
+import ParserProofs.Runtime.ExternalCalleeEntryKey
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -122,6 +123,7 @@ import ParserProofs.Runtime.RuntimeVariant
 import ParserProofs.Runtime.SerializerProperties
 import ParserProofs.Runtime.TestInheritance
 import ParserProofs.Runtime.StdlibTemplate
+import ParserProofs.Runtime.ASTModifiers
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -161,6 +163,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   IO.println schema.compress
 
+#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
+#describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
@@ -179,7 +183,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
-#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
@@ -284,6 +287,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.SerializerProperties.run
 #describe word ParserProofs.Runtime.TestInheritance.run
 #describe word ParserProofs.Runtime.StdlibTemplate.run
+#describe word ParserProofs.Runtime.ASTModifiers.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run

@@ -1,3 +1,33 @@
+struct ExternalCalleeNamesInput: Equatable {
+    let kind: UInt8
+    let hasValidResolvedSymbol: UInt8
+}
+struct ExternalCalleeNamesResult: Equatable {
+    let alias: UInt8
+}
+struct ExternalCalleeEntryKeyInput: Equatable {
+    let rawKey: UInt64
+    let canonicalStringLengthKey: UInt64
+    let kind: UInt64
+    let argumentCount: UInt64
+}
+struct ExternalCalleeEntryKeyResult: Equatable {
+    let key: UInt64
+}
+extension ExternalCalleeEntryKeyInput: LeanWordRequest {
+    static let key: UInt64 = 8877210739550935899
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.rawKey)
+        words[start + 1] = UInt64(self.canonicalStringLengthKey)
+        words[start + 2] = UInt64(self.kind)
+        words[start + 3] = UInt64(self.argumentCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ExternalCalleeEntryKeyResult {
+        ExternalCalleeEntryKeyResult(key: words[start + 0])
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8
@@ -170,13 +200,6 @@ struct SymbolRecognitionResult: Equatable {
     let matched: UInt8
     let consumed: UInt8
     let symbolCode: UInt8
-}
-struct ExternalCalleeNamesInput: Equatable {
-    let kind: UInt8
-    let hasValidResolvedSymbol: UInt8
-}
-struct ExternalCalleeNamesResult: Equatable {
-    let alias: UInt8
 }
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
@@ -2383,6 +2406,28 @@ extension StdlibTemplateInput: LeanScanRequest {
         StdlibTemplateResult(status: words[start + 0], line: words[start + 1], reason: words[start + 2], triples: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
     }
 }
+struct ASTModifiersInput: Equatable {
+    let words: [UInt64]
+    let site: UInt64
+}
+struct ASTModifiersResult: Equatable {
+    let status: UInt64
+    let triples: [UInt64]
+}
+extension ASTModifiersInput: LeanScanRequest {
+    static let key: UInt64 = 8678409372846283736
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.site))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ASTModifiersResult {
+        ASTModifiersResult(status: words[start + 0], triples: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64
@@ -2616,6 +2661,19 @@ extension FingerprintIDNormalizationInput: LeanScanRequest {
         FingerprintIDNormalizationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ExternalCalleeNamesScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ced5abede17e171a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ExternalCalleeNamesInput) -> ExternalCalleeNamesResult? {
+        let raw = entry(row.kind, row.hasValidResolvedSymbol)
+        guard raw != .max else { return nil }
+        return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2837,19 +2895,6 @@ struct SymbolRecognitionScalar: Sendable {
         return SymbolRecognitionResult(matched: UInt8(truncatingIfNeeded: raw), consumed: UInt8(truncatingIfNeeded: raw >> 8), symbolCode: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
-struct ExternalCalleeNamesScalar: Sendable {
-    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
-    private let entry: Entry
-    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
-        guard let address = resolve("kswiftk_scalar_ced5abede17e171a") else { return nil }
-        entry = unsafeBitCast(address, to: Entry.self)
-    }
-    func call(_ row: ExternalCalleeNamesInput) -> ExternalCalleeNamesResult? {
-        let raw = entry(row.kind, row.hasValidResolvedSymbol)
-        guard raw != .max else { return nil }
-        return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
-    }
-}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -3008,6 +3053,7 @@ struct AccessorVisibilityScalar: Sendable {
 }
 
 struct LeanScalarBindings: Sendable {
+    let externalCalleeNames: ExternalCalleeNamesScalar
     let captureVariance: CaptureVarianceScalar
     let glbDecision: GlbDecisionScalar
     let lubNullability: LubNullabilityScalar
@@ -3025,7 +3071,6 @@ struct LeanScalarBindings: Sendable {
     let physicalFieldIndex: PhysicalFieldIndexScalar
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
-    let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -3039,6 +3084,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
+        self.externalCalleeNames = externalCalleeNames
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
         guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
@@ -3073,8 +3120,6 @@ struct LeanScalarBindings: Sendable {
         self.valueClassReadPlan = valueClassReadPlan
         guard let symbolRecognition = SymbolRecognitionScalar(resolve: resolve) else { return nil }
         self.symbolRecognition = symbolRecognition
-        guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
-        self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
