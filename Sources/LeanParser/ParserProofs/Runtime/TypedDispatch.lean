@@ -28,6 +28,7 @@ import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.KlibComponentSelection
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -518,6 +519,19 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
       writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
     return (count * 7).toUInt64
+  | 11713546566426269842 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.KlibComponentSelection.run {
+      flags := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.indexPlusOne
+    return (1 : UInt64)
   | 12930696519606037797 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4
