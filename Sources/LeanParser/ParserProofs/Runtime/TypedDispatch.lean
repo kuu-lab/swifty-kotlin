@@ -33,6 +33,7 @@ import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.ComposeMaskPlan
+import ParserProofs.Runtime.ComposeLoweringPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
 import ParserProofs.Runtime.DefaultMaskLayout
@@ -574,6 +575,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.changes
       writeWord ctx (i * 3 + 2).toUInt64 result.defaults
     return (count * 3).toUInt64
+  | 17610797289154712123 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ComposeLoweringPlan.run {
+      instructions := byteArray
+      hasInjected := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      hasExplicit := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.composer.toUInt64
+    writeWord ctx (1 : UInt64) result.preambleIndex
+    let outCount := result.rewrites.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.rewrites.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
   | 16968313062170967476 =>
     if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 1

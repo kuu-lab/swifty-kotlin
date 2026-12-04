@@ -123,135 +123,64 @@ final class ComposeLoweringPass: LoweringPass {
                 newParams = function.params
             }
 
-            let hasComposableCall = function.body.contains { instr in
-                switch instr {
-                case let .call(symbol, callee, _, _, _, _, _, _):
-                    if callee == currentComposerCalleeName {
-                        return true
-                    }
-                    if let symbol, currentComposerGetterSymbols.contains(symbol) {
-                        return true
-                    }
-                    return symbol.map { composableCalleeSymbols.contains($0) } ?? false
-                case let .virtualCall(symbol, _, _, _, _, _, _, _):
-                    return symbol.map { composableCalleeSymbols.contains($0) } ?? false
-                default:
-                    return false
-                }
-            }
-
-            guard hasComposableCall || injected != nil else {
-                return function
-            }
-
-            var newBody: [KIRInstruction] = []
-            var newLocations: [SourceRange?] = []
-            newBody.reserveCapacity(function.body.count + 4)
-            newLocations.reserveCapacity(function.body.count + 4)
-
-            var activeComposerExpr: KIRExprID?
-            var zeroChangedExpr: KIRExprID?
-            var insertedPreamble = false
-
-            let explicitComposerParam: KIRParameter? = function.params.first { param in
+            let explicitComposer = function.params.first { param in
                 param.type == composerType || param.type == composerSymNonNullType
             }
-
-            func emitPreambleIfNeeded() {
-                guard hasComposableCall, !insertedPreamble else { return }
-                insertedPreamble = true
-
-                if let injected {
-                    let compRef = arena.appendExpr(.symbolRef(injected.composer), type: composerType)
-                    newBody.append(.constValue(result: compRef, value: .symbolRef(injected.composer)))
-                    newLocations.append(function.sourceRange)
-                    activeComposerExpr = compRef
-                } else if let explicitComposerParam {
-                    let compRef = arena.appendExpr(.symbolRef(explicitComposerParam.symbol), type: explicitComposerParam.type)
-                    newBody.append(.constValue(result: compRef, value: .symbolRef(explicitComposerParam.symbol)))
-                    newLocations.append(function.sourceRange)
-                    activeComposerExpr = compRef
-                } else {
-                    let nullComp = arena.appendExpr(.null, type: composerType)
-                    newBody.append(.constValue(result: nullComp, value: .null))
-                    newLocations.append(function.sourceRange)
-                    activeComposerExpr = nullComp
-                }
-
-                let changedZero = arena.appendExpr(.intLiteral(0), type: intType)
-                newBody.append(.constValue(result: changedZero, value: .intLiteral(0)))
-                newLocations.append(function.sourceRange)
-                zeroChangedExpr = changedZero
-            }
-
-            if !function.body.contains(where: { if case .beginBlock = $0 { return true }; return false }) {
-                emitPreambleIfNeeded()
-            }
-
-            for (index, instruction) in function.body.enumerated() {
-                let loc = function.instructionLocations.indices.contains(index)
-                    ? function.instructionLocations[index]
-                    : nil
-
+            let instructions = function.body.map { instruction -> UInt64 in
+                let facts: LeanComposeLoweringPlanner.Instruction
                 switch instruction {
                 case .beginBlock:
-                    newBody.append(instruction)
-                    newLocations.append(loc)
-                    emitPreambleIfNeeded()
-
-                case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-                    let isCurrentComposerIntrinsic = callee == currentComposerCalleeName
-                        || (symbol.map { currentComposerGetterSymbols.contains($0) } ?? false)
-                    if isCurrentComposerIntrinsic, let compExpr = activeComposerExpr {
-                        if let result {
-                            newBody.append(.copy(from: compExpr, to: result))
-                            newLocations.append(loc)
-                        }
-                    } else if let symbol, composableCalleeSymbols.contains(symbol),
-                              let compExpr = activeComposerExpr,
-                              let chgExpr = zeroChangedExpr
-                    {
-                        newBody.append(.call(
-                            symbol: symbol,
-                            callee: callee,
-                            arguments: arguments + [compExpr, chgExpr],
-                            result: result,
-                            canThrow: canThrow,
-                            thrownResult: thrownResult,
-                            isSuperCall: isSuperCall,
-                            qualifiedSuperType: qualifiedSuperType
-                        ))
-                        newLocations.append(loc)
-                    } else {
-                        newBody.append(instruction)
-                        newLocations.append(loc)
-                    }
-
-                case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-                    if let symbol, composableCalleeSymbols.contains(symbol),
-                       let compExpr = activeComposerExpr,
-                       let chgExpr = zeroChangedExpr
-                    {
-                        newBody.append(.virtualCall(
-                            symbol: symbol,
-                            callee: callee,
-                            receiver: receiver,
-                            arguments: arguments + [compExpr, chgExpr],
-                            result: result,
-                            canThrow: canThrow,
-                            thrownResult: thrownResult,
-                            dispatch: dispatch
-                        ))
-                        newLocations.append(loc)
-                    } else {
-                        newBody.append(instruction)
-                        newLocations.append(loc)
-                    }
-
+                    facts = .beginBlock
+                case let .call(symbol, callee, _, result, _, _, _, _):
+                    facts = .direct(
+                        composable: symbol.map(composableCalleeSymbols.contains) ?? false,
+                        currentComposer: callee == currentComposerCalleeName
+                            || (symbol.map(currentComposerGetterSymbols.contains) ?? false),
+                        hasResult: result != nil
+                    )
+                case let .virtualCall(symbol, _, _, _, _, _, _, _):
+                    facts = .virtual(composable: symbol.map(composableCalleeSymbols.contains) ?? false)
                 default:
-                    newBody.append(instruction)
-                    newLocations.append(loc)
+                    facts = .other
                 }
+                return facts.word
+            }
+            let plan = LeanComposeLoweringPlanner.plan(
+                instructions: instructions,
+                hasInjected: injected != nil,
+                hasExplicit: explicitComposer != nil
+            )
+            guard plan != nil || injected != nil else { return function }
+
+            let loweredBody: [KIRInstruction]
+            let loweredLocations: [SourceRange?]
+            if let plan {
+                let composerValue: KIRExprKind
+                let composerValueType: TypeID
+                switch plan.composer {
+                case .injected:
+                    guard let injected else { preconditionFailure("Missing injected Compose parameter") }
+                    composerValue = .symbolRef(injected.composer)
+                    composerValueType = composerType
+                case .explicit:
+                    guard let explicitComposer else { preconditionFailure("Missing explicit Compose parameter") }
+                    composerValue = .symbolRef(explicitComposer.symbol)
+                    composerValueType = explicitComposer.type
+                case .null:
+                    composerValue = .null
+                    composerValueType = composerType
+                }
+                (loweredBody, loweredLocations) = rewriteBody(
+                    function,
+                    plan: plan,
+                    composerValue: composerValue,
+                    composerType: composerValueType,
+                    intType: intType,
+                    arena: arena
+                )
+            } else {
+                loweredBody = function.body
+                loweredLocations = function.instructionLocations
             }
 
             return KIRFunction(
@@ -259,17 +188,82 @@ final class ComposeLoweringPass: LoweringPass {
                 name: function.name,
                 params: newParams,
                 returnType: function.returnType,
-                body: newBody,
+                body: loweredBody,
                 isSuspend: function.isSuspend,
                 isInline: function.isInline,
                 isInlineOnly: function.isInlineOnly,
                 isTailrec: function.isTailrec,
                 sourceRange: function.sourceRange,
-                instructionLocations: newLocations
+                instructionLocations: loweredLocations
             )
         }
 
         module.recordLowering(Self.name)
+    }
+
+    private func rewriteBody(
+        _ function: KIRFunction,
+        plan: LeanComposeLoweringPlanner.Plan,
+        composerValue: KIRExprKind,
+        composerType: TypeID,
+        intType: TypeID,
+        arena: KIRArena
+    ) -> ([KIRInstruction], [SourceRange?]) {
+        let composer = arena.appendExpr(composerValue, type: composerType)
+        let changed = arena.appendExpr(.intLiteral(0), type: intType)
+        let preamble: [KIRInstruction] = [
+            .constValue(result: composer, value: composerValue),
+            .constValue(result: changed, value: .intLiteral(0)),
+        ]
+
+        var body: [KIRInstruction] = []
+        var locations: [SourceRange?] = []
+        body.reserveCapacity(function.body.count + preamble.count)
+        locations.reserveCapacity(function.body.count + preamble.count)
+        let locationsByInstruction = function.instructionLocations
+        for index in 0 ... function.body.count {
+            if index == plan.preambleIndex {
+                body.append(contentsOf: preamble)
+                locations.append(contentsOf: repeatElement(function.sourceRange, count: preamble.count))
+            }
+            guard index < function.body.count else { break }
+
+            let instruction = function.body[index]
+            switch (plan.rewrites[index], instruction) {
+            case (.keep, _):
+                body.append(instruction)
+            case (.drop, .call(_, _, _, nil, _, _, _, _)):
+                continue
+            case let (.copyComposer, .call(_, _, _, result?, _, _, _, _)):
+                body.append(.copy(from: composer, to: result))
+            case let (.appendArguments, .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType)):
+                body.append(.call(
+                    symbol: symbol,
+                    callee: callee,
+                    arguments: arguments + [composer, changed],
+                    result: result,
+                    canThrow: canThrow,
+                    thrownResult: thrownResult,
+                    isSuperCall: isSuperCall,
+                    qualifiedSuperType: qualifiedSuperType
+                ))
+            case let (.appendArguments, .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch)):
+                body.append(.virtualCall(
+                    symbol: symbol,
+                    callee: callee,
+                    receiver: receiver,
+                    arguments: arguments + [composer, changed],
+                    result: result,
+                    canThrow: canThrow,
+                    thrownResult: thrownResult,
+                    dispatch: dispatch
+                ))
+            default:
+                preconditionFailure("Lean Compose lowering rewrite does not match the instruction")
+            }
+            locations.append(locationsByInstruction.indices.contains(index) ? locationsByInstruction[index] : nil)
+        }
+        return (body, locations)
     }
 
     private func appendComposeSignatureParams(
