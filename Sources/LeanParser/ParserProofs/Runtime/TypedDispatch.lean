@@ -1017,6 +1017,11 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let result := ParserProofs.Runtime.OptInFirstDiagnostics.run {
       bytes := byteArray
       requirementCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 780433323971533884 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
