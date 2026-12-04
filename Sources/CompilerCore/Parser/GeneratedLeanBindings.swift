@@ -2081,6 +2081,23 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IteratorBridgePlanInput: Equatable {
+    let callee: UInt8
+    let ulongRange: UInt8
+    let uintType: UInt8
+    let list: UInt8
+    let set: UInt8
+    let map: UInt8
+    let ulongRangeIterator: UInt8
+    let listIterator: UInt8
+    let mapIterator: UInt8
+    let builder: UInt8
+}
+struct IteratorBridgePlanResult: Equatable {
+    let action: UInt8
+    let resultKind: UInt8
+    let thrownChannel: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2514,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct IteratorBridgePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_aab5fdac230950c0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: IteratorBridgePlanInput) -> IteratorBridgePlanResult? {
+        let raw = entry(row.callee, row.ulongRange, row.uintType, row.list, row.set, row.map, row.ulongRangeIterator, row.listIterator, row.mapIterator, row.builder)
+        guard raw != .max else { return nil }
+        return IteratorBridgePlanResult(action: UInt8(truncatingIfNeeded: raw), resultKind: UInt8(truncatingIfNeeded: raw >> 8), thrownChannel: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2561,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let iteratorBridgePlan: IteratorBridgePlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2627,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let iteratorBridgePlan = IteratorBridgePlanScalar(resolve: resolve) else { return nil }
+        self.iteratorBridgePlan = iteratorBridgePlan
     }
 }
