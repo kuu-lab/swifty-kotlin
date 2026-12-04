@@ -60,6 +60,15 @@ example : amContextPass [ctxNamed 0 1, ctxNamed 0 1] = none := by native_decide
 -- KEEP-448: a positional argument after an explicit context argument fails.
 example : amContextPass [ctxNamed 0 1, positional] = none := by native_decide
 
+example : amResolveContextLabel [0, 7, 7, 8] 7 = 2 := by decide
+example : amResolveContextLabel [0, 7, 7, 8] 0 = 0 := by decide
+example : amResolveContextLabel [0, 7, 7, 8] 9 = 0 := by decide
+
+example : amExplicitContextMapping [named 0, ctxNamed 0 2, positional, ctxNamed 0 4] =
+    some [(1, 1), (3, 3)] := by decide
+example : amExplicitContextMapping [ctxNamed 0 2, positional, ctxNamed 0 2] = none := by decide
+example : amExplicitContextMapping [ctxNamed 0 2, positional] = some [(0, 1)] := by decide
+
 -- No context arguments: all indices compact through.
 example : amContextPass [positional, positional] = some ([], [0, 1]) := by native_decide
 

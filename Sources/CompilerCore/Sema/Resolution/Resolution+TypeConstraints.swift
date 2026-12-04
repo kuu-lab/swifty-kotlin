@@ -91,11 +91,15 @@ enum CallArgumentMappingResult {
 }
 
 extension OverloadResolver {
-    /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
-    /// and label→context indices, callable oracle bits, and flag words, then
-    /// replays the outcome into the existing result type.  Returns nil when the
-    /// Lean runtime is unavailable so the caller falls back to the original
-    /// implementation.
+    private func contextNameWord(_ name: InternedString?) -> UInt64 {
+        guard let name, name != .invalid else { return 0 }
+        return UInt64(UInt32(bitPattern: name.rawValue)) + 1
+    }
+
+    private func contextParameterNameWords(signature: FunctionSignature, symbols: SymbolTable) -> [UInt64] {
+        signature.contextParameterSymbols.map { contextNameWord(symbols.name(of: $0)) }
+    }
+
     private func leanBuildArgumentMappings(
         signature: FunctionSignature,
         callArgs: [CallArg],
@@ -113,7 +117,7 @@ extension OverloadResolver {
             if case .functionType = typeSystem.kind(of: type) { return true }
             return false
         }
-        var input: [UInt64] = [UInt64(paramCount), UInt64(callArgs.count)]
+        var input: [UInt64] = []
         for flag in isVararg { input.append(flag ? 1 : 0) }
         for flag in hasDefaults { input.append(flag ? 1 : 0) }
         for index in 0 ..< paramCount {
@@ -122,17 +126,10 @@ extension OverloadResolver {
         for (argIndex, arg) in callArgs.enumerated() {
             var flags: UInt64 = 0
             var valueRes: UInt64 = 0
-            var ctxRes: UInt64 = 0
             if let label = arg.label {
                 flags |= 1
                 if let pi = names.firstIndex(where: { $0 == label }) {
                     valueRes = UInt64(pi + 1)
-                }
-                if let ci = signature.contextParameterSymbols.firstIndex(where: { symbol in
-                    guard let name = symbols.symbol(symbol)?.name else { return false }
-                    return name != .invalid && name == label
-                }) {
-                    ctxRes = UInt64(ci + 1)
                 }
             }
             if arg.isSpread { flags |= 2 }
@@ -143,9 +140,14 @@ extension OverloadResolver {
             if callable { flags |= 32 }
             input.append(flags)
             input.append(valueRes)
-            input.append(ctxRes)
+            input.append(contextNameWord(arg.label))
         }
-        guard let outcome = LeanParser.argumentMapping(input) else { return nil }
+        guard let outcome = LeanParser.argumentMapping(
+            parameterCount: paramCount,
+            argumentCount: callArgs.count,
+            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            body: input
+        ) else { return nil }
         switch outcome.status {
         case 0:
             return .failure
@@ -160,13 +162,9 @@ extension OverloadResolver {
             for pair in outcome.valueMapping {
                 parameterMapping[pair.arg] = pair.param
             }
-            var contextMapping: [Int: Int] = [:]
-            for pair in outcome.contextMapping {
-                contextMapping[pair.arg] = pair.param
-            }
             return .success(CallArgumentMappings(
                 parameterMapping: parameterMapping,
-                contextParameterArgumentMapping: contextMapping
+                contextParameterArgumentMapping: outcome.contextArgumentsByIndex
             ))
         default:
             return nil
@@ -194,23 +192,14 @@ extension OverloadResolver {
         ) {
             return lean
         }
-        var contextParameterArgumentMapping: [Int: Int] = [:]
-        for (argumentIndex, argument) in callArgs.enumerated() {
-            guard let label = argument.label,
-                  let contextIndex = signature.contextParameterSymbols.firstIndex(where: { symbol in
-                      guard let name = symbols.symbol(symbol)?.name else { return false }
-                      return name != .invalid && name == label
-                  })
-            else {
-                continue
-            }
-            guard !argument.isSpread,
-                  argument.isTrailingLambda != true,
-                  !contextParameterArgumentMapping.values.contains(contextIndex)
-            else {
-                return .failure
-            }
-            contextParameterArgumentMapping[argumentIndex] = contextIndex
+        guard let contextParameterArgumentMapping = explicitContextParameterArgumentMapping(
+            signature: signature,
+            argumentLabels: callArgs.map(\.label),
+            symbols: symbols
+        ), contextParameterArgumentMapping.keys.allSatisfy({
+            !callArgs[$0].isSpread && callArgs[$0].isTrailingLambda != true
+        }) else {
+            return .failure
         }
 
         let explicitContextArgumentIndices = Set(contextParameterArgumentMapping.keys)
@@ -262,20 +251,18 @@ extension OverloadResolver {
         argumentLabels: [InternedString?],
         symbols: SymbolTable
     ) -> [Int: Int]? {
-        var mapping: [Int: Int] = [:]
-        for (argumentIndex, label) in argumentLabels.enumerated() {
-            guard let label,
-                  let contextIndex = signature.contextParameterSymbols.firstIndex(where: { symbol in
-                      guard let name = symbols.symbol(symbol)?.name else { return false }
-                      return name != .invalid && name == label
-                  })
-            else {
-                continue
-            }
-            guard !mapping.values.contains(contextIndex) else { return nil }
-            mapping[argumentIndex] = contextIndex
+        guard !signature.contextParameterSymbols.isEmpty,
+              argumentLabels.contains(where: { $0 != nil }) else {
+            return [:]
         }
-        return mapping
+        let outcome = requireLeanResult(LeanParser.argumentMapping(
+            parameterCount: 0,
+            argumentCount: argumentLabels.count,
+            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            contextOnly: true,
+            body: argumentLabels.flatMap { [$0 == nil ? 0 : 1, 0, contextNameWord($0)] }
+        ))
+        return outcome.status == 2 ? outcome.contextArgumentsByIndex : nil
     }
 
     func buildParameterMapping(
