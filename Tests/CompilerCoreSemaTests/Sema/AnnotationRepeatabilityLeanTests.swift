@@ -33,7 +33,8 @@ final class AnnotationRepeatabilityLeanTests {
             expecting: [
                 .error(repeated, containing: "This annotation is not repeatable.", count: 3),
                 .error(unresolved, containing: "UnknownFileMark", count: 2),
-            ]
+            ],
+            includeStdlib: false
         )
 
         #expect(ctx.errorDiagnostics.map(\.code) == [repeated, repeated, repeated, unresolved, unresolved])
@@ -52,10 +53,8 @@ final class AnnotationRepeatabilityLeanTests {
                 typealias Alias = Mark
 
                 @Target(AnnotationTarget.FIELD)
-                @JvmRepeatable(JvmTags::class)
+                @JvmRepeatable
                 annotation class JvmTag
-                @Target(AnnotationTarget.FIELD)
-                annotation class JvmTags(val value: Array<JvmTag>)
 
                 @field:Mark
                 @get:Mark
@@ -72,13 +71,14 @@ final class AnnotationRepeatabilityLeanTests {
                 """,
                 """
                 package kotlin.jvm
-                annotation class JvmRepeatable(val value: kotlin.reflect.KClass<out Annotation>)
+                annotation class JvmRepeatable
                 """,
             ],
-            expecting: [.error(repeated, count: 2)]
+            expecting: [.error(repeated, count: 2)],
+            includeStdlib: false
         )
 
-        try expectRanges(in: ctx, code: repeated, lines: [16, 18], columns: [8, 6], tokens: ["Alias", "Alias"])
+        try expectRanges(in: ctx, code: repeated, lines: [14, 16], columns: [8, 6], tokens: ["Alias", "Alias"])
     }
 
     private func expectRanges(
