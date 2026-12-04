@@ -68,6 +68,8 @@ import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
+import ParserProofs.Runtime.LombokMatchingCallable
+import ParserProofs.Runtime.LombokSuperclass
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
@@ -1106,6 +1108,35 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 11022141784548359671 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LombokMatchingCallable.run {
+      candidates := byteArray
+      kind := (readWord ctx (2 + packedWords + 0).toUInt64)
+      owner := (readWord ctx (2 + packedWords + 1).toUInt64)
+      arity := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.indexPlusOne
+    return (1 : UInt64)
+  | 3598944552265307641 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LombokSuperclass.run {
+      kinds := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.indexPlusOne
+    return (1 : UInt64)
   | 9165971876522533824 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

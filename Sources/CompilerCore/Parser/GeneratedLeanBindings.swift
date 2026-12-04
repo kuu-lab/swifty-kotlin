@@ -1922,6 +1922,50 @@ extension LombokPropertySelectionInput: LeanScanRequest {
         LombokPropertySelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LombokMatchingCallableInput: Equatable {
+    let candidates: [UInt64]
+    let kind: UInt64
+    let owner: UInt64
+    let arity: UInt64
+}
+struct LombokMatchingCallableResult: Equatable {
+    let indexPlusOne: UInt64
+}
+extension LombokMatchingCallableInput: LeanScanRequest {
+    static let key: UInt64 = 11022141784548359671
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidates.count)]
+        words.append(contentsOf: self.candidates)
+        words.append(UInt64(self.kind))
+        words.append(UInt64(self.owner))
+        words.append(UInt64(self.arity))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LombokMatchingCallableResult {
+        LombokMatchingCallableResult(indexPlusOne: words[start + 0])
+    }
+}
+struct LombokSuperclassInput: Equatable {
+    let kinds: [UInt64]
+}
+struct LombokSuperclassResult: Equatable {
+    let indexPlusOne: UInt64
+}
+extension LombokSuperclassInput: LeanScanRequest {
+    static let key: UInt64 = 3598944552265307641
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(kinds.count)]
+        words.append(contentsOf: self.kinds)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LombokSuperclassResult {
+        LombokSuperclassResult(indexPlusOne: words[start + 0])
+    }
+}
 struct FingerprintIDNormalizationInput: Equatable {
     let bytes: [UInt8]
     let exprCount: UInt64

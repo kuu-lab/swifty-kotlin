@@ -696,16 +696,13 @@ struct LombokPlugin: CompilerPlugin {
         let initName = interner.intern("<init>")
         let ctorFQ = classSymbol.fqName + [initName]
 
-        let existing = symbols.lookupAll(fqName: ctorFQ).filter {
-            symbols.symbol($0)?.kind == .constructor && symbols.parentSymbol(for: $0) == classID
-        }
-        for ctor in existing {
-            if let sig = symbols.functionSignature(for: ctor),
-               sig.parameterTypes.count == propertyParameters.count
-            {
-                return nil
-            }
-        }
+        guard LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: ctorFQ),
+            kind: .constructor,
+            owner: classID,
+            arity: propertyParameters.count,
+            symbols: symbols
+        ) == nil else { return nil }
 
         let superCtor = resolveSuperNoArgConstructor(for: classID, context: context)
 
@@ -774,19 +771,18 @@ struct LombokPlugin: CompilerPlugin {
         context: CompilerPluginSemaContext
     ) -> SymbolID? {
         let symbols = context.symbols
-        let interner = context.interner
-        let initName = interner.intern("<init>")
-        guard let edgeSupertype = symbols.directSupertypes(for: classID).first(where: {
-            let kind = symbols.symbol($0)?.kind
-            return kind == .class || kind == .enumClass
-        }), let superclassInfo = symbols.symbol(edgeSupertype) else {
-            return nil
-        }
-        return symbols.lookupAll(fqName: superclassInfo.fqName + [initName]).first {
-            symbols.symbol($0)?.kind == .constructor
-                && symbols.parentSymbol(for: $0) == edgeSupertype
-                && (symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true)
-        }
+        guard let superclass = LeanParser.lombokSuperclass(
+            in: symbols.directSupertypes(for: classID),
+            symbols: symbols
+        ), let superclassInfo = symbols.symbol(superclass) else { return nil }
+        let initName = context.interner.intern("<init>")
+        return LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: superclassInfo.fqName + [initName]),
+            kind: .constructor,
+            owner: superclass,
+            arity: 0,
+            symbols: symbols
+        )
     }
 
     private static func synthesizeStaticFactory(
@@ -895,14 +891,13 @@ struct LombokPlugin: CompilerPlugin {
         let methodName = interner.intern(name)
         let methodFQ = ownerFQName + [methodName]
 
-        let existing = symbols.lookupAll(fqName: methodFQ).filter {
-            symbols.symbol($0)?.kind == .function
-                && symbols.parentSymbol(for: $0) == ownerSymbol
-                && symbols.functionSignature(for: $0)?.parameterTypes.count == parameterTypes.count
-        }
-        if !existing.isEmpty {
-            return nil
-        }
+        guard LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: methodFQ),
+            kind: .function,
+            owner: ownerSymbol,
+            arity: parameterTypes.count,
+            symbols: symbols
+        ) == nil else { return nil }
 
         let methodSym = symbols.define(
             kind: .function,
