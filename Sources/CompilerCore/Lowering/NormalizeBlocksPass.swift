@@ -42,58 +42,26 @@ final class NormalizeBlocksPass: LoweringPass {
                 default: 4
                 }
             }
-            if let plan = LeanBlockNormalizationPlanner.plan(kinds: kinds) {
-                var normalizedBody: [KIRInstruction] = []
-                var normalizedLocations: [SourceRange?] = []
-                normalizedBody.reserveCapacity(plan.count)
-                normalizedLocations.reserveCapacity(plan.count)
-                for entry in plan {
-                    if entry == 0 {
-                        normalizedBody.append(.returnUnit)
-                        normalizedLocations.append(nil)
-                    } else {
-                        let sourceIndex = entry - 1
-                        normalizedBody.append(function.body[sourceIndex])
-                        normalizedLocations.append(
-                            sourceIndex < function.instructionLocations.count
-                                ? function.instructionLocations[sourceIndex]
-                                : nil
-                        )
-                    }
-                }
-                updated.replaceBody(normalizedBody, locations: normalizedLocations)
-                return updated
-            }
-            var keptBody: [KIRInstruction] = []
-            var keptLocations: [SourceRange?] = []
-            for (index, instruction) in function.body.enumerated() {
-                switch instruction {
-                case .beginBlock, .endBlock:
-                    continue
-                default:
-                    keptBody.append(instruction)
-                    keptLocations.append(
-                        index < function.instructionLocations.count
-                            ? function.instructionLocations[index]
+            let plan = requireLeanResult(LeanBlockNormalizationPlanner.plan(kinds: kinds))
+            var normalizedBody: [KIRInstruction] = []
+            var normalizedLocations: [SourceRange?] = []
+            normalizedBody.reserveCapacity(plan.count)
+            normalizedLocations.reserveCapacity(plan.count)
+            for entry in plan {
+                if entry == 0 {
+                    normalizedBody.append(.returnUnit)
+                    normalizedLocations.append(nil)
+                } else {
+                    let sourceIndex = entry - 1
+                    normalizedBody.append(function.body[sourceIndex])
+                    normalizedLocations.append(
+                        sourceIndex < function.instructionLocations.count
+                            ? function.instructionLocations[sourceIndex]
                             : nil
                     )
                 }
             }
-            updated.replaceBody(keptBody, locations: keptLocations)
-            if let last = updated.body.last {
-                switch last {
-                case .returnUnit, .returnValue:
-                    break
-                default:
-                    var normalizedBody = updated.body
-                    var normalizedLocations = updated.instructionLocations
-                    normalizedBody.append(.returnUnit)
-                    normalizedLocations.append(nil)
-                    updated.replaceBody(normalizedBody, locations: normalizedLocations)
-                }
-            } else {
-                updated.replaceBody([.returnUnit], locations: [nil])
-            }
+            updated.replaceBody(normalizedBody, locations: normalizedLocations)
             return updated
         }
         module.recordLowering(Self.name)

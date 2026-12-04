@@ -122,17 +122,15 @@ public enum DeclarationGraphBuilder {
             }
         }
 
-        var idsByName: [String: [String]] = [:]
-        for draft in drafts { idsByName[draft.name, default: []].append(draft.id) }
-        let conventionIDs = Set(conventionNames.flatMap { idsByName[$0] ?? [] })
-
-        let units = drafts.map { draft -> DeclarationUnit in
-            var references = conventionIDs
-            for identifier in draft.identifiers {
-                references.formUnion(idsByName[identifier] ?? [])
-            }
-            references.remove(draft.id)
-            return DeclarationUnit(
+        let leanDrafts = drafts.map {
+            LeanDeclarationGraphDraft(id: $0.id, name: $0.name, identifiers: $0.identifiers)
+        }
+        let referenceRows = requireLeanResult(buildDeclarationReferenceEdgesWithLean(
+            declarations: leanDrafts,
+            conventionNames: conventionNames
+        ))
+        let units = zip(drafts, referenceRows).map { draft, references in
+            DeclarationUnit(
                 id: draft.id,
                 signatureHash: draft.signatureHash,
                 bodyHash: draft.bodyHash,

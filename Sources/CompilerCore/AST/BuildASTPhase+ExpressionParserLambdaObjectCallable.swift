@@ -369,102 +369,24 @@ extension BuildASTPhase.ExpressionParser {
               let closeIndex = lambdaDestructuringCloseIndex(in: paramTokens[...]),
               closeIndex == paramTokens.count - 1
         else { return nil }
-        let innerTokens = Array(paramTokens.dropFirst().dropLast())
-        guard isDestructuringEntries(innerTokens[...]) else { return nil }
-        let entries = parseDestructuringEntries(from: innerTokens)
-        return entries.names.isEmpty ? nil : (entries.names, entries.properties, entries.mutableFlags, syntax)
-    }
-
-    private func parseDestructuringEntries(
-        from innerTokens: [Token]
-    ) -> (names: [InternedString?], properties: [InternedString?], mutableFlags: [Bool]) {
-        if let scan = leanDestructuringScan(innerTokens[...]) {
-            var names: [InternedString?] = []
-            var properties: [InternedString?] = []
-            var declaredMutability: [Bool?] = []
-            for entry in scan.entries {
-                let nameToken = innerTokens[entry.nameIndex]
-                if let interned = tokenText(nameToken),
-                   case .identifier = nameToken.kind, interner.resolve(interned) == "_"
-                {
-                    names.append(nil)
-                } else {
-                    names.append(tokenText(nameToken))
-                }
-                if let propertyIndex = entry.propertyIndex {
-                    properties.append(tokenText(innerTokens[propertyIndex]))
-                } else {
-                    properties.append(nil)
-                }
-                declaredMutability.append(entry.hasValVar ? entry.mutable : nil)
-            }
-            let hasDeclaringEntries = declaredMutability.contains { $0 != nil }
-            return (names, properties, hasDeclaringEntries ? declaredMutability.map { $0 ?? false } : [])
+        guard isWellFormedLambdaParamSegment(paramTokens[...]) else { return nil }
+        let inner = Array(paramTokens.dropFirst().dropLast())
+        guard let scan = leanDestructuringScan(inner[...]) else {
+            LeanParser.reportUnavailable(diagnostics, at: inner.first?.range)
+            return nil
         }
-        var names: [InternedString?] = []
-        var properties: [InternedString?] = []
-        var declaredMutability: [Bool?] = []
-        var depth = BuildASTPhase.BracketDepth()
-        var entryStart = innerTokens.startIndex
-        for index in innerTokens.indices {
-            if innerTokens[index].kind == .symbol(.comma), depth.isAtTopLevel {
-                appendDestructuringName(
-                    in: innerTokens[entryStart ..< index],
-                    to: &names, properties: &properties, declaredMutability: &declaredMutability
-                )
-                entryStart = index + 1
-            }
-            depth.track(innerTokens[index].kind)
+        guard scan.valid else { return nil }
+        let entries = scan.entries
+        guard !entries.isEmpty else { return nil }
+        let names = entries.map { entry -> InternedString? in
+            let token = inner[entry.nameIndex]
+            let name = tokenText(token)
+            if case .identifier = token.kind, let name, interner.resolve(name) == "_" { return nil }
+            return name
         }
-        appendDestructuringName(
-            in: innerTokens[entryStart...],
-            to: &names, properties: &properties, declaredMutability: &declaredMutability
-        )
-        let hasDeclaringEntries = declaredMutability.contains { $0 != nil }
-        return (names, properties, hasDeclaringEntries ? declaredMutability.map { $0 ?? false } : [])
-    }
-
-    private func appendDestructuringName(
-        in entry: ArraySlice<Token>,
-        to names: inout [InternedString?],
-        properties: inout [InternedString?],
-        declaredMutability: inout [Bool?]
-    ) {
-        guard !entry.isEmpty else { return }
-        var firstIndex = entry.startIndex
-        var entryMutable: Bool?
-        if entry[firstIndex].kind == .keyword(.val) || entry[firstIndex].kind == .keyword(.var) {
-            entryMutable = entry[firstIndex].kind == .keyword(.var)
-            firstIndex = entry.index(after: firstIndex)
-        }
-        guard firstIndex < entry.endIndex,
-              let name = tokenText(entry[firstIndex])
-        else {
-            return
-        }
-        var property: InternedString?
-        var depth = BuildASTPhase.BracketDepth()
-        var scan = entry.index(after: firstIndex)
-        while scan < entry.endIndex {
-            if entry[scan].kind == .symbol(.assign), depth.isAtTopLevel {
-                let propertyIndex = entry.index(after: scan)
-                if propertyIndex < entry.endIndex,
-                   let alias = tokenText(entry[propertyIndex])
-                {
-                    property = alias
-                }
-                break
-            }
-            depth.track(entry[scan].kind)
-            scan = entry.index(after: scan)
-        }
-        if case .identifier = entry[firstIndex].kind, interner.resolve(name) == "_" {
-            names.append(nil)
-        } else {
-            names.append(name)
-        }
-        properties.append(property)
-        declaredMutability.append(entryMutable)
+        let properties = entries.map { entry in entry.propertyIndex.flatMap { tokenText(inner[$0]) } }
+        let mutableFlags = entries.contains(where: \.hasValVar) ? entries.map(\.mutable) : []
+        return (names, properties, mutableFlags, syntax)
     }
 
     private func wrapLambdaDestructuring(
@@ -518,15 +440,11 @@ extension BuildASTPhase.ExpressionParser {
 
     private func leanLambdaParamSegmentCheck(_ segment: ArraySlice<Token>) -> Bool? {
         let tokens = Array(segment)
-        guard !tokens.isEmpty, tokens.count <= 64 else { return tokens.isEmpty ? false : nil }
+        guard !tokens.isEmpty else { return false }
         var words: [UInt64] = []
         var annotationEnds: [UInt64] = []
         for (index, token) in tokens.enumerated() {
-            var word = lambdaParamSegmentClassCode(of: token.kind)
-            if tokenText(token) != nil {
-                word |= 1 << 5
-            }
-            words.append(word)
+            words.append(lambdaParameterWord(token))
             if token.kind == .symbol(.at),
                let annotation = AnnotationParsingSupport.parseAnnotation(
                    from: tokens, start: index, interner: interner, allowUseSiteTarget: true
@@ -558,90 +476,6 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
         return true
-    }
-
-    private func lambdaParamSegmentClassCode(of kind: TokenKind) -> UInt64 {
-        switch kind {
-        case .symbol(.comma): return 0
-        case .symbol(.assign): return 1
-        case .keyword(.val): return 2
-        case .keyword(.var): return 3
-        case .symbol(.lParen): return 4
-        case .symbol(.rParen): return 5
-        case .symbol(.lBracket): return 6
-        case .symbol(.rBracket): return 7
-        case .symbol(.lBrace): return 8
-        case .symbol(.rBrace): return 9
-        case .symbol(.lessThan): return 10
-        case .symbol(.greaterThan): return 11
-        case .symbol(.at): return 12
-        case .symbol(.colon): return 13
-        case .templateExprStart: return 14
-        case .templateExprEnd: return 15
-        default: return 16
-        }
-    }
-
-    private func isWellFormedLambdaParamSegment(_ segment: ArraySlice<Token>) -> Bool {
-        if let result = leanLambdaParamSegmentCheck(segment) {
-            return result
-        }
-        var idx = segment.startIndex
-        while idx < segment.endIndex, segment[idx].kind == .symbol(.at),
-              let annotation = AnnotationParsingSupport.parseAnnotation(
-                  from: Array(segment), start: idx - segment.startIndex,
-                  interner: interner, allowUseSiteTarget: true
-              )
-        {
-            idx = segment.startIndex + annotation.nextIndex
-        }
-        guard idx < segment.endIndex else { return false }
-        if lambdaDestructuringSyntax(for: segment[idx].kind) != nil {
-            guard let closeIndex = lambdaDestructuringCloseIndex(in: segment[idx...]),
-                  isDestructuringEntries(segment[(idx + 1)..<closeIndex])
-            else {
-                return false
-            }
-            idx = closeIndex + 1
-        } else {
-            guard tokenText( segment[idx]) != nil else {
-                return false
-            }
-            idx += 1
-        }
-        if idx == segment.endIndex { return true }
-        guard segment[idx].kind == .symbol(.colon) else { return false }
-        let typeTokens = segment[(idx + 1)...]
-        guard !typeTokens.isEmpty else { return false }
-        var options = TypeRefParserCore.Options.expressionInline
-        options.allowFunctionType = true
-        guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
-            typeTokens,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: nil,
-            recursionDepth: recursionDepth
-        ) else {
-            return false
-        }
-        return parsed.consumed == typeTokens.count
-    }
-
-    private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {
-        guard let closeIndex = LeanParser.lambdaDestructuringCloseIndex(
-            in: Array(tokens),
-            diagnostics: diagnostics
-        ) else { return nil }
-        return tokens.startIndex + closeIndex
-    }
-
-    private func lambdaDestructuringSyntax(for openingKind: TokenKind) -> ForDestructuringSyntax? {
-        switch openingKind {
-        case .symbol(.lParen): .parentheses
-        case .symbol(.lBracket): .squareBrackets
-        default: nil
-        }
     }
 
     private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
@@ -715,70 +549,54 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func isDestructuringEntries(_ inner: ArraySlice<Token>) -> Bool {
-        if let scan = leanDestructuringScan(inner) {
-            return scan.valid
-        }
-        guard !inner.isEmpty else { return false }
-        var depth = BuildASTPhase.BracketDepth()
-        var entryStart = inner.startIndex
-        var entryCount = 0
-        var fullFormEntryCount = 0
-        for idx in inner.indices {
-            if inner[idx].kind == .symbol(.comma), depth.isAtTopLevel {
-                let entry = inner[entryStart ..< idx]
-                guard isDestructuringEntry(entry) else { return false }
-                entryCount += 1
-                if entry.first?.kind == .keyword(.val) || entry.first?.kind == .keyword(.var) {
-                    fullFormEntryCount += 1
-                }
-                entryStart = idx + 1
-            }
-            depth.track(inner[idx].kind)
-        }
-        if entryStart < inner.endIndex {
-            let entry = inner[entryStart...]
-            guard isDestructuringEntry(entry) else { return false }
-            entryCount += 1
-            if entry.first?.kind == .keyword(.val) || entry.first?.kind == .keyword(.var) {
-                fullFormEntryCount += 1
-            }
-        }
-        return fullFormEntryCount == 0 || fullFormEntryCount == entryCount
+    private func lambdaParameterWord(_ token: Token) -> UInt64 {
+        lambdaParamSegmentClassCode(of: token.kind) | (tokenText(token) == nil ? 0 : 1 << 5)
     }
 
-    private func isDestructuringEntry(_ entry: ArraySlice<Token>) -> Bool {
-        guard let first = entry.first else { return false }
-        let isFullForm = first.kind == .keyword(.val) || first.kind == .keyword(.var)
-        let declaration = isFullForm ? entry.dropFirst() : entry
-        guard let declarationName = declaration.first,
-              tokenText(declarationName) != nil
-        else {
+    private func lambdaParamSegmentClassCode(of kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.comma): return 0
+        case .symbol(.assign): return 1
+        case .keyword(.val): return 2
+        case .keyword(.var): return 3
+        case .symbol(.lParen): return 4
+        case .symbol(.rParen): return 5
+        case .symbol(.lBracket): return 6
+        case .symbol(.rBracket): return 7
+        case .symbol(.lBrace): return 8
+        case .symbol(.rBrace): return 9
+        case .symbol(.lessThan): return 10
+        case .symbol(.greaterThan): return 11
+        case .symbol(.at): return 12
+        case .symbol(.colon): return 13
+        case .templateExprStart: return 14
+        case .templateExprEnd: return 15
+        default: return 16
+        }
+    }
+
+    private func isWellFormedLambdaParamSegment(_ segment: ArraySlice<Token>) -> Bool {
+        guard let valid = leanLambdaParamSegmentCheck(segment) else {
+            LeanParser.reportUnavailable(diagnostics, at: segment.first?.range)
             return false
         }
+        return valid
+    }
 
-        var depth = BuildASTPhase.BracketDepth()
-        var assignmentIndex: Int?
-        for index in declaration.indices.dropFirst() {
-            if declaration[index].kind == .symbol(.assign), depth.isAtTopLevel {
-                assignmentIndex = index
-                break
-            }
-            depth.track(declaration[index].kind)
-        }
-        if let assignmentIndex {
-            guard isFullForm,
-                  isWellFormedLambdaParamSegment(declaration[declaration.startIndex ..< assignmentIndex])
-            else {
-                return false
-            }
-            let property = declaration.index(after: assignmentIndex)
-            return property < declaration.endIndex
-                && declaration.index(after: property) == declaration.endIndex
-                && tokenText(declaration[property]) != nil
-        }
+    private func lambdaDestructuringCloseIndex(in tokens: ArraySlice<Token>) -> Int? {
+        guard let closeIndex = LeanParser.lambdaDestructuringCloseIndex(
+            in: Array(tokens),
+            diagnostics: diagnostics
+        ) else { return nil }
+        return tokens.startIndex + closeIndex
+    }
 
-        return isWellFormedLambdaParamSegment(declaration)
+    private func lambdaDestructuringSyntax(for openingKind: TokenKind) -> ForDestructuringSyntax? {
+        switch openingKind {
+        case .symbol(.lParen): .parentheses
+        case .symbol(.lBracket): .squareBrackets
+        default: nil
+        }
     }
 
 }

@@ -144,6 +144,89 @@ extension JVMFunctionBuilder {
         }
     }
 
+    private enum ReifiedPatchAction: UInt8 {
+        case anewarray = 0
+        case checkcast = 1
+        case checkcastNotNull = 2
+        case safeCastHelper = 3
+        case instanceOf = 4
+        case isOrNullHelper = 5
+        case ldcClass = 6
+        case typeOfHelper = 7
+        case rejectMissingTypeArgument = 8
+        case rejectTypeOfArray = 9
+        case rejectTypeOfNullStackMap = 10
+        case rejectUnsupportedForm = 11
+        case rejectUnsupportedClassType = 12
+    }
+
+    private struct ReifiedPatchFacts {
+        let operation: UInt8
+        let placeholderOpcode: UInt8
+        let dimensions: UInt8
+        let hasTypeArgument: Bool
+        let typeNullable: Bool
+        let markerNullable: Bool
+        let classCheckSupported: Bool
+        let stackMapHasNull: Bool
+
+        var nullable: Bool {
+            markerNullable || (dimensions == 0 && typeNullable)
+        }
+
+        var leanInput: ReifiedPatchPlanInput {
+            ReifiedPatchPlanInput(
+                operation: operation,
+                placeholderOpcode: placeholderOpcode,
+                dimensions: dimensions,
+                hasTypeArgument: hasTypeArgument ? 1 : 0,
+                typeNullable: typeNullable ? 1 : 0,
+                markerNullable: markerNullable ? 1 : 0,
+                classCheckSupported: classCheckSupported ? 1 : 0,
+                stackMapHasNull: stackMapHasNull ? 1 : 0
+            )
+        }
+    }
+
+    /// Compatibility decision used only when the bundled Lean scalar binding
+    /// cannot be resolved. It mirrors ParserProofs.ReifiedPatchPlan.decide.
+    private func legacyReifiedPatchAction(_ facts: ReifiedPatchFacts) -> ReifiedPatchAction {
+        if !facts.hasTypeArgument { return .rejectMissingTypeArgument }
+        if facts.operation == 6, facts.placeholderOpcode == 0x01 {
+            if facts.dimensions != 0 { return .rejectTypeOfArray }
+            if facts.stackMapHasNull { return .rejectTypeOfNullStackMap }
+            return .typeOfHelper
+        }
+        if !facts.classCheckSupported { return .rejectUnsupportedClassType }
+        if facts.operation == 0, facts.placeholderOpcode == 0xBD { return .anewarray }
+        if facts.operation == 1, facts.placeholderOpcode == 0xC0 {
+            return facts.nullable ? .checkcast : .checkcastNotNull
+        }
+        if facts.operation == 2, facts.placeholderOpcode == 0xC0 { return .safeCastHelper }
+        if facts.operation == 3, facts.placeholderOpcode == 0xC1 {
+            return facts.nullable ? .isOrNullHelper : .instanceOf
+        }
+        if facts.operation == 4, facts.placeholderOpcode == 0x12 || facts.placeholderOpcode == 0x13 {
+            return .ldcClass
+        }
+        return .rejectUnsupportedForm
+    }
+
+    /// Non-throwing form of the class-check support test in
+    /// `reifiedClassName`; the throwing function remains the source of the
+    /// detailed diagnostic after Lean rejects the type shape.
+    private func supportsReifiedClassCheck(_ type: TypeID) -> Bool {
+        if mutableCollectionKind(type) != nil { return false }
+        switch program.sema.types.kind(of: type) {
+        case .classType, .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .kClassType: break
+        default: return false
+        }
+        guard let token = try? program.classTokenType(type) else { return false }
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+        guard let name = boxed.referenceName else { return false }
+        return name != "kotlin/jvm/functions/FunctionN" && !name.hasPrefix("kotlin/jvm/functions/Function")
+    }
+
     private func reifiedPatch(
         _ site: JVMReifiedBody.Site, arguments: [String: TypeID], analysis: JVMReifiedBody.Analysis,
         host: inout JVMReifiedHost, display: String, id: ExprID
@@ -157,44 +240,71 @@ extension JVMFunctionBuilder {
         func unsupported(_ detail: String) -> ReifiedUnsupported {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
-        guard let type = arguments[identifier] else { throw unsupported("type parameter \(identifier) has no concrete type argument") }
-        let nullable = markerNullable || (dimensions == 0 && program.sema.types.nullability(of: type) != .nonNull)
+        let type = arguments[identifier]
+        let facts = ReifiedPatchFacts(
+            operation: UInt8(clamping: site.operation),
+            placeholderOpcode: site.placeholderOpcode,
+            dimensions: UInt8(min(dimensions, Int(UInt8.max))),
+            hasTypeArgument: type != nil,
+            typeNullable: type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false,
+            markerNullable: markerNullable,
+            classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
+            stackMapHasNull: analysis.code.stackMapHasNull
+        )
+        let action = LeanParser.reifiedPatchPlanAction(facts.leanInput)
+            .flatMap(ReifiedPatchAction.init(rawValue:)) ?? legacyReifiedPatchAction(facts)
+        let nullable = facts.nullable
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)
         }
-        if site.operation == 6, site.placeholderOpcode == 0x01 {
-            guard dimensions == 0 else { throw unsupported("typeOf of an array of a type parameter is not supported") }
-            // The placeholder is `aconst_null`; a stack map frame that merges only
-            // nulls would not accept the KType that replaces it.
-            guard !analysis.code.stackMapHasNull else { throw unsupported("its stack map holds null values, which typeOf cannot replace safely") }
+        switch action {
+        case .rejectMissingTypeArgument:
+            throw unsupported("type parameter \(identifier) has no concrete type argument")
+        case .rejectTypeOfArray:
+            throw unsupported("typeOf of an array of a type parameter is not supported")
+        case .rejectTypeOfNullStackMap:
+            throw unsupported("its stack map holds null values, which typeOf cannot replace safely")
+        case .rejectUnsupportedForm:
+            throw unsupported("it uses reified operation \(site.operation) in a form that is not supported")
+        case .rejectUnsupportedClassType:
+            if let type { _ = try reifiedClassName(type, display: display) }
+            throw unsupported("the type argument is not a class type")
+        case .typeOfHelper:
+            guard let type else { throw unsupported("type parameter \(identifier) has no concrete type argument") }
             let helper = try reifiedTypeOfHelper(type, nullable: nullable, host: &host, display: display, id: id)
             return patch(.helperCall(name: helper, descriptor: "()Lkotlin/reflect/KType;", checkcast: nil))
-        }
-        var (className, kotlinName) = try reifiedClassName(type, display: display)
-        for _ in 0..<dimensions {
-            className = className.hasPrefix("[") ? "[" + className : "[L" + className + ";"
-            kotlinName = "kotlin.Array<" + kotlinName + ">"
-        }
-        host.referencedClasses.insert(className)
-        switch (site.operation, site.placeholderOpcode) {
-        case (0, 0xBD): return patch(.anewarray(className))
-        case (1, 0xC0):
-            return patch(nullable ? .checkcast(className)
-                : .checkcastNotNull(className, message: "null cannot be cast to non-null type " + kotlinName))
-        case (2, 0xC0):
-            let helper = try reifiedHelper("safeCast|" + className, host: &host) { owner, name in
-                reifiedCheckHelper(owner, name, className: className, returnsBoolean: false)
+        case .anewarray, .checkcast, .checkcastNotNull, .safeCastHelper, .instanceOf, .isOrNullHelper, .ldcClass:
+            guard let type else { throw unsupported("type parameter \(identifier) has no concrete type argument") }
+            var (className, kotlinName) = try reifiedClassName(type, display: display)
+            for _ in 0..<dimensions {
+                className = className.hasPrefix("[") ? "[" + className : "[L" + className + ";"
+                kotlinName = "kotlin.Array<" + kotlinName + ">"
             }
-            return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;", checkcast: className))
-        case (3, 0xC1):
-            guard nullable else { return patch(.instanceOf(className)) }
-            let helper = try reifiedHelper("isOrNull|" + className, host: &host) { owner, name in
-                reifiedCheckHelper(owner, name, className: className, returnsBoolean: true)
+            host.referencedClasses.insert(className)
+            switch action {
+            case .anewarray:
+                return patch(.anewarray(className))
+            case .checkcast:
+                return patch(.checkcast(className))
+            case .checkcastNotNull:
+                return patch(.checkcastNotNull(className, message: "null cannot be cast to non-null type " + kotlinName))
+            case .safeCastHelper:
+                let helper = try reifiedHelper("safeCast|" + className, host: &host) { owner, name in
+                    reifiedCheckHelper(owner, name, className: className, returnsBoolean: false)
+                }
+                return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;", checkcast: className))
+            case .instanceOf:
+                return patch(.instanceOf(className))
+            case .isOrNullHelper:
+                let helper = try reifiedHelper("isOrNull|" + className, host: &host) { owner, name in
+                    reifiedCheckHelper(owner, name, className: className, returnsBoolean: true)
+                }
+                return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Z", checkcast: nil))
+            case .ldcClass:
+                return patch(.ldcClass(className))
+            default:
+                preconditionFailure("non-class reified action reached class patch construction")
             }
-            return patch(.helperCall(name: helper, descriptor: "(Ljava/lang/Object;)Z", checkcast: nil))
-        case (4, 0x12), (4, 0x13): return patch(.ldcClass(className))
-        default:
-            throw unsupported("it uses reified operation \(site.operation) in a form that is not supported")
         }
     }
 

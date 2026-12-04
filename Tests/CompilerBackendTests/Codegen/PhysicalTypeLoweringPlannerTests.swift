@@ -189,3 +189,18 @@ struct PhysicalTypeLoweringPlannerTests {
     }
 
 }
+
+private extension LeanPhysicalTypeLowering {
+    static func fallbackPhysicalRepr(isStringStruct: Bool) -> PhysicalRepr {
+        isStringStruct ? .stringStructAggregate : .int64Scalar
+    }
+
+    static func fallbackFieldIndex(_ field: StringField) -> Int {
+        switch field {
+        case .data: return 0
+        case .length: return 1
+        case .byteCount: return 2
+        case .hash: return 3
+        }
+    }
+}

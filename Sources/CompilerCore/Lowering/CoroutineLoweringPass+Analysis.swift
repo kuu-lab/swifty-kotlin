@@ -129,68 +129,8 @@ extension CoroutineLoweringPass {
     }
 
     func buildControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock] {
-        guard !instructions.isEmpty else {
-            return []
-        }
-        if let leanBlocks = leanControlFlowBlocks(instructions) {
-            return leanBlocks
-        }
-
-        var labelToInstructionIndex: [Int32: Int] = [:]
-        for (index, instruction) in instructions.enumerated() {
-            if case let .label(labelID) = instruction {
-                labelToInstructionIndex[labelID] = index
-            }
-        }
-
-        let leaders = computeLeaders(
-            instructions: instructions,
-            labelToInstructionIndex: labelToInstructionIndex
-        )
-
-        let sortedLeaders = leaders.sorted()
-        var ranges: [(start: Int, end: Int)] = []
-        ranges.reserveCapacity(sortedLeaders.count)
-        for (index, start) in sortedLeaders.enumerated() {
-            let end = index + 1 < sortedLeaders.count ? sortedLeaders[index + 1] : instructions.count
-            if start < end {
-                ranges.append((start: start, end: end))
-            }
-        }
-        guard !ranges.isEmpty else {
-            return []
-        }
-
-        var instructionToBlock: [Int: Int] = [:]
-        for (blockID, range) in ranges.enumerated() {
-            for instructionIndex in range.start ..< range.end {
-                instructionToBlock[instructionIndex] = blockID
-            }
-        }
-
-        var blocks: [CFGBlock] = []
-        blocks.reserveCapacity(ranges.count)
-
-        for (blockID, range) in ranges.enumerated() {
-            let blockInstructions = (range.start ..< range.end).map { index in
-                IndexedInstruction(sourceIndex: index, instruction: instructions[index])
-            }
-            let successors = computeBlockSuccessors(
-                terminator: blockInstructions.last?.instruction,
-                blockID: blockID,
-                totalBlocks: ranges.count,
-                labelToInstructionIndex: labelToInstructionIndex,
-                instructionToBlock: instructionToBlock
-            )
-            blocks.append(
-                CFGBlock(
-                    instructions: blockInstructions,
-                    successors: successors
-                )
-            )
-        }
-
-        return blocks
+        guard !instructions.isEmpty else { return [] }
+        return requireLeanResult(leanControlFlowBlocks(instructions))
     }
 
     func leanControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock]? {
@@ -281,86 +221,6 @@ extension CoroutineLoweringPass {
             }
         }
         return true
-    }
-
-    private func computeLeaders(
-        instructions: [KIRInstruction],
-        labelToInstructionIndex: [Int32: Int]
-    ) -> Set<Int> {
-        var leaders: Set = [0]
-        for (index, instruction) in instructions.enumerated() {
-            switch instruction {
-            case .label:
-                leaders.insert(index)
-            case let .jump(target), let .jumpIfEqual(_, _, target), let .jumpIfNotNull(_, target):
-                if let targetIndex = labelToInstructionIndex[target] {
-                    leaders.insert(targetIndex)
-                }
-                if index + 1 < instructions.count {
-                    leaders.insert(index + 1)
-                }
-            case .returnUnit, .returnValue, .returnIfEqual, .rethrow:
-                if index + 1 < instructions.count {
-                    leaders.insert(index + 1)
-                }
-            default:
-                continue
-            }
-        }
-        return leaders
-    }
-
-    private func computeBlockSuccessors(
-        terminator: KIRInstruction?,
-        blockID: Int,
-        totalBlocks: Int,
-        labelToInstructionIndex: [Int32: Int],
-        instructionToBlock: [Int: Int]
-    ) -> [Int] {
-        var successors: [Int] = []
-        switch terminator {
-        case let .some(.jump(target)):
-            if let targetInstruction = labelToInstructionIndex[target],
-               let targetBlock = instructionToBlock[targetInstruction]
-            {
-                successors.append(targetBlock)
-            }
-
-        case let .some(.jumpIfEqual(_, _, target)):
-            if let targetInstruction = labelToInstructionIndex[target],
-               let targetBlock = instructionToBlock[targetInstruction]
-            {
-                successors.append(targetBlock)
-            }
-            if blockID + 1 < totalBlocks {
-                successors.append(blockID + 1)
-            }
-
-        case let .some(.jumpIfNotNull(_, target)):
-            if let targetInstruction = labelToInstructionIndex[target],
-               let targetBlock = instructionToBlock[targetInstruction]
-            {
-                successors.append(targetBlock)
-            }
-            if blockID + 1 < totalBlocks {
-                successors.append(blockID + 1)
-            }
-
-        case .some(.returnUnit), .some(.returnValue), .some(.returnIfEqual), .some(.rethrow):
-            break
-
-        default:
-            if blockID + 1 < totalBlocks {
-                successors.append(blockID + 1)
-            }
-        }
-
-        var dedupedSuccessors: [Int] = []
-        dedupedSuccessors.reserveCapacity(successors.count)
-        for successor in successors where !dedupedSuccessors.contains(successor) {
-            dedupedSuccessors.append(successor)
-        }
-        return dedupedSuccessors
     }
 
     func buildSpillPlan(
@@ -621,25 +481,8 @@ extension CoroutineLoweringPass {
     }
 
     func reachableBlockOrder(cfgBlocks: [CFGBlock]) -> [Int] {
-        guard !cfgBlocks.isEmpty else {
-            return []
-        }
-        if let order = LeanParser.coroutineReachableBlockOrder(cfgBlocks.map(\.successors)) {
-            return order
-        }
-        var stack = [0]
-        var visited: Set<Int> = []
-
-        while let blockID = stack.popLast() {
-            guard visited.insert(blockID).inserted else {
-                continue
-            }
-            let successors = cfgBlocks[blockID].successors
-            for successor in successors.reversed() {
-                stack.append(successor)
-            }
-        }
-        return cfgBlocks.indices.filter { visited.contains($0) }
+        guard !cfgBlocks.isEmpty else { return [] }
+        return requireLeanResult(LeanParser.coroutineReachableBlockOrder(cfgBlocks.map(\.successors)))
     }
 
     struct CallInfo {
