@@ -46,3 +46,13 @@ struct VerificationTypePlannerTests {
         }
     }
 }
+
+private extension LeanVerificationTypePlanner {
+    static func fallbackTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, stackKind: Int) -> Tag {
+        if isHandlerSlot { return .top }
+        if let uninitialized {
+            return isThis ? .uninitializedThis : .uninitializedAt(uninitialized)
+        }
+        return .typed(stackKind == 0 ? 1 : stackKind == 1 ? 2 : stackKind == 2 ? 3 : stackKind == 3 ? 4 : 7)
+    }
+}
