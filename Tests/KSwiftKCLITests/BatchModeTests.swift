@@ -3,7 +3,7 @@ import Foundation
 @testable import KSwiftKCLI
 import Testing
 
-@Suite(.serialized)
+@Suite
 struct BatchModeTests {
     @Test
     func manifestMatchesSwiftCharacterSplitting() {
@@ -45,24 +45,24 @@ struct BatchModeTests {
             channels.map { root.appendingPathComponent("\(job).\($0)").path }
         }
 
+        let compile = ["--emit", "kir", "--no-stdlib", "--no-incremental", "-o", output]
         let rows = [
             paths("help") + ["--help"],
             paths("incomplete"),
-            paths("failure") + ["--emit", "kir", "--no-stdlib", "-o", output, missing],
-            paths("success") + ["--emit", "kir", "--no-stdlib", "-o", output, source.path]
+            paths("failure") + compile + [missing],
+            paths("success") + compile + [source.path]
         ]
         try rows.map { $0.joined(separator: "\t") }.joined(separator: "\n\n")
             .write(to: manifest, atomically: true, encoding: .utf8)
 
-        let batchSession = KklibBatchSession.isEnabled
-        let semaSession = KklibSemaSession.isEnabled
-        defer {
-            KklibBatchSession.isEnabled = batchSession
-            KklibSemaSession.isEnabled = semaSession
-        }
-        let result = CLIOutputCapture.run {
-            CLIApplication.run(args: ["--batch", manifest.path])
-        }
+        #if os(macOS)
+        let products = Bundle(for: BatchModeTestBundle.self).bundleURL.deletingLastPathComponent()
+        #else
+        let products = try #require(Bundle.main.executableURL).deletingLastPathComponent()
+        #endif
+        let compiler = products.appendingPathComponent("kswiftc").path
+        try #require(FileManager.default.isExecutableFile(atPath: compiler), "Expected SwiftPM's compiler at \(compiler)")
+        let result = try CommandRunner.run(executable: compiler, arguments: ["--batch", manifest.path], timeout: 30)
         #expect(result.exitCode == 0)
         #expect(result.stdout.isEmpty)
         #expect(result.stderr.isEmpty)
@@ -90,3 +90,7 @@ struct BatchModeTests {
         #expect(actual == expected, "Manifest: \(text.debugDescription)", sourceLocation: sourceLocation)
     }
 }
+
+#if os(macOS)
+private final class BatchModeTestBundle: NSObject {}
+#endif
