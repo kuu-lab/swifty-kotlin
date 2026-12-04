@@ -871,6 +871,28 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMUnsignedCopyInput: Equatable {
+    let typesDiffer: UInt8
+    let targetNullable: UInt8
+    let sourceReference: UInt8
+    let targetReference: UInt8
+    let sourceNullableUnsignedArray: UInt8
+    let targetNullableUnsignedArray: UInt8
+}
+struct JVMUnsignedCopyResult: Equatable {
+    let nullCheck: UInt8
+}
+struct JVMUnsignedTemporaryInput: Equatable {
+    let use: UInt8
+    let nullableUnsignedArray: UInt8
+    let typesDiffer: UInt8
+    let calleeSuspend: UInt8
+    let inlineContinuation: UInt8
+    let arrayHasUnsignedName: UInt8
+}
+struct JVMUnsignedTemporaryResult: Equatable {
+    let tag: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2243,6 +2265,32 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMUnsignedCopyScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_5995b763d4448ad3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMUnsignedCopyInput) -> JVMUnsignedCopyResult? {
+        let raw = entry(row.typesDiffer, row.targetNullable, row.sourceReference, row.targetReference, row.sourceNullableUnsignedArray, row.targetNullableUnsignedArray)
+        guard raw != .max else { return nil }
+        return JVMUnsignedCopyResult(nullCheck: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMUnsignedTemporaryScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_fd5811638002e0e9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMUnsignedTemporaryInput) -> JVMUnsignedTemporaryResult? {
+        let raw = entry(row.use, row.nullableUnsignedArray, row.typesDiffer, row.calleeSuspend, row.inlineContinuation, row.arrayHasUnsignedName)
+        guard raw != .max else { return nil }
+        return JVMUnsignedTemporaryResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2384,6 +2432,8 @@ struct LeanScalarBindings: Sendable {
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMUnsignedCopy: JVMUnsignedCopyScalar
+    let jVMUnsignedTemporary: JVMUnsignedTemporaryScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2438,6 +2488,10 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMUnsignedCopy = JVMUnsignedCopyScalar(resolve: resolve) else { return nil }
+        self.jVMUnsignedCopy = jVMUnsignedCopy
+        guard let jVMUnsignedTemporary = JVMUnsignedTemporaryScalar(resolve: resolve) else { return nil }
+        self.jVMUnsignedTemporary = jVMUnsignedTemporary
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }

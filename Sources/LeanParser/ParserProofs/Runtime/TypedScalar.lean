@@ -7,6 +7,8 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMUnsignedTemporary
+import ParserProofs.Runtime.JVMUnsignedCopy
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
@@ -249,6 +251,26 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMUnsignedCopy
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMUnsignedCopy.Result) : UInt16 :=
+  result.nullCheck.toUInt16
+@[export kswiftk_scalar_5995b763d4448ad3_compute]
+def scalar (typesDiffer : UInt8) (targetNullable : UInt8) (sourceReference : UInt8) (targetReference : UInt8) (sourceNullableUnsignedArray : UInt8) (targetNullableUnsignedArray : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMUnsignedCopy.run { typesDiffer := typesDiffer, targetNullable := targetNullable, sourceReference := sourceReference, targetReference := targetReference, sourceNullableUnsignedArray := sourceNullableUnsignedArray, targetNullableUnsignedArray := targetNullableUnsignedArray })} from by
+    unfold ParserProofs.Runtime.JVMUnsignedCopy.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMUnsignedCopy
+namespace ParserProofs.Runtime.JVMUnsignedTemporary
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMUnsignedTemporary.Result) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_fd5811638002e0e9_compute]
+def scalar (use : UInt8) (nullableUnsignedArray : UInt8) (typesDiffer : UInt8) (calleeSuspend : UInt8) (inlineContinuation : UInt8) (arrayHasUnsignedName : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMUnsignedTemporary.run { use := use, nullableUnsignedArray := nullableUnsignedArray, typesDiffer := typesDiffer, calleeSuspend := calleeSuspend, inlineContinuation := inlineContinuation, arrayHasUnsignedName := arrayHasUnsignedName })} from by
+    unfold ParserProofs.Runtime.JVMUnsignedTemporary.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMUnsignedTemporary
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
