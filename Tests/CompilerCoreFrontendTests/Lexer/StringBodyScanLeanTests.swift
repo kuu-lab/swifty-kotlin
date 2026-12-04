@@ -142,17 +142,15 @@ struct StringBodyScanLeanTests {
     }
 
     @Test
-    func malformedBacktickedTemplateResumesAtLineBreak() {
+    func unterminatedBacktickedTemplateConsumesThroughEOF() {
         let (tokens, diagnostics) = lex("\"a$`name\nb\"")
-        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002", "KSWIFTK-LEX-0004"])
-        #expect(diagnostics.diagnostics.map(\.primaryRange) == [range(3, 8), range(8, 9)])
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002", "KSWIFTK-LEX-0002"])
+        #expect(diagnostics.diagnostics.map(\.primaryRange) == [range(3, 11), range(0, 11)])
         #expect(tokens == [
             Token(kind: .stringQuote, range: range(0, 1)),
             Token(kind: .stringSegment(interner.intern("a")), range: range(1, 2)),
             Token(kind: .templateSimpleNameStart, range: range(2, 3)),
-            Token(kind: .backtickedIdentifier(interner.intern("name")), range: range(3, 8)),
-            Token(kind: .stringSegment(interner.intern("\nb")), range: range(8, 10)),
-            Token(kind: .stringQuote, range: range(10, 11)),
+            Token(kind: .backtickedIdentifier(interner.intern("name\nb\"")), range: range(3, 11)),
             Token(kind: .eof, range: range(11, 11)),
         ])
     }
