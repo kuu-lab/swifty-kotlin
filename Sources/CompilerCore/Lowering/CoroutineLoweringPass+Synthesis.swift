@@ -138,19 +138,15 @@ extension CoroutineLoweringPass {
         var spillSlotByExpr: [KIRExprID: Int64] = [:]
         if let firstSpillExpr = spilledExprs.first,
            let firstSpillField = spillFieldByExpr[firstSpillExpr],
-           let baseOffset = fieldOffsets[firstSpillField]
+           fieldOffsets[firstSpillField] != nil
         {
-            let plannedSlots = LeanSpillSlotLayoutPlanner.slots(count: spilledExprs.count)
-                ?? LeanSpillSlotLayoutPlanner.fallback(count: spilledExprs.count)
+            let plannedSlots = requireLeanResult(LeanSpillSlotLayoutPlanner.slots(count: spilledExprs.count))
             for (index, exprID) in spilledExprs.enumerated() {
                 guard let fieldSymbol = spillFieldByExpr[exprID],
                       fieldOffsets[fieldSymbol] != nil
                 else {
                     continue
                 }
-                // The field offsets are sequential from `baseOffset`, so the
-                // legacy `offset - baseOffset` delta is exactly the position
-                // index; use the verified Lean layout decision directly.
                 spillSlotByExpr[exprID] = plannedSlots[index]
             }
         }

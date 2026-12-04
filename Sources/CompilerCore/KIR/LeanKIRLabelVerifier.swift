@@ -18,29 +18,4 @@ enum LeanKIRLabelVerifier {
         guard input.count > 2 else { return [] }
         return LeanParser.kirLabelFailureIndices(input, limit: limit, bodyCount: body.count)
     }
-
-    static func fallbackFailureIndices(in body: [KIRInstruction], inlineOnly: Bool, limit: Int) -> [Int] {
-        guard limit > 0 else { return [] }
-        let defined = Set(body.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        var seen: Set<Int32> = []
-        var failures: [Int] = []
-        for (index, instruction) in body.enumerated() {
-            switch instruction {
-            case let .label(id):
-                if !seen.insert(id).inserted { failures.append(index) }
-            case let .jump(target):
-                let external = inlineOnly && target != Int32.min && KIRExternalLoopJump.label(for: target) != nil
-                if !external, !defined.contains(target) { failures.append(index) }
-            case let .jumpIfEqual(_, _, target), let .jumpIfNotNull(_, target):
-                if !defined.contains(target) { failures.append(index) }
-            default:
-                break
-            }
-            if failures.count == limit { break }
-        }
-        return failures
-    }
 }
