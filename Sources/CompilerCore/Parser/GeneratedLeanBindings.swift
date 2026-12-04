@@ -1707,6 +1707,29 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ComparableCharEscapeInput: Equatable {
+    let kind: UInt64
+    let flags: UInt64
+    let depth: UInt64
+    let declarationDepth: UInt64
+}
+struct ComparableCharEscapeResult: Equatable {
+    let decision: UInt64
+}
+extension ComparableCharEscapeInput: LeanWordRequest {
+    static let key: UInt64 = 13289463713582028243
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.kind)
+        words[start + 1] = UInt64(self.flags)
+        words[start + 2] = UInt64(self.depth)
+        words[start + 3] = UInt64(self.declarationDepth)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ComparableCharEscapeResult {
+        ComparableCharEscapeResult(decision: words[start + 0])
+    }
+}
 struct DeprecationSeverityInput: Equatable {
     let apiVersion: UInt64
     let explicitLevel: UInt64
