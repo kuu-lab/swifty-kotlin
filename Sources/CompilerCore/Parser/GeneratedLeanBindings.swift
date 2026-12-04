@@ -3087,6 +3087,30 @@ extension JVMNameHashInput: LeanScanRequest {
         JVMNameHashResult(valid: words[start + 0], bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct CompactMetadataIndexInput: Equatable {
+    let words: [UInt64]
+}
+struct CompactMetadataIndexResult: Equatable {
+    let valid: UInt64
+    let recordCount: UInt64
+    let stringCount: UInt64
+    let tableStart: UInt64
+    let bodyStart: UInt64
+    let stringRanges: [UInt64]
+}
+extension CompactMetadataIndexInput: LeanScanRequest {
+    static let key: UInt64 = 359321644107398311
+    static let outputWidth = 6
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CompactMetadataIndexResult {
+        CompactMetadataIndexResult(valid: words[start + 0], recordCount: words[start + 1], stringCount: words[start + 2], tableStart: words[start + 3], bodyStart: words[start + 4], stringRanges: (0 ..< max(0, written - 5)).map { words[start + 5 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
