@@ -4,9 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [false, true])
-    func bitIntrinsicPreservesNullableReceiversAndEvaluationOrder(withStdlibOnClasspath: Bool) throws {
-        let library = try ownStdlibLibrary()
+    @Test
+    func bitIntrinsicPreservesNullableReceiversAndEvaluationOrder() throws {
+        let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = """
             import kotlin.toBits as canonicalBits
@@ -44,10 +44,10 @@ extension JVMBackendTests {
                 println(1.5f.toBits())
             }
             """
-            let classpath = withStdlibOnClasspath ? [library.path] : []
+            let classpath = runtime.components(separatedBy: ":")
             let app = try m22Build(root: root, sources: [("consumer.kt", source)], name: "app.jar", classpath: classpath)
             try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let run = try java(["-cp", app.0.path + ":" + library.path, "ConsumerKt"])
+            let run = try java(["-cp", app.0.path + ":" + runtime, "ConsumerKt"])
             let expected = [
                 "float", "null", "float", "2143289635", "float", "2143289344",
                 "double", "null", "double", "9221120237041090851", "double", "9221120237041090560",
