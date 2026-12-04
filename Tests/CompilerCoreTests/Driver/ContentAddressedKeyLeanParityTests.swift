@@ -18,10 +18,18 @@ struct ContentAddressedKeyLeanParityTests {
         ["日本語", "👩🏽‍💻", "\u{0}:\u{0}"],
         [String(repeating: "a", count: 9), String(repeating: "a", count: 10)],
         [String(repeating: "a", count: 99), String(repeating: "a", count: 100)],
-        ["start", String(repeating: "🔑:0\u{0}", count: 300_000), "", "end"],
-        Array(repeating: "", count: 10_000),
     ] as [[String]])
     func matchesLegacyMaterialAndKey(parts: [String]) {
+        expectLegacyParity(parts)
+    }
+
+    @Test
+    func longPartAndManyEmptyPartsMatchLegacyMaterialAndKey() {
+        expectLegacyParity(["start", String(repeating: "🔑:0\u{0}", count: 300_000), "", "end"])
+        expectLegacyParity(Array(repeating: "", count: 10_000))
+    }
+
+    private func expectLegacyParity(_ parts: [String], sourceLocation: SourceLocation = #_sourceLocation) {
         var legacyMaterial = Data()
         for part in parts {
             let bytes = Data(part.utf8)
@@ -29,8 +37,11 @@ struct ContentAddressedKeyLeanParityTests {
             legacyMaterial.append(bytes)
         }
 
-        #expect(LeanParser.contentAddressedKeyMaterial(parts) == legacyMaterial)
-        #expect(ContentAddressedStore.makeKey(parts: parts) == FileFingerprint.sha256Hex(legacyMaterial))
+        #expect(LeanParser.contentAddressedKeyMaterial(parts) == legacyMaterial, sourceLocation: sourceLocation)
+        #expect(
+            ContentAddressedStore.makeKey(parts: parts) == FileFingerprint.sha256Hex(legacyMaterial),
+            sourceLocation: sourceLocation
+        )
     }
 
     @Test
