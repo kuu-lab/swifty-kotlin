@@ -1707,6 +1707,38 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct StringRuntimeDispatchInput: Equatable {
+    let member: [UInt8]
+    let arity: UInt64
+}
+struct StringRuntimeDispatchResult: Equatable {
+    let canThrow: Bool
+    let linkNameBytes: [UInt64]
+}
+extension StringRuntimeDispatchInput: LeanScanRequest {
+    static let key: UInt64 = 12836393310777591378
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(member.count)]
+        var index = 0
+        while index < member.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < member.count, shift < 64 {
+                word |= UInt64(member[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.arity))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StringRuntimeDispatchResult {
+        StringRuntimeDispatchResult(canThrow: words[start + 0] == 1, linkNameBytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
