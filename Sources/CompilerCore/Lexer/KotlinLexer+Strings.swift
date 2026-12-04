@@ -8,6 +8,16 @@ private enum MultiDollarFollowingByteKind: UInt8 {
 extension KotlinLexer {
     private static let maximumTemplateExpressionNestingDepth = 64
 
+    /// Above this nesting depth the scanner stays on the thin Swift loops
+    /// instead of the Lean scan chain. Each Lean-scanned nesting level keeps
+    /// roughly five mutual-recursion frames alive (scanTemplateExpression →
+    /// leanScanTemplateExpression → scanString → leanScanStringAttempt →
+    /// leanScanStringBody), which overflows the ~512KB stacks of test worker
+    /// threads long before the depth cap is reached. The Swift fallback loop
+    /// is two to three shallow frames per level, the budget the depth cap of
+    /// 64 was calibrated for. Token output is identical either way.
+    private static let leanTemplateScanningDepthLimit = 8
+
     /// Conservative precheck: the Lean body scan models `$`+identifier-start
     /// with ASCII rules, so bodies containing `$` followed by a non-ASCII or
     /// backtick byte fall back to the inline scan.
@@ -135,7 +145,9 @@ extension KotlinLexer {
 
     func scanString(leadingTrivia: [TriviaPiece], start: Int) -> [Token] {
         let savedOffset = offset
-        if let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start) {
+        if templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit,
+           let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start)
+        {
             return leanTokens
         }
         if stoppedForUnavailableScanner { return [] }
@@ -441,7 +453,9 @@ extension KotlinLexer {
         templateExpressionNestingDepth += 1
         defer { templateExpressionNestingDepth -= 1 }
 
-        if let lean = leanScanTemplateExpression(expressionStart: expressionStart) {
+        if templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit,
+           let lean = leanScanTemplateExpression(expressionStart: expressionStart)
+        {
             return lean
         }
 
