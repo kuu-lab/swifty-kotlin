@@ -4,8 +4,9 @@ namespace ParserProofs.Runtime.WasmExportSelection
 
 open ParserProofs.WasmExportSelection
 
--- A canonical grapheme ID uses its ASCII value when available. Zero marks a
--- rejected grapheme and the maximum word terminates each candidate.
+-- ASCII graphemes use their scalar value. For non-ASCII graphemes, the host
+-- supplies the Swift Unicode letter/number classification and canonical ID,
+-- or zero for other graphemes. The maximum word terminates each candidate.
 structure ScanInput where
   tokens : Array UInt64
   isWasi : UInt8

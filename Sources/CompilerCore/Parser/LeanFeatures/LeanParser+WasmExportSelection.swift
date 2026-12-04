@@ -16,14 +16,12 @@ package func selectWasmExportsWithLean(
     var tokens: [UInt64] = []
     for name in characters {
         for character in name {
-            if character.isLetter || character.isNumber || character == "_" || character == "$" {
-                if let ascii = character.asciiValue {
-                    tokens.append(UInt64(ascii))
-                } else {
-                    let token = canonicalTokens[character] ?? UInt64(canonicalTokens.count)
-                    canonicalTokens[character] = token
-                    tokens.append(token)
-                }
+            if let ascii = character.asciiValue {
+                tokens.append(UInt64(ascii))
+            } else if character.isLetter || character.isNumber {
+                let token = canonicalTokens[character] ?? UInt64(canonicalTokens.count)
+                canonicalTokens[character] = token
+                tokens.append(token)
             } else {
                 tokens.append(0)
             }

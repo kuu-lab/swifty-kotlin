@@ -8,10 +8,15 @@ structure FunctionExport where
   position : Nat
   name : Name
 
-def underscore : UInt64 := 95
+private def isExportToken (token : UInt64) : Bool :=
+  if token < 128 then
+    let character := Char.ofNat token.toNat
+    character.isAlphanum || character == '_' || character == '$'
+  else
+    true
 
 def sanitize (name : Name) : Name :=
-  name.map fun token => if token = 0 then underscore else token
+  name.map fun token => if isExportToken token then token else '_'.toNat.toUInt64
 
 inductive EntryKind where
   | none
