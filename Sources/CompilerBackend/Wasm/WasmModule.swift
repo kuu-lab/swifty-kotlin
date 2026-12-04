@@ -344,32 +344,14 @@ final class WasmModule {
             writeSection(6, payload: globalSection)
         }
 
-        var exportSection: [UInt8] = []
-        writeULEB(UInt64(exports.count + (exportMemoryName == nil ? 0 : 1)), to: &exportSection)
-        for entry in exports {
-            exportSection.append(contentsOf: wasmEncodeName(entry.name))
-            exportSection.append(entry.kind.rawValue)
-            writeULEB(UInt64(entry.index), to: &exportSection)
-        }
-        if let memoryName = exportMemoryName {
-            exportSection.append(contentsOf: wasmEncodeName(memoryName))
-            exportSection.append(WasmExternalKind.memory.rawValue)
-            writeULEB(0, to: &exportSection)
-        }
-        writeSection(7, payload: exportSection)
-
-        if !tableFunctions.isEmpty {
-            var elementSection: [UInt8] = []
-            writeULEB(1, to: &elementSection)
-            elementSection.append(0x00) // active, table 0, offset expr
-            elementSection.append(WasmOpcode.i32Const)
-            elementSection.append(0)
-            elementSection.append(WasmOpcode.end)
-            writeULEB(UInt64(tableFunctions.count), to: &elementSection)
-            for index in tableFunctions {
-                writeULEB(UInt64(index), to: &elementSection)
-            }
-            writeSection(9, payload: elementSection)
+        let moduleSections = requireLeanResult(encodeWasmModuleSectionsWithLean(
+            exports: exports.map { ($0.name, $0.kind.rawValue, $0.index) },
+            memoryName: exportMemoryName,
+            tableFunctions: tableFunctions
+        ))
+        writeSection(7, payload: moduleSections.exports)
+        if let elements = moduleSections.elements {
+            writeSection(9, payload: elements)
         }
 
         let bodies = functionEntries.indices.map { bodyByLocalFunctionIndex[$0] }
