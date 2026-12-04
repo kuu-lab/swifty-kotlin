@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.EnumEntriesRewrite
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -209,6 +210,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.EnumEntriesRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumEntriesRewrite.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_1c915984274bedb4_compute]
+def scalar (isProperty : UInt8) (hasEntriesName : UInt8) (isSynthetic : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumEntriesRewrite.run { isProperty := isProperty, hasEntriesName := hasEntriesName, isSynthetic := isSynthetic })} from by
+    unfold ParserProofs.Runtime.EnumEntriesRewrite.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumEntriesRewrite
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

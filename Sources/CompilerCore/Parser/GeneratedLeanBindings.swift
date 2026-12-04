@@ -180,6 +180,14 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct EnumEntriesRewriteInput: Equatable {
+    let isProperty: UInt8
+    let hasEntriesName: UInt8
+    let isSynthetic: UInt8
+}
+struct EnumEntriesRewriteResult: Equatable {
+    let eligible: UInt8
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2251,6 +2259,19 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct EnumEntriesRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1c915984274bedb4") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: EnumEntriesRewriteInput) -> EnumEntriesRewriteResult? {
+        let raw = entry(row.isProperty, row.hasEntriesName, row.isSynthetic)
+        guard raw != .max else { return nil }
+        return EnumEntriesRewriteResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2440,6 +2461,7 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let enumEntriesRewrite: EnumEntriesRewriteScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
@@ -2490,6 +2512,8 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let enumEntriesRewrite = EnumEntriesRewriteScalar(resolve: resolve) else { return nil }
+        self.enumEntriesRewrite = enumEntriesRewrite
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
