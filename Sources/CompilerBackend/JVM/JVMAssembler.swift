@@ -20,9 +20,12 @@ struct JVMAssembler {
         fixups.append((offset, label))
     }
     mutating func branch(_ opcode: UInt8, to label: Int) throws {
-        // if<cond> opcodes 0x99...0xA6 come in complementary pairs (ifeq/ifne, iflt/ifge, ...).
-        guard (0x99...0xA6).contains(opcode) else { throw JVMEmissionError.limit("Unsupported JVM conditional opcode.") }
-        let inverse: UInt8 = opcode & 1 == 1 ? opcode + 1 : opcode - 1
+        let inverse: UInt8
+        switch LeanJVMBranchPlanner.inverseOpcode(opcode) {
+        case let .success(value): inverse = value
+        case .failure(.invalidBranch): throw JVMEmissionError.limit("Unsupported JVM conditional opcode.")
+        case .failure(.unavailable): throw JVMEmissionError.limit("Lean JVM branch planner is unavailable.")
+        }
         code.u1(inverse); code.u2(8); jump(label)
         let skip = freshLabel(); mark(skip)
     }
