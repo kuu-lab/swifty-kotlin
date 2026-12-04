@@ -49,6 +49,30 @@ def select (seen : Std.HashSet Name) : List FunctionExport → List FunctionExpo
     if name = [] ∨ name ∈ seen then select seen rest
     else { candidate with name } :: select (seen.insert name) rest
 
+private def selectInto (seen : Std.HashSet Name) (prior : List FunctionExport) :
+    List FunctionExport → List FunctionExport
+  | [] => prior.reverse
+  | candidate :: rest =>
+    let name := sanitize candidate.name
+    if name = [] ∨ name ∈ seen then selectInto seen prior rest
+    else selectInto (seen.insert name) ({ candidate with name } :: prior) rest
+
+private def selectTR (seen : Std.HashSet Name) (candidates : List FunctionExport) :
+    List FunctionExport :=
+  selectInto seen [] candidates
+
+private theorem selectInto_eq (seen : Std.HashSet Name) (prior candidates : List FunctionExport) :
+    selectInto seen prior candidates = prior.reverse ++ select seen candidates := by
+  induction candidates generalizing seen prior with
+  | nil => simp [selectInto, select]
+  | cons candidate rest ih =>
+    by_cases blocked : sanitize candidate.name = [] ∨ sanitize candidate.name ∈ seen <;>
+      simp [select, selectInto, blocked, ih, List.append_assoc]
+
+@[csimp] private theorem select_eq_selectTR : @select = @selectTR := by
+  funext seen candidates
+  simpa [selectTR] using (selectInto_eq seen [] candidates).symm
+
 theorem selectedNames (seen : Std.HashSet Name) (candidates : List FunctionExport) :
     ((select seen candidates).map FunctionExport.name).Nodup ∧
     ∀ name ∈ (select seen candidates).map FunctionExport.name, name ≠ [] ∧ name ∉ seen := by
