@@ -88,6 +88,7 @@ import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
+import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.AnonymousFunctionStart
 import ParserProofs.Runtime.BlockCommentScan
@@ -118,6 +119,7 @@ import ParserProofs.Runtime.StatementKind
 import ParserProofs.Runtime.StatementRanges
 import ParserProofs.Runtime.StringBodyScan
 import ParserProofs.Runtime.TailScan
+import ParserProofs.Runtime.FingerprintIDNormalization
 
 open Lean Meta Elab Command
 
@@ -235,6 +237,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
 #describe word ParserProofs.Runtime.JvmOverloadsPlan.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
+#describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 
 #describe word ParserProofs.Runtime.AnonymousFunctionStart.run
@@ -266,3 +269,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.StatementRanges.run
 #describe word ParserProofs.Runtime.StringBodyScan.run
 #describe word ParserProofs.Runtime.TailScan.run
+#describe word ParserProofs.Runtime.FingerprintIDNormalization.run
