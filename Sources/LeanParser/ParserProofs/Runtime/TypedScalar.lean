@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.JVMReifiedType
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
@@ -231,6 +232,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.JVMReifiedType
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMReifiedType.DecisionResult) : UInt16 :=
+  result.step.toUInt16
+@[export kswiftk_scalar_9c02b17ea4dbc018_compute]
+def scalar (shape : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMReifiedType.run { shape := shape })} from by
+    unfold ParserProofs.Runtime.JVMReifiedType.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMReifiedType
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32
