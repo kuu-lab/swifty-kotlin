@@ -309,6 +309,12 @@ struct PoolPlacementResult: Equatable {
     let index: UInt16
     let slots: UInt8
 }
+struct ZipCompressionPlanInput: Equatable {
+    let method: UInt16
+}
+struct ZipCompressionPlanResult: Equatable {
+    let action: UInt8
+}
 struct MethodUpperBoundSetsInput: Equatable {
     let words: [UInt64]
 }
@@ -2293,6 +2299,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct ZipCompressionPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt16) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e042482442f2c30f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ZipCompressionPlanInput) -> ZipCompressionPlanResult? {
+        let raw = entry(row.method)
+        guard raw != .max else { return nil }
+        return ZipCompressionPlanResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2470,6 +2489,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let zipCompressionPlan: ZipCompressionPlanScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2521,6 +2541,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let zipCompressionPlan = ZipCompressionPlanScalar(resolve: resolve) else { return nil }
+        self.zipCompressionPlan = zipCompressionPlan
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
