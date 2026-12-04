@@ -36,8 +36,6 @@ extern lean_object *initialize_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t
 extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
                                                            size_t variable_count, lean_object *world);
 
-extern lean_object *initialize_ParserProofs_Runtime_BlockNormalizationFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_blocknorm_compute(size_t context, uint64_t count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_TailrecPlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_tailrec_compute(size_t context, uint64_t input_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ExternalPhysicalSignatureFFI(uint8_t builtin, lean_object *world);
@@ -262,9 +260,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *blocknorm_result = initialize_ParserProofs_Runtime_BlockNormalizationFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(blocknorm_result);
-    lean_dec_ref(blocknorm_result);
 
     if (!ok) {
         return 0;
@@ -543,48 +538,6 @@ uint64_t kswiftk_lean_parser_identifier_recognition(const uint8_t *source, size_
 
 
 
-typedef struct {
-    const uint8_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    int invalid;
-} blocknorm_io;
-
-uint8_t kswiftk_lean_blocknorm_read_kind(size_t context, uint64_t index) {
-    blocknorm_io *io = (blocknorm_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = 1;
-        return 255;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_blocknorm_write_entry(size_t context, uint64_t entry, lean_object *world) {
-    (void)world;
-    blocknorm_io *io = (blocknorm_io *)context;
-    if (io->written < io->capacity) {
-        io->output[io->written] = entry;
-    }
-    io->written += 1;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_blocknorm(const uint8_t *kinds, size_t count,
-                                       uint64_t *output, size_t capacity) {
-    if (!prepare_thread()) {
-        return UINT64_MAX;
-    }
-    blocknorm_io io = {.input = kinds, .input_count = count, .output = output,
-                       .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_blocknorm_compute((size_t)&io, count, lean_io_mk_world());
-    uint64_t encoded = unpack_scan_result(result);
-    if (encoded == UINT64_MAX || io.invalid || io.written != encoded) {
-        return UINT64_MAX;
-    }
-    return encoded;
-}
 
 
 

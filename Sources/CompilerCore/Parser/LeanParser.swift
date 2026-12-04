@@ -52,7 +52,6 @@ enum LeanParser {
     typealias DecodeModifiedUTF8 = @convention(c) (
         UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
     ) -> UInt64
-    typealias ComputeBlockNormalization = @convention(c) (UnsafePointer<UInt8>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
@@ -160,7 +159,6 @@ enum LeanParser {
         let encodeModifiedUTF8: EncodeModifiedUTF8
         let decodeModifiedUTF8: DecodeModifiedUTF8
         let kirReadPlan: WordPlan
-        let computeBlockNormalization: ComputeBlockNormalization
         let computeTailrecPlan: ComputeTailrecPlan
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
@@ -449,7 +447,6 @@ enum LeanParser {
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
-                  let computeBlockNormalization = dlsym(handle, "kswiftk_lean_parser_blocknorm"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
@@ -491,7 +488,6 @@ enum LeanParser {
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
-                computeBlockNormalization: unsafeBitCast(computeBlockNormalization, to: ComputeBlockNormalization.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
@@ -844,18 +840,13 @@ enum LeanParser {
     }
 
     static func blockNormalizationPlan(kinds: [UInt8]) -> [Int]? {
-        guard let bindings else { return nil }
-        let inputKinds = kinds.isEmpty ? [UInt8(0)] : kinds
-        var output = Array(repeating: UInt64.max, count: kinds.count + 1)
-        let count = inputKinds.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { entries in
-                bindings.computeBlockNormalization(input.baseAddress!, kinds.count, entries.baseAddress!, entries.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(kinds.count + 1) else { return nil }
+        guard let result = runScan(
+            BlockNormalizationInput(words: kinds.map(UInt64.init)),
+            capacityBoost: kinds.count + 4
+        ), result.valid != 0 else { return nil }
         var plan: [Int] = []
-        plan.reserveCapacity(Int(count))
-        for rawEntry in output.prefix(Int(count)) {
+        plan.reserveCapacity(result.entries.count)
+        for rawEntry in result.entries {
             guard rawEntry <= UInt64(kinds.count) else { return nil }
             plan.append(Int(rawEntry))
         }

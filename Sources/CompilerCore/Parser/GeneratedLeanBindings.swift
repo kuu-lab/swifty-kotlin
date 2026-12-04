@@ -3047,6 +3047,26 @@ extension SignatureVariancePrefixInput: LeanWordRequest {
         SignatureVariancePrefixResult(code: words[start + 0])
     }
 }
+struct BlockNormalizationInput: Equatable {
+    let words: [UInt64]
+}
+struct BlockNormalizationResult: Equatable {
+    let valid: UInt64
+    let entries: [UInt64]
+}
+extension BlockNormalizationInput: LeanScanRequest {
+    static let key: UInt64 = 2309078424500592945
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BlockNormalizationResult {
+        BlockNormalizationResult(valid: words[start + 0], entries: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
