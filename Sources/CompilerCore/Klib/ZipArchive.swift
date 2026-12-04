@@ -47,9 +47,14 @@ package struct ZipArchive: Sendable {
     }
 
     package func contents(of entry: Entry) throws -> [UInt8] {
+        guard let action = LeanParser.zipCompressionAction(method: entry.compressionMethod) else {
+            throw KlibFormatError.unreadableContainer(
+                "Unable to run the bundled Lean ZIP compression planner. Build it with Scripts/build_lean.sh."
+            )
+        }
         let compressed = bytes[entry.dataRange]
         let contents: [UInt8]
-        switch entry.compressionMethod {
+        switch action {
         case 0:
             guard compressed.count == entry.uncompressedSize else {
                 throw KlibFormatError.sizeMismatch(
@@ -57,7 +62,7 @@ package struct ZipArchive: Sendable {
                 )
             }
             contents = Array(compressed)
-        case 8:
+        case 1:
             #if canImport(zlib)
             contents = try Self.systemInflate(compressed, size: entry.uncompressedSize)
                 ?? Inflater.inflate(compressed, uncompressedSize: entry.uncompressedSize)
