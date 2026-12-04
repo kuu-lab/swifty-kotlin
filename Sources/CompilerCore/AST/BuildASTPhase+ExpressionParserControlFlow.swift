@@ -1346,50 +1346,6 @@ extension BuildASTPhase.ExpressionParser {
         return consumedTokens
     }
 
-    private func legacyConsumeForHeaderTypeTokens() -> [Token] {
-        var typeTokens: [Token] = []
-        var typeDepth = 0
-        while let typeToken = current() {
-            if typeToken.kind == .keyword(.in) { break }
-            if typeToken.kind == .symbol(.rParen), typeDepth == 0 { break }
-            if typeToken.kind == .symbol(.comma), typeDepth == 0 { break }
-            switch typeToken.kind {
-            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                typeDepth += 1
-            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                typeDepth -= 1
-            default:
-                break
-            }
-            typeTokens.append(typeToken)
-            _ = consume()
-        }
-        return typeTokens
-    }
-
-    private func legacyConsumeForHeaderRemainder() {
-        var groupDepth = 0
-        while let token = current() {
-            if token.kind == .keyword(.in) { break }
-            if token.kind == .symbol(.rParen), groupDepth == 0 { break }
-            switch token.kind {
-            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lessThan):
-                groupDepth += 1
-            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan), .symbol(.greaterOrEqual):
-                groupDepth -= 1
-            case .symbol(.comma) where groupDepth == 0:
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0004",
-                    "Unexpected ',' in 'for' loop header.",
-                    range: token.range
-                )
-            default:
-                break
-            }
-            _ = consume()
-        }
-    }
-
     private func parseForExpressionFallback(forToken: Token, label: InternedString? = nil, start: SourceLocation? = nil) -> ExprID? {
         var loopVariableAnnotations: [AnnotationNode] = []
         while let annotationToken = current(), annotationToken.kind == .symbol(.at) {
@@ -1433,13 +1389,12 @@ extension BuildASTPhase.ExpressionParser {
                         range: following.range
                     )
                 } else {
-                    let typeTokens: [Token]
-                    if let scan = scanForHeaderBoundaryFromCurrent() {
-                        let firstComma = scan.commaOffsets.first ?? scan.stopOffset
-                        typeTokens = consumeForHeaderTokens(count: min(scan.stopOffset, firstComma))
-                    } else {
-                        typeTokens = legacyConsumeForHeaderTypeTokens()
+                    guard let scan = scanForHeaderBoundaryFromCurrent() else {
+                        if let diagnostics { LeanParser.reportUnavailable(diagnostics, at: current()?.range) }
+                        return nil
                     }
+                    let firstComma = scan.commaOffsets.first ?? scan.stopOffset
+                    let typeTokens = consumeForHeaderTokens(count: min(scan.stopOffset, firstComma))
                     if !typeTokens.isEmpty,
                        let parsed = TypeRefParserCore.parseTypeRefPrefix(
                            typeTokens[...],
@@ -1456,20 +1411,20 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
 
-        if let scan = scanForHeaderBoundaryFromCurrent() {
-            for commaOffset in scan.commaOffsets {
-                let commaIndex = index + commaOffset
-                guard commaIndex >= tokens.startIndex, commaIndex < tokens.endIndex else { continue }
-                diagnostics?.error(
-                    "KSWIFTK-PARSE-0004",
-                    "Unexpected ',' in 'for' loop header.",
-                    range: tokens[commaIndex].range
-                )
-            }
-            _ = consumeForHeaderTokens(count: scan.stopOffset)
-        } else {
-            legacyConsumeForHeaderRemainder()
+        guard let scan = scanForHeaderBoundaryFromCurrent() else {
+            if let diagnostics { LeanParser.reportUnavailable(diagnostics, at: current()?.range) }
+            return nil
         }
+        for commaOffset in scan.commaOffsets {
+            let commaIndex = index + commaOffset
+            guard commaIndex >= tokens.startIndex, commaIndex < tokens.endIndex else { continue }
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Unexpected ',' in 'for' loop header.",
+                range: tokens[commaIndex].range
+            )
+        }
+        _ = consumeForHeaderTokens(count: scan.stopOffset)
         if consumeIf(.keyword(.in)) == nil {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0004",
