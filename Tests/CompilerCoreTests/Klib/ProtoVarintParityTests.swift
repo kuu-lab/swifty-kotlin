@@ -53,6 +53,9 @@ struct ProtoVarintParityTests {
         try #require(units.first == 0)
         let bytes = try units.dropFirst().map { unit in try #require(UInt8(exactly: unit)) }
         try compareAtEveryOffset(bytes)
+        let decoded = try JVMKotlinClassMetadata.read(annotation)
+        let metadata = try #require(decoded)
+        #expect(metadata.functions.first { $0.name == "renderTopLevel" }?.parameters.count == 32)
         let method = try #require(file.methods.first { $0.name == "renderTopLevel" })
         #expect(method.kotlinFunction?.parameters.count == 32)
     }
@@ -77,6 +80,32 @@ struct ProtoVarintParityTests {
         }
         #expect(actual == expected)
         #expect(cursor.position == legacyPosition)
+
+        var lengthCursor = ProtoCursor(bytes)
+        _ = try lengthCursor.readBytes(count)
+        let start = lengthCursor.position
+        let expectedPayload = expected.flatMap { value -> Result<ArraySlice<UInt8>, KlibFormatError> in
+            guard let length = Int(exactly: value) else {
+                return .failure(.corruptProto("length-delimited field is too large"))
+            }
+            guard length <= bytes.endIndex - legacyPosition else {
+                return .failure(.corruptProto("truncated length-delimited field"))
+            }
+            return .success(bytes[legacyPosition ..< legacyPosition + length])
+        }
+        let actualPayload: Result<ArraySlice<UInt8>, KlibFormatError>
+        do {
+            actualPayload = .success(try lengthCursor.readLengthDelimited())
+        } catch let error as KlibFormatError {
+            actualPayload = .failure(error)
+        }
+        #expect(actualPayload == expectedPayload)
+        switch expectedPayload {
+        case .success(let payload):
+            #expect(lengthCursor.position == payload.endIndex)
+        case .failure:
+            #expect(lengthCursor.position == start)
+        }
     }
 
     private func legacyReadVarint(_ bytes: ArraySlice<UInt8>, at position: inout Int) -> Result<UInt64, KlibFormatError> {
