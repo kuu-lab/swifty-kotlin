@@ -154,3 +154,8 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint16_t kswiftk_scalar_5aa62d6a1ea4a3e7_compute(uint8_t shape, uint32_t name, uint32_t lazyName, uint32_t observableName, uint32_t vetoableName, uint32_t notNullName);
+uint16_t kswiftk_scalar_5aa62d6a1ea4a3e7(uint8_t shape, uint32_t name, uint32_t lazyName, uint32_t observableName, uint32_t vetoableName, uint32_t notNullName) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_5aa62d6a1ea4a3e7_compute(shape, name, lazyName, observableName, vetoableName, notNullName);
+}

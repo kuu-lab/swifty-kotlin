@@ -2046,6 +2046,17 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct StdlibDelegateFactoryInput: Equatable {
+    let shape: UInt8
+    let name: UInt32
+    let lazyName: UInt32
+    let observableName: UInt32
+    let vetoableName: UInt32
+    let notNullName: UInt32
+}
+struct StdlibDelegateFactoryResult: Equatable {
+    let kind: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2449,6 +2460,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct StdlibDelegateFactoryScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt32, UInt32, UInt32, UInt32, UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_5aa62d6a1ea4a3e7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: StdlibDelegateFactoryInput) -> StdlibDelegateFactoryResult? {
+        let raw = entry(row.shape, row.name, row.lazyName, row.observableName, row.vetoableName, row.notNullName)
+        guard raw != .max else { return nil }
+        return StdlibDelegateFactoryResult(kind: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2482,6 +2506,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let stdlibDelegateFactory: StdlibDelegateFactoryScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2545,5 +2570,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let stdlibDelegateFactory = StdlibDelegateFactoryScalar(resolve: resolve) else { return nil }
+        self.stdlibDelegateFactory = stdlibDelegateFactory
     }
 }

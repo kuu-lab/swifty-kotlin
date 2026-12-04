@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.StdlibDelegateFactory
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -339,3 +340,13 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.StdlibDelegateFactory
+@[inline] private def packScalar (result : ParserProofs.Runtime.StdlibDelegateFactory.Result) : UInt16 :=
+  result.kind.toUInt16
+@[export kswiftk_scalar_5aa62d6a1ea4a3e7_compute]
+def scalar (shape : UInt8) (name : UInt32) (lazyName : UInt32) (observableName : UInt32) (vetoableName : UInt32) (notNullName : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.StdlibDelegateFactory.run { shape := shape, name := name, lazyName := lazyName, observableName := observableName, vetoableName := vetoableName, notNullName := notNullName })} from by
+    unfold ParserProofs.Runtime.StdlibDelegateFactory.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.StdlibDelegateFactory
