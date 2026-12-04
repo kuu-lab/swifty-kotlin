@@ -4,6 +4,7 @@ import ParserProofs.Runtime.DeflateHuffman
 import ParserProofs.Runtime.KotlinMetadata
 import ParserProofs.Runtime.SourceLineStarts
 import ParserProofs.Runtime.KlibStoredBlock
+import ParserProofs.Runtime.KlibOverlapCopy
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -211,6 +212,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 6 + 4).toUInt64 result.copyEnd
       writeWord ctx (i * 6 + 5).toUInt64 result.nextPosition
     return (count * 6).toUInt64
+  | 17969168639729177503 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.KlibOverlapCopy.run {
+      words := byteArray
+      length := (readWord ctx (2 + packedWords + 0).toUInt64)
+      distance := (readWord ctx (2 + packedWords + 1).toUInt64)
+      outputLimit := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 9763072383163148525 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2

@@ -157,6 +157,31 @@ extension KlibStoredBlockInput: LeanWordRequest {
         KlibStoredBlockResult(status: words[start + 0], alignedPosition: words[start + 1], length: words[start + 2], copyStart: words[start + 3], copyEnd: words[start + 4], nextPosition: words[start + 5])
     }
 }
+struct KlibOverlapCopyInput: Equatable {
+    let words: [UInt64]
+    let length: UInt64
+    let distance: UInt64
+    let outputLimit: UInt64
+}
+struct KlibOverlapCopyResult: Equatable {
+    let output: [UInt64]
+}
+extension KlibOverlapCopyInput: LeanScanRequest {
+    static let key: UInt64 = 17969168639729177503
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.length))
+        words.append(UInt64(self.distance))
+        words.append(UInt64(self.outputLimit))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibOverlapCopyResult {
+        KlibOverlapCopyResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceInput: Equatable {
     let outer: UInt8
     let inner: UInt8
