@@ -22,34 +22,17 @@ struct MacOSLinkerPlan: Codable {
             + libraryPaths.map { "-L\($0)" } + libraries.map { "-l\($0)" }
     }
 
+    private var forceLoadPlan: LeanLinkerForceLoadPlan {
+        requireLeanResult(planMacOSLinkerForceLoadsWithLean(arguments))
+    }
+
     var forceLoadedPaths: [String]? {
-        var paths: [String] = []
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            if arguments[index] == "-force_load" {
-                guard index + 1 < arguments.endIndex, arguments[index + 1].hasPrefix("/")
-                else { return nil }
-                paths.append(arguments[index + 1])
-                index += 2
-            } else {
-                index += 1
-            }
-        }
-        return paths
+        let plan = forceLoadPlan
+        return plan.valid ? plan.forceLoadedPaths : nil
     }
 
     private var argumentsWithoutForceLoads: [String] {
-        var kept: [String] = []
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            if arguments[index] == "-force_load", index + 1 < arguments.endIndex {
-                index += 2
-            } else {
-                kept.append(arguments[index])
-                index += 1
-            }
-        }
-        return kept
+        forceLoadPlan.keptArguments
     }
 
     static func load(
