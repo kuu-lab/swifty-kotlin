@@ -8,7 +8,11 @@ struct BuiltinCompoundAssignmentLeanMigrationTests {
     func allowsCharOffsetsAndNullableStringConcatenation() throws {
         _ = try semaContext(from: """
         class Holder(var char: Char)
-        fun test(holder: Holder, chars: CharArray, value: String?) {
+        class CharSlots {
+            operator fun get(index: Int): Char = 'a'
+            operator fun set(index: Int, value: Char) {}
+        }
+        fun test(holder: Holder, chars: CharSlots, value: String?) {
             var char = holder.char
             var text = value
             char += 2
@@ -16,7 +20,7 @@ struct BuiltinCompoundAssignmentLeanMigrationTests {
             chars[0] += 2
             text += char
         }
-        """)
+        """, includeStdlib: false)
     }
 
     @Test
@@ -26,7 +30,10 @@ struct BuiltinCompoundAssignmentLeanMigrationTests {
             var ch = 'a'
             ch *= 2
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0002", containing: "No viable builtin Char operator for compound assignment.")])
+        """,
+            expecting: [.error("KSWIFTK-SEMA-0002", containing: "No viable builtin Char operator for compound assignment.")],
+            includeStdlib: false
+        )
 
         let diagnostic = try #require(ctx.errorDiagnostics.first)
         let range = try #require(diagnostic.primaryRange)
