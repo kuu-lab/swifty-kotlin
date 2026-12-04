@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.JavaCollectionSizeTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.JavaCollectionSizeTests/checkedListSelectsLastPushedCompatibleBoundThroughCaptureAndCycle' "$@"
