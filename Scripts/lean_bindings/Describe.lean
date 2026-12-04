@@ -115,6 +115,7 @@ import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.PluginOptions
+import ParserProofs.Runtime.WatchIncremental
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
@@ -258,6 +259,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
 #describe word ParserProofs.Runtime.PluginOptions.run
+#describe word ParserProofs.Runtime.WatchIncremental.run
 #describe word ParserProofs.Runtime.LombokPropertySelection.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run

@@ -2101,6 +2101,38 @@ extension PluginOptionsInput: LeanScanRequest {
         PluginOptionsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WatchIncrementalInput: Equatable {
+    let bytes: [UInt8]
+    let isJVM: Bool
+}
+struct WatchIncrementalResult: Equatable {
+    let valid: Bool
+    let shouldAppend: Bool
+}
+extension WatchIncrementalInput: LeanScanRequest {
+    static let key: UInt64 = 5252126003937777924
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isJVM ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WatchIncrementalResult {
+        WatchIncrementalResult(valid: words[start + 0] == 1, shouldAppend: words[start + 1] == 1)
+    }
+}
 struct LombokPropertySelectionInput: Equatable {
     let bytes: [UInt8]
 }
