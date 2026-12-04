@@ -1037,6 +1037,20 @@ extension ComposeMaskPlanInput: LeanWordRequest {
         ComposeMaskPlanResult(valid: UInt8(words[start + 0]), changes: words[start + 1], defaults: words[start + 2])
     }
 }
+struct ComposeMemberABIInput: Equatable {
+    let sourceParamCount: UInt64
+    let valueParamCount: UInt64
+    let maskCount: UInt64
+    let hasDefault: UInt8
+    let isStatic: UInt8
+    let isSuspend: UInt8
+    let hasAnnotation: UInt8
+    let hasComposer: UInt8
+    let masksAreInt: UInt8
+}
+struct ComposeMemberABIResult: Equatable {
+    let valid: UInt8
+}
 struct LEB128UnsignedInput: Equatable {
     let value: UInt64
 }
@@ -2484,6 +2498,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ComposeMemberABIScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt64, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a15ca7590767794a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ComposeMemberABIInput) -> ComposeMemberABIResult? {
+        let raw = entry(row.sourceParamCount, row.valueParamCount, row.maskCount, row.hasDefault, row.isStatic, row.isSuspend, row.hasAnnotation, row.hasComposer, row.masksAreInt)
+        guard raw != .max else { return nil }
+        return ComposeMemberABIResult(valid: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2557,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let composeMemberABI: ComposeMemberABIScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2622,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let composeMemberABI = ComposeMemberABIScalar(resolve: resolve) else { return nil }
+        self.composeMemberABI = composeMemberABI
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

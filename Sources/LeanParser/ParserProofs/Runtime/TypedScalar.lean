@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ComposeMemberABI
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ComposeMemberABI
+@[inline] private def packScalar (result : ParserProofs.Runtime.ComposeMemberABI.Result) : UInt16 :=
+  result.valid.toUInt16
+@[export kswiftk_scalar_a15ca7590767794a_compute]
+def scalar (sourceParamCount : UInt64) (valueParamCount : UInt64) (maskCount : UInt64) (hasDefault : UInt8) (isStatic : UInt8) (isSuspend : UInt8) (hasAnnotation : UInt8) (hasComposer : UInt8) (masksAreInt : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ComposeMemberABI.run { sourceParamCount := sourceParamCount, valueParamCount := valueParamCount, maskCount := maskCount, hasDefault := hasDefault, isStatic := isStatic, isSuspend := isSuspend, hasAnnotation := hasAnnotation, hasComposer := hasComposer, masksAreInt := masksAreInt })} from by
+    unfold ParserProofs.Runtime.ComposeMemberABI.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ComposeMemberABI
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
