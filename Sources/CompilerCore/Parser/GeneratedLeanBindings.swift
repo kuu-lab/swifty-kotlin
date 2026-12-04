@@ -2081,6 +2081,33 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct LoopOperatorEligibilityInput: Equatable {
+    let memberExtension: UInt8
+    let expectedMemberExtension: UInt8
+    let isOperator: UInt8
+    let zeroParameters: UInt8
+    let synthetic: UInt8
+    let sourceBacked: UInt8
+    let excludeUnbackedSynthetic: UInt8
+}
+struct LoopOperatorEligibilityResult: Equatable {
+    let eligible: UInt8
+}
+struct LoopOperatorLookupInput: Equatable {
+    let step: UInt8
+    let outcome: UInt8
+}
+struct LoopOperatorLookupResult: Equatable {
+    let nextStep: UInt8
+}
+struct LoopIteratorReceiverInput: Equatable {
+    let resolvedCall: UInt8
+    let directIterator: UInt8
+    let identityExtension: UInt8
+}
+struct LoopIteratorReceiverResult: Equatable {
+    let receiver: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2524,45 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct LoopOperatorEligibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a70ab4050fda6b07") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LoopOperatorEligibilityInput) -> LoopOperatorEligibilityResult? {
+        let raw = entry(row.memberExtension, row.expectedMemberExtension, row.isOperator, row.zeroParameters, row.synthetic, row.sourceBacked, row.excludeUnbackedSynthetic)
+        guard raw != .max else { return nil }
+        return LoopOperatorEligibilityResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct LoopOperatorLookupScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f9ee1e1565d5c676") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LoopOperatorLookupInput) -> LoopOperatorLookupResult? {
+        let raw = entry(row.step, row.outcome)
+        guard raw != .max else { return nil }
+        return LoopOperatorLookupResult(nextStep: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct LoopIteratorReceiverScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_be499f29322c1fc3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: LoopIteratorReceiverInput) -> LoopIteratorReceiverResult? {
+        let raw = entry(row.resolvedCall, row.directIterator, row.identityExtension)
+        guard raw != .max else { return nil }
+        return LoopIteratorReceiverResult(receiver: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2597,9 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let loopOperatorEligibility: LoopOperatorEligibilityScalar
+    let loopOperatorLookup: LoopOperatorLookupScalar
+    let loopIteratorReceiver: LoopIteratorReceiverScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2665,11 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let loopOperatorEligibility = LoopOperatorEligibilityScalar(resolve: resolve) else { return nil }
+        self.loopOperatorEligibility = loopOperatorEligibility
+        guard let loopOperatorLookup = LoopOperatorLookupScalar(resolve: resolve) else { return nil }
+        self.loopOperatorLookup = loopOperatorLookup
+        guard let loopIteratorReceiver = LoopIteratorReceiverScalar(resolve: resolve) else { return nil }
+        self.loopIteratorReceiver = loopIteratorReceiver
     }
 }

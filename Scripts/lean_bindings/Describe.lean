@@ -1,5 +1,8 @@
 import Lean
 import ParserProofs.Runtime.AllOpenSelection
+import ParserProofs.Runtime.LoopOperatorEligibility
+import ParserProofs.Runtime.LoopOperatorLookup
+import ParserProofs.Runtime.LoopIteratorReceiver
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -241,3 +244,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe scalar ParserProofs.Runtime.LoopOperatorEligibility.run
+#describe scalar ParserProofs.Runtime.LoopOperatorLookup.run
+#describe scalar ParserProofs.Runtime.LoopIteratorReceiver.run
