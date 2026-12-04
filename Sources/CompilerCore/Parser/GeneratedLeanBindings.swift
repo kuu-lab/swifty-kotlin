@@ -2081,6 +2081,44 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct LSPServerDispatchInput: Equatable {
+    let methodBytes: [UInt8]
+    let hasMethod: Bool
+    let hasID: Bool
+    let shuttingDown: Bool
+}
+struct LSPServerDispatchResult: Equatable {
+    let action: UInt8
+    let shutdownReply: Bool
+    let exitCode: UInt8
+    let errorCodeBits: UInt32
+}
+extension LSPServerDispatchInput: LeanScanRequest {
+    static let key: UInt64 = 16568897239761017513
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(methodBytes.count)]
+        var index = 0
+        while index < methodBytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < methodBytes.count, shift < 64 {
+                word |= UInt64(methodBytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.hasMethod ? 1 : 0)
+        words.append(self.hasID ? 1 : 0)
+        words.append(self.shuttingDown ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LSPServerDispatchResult {
+        LSPServerDispatchResult(action: UInt8(words[start + 0]), shutdownReply: words[start + 1] == 1, exitCode: UInt8(words[start + 2]), errorCodeBits: UInt32(words[start + 3]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
