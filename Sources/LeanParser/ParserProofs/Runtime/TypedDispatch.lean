@@ -7,6 +7,7 @@ import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
+import ParserProofs.Runtime.DeferredMutation
 import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
@@ -202,6 +203,19 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.preserve.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 16442414553969820488 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.DeferredMutation.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.isDeferred.toUInt64
+    return (1 : UInt64)
   | 16326184891845560551 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

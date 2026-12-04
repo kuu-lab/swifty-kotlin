@@ -388,6 +388,34 @@ extension ClosureWritesPreserveInput: LeanScanRequest {
         ClosureWritesPreserveResult(preserve: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct DeferredMutationInput: Equatable {
+    let words: [UInt64]
+}
+struct DeferredMutationResult: Equatable {
+    let isDeferred: UInt8
+}
+extension DeferredMutationInput: LeanScanRequest {
+    static let key: UInt64 = 16442414553969820488
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DeferredMutationResult {
+        DeferredMutationResult(isDeferred: UInt8(words[start + 0]))
+    }
+}
+struct InPlaceParameterInput: Equatable {
+    let hasParameter: UInt8
+    let isInline: UInt8
+    let allowsNonLocalReturn: UInt8
+    let hasCallsInPlaceEffect: UInt8
+}
+struct InPlaceParameterResult: Equatable {
+    let isInPlace: UInt8
+}
 struct FunctionSubtypeInput: Equatable {
     let words: [UInt64]
 }
@@ -2293,6 +2321,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct InPlaceParameterScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3a112f78cb96a801") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InPlaceParameterInput) -> InPlaceParameterResult? {
+        let raw = entry(row.hasParameter, row.isInline, row.allowsNonLocalReturn, row.hasCallsInPlaceEffect)
+        guard raw != .max else { return nil }
+        return InPlaceParameterResult(isInPlace: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2470,6 +2511,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let inPlaceParameter: InPlaceParameterScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2521,6 +2563,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let inPlaceParameter = InPlaceParameterScalar(resolve: resolve) else { return nil }
+        self.inPlaceParameter = inPlaceParameter
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
