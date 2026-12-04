@@ -16,7 +16,7 @@ struct KlibIrTableTests {
     }
 
     @Test
-    func readInt32MatchesLegacyKnownVectors() {
+    func readInt32MatchesLegacyKnownVectors() throws {
         let vectors: [([UInt8], Int32)] = [
             ([0x00, 0x00, 0x00, 0x00], 0),
             ([0x01, 0x23, 0x45, 0x67], 0x0123_4567),
@@ -29,24 +29,24 @@ struct KlibIrTableTests {
             for (bytes, offset) in [(word, 0), ([0xAB] + word, 1), ([0xAB] + word + [0xCD], 1)] {
                 let legacy = Self.legacyReadInt32(bytes, at: offset)
                 #expect(legacy == .success(value))
-                checkInt32(bytes, at: offset, against: legacy)
+                try checkInt32(bytes, at: offset, against: legacy)
             }
         }
     }
 
     @Test
-    func readInt32MatchesLegacyTruncationAndOffsets() {
+    func readInt32MatchesLegacyTruncationAndOffsets() throws {
         let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
         for available in 0 ..< bytes.count {
             let prefix = Array(bytes.prefix(available))
-            checkInt32(prefix, at: 0, against: Self.legacyReadInt32(prefix, at: 0))
+            try checkInt32(prefix, at: 0, against: Self.legacyReadInt32(prefix, at: 0))
         }
         for offset in [Int.min, -1, 1, 2, 3, 4, 5, Int.max] {
-            checkInt32(bytes, at: offset, against: Self.legacyReadInt32(bytes, at: offset))
+            try checkInt32(bytes, at: offset, against: Self.legacyReadInt32(bytes, at: offset))
         }
     }
 
-    private func checkInt32(_ bytes: [UInt8], at offset: Int, against legacy: Result<Int32, KlibFormatError>) {
+    private func checkInt32(_ bytes: [UInt8], at offset: Int, against legacy: Result<Int32, KlibFormatError>) throws {
         switch legacy {
         case let .success(value):
             #expect(try KlibChunkIO.readInt32(bytes, at: offset) == value)
