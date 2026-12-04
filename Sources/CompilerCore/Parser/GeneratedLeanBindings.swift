@@ -1767,6 +1767,27 @@ extension OptInFirstDiagnosticsInput: LeanScanRequest {
         OptInFirstDiagnosticsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct OuterChainResolutionInput: Equatable {
+    let words: [UInt64]
+    let allowSubtype: Bool
+}
+struct OuterChainResolutionResult: Equatable {
+    let words: [UInt64]
+}
+extension OuterChainResolutionInput: LeanScanRequest {
+    static let key: UInt64 = 13463391053252712009
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.allowSubtype ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> OuterChainResolutionResult {
+        OuterChainResolutionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct InterpreterGraphInput: Equatable {
     let bytes: [UInt8]
     let functionCount: UInt64
