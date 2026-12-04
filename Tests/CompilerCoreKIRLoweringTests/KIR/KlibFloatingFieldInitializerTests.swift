@@ -33,11 +33,16 @@ struct KlibFloatingFieldInitializerTests {
                 return arguments.last
             }
             #expect(storedValues.count == 2)
+            let constants = Dictionary(uniqueKeysWithValues: constructor.body.compactMap {
+                instruction -> (KIRExprID, KIRExprKind)? in
+                guard case let .constValue(result, value) = instruction else { return nil }
+                return (result, value)
+            })
             let negatedTypes = constructor.body.compactMap { instruction -> TypeID? in
                 guard case let .binary(.multiply, lhs, rhs, result) = instruction,
                       storedValues.contains(result)
                 else { return nil }
-                switch (module.arena.expr(lhs), module.arena.expr(rhs)) {
+                switch (constants[lhs], constants[rhs]) {
                 case let (.floatLiteral(value), .floatLiteral(-1)) where value.bitPattern == 0:
                     return sema.types.floatType
                 case let (.doubleLiteral(value), .doubleLiteral(-1)) where value.bitPattern == 0:
