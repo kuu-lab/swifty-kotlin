@@ -884,6 +884,16 @@ struct OverrideVisibilityInput: Equatable {
 struct OverrideVisibilityResult: Equatable {
     let comparison: UInt8
 }
+struct BuiltinCompoundAssignmentInput: Equatable {
+    let operation: UInt8
+    let lhs: UInt8
+    let rhs: UInt8
+    let rhsApproximated: UInt8
+}
+struct BuiltinCompoundAssignmentResult: Equatable {
+    let availability: UInt8
+    let invalidCharArithmetic: UInt8
+}
 struct ExpressionStartInput: Equatable {
     let token: UInt8
 }
@@ -2329,6 +2339,19 @@ struct OverrideVisibilityScalar: Sendable {
         return OverrideVisibilityResult(comparison: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct BuiltinCompoundAssignmentScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_17acc999d9ab5cee") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: BuiltinCompoundAssignmentInput) -> BuiltinCompoundAssignmentResult? {
+        let raw = entry(row.operation, row.lhs, row.rhs, row.rhsApproximated)
+        guard raw != .max else { return nil }
+        return BuiltinCompoundAssignmentResult(availability: UInt8(truncatingIfNeeded: raw), invalidCharArithmetic: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct ExpressionStartScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2446,6 +2469,7 @@ struct LeanScalarBindings: Sendable {
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
+    let builtinCompoundAssignment: BuiltinCompoundAssignmentScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
     let binaryPrecedence: BinaryPrecedenceScalar
@@ -2502,6 +2526,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
+        guard let builtinCompoundAssignment = BuiltinCompoundAssignmentScalar(resolve: resolve) else { return nil }
+        self.builtinCompoundAssignment = builtinCompoundAssignment
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
         self.expressionStart = expressionStart
         guard let binaryOperator = BinaryOperatorScalar(resolve: resolve) else { return nil }
