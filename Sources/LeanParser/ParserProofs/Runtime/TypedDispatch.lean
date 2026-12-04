@@ -62,6 +62,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.LocalFunctionFlowFacts
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -1009,6 +1010,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.words.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 3930308122028095996 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LocalFunctionFlowFacts.run {
+      words := byteArray
+      factCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.inherited.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.inherited.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | 7533346091423418855 =>
     let byteCount := (readWord ctx 1).toNat
