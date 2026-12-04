@@ -2081,6 +2081,43 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct VirtualDispatchOwnerInput: Equatable {
+    let ownerKind: UInt8
+    let memberExtensionProperty: UInt8
+    let unownedExtension: UInt8
+    let privateMember: UInt8
+    let rangeReceiver: UInt8
+    let rangeOwner: UInt8
+    let jobCompletion: UInt8
+    let opaqueCoroutineReceiver: UInt8
+}
+struct VirtualDispatchOwnerResult: Equatable {
+    let route: UInt8
+}
+struct VirtualDispatchVtableInput: Equatable {
+    let extensionAccessor: UInt8
+    let anyRuntimeBridge: UInt8
+    let internalMember: UInt8
+    let finalMember: UInt8
+    let virtualMemberFlag: UInt8
+    let ownerHasSubtypes: UInt8
+    let ownerAbstract: UInt8
+    let ownerOpen: UInt8
+}
+struct VirtualDispatchVtableResult: Equatable {
+    let useVtable: UInt8
+}
+struct VirtualDispatchItableInput: Equatable {
+    let receiverKind: UInt8
+    let layoutStatus: UInt8
+    let hasSubtypes: UInt8
+    let abstractMember: UInt8
+    let synthetic: UInt8
+    let hasInterfaceSlot: UInt8
+}
+struct VirtualDispatchItableResult: Equatable {
+    let route: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2534,45 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct VirtualDispatchOwnerScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a4121ede340deb9e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: VirtualDispatchOwnerInput) -> VirtualDispatchOwnerResult? {
+        let raw = entry(row.ownerKind, row.memberExtensionProperty, row.unownedExtension, row.privateMember, row.rangeReceiver, row.rangeOwner, row.jobCompletion, row.opaqueCoroutineReceiver)
+        guard raw != .max else { return nil }
+        return VirtualDispatchOwnerResult(route: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct VirtualDispatchVtableScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0ef1f683ec8a7329") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: VirtualDispatchVtableInput) -> VirtualDispatchVtableResult? {
+        let raw = entry(row.extensionAccessor, row.anyRuntimeBridge, row.internalMember, row.finalMember, row.virtualMemberFlag, row.ownerHasSubtypes, row.ownerAbstract, row.ownerOpen)
+        guard raw != .max else { return nil }
+        return VirtualDispatchVtableResult(useVtable: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct VirtualDispatchItableScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2f13c0651c7cc3c9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: VirtualDispatchItableInput) -> VirtualDispatchItableResult? {
+        let raw = entry(row.receiverKind, row.layoutStatus, row.hasSubtypes, row.abstractMember, row.synthetic, row.hasInterfaceSlot)
+        guard raw != .max else { return nil }
+        return VirtualDispatchItableResult(route: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2607,9 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let virtualDispatchOwner: VirtualDispatchOwnerScalar
+    let virtualDispatchVtable: VirtualDispatchVtableScalar
+    let virtualDispatchItable: VirtualDispatchItableScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2675,11 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let virtualDispatchOwner = VirtualDispatchOwnerScalar(resolve: resolve) else { return nil }
+        self.virtualDispatchOwner = virtualDispatchOwner
+        guard let virtualDispatchVtable = VirtualDispatchVtableScalar(resolve: resolve) else { return nil }
+        self.virtualDispatchVtable = virtualDispatchVtable
+        guard let virtualDispatchItable = VirtualDispatchItableScalar(resolve: resolve) else { return nil }
+        self.virtualDispatchItable = virtualDispatchItable
     }
 }

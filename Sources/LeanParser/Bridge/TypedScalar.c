@@ -159,3 +159,18 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_a4121ede340deb9e_compute(uint8_t ownerKind, uint8_t memberExtensionProperty, uint8_t unownedExtension, uint8_t privateMember, uint8_t rangeReceiver, uint8_t rangeOwner, uint8_t jobCompletion, uint8_t opaqueCoroutineReceiver);
+uint16_t kswiftk_scalar_a4121ede340deb9e(uint8_t ownerKind, uint8_t memberExtensionProperty, uint8_t unownedExtension, uint8_t privateMember, uint8_t rangeReceiver, uint8_t rangeOwner, uint8_t jobCompletion, uint8_t opaqueCoroutineReceiver) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a4121ede340deb9e_compute(ownerKind, memberExtensionProperty, unownedExtension, privateMember, rangeReceiver, rangeOwner, jobCompletion, opaqueCoroutineReceiver);
+}
+extern uint16_t kswiftk_scalar_0ef1f683ec8a7329_compute(uint8_t extensionAccessor, uint8_t anyRuntimeBridge, uint8_t internalMember, uint8_t finalMember, uint8_t virtualMemberFlag, uint8_t ownerHasSubtypes, uint8_t ownerAbstract, uint8_t ownerOpen);
+uint16_t kswiftk_scalar_0ef1f683ec8a7329(uint8_t extensionAccessor, uint8_t anyRuntimeBridge, uint8_t internalMember, uint8_t finalMember, uint8_t virtualMemberFlag, uint8_t ownerHasSubtypes, uint8_t ownerAbstract, uint8_t ownerOpen) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_0ef1f683ec8a7329_compute(extensionAccessor, anyRuntimeBridge, internalMember, finalMember, virtualMemberFlag, ownerHasSubtypes, ownerAbstract, ownerOpen);
+}
+extern uint16_t kswiftk_scalar_2f13c0651c7cc3c9_compute(uint8_t receiverKind, uint8_t layoutStatus, uint8_t hasSubtypes, uint8_t abstractMember, uint8_t synthetic, uint8_t hasInterfaceSlot);
+uint16_t kswiftk_scalar_2f13c0651c7cc3c9(uint8_t receiverKind, uint8_t layoutStatus, uint8_t hasSubtypes, uint8_t abstractMember, uint8_t synthetic, uint8_t hasInterfaceSlot) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_2f13c0651c7cc3c9_compute(receiverKind, layoutStatus, hasSubtypes, abstractMember, synthetic, hasInterfaceSlot);
+}
