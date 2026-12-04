@@ -71,6 +71,7 @@ import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.AssignmentOverloadEligibility
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
@@ -206,6 +207,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
 #describe word ParserProofs.Runtime.GCFrameExit.run
 #describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
+#describe word ParserProofs.Runtime.AssignmentOverloadEligibility.run
 #describe word ParserProofs.Runtime.GCRootClearanceScan.run
 #describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run

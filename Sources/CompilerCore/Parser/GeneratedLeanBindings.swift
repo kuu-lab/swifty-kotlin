@@ -1243,6 +1243,31 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct AssignmentOverloadEligibilityInput: Equatable {
+    let graphWords: [UInt64]
+    let propertyMarked: Bool
+    let hasMarkedTypes: Bool
+}
+struct AssignmentOverloadEligibilityResult: Equatable {
+    let valid: Bool
+    let needsGraph: Bool
+    let eligible: Bool
+}
+extension AssignmentOverloadEligibilityInput: LeanScanRequest {
+    static let key: UInt64 = 3855452948511181651
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(graphWords.count)]
+        words.append(contentsOf: self.graphWords)
+        words.append(self.propertyMarked ? 1 : 0)
+        words.append(self.hasMarkedTypes ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AssignmentOverloadEligibilityResult {
+        AssignmentOverloadEligibilityResult(valid: words[start + 0] == 1, needsGraph: words[start + 1] == 1, eligible: words[start + 2] == 1)
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }

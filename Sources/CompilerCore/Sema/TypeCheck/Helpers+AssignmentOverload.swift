@@ -5,30 +5,62 @@ extension TypeCheckHelpers {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        if sema.assignmentOverloadTypes.isEmpty && sema.assignmentOverloadProperties.isEmpty {
-            return false
-        }
-        if let targetSymbol, sema.assignmentOverloadProperties.contains(targetSymbol) {
-            return true
-        }
-        let nonNullTarget = sema.types.makeNonNullable(targetType)
+        let hasMarkedTypes = !sema.assignmentOverloadTypes.isEmpty
+        guard hasMarkedTypes || !sema.assignmentOverloadProperties.isEmpty else { return false }
+
+        let propertyMarked = targetSymbol.map(sema.assignmentOverloadProperties.contains) ?? false
+        let gate = requireLeanResult(LeanParser.runScan(AssignmentOverloadEligibilityInput(
+            graphWords: [], propertyMarked: propertyMarked, hasMarkedTypes: hasMarkedTypes
+        )))
+        precondition(gate.valid)
+        guard gate.needsGraph else { return gate.eligible }
+
         let nominalRoots = allNominalSymbols(
-            of: nonNullTarget,
+            of: sema.types.makeNonNullable(targetType),
             types: sema.types,
             symbols: sema.symbols,
             interner: interner
         )
-        var queue = nominalRoots
-        var visited: Set<SymbolID> = []
-        while !queue.isEmpty {
-            let sym = queue.removeFirst()
-            guard visited.insert(sym).inserted else { continue }
-            if sema.assignmentOverloadTypes.contains(sym) {
-                return true
-            }
-            queue.append(contentsOf: sema.symbols.directSupertypes(for: sym))
+        let result = requireLeanResult(LeanParser.runScan(AssignmentOverloadEligibilityInput(
+            graphWords: assignmentOverloadGraph(roots: nominalRoots, sema: sema),
+            propertyMarked: propertyMarked,
+            hasMarkedTypes: hasMarkedTypes
+        )))
+        precondition(result.valid && !result.needsGraph)
+        return result.eligible
+    }
+
+    private func assignmentOverloadGraph(roots: [SymbolID], sema: SemaModule) -> [UInt64] {
+        var symbols: [SymbolID] = []
+        var nodeIDs: [SymbolID: UInt64] = [:]
+        func nodeID(_ symbol: SymbolID) -> UInt64 {
+            if let node = nodeIDs[symbol] { return node }
+            let node = UInt64(symbols.count) + 2
+            symbols.append(symbol)
+            nodeIDs[symbol] = node
+            return node
         }
-        return false
+
+        // Node 0 is the synthetic root and node 1 is the sink for registered types.
+        let rootNodes = roots.map(nodeID)
+        var words: [UInt64] = [0, UInt64(rootNodes.count)]
+        words.append(contentsOf: rootNodes)
+        words.append(0)
+
+        var index = 0
+        while index < symbols.count {
+            let symbol = symbols[index]
+            if sema.assignmentOverloadTypes.contains(symbol) {
+                words.append(contentsOf: [1, 1])
+            } else {
+                let supertypes = sema.symbols.directSupertypes(for: symbol)
+                words.append(UInt64(supertypes.count))
+                words.append(contentsOf: supertypes.map(nodeID))
+            }
+            index += 1
+        }
+        words[0] = UInt64(symbols.count) + 2
+        return words
     }
 }
 
