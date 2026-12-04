@@ -154,6 +154,16 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint32_t kswiftk_scalar_c4075d58f0d7c1dd_compute(uint64_t parameterCount, uint64_t valueParameterCount, uint8_t returnsUnit);
+uint32_t kswiftk_scalar_c4075d58f0d7c1dd(uint64_t parameterCount, uint64_t valueParameterCount, uint8_t returnsUnit) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_c4075d58f0d7c1dd_compute(parameterCount, valueParameterCount, returnsUnit);
+}
+extern uint64_t kswiftk_scalar_d7403555a1ae7ed4_compute(uint8_t isVirtual, uint8_t dropsReceiver, uint8_t hasArguments, uint8_t canThrow, uint8_t hasThrownResult, uint8_t isSuperCall, uint8_t hasQualifiedSuperType);
+uint64_t kswiftk_scalar_d7403555a1ae7ed4(uint8_t isVirtual, uint8_t dropsReceiver, uint8_t hasArguments, uint8_t canThrow, uint8_t hasThrownResult, uint8_t isSuperCall, uint8_t hasQualifiedSuperType) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_d7403555a1ae7ed4_compute(isVirtual, dropsReceiver, hasArguments, canThrow, hasThrownResult, isSuperCall, hasQualifiedSuperType);
+}
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
