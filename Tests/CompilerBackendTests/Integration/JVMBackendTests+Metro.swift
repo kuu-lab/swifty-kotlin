@@ -131,8 +131,15 @@ extension JVMBackendTests {
             import dev.zacsweers.metro.createGraphFactory
 
             interface View { val name: String }
+            interface EntryValue
+            interface BaseEntry { val concreteOnly: EntryValue }
+            interface LeftEntry : BaseEntry {
+                override val concreteOnly: EntryValue
+                    get() = object : EntryValue {}
+            }
+            interface RightEntry : BaseEntry
             @DependencyGraph
-            interface SourceGraph : View {
+            interface SourceGraph : View, LeftEntry, RightEntry {
                 val count: Long
                 @DependencyGraph.Factory
                 fun interface Factory {
@@ -156,6 +163,23 @@ extension JVMBackendTests {
             #expect(generatedRun.exitCode == 0)
             #expect(generatedRun.stdout == "one\n17\ntwo\n24\ntrue\n")
             #expect(generatedRun.stderr.isEmpty)
+
+            let invalid = try compile("""
+            import dev.zacsweers.metro.DependencyGraph
+
+            @DependencyGraph
+            interface InvalidGraph {
+                fun zUnit(): Unit
+                suspend fun aSuspend(): String
+                fun mArg(count: Int): String
+                @DependencyGraph.Factory
+                interface Factory { fun create(): InvalidGraph }
+            }
+            """, root: root, mode: .jvmJar, classpath: [classpath])
+            #expect(invalid.0 != 0)
+            #expect(invalid.1.contains {
+                $0.code == "KSWIFTK-JVM-0001" && $0.message.contains("Unsupported Metro graph entry InvalidGraph.aSuspend")
+            })
 
             let rejected = try compile("""
             import dev.zacsweers.metro.createGraphFactory
