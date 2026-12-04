@@ -309,6 +309,37 @@ struct PoolPlacementResult: Equatable {
     let index: UInt16
     let slots: UInt8
 }
+struct AnnotationStringLiteralInput: Equatable {
+    let bytes: [UInt8]
+    let legacy: UInt64
+}
+struct AnnotationStringLiteralResult: Equatable {
+    let words: [UInt64]
+}
+extension AnnotationStringLiteralInput: LeanScanRequest {
+    static let key: UInt64 = 15890312239364539522
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.legacy))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationStringLiteralResult {
+        AnnotationStringLiteralResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct MethodUpperBoundSetsInput: Equatable {
     let words: [UInt64]
 }
