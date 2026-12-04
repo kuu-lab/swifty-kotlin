@@ -159,7 +159,6 @@ uint16_t kswiftk_scalar_a15ca7590767794a(uint64_t sourceParamCount, uint64_t val
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_a15ca7590767794a_compute(sourceParamCount, valueParamCount, maskCount, hasDefault, isStatic, isSuspend, hasAnnotation, hasComposer, masksAreInt);
 }
-
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
