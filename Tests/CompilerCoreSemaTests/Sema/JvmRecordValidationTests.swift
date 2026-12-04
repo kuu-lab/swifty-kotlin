@@ -1,10 +1,97 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 import TestStdlibCache
 @testable import CompilerTestSupport
 
 @Suite
 struct JvmRecordValidationTests {
+    private func makeNoStdlibContext(
+        _ sources: [String],
+        emit: EmitMode = .kirDump,
+        jvmTarget: JVMTarget? = nil
+    ) -> CompilationContext {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
+        let context = makeCompilationContext(
+            inputs: paths,
+            emit: emit,
+            includeStdlib: false,
+            jvmTarget: jvmTarget
+        )
+        for (path, source) in zip(paths, sources) {
+            _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        }
+        return context
+    }
+
+    private func makeJvmRecordNoStdlibContext(
+        _ source: String,
+        emit: EmitMode = .kirDump,
+        jvmTarget: JVMTarget? = nil
+    ) -> CompilationContext {
+        makeNoStdlibContext([
+            "package kotlin.jvm\nannotation class JvmRecord",
+            "import kotlin.jvm.JvmRecord\n" + source,
+        ], emit: emit, jvmTarget: jvmTarget)
+    }
+
+    @Test
+    func jvmTargetGateAndRecordShapeDiagnostics() throws {
+        let target15 = makeJvmRecordNoStdlibContext(
+            "@JvmRecord data class TargetGate(val x: Int)",
+            emit: .jvmClass,
+            jvmTarget: .java15
+        )
+        try runSema(target15)
+        let target15Errors = target15.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        #expect(target15Errors.count == 1, "\(target15.diagnostics.diagnostics)")
+        #expect(target15Errors.first?.message.contains("JVM target 16 or later") == true)
+
+        let target16 = makeJvmRecordNoStdlibContext(
+            "@JvmRecord data class TargetGate(val x: Int)",
+            emit: .jvmClass,
+            jvmTarget: .java16
+        )
+        try runSema(target16)
+        #expect(!target16.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }, "\(target16.diagnostics.diagnostics)")
+
+        let inner = makeJvmRecordNoStdlibContext("""
+        class Outer {
+            @JvmRecord inner data class InnerRecord(val x: Int)
+        }
+        """)
+        try runSema(inner)
+        let innerErrors = inner.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        #expect(innerErrors.count == 1, "\(inner.diagnostics.diagnostics)")
+        #expect(innerErrors.first?.message.contains("final, non-inner") == true)
+    }
+
+    @Test
+    func compositeDiagnosticsPreserveDeclarationOrder() throws {
+        let ctx = makeJvmRecordNoStdlibContext("""
+        open class Base
+        interface Tag
+
+        @JvmRecord
+        data class Composite(vararg var values: Int, val tag: Tag) : Base(), Tag by tag {
+            val extra: Int = tag.hashCode()
+        }
+
+        @JvmRecord
+        data class ValidVararg(val first: Int, vararg val rest: String)
+        """)
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        #expect(errors.map(\.message) == [
+            "@JvmRecord constructor properties must be val.",
+            "Only the last @JvmRecord constructor parameter may be vararg.",
+            "@JvmRecord cannot extend a class.",
+            "@JvmRecord cannot delegate an interface.",
+            "@JvmRecord cannot declare additional instance fields.",
+        ], "\(ctx.diagnostics.diagnostics)")
+    }
     @Test(arguments: [false, true])
     func acceptsDataClassesAndResolvedAnnotations(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }

@@ -38,12 +38,13 @@ func makeCompilationContext(
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
     stdlibLibraryPath: String? = nil,
-    allowDefaultStdlibLibrary: Bool = false
+    allowDefaultStdlibLibrary: Bool = false,
+    jvmTarget: JVMTarget? = nil
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
         .path
-    let options = CompilerOptions(
+    var options = CompilerOptions(
         moduleName: moduleName,
         inputs: inputs,
         outputPath: destination,
@@ -57,6 +58,9 @@ func makeCompilationContext(
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
+    if let jvmTarget {
+        options.jvmTarget = jvmTarget
+    }
     return CompilationContext(
         options: options,
         sourceManager: SourceManager(),
