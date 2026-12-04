@@ -864,6 +864,16 @@ struct IntegerNarrowingInput: Equatable {
 struct IntegerNarrowingResult: Equatable {
     let plan: UInt16
 }
+struct CollectionCallPropagationInput: Equatable {
+    let operation: UInt8
+    let listReceiver: UInt8
+    let mapReceiver: UInt8
+    let rangeReceiver: UInt8
+}
+struct CollectionCallPropagationResult: Equatable {
+    let addList: UInt8
+    let addMap: UInt8
+}
 struct JVMNumericConversionInput: Equatable {
     let sourceTag: UInt8
     let targetTag: UInt8
@@ -2319,6 +2329,19 @@ struct IntegerNarrowingScalar: Sendable {
         return IntegerNarrowingResult(plan: UInt16(truncatingIfNeeded: raw))
     }
 }
+struct CollectionCallPropagationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2ce269edd0c93f13") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CollectionCallPropagationInput) -> CollectionCallPropagationResult? {
+        let raw = entry(row.operation, row.listReceiver, row.mapReceiver, row.rangeReceiver)
+        guard raw != .max else { return nil }
+        return CollectionCallPropagationResult(addList: UInt8(truncatingIfNeeded: raw), addMap: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct JVMNumericConversionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2472,6 +2495,7 @@ struct LeanScalarBindings: Sendable {
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
+    let collectionCallPropagation: CollectionCallPropagationScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
@@ -2525,6 +2549,8 @@ struct LeanScalarBindings: Sendable {
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
+        guard let collectionCallPropagation = CollectionCallPropagationScalar(resolve: resolve) else { return nil }
+        self.collectionCallPropagation = collectionCallPropagation
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }

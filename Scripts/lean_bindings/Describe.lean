@@ -1,6 +1,7 @@
 import Lean
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
+import ParserProofs.Runtime.CollectionCallPropagation
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.NullabilitySubtype
@@ -183,6 +184,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibIrIndex.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
+#describe scalar ParserProofs.Runtime.CollectionCallPropagation.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
