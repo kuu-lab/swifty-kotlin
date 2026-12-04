@@ -250,13 +250,11 @@ struct ImplicitIntegerCoercionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "Expected conversion to require its language feature: \(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected diagnostics: \(errors)")
-        }
+        _ = try semaContext(
+            from: sources,
+            expecting: [.error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch")],
+            includeStdlib: false
+        )
     }
 }
 #endif
