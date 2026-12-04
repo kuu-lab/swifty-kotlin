@@ -60,6 +60,7 @@ import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
+import ParserProofs.Runtime.IntroducedAtWrapper
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
@@ -978,6 +979,33 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 12459102151898692737 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 9 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.IntroducedAtWrapper.run {
+      words := byteArray
+      parameterCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      valueCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      reifiedCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+      isInline := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+      preservesDefaults := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+      defaultCount := (readWord ctx (2 + packedWords + 5).toUInt64)
+      varargCount := (readWord ctx (2 + packedWords + 6).toUInt64)
+      nonLocalReturnCount := (readWord ctx (2 + packedWords + 7).toUInt64)
+      unsafeVarianceCount := (readWord ctx (2 + packedWords + 8).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    writeWord ctx (1 : UInt64) result.prefixCount
+    writeWord ctx (2 : UInt64) result.valueEnd
+    let outCount := result.metadata.size
+    for j in [0:outCount] do
+      writeWord ctx (3 + j).toUInt64 (result.metadata.getD j 0)
+    return ((3 + outCount) : Nat).toUInt64
   | 5725094308085006713 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
