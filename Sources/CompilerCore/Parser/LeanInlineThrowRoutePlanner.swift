@@ -22,28 +22,6 @@ public enum LeanInlineThrowRoutePlanner {
            result.valid != 0, result.actions.count == kinds.count {
             return result.actions.map { Action(rawValue: $0) ?? .pass }
         }
-        return fallback(kinds: kinds)
-    }
-
-    private static func fallback(kinds: [Kind]) -> [Action] {
-        var depth = 0
-        return kinds.map { kind in
-            let action: Action
-            switch kind {
-            case .beginGuard:
-                depth += 1
-                action = .pass
-            case .endGuard:
-                depth -= 1
-                action = .pass
-            case .callUnprotected, .virtualUnprotected:
-                action = depth == 0 ? .routeCall : .pass
-            case .rethrow:
-                action = depth == 0 ? .routeRethrow : .pass
-            case .other:
-                action = .pass
-            }
-            return action
-        }
+        preconditionFailure("LeanInlineThrowRoutePlanner did not return a valid result")
     }
 }
