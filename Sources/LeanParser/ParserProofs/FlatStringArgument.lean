@@ -5,6 +5,13 @@
 
 namespace ParserProofs
 
+inductive FlatStringField where
+  | data | length | byteCount | hash
+  deriving BEq
+
+def flatStringFields : List FlatStringField :=
+  [.data, .length, .byteCount, .hash]
+
 inductive FlatSlot where
   | single (argument : Nat)
   | field (argument field : Nat)
@@ -13,7 +20,7 @@ inductive FlatSlot where
 def expandFrom : List Bool → Nat → List FlatSlot
   | [], _ => []
   | true :: rest, i =>
-    [.field i 0, .field i 1, .field i 2, .field i 3] ++ expandFrom rest (i + 1)
+    (List.range flatStringFields.length).map (.field i) ++ expandFrom rest (i + 1)
   | false :: rest, i => .single i :: expandFrom rest (i + 1)
 
 /-- The physical argument plan: for each logical argument in order, either
@@ -40,7 +47,7 @@ theorem expandFrom_valid_blocks : ∀ (isString : List Bool) (start : Nat),
     cases head
     · simp only [expandFrom, validBlocks]
       exact ih (start + 1)
-    · simp only [expandFrom, validBlocks]
+    · simp [expandFrom, flatStringFields, validBlocks]
       exact ⟨rfl, rfl, rfl, ih (start + 1)⟩
 
 theorem expandArguments_valid_blocks (isString : List Bool) :
