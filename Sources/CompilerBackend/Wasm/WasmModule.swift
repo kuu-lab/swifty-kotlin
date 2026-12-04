@@ -337,33 +337,11 @@ final class WasmModule {
         }
         writeSection(3, payload: functionSection)
 
-        var tableSection: [UInt8] = []
-        writeULEB(1, to: &tableSection)
-        tableSection.append(WasmValType.funcref.rawValue)
-        tableSection.append(0x00) // limits: min only
-        writeULEB(UInt64(max(tableFunctions.count, 1)), to: &tableSection)
-        writeSection(4, payload: tableSection)
-
-        var memorySection: [UInt8] = []
-        writeULEB(1, to: &memorySection)
-        memorySection.append(0x00)
-        writeULEB(UInt64(memoryMinPages), to: &memorySection)
-        writeSection(5, payload: memorySection)
-
-        if !globals.isEmpty {
-            var globalSection: [UInt8] = []
-            writeULEB(UInt64(globals.count), to: &globalSection)
-            for global in globals {
-                globalSection.append(WasmValType.i64.rawValue)
-                globalSection.append(global.mutable ? 0x01 : 0x00)
-                globalSection.append(WasmOpcode.i64Const)
-                var code = WasmCode()
-                code.s(global.initValue)
-                globalSection.append(contentsOf: code.bytes)
-                globalSection.append(WasmOpcode.end)
-            }
-            writeSection(6, payload: globalSection)
-        }
+        out.append(contentsOf: requireLeanResult(encodeWasmStorageSectionsWithLean(
+            tableFunctionCount: tableFunctions.count,
+            memoryMinPages: UInt64(memoryMinPages),
+            globals: globals.map { ($0.mutable, $0.initValue) }
+        )))
 
         var exportSection: [UInt8] = []
         writeULEB(UInt64(exports.count + (exportMemoryName == nil ? 0 : 1)), to: &exportSection)
