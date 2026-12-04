@@ -406,6 +406,68 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func managedVersionsUseChildParentAndFirstBOMPrecedence() throws {
+        try withRepository { repo in
+            try repo.publish("g:parent:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>parent</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>1</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>2</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:bom1:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom1</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>5</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>6</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>7</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:bom2:1", files: [".pom": """
+                <project><groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><packaging>pom</packaging>
+                  <dependencyManagement><dependencies>
+                    <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>8</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>parent-only</artifactId><version>9</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>helper</artifactId><version>10</version></dependency>
+                  </dependencies></dependencyManagement>
+                </project>
+                """])
+            try repo.publish("g:widget:1", files: [
+                ".pom": """
+                    <project>
+                      <parent><groupId>g</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                      <artifactId>widget</artifactId><version>1</version>
+                      <dependencyManagement><dependencies>
+                        <dependency><groupId>g</groupId><artifactId>contest</artifactId><version>3</version></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom1</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                        <dependency><groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+                      </dependencies></dependencyManagement>
+                      <dependencies>
+                        <dependency><groupId>g</groupId><artifactId>contest</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>parent-only</artifactId></dependency>
+                        <dependency><groupId>g</groupId><artifactId>helper</artifactId></dependency>
+                      </dependencies>
+                    </project>
+                    """,
+                ".jar": "widget",
+            ])
+            for coordinate in ["g:contest:3", "g:parent-only:2", "g:helper:7"] {
+                let artifact = try #require(MavenCoordinate(parsing: coordinate)).module.artifact
+                try repo.publish(coordinate, files: [
+                    ".pom": "<project><groupId>g</groupId><artifactId>\(artifact)</artifactId><version>0</version></project>",
+                    ".jar": artifact,
+                ])
+            }
+            #expect(Set(try repo.resolve(["g:widget:1"])) == [
+                "g:widget:1|widget-1.jar", "g:contest:3|contest-3.jar",
+                "g:parent-only:2|parent-only-2.jar", "g:helper:7|helper-7.jar",
+            ])
+        }
+    }
+
+    @Test
     func unfetchableMetadataOfALosingVersionIsNotFatal() throws {
         try withRepository { repo in
             try repo.publish("g:app:1", files: [
