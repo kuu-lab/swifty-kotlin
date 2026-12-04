@@ -1,6 +1,7 @@
 import Lean
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
+import ParserProofs.Runtime.MemberWriteApproximation
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.NullabilitySubtype
@@ -136,6 +137,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   IO.println schema.compress
 
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.MemberWriteApproximation.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
 #describe scalar ParserProofs.Runtime.NullabilitySubtype.run

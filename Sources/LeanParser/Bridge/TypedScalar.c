@@ -4,6 +4,11 @@ uint16_t kswiftk_scalar_56628913fce86da9(uint8_t outer, uint8_t inner) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_56628913fce86da9_compute(outer, inner);
 }
+extern uint16_t kswiftk_scalar_b2457c9ff57ed63c_compute(uint8_t operation, uint8_t bound, uint8_t first, uint8_t second);
+uint16_t kswiftk_scalar_b2457c9ff57ed63c(uint8_t operation, uint8_t bound, uint8_t first, uint8_t second) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_b2457c9ff57ed63c_compute(operation, bound, first, second);
+}
 extern uint16_t kswiftk_scalar_f74c627c79b6e02c_compute(uint8_t isEmpty, uint8_t allEqual, uint8_t containsNothing, uint8_t containsNullableNothing, uint8_t nullableNothingSubsumesAll);
 uint16_t kswiftk_scalar_f74c627c79b6e02c(uint8_t isEmpty, uint8_t allEqual, uint8_t containsNothing, uint8_t containsNullableNothing, uint8_t nullableNothingSubsumesAll) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

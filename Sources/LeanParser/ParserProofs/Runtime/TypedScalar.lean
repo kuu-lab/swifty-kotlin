@@ -29,6 +29,7 @@ import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NullabilitySubtype
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.GlbDecision
+import ParserProofs.Runtime.MemberWriteApproximation
 import ParserProofs.Runtime.CaptureVariance
 namespace ParserProofs.Runtime.CaptureVariance
 @[inline] private def packScalar (result : ParserProofs.Runtime.CaptureVariance.ComposeResult) : UInt16 :=
@@ -40,6 +41,16 @@ def scalar (outer : UInt8) (inner : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.CaptureVariance
+namespace ParserProofs.Runtime.MemberWriteApproximation
+@[inline] private def packScalar (result : ParserProofs.Runtime.MemberWriteApproximation.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_b2457c9ff57ed63c_compute]
+def scalar (operation : UInt8) (bound : UInt8) (first : UInt8) (second : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.MemberWriteApproximation.run { operation := operation, bound := bound, first := first, second := second })} from by
+    unfold ParserProofs.Runtime.MemberWriteApproximation.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.MemberWriteApproximation
 namespace ParserProofs.Runtime.GlbDecision
 @[inline] private def packScalar (result : ParserProofs.Runtime.GlbDecision.DecisionResult) : UInt16 :=
   result.tag.toUInt16
