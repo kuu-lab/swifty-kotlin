@@ -2081,6 +2081,48 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMLoweredConstructorVisibilityInput: Equatable {
+    let flags: UInt32
+}
+struct JVMLoweredConstructorVisibilityResult: Equatable {
+    let tag: UInt8
+}
+struct JVMLoweredConstructorInput: Equatable {
+    let flagsAndDescriptor: [UInt8]
+    let parameterCount: UInt64
+    let resolvedParameterCount: UInt64
+}
+struct JVMLoweredConstructorResult: Equatable {
+    let eligible: Bool
+    let descriptorPrefix: UInt64
+    let stripMarker: Bool
+    let defaults: [UInt64]
+}
+extension JVMLoweredConstructorInput: LeanScanRequest {
+    static let key: UInt64 = 280822865358724430
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(flagsAndDescriptor.count)]
+        var index = 0
+        while index < flagsAndDescriptor.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < flagsAndDescriptor.count, shift < 64 {
+                word |= UInt64(flagsAndDescriptor[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.resolvedParameterCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMLoweredConstructorResult {
+        JVMLoweredConstructorResult(eligible: words[start + 0] == 1, descriptorPrefix: words[start + 1], stripMarker: words[start + 2] == 1, defaults: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2539,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMLoweredConstructorVisibilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_30899249d6718fdf") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMLoweredConstructorVisibilityInput) -> JVMLoweredConstructorVisibilityResult? {
+        let raw = entry(row.flags)
+        guard raw != .max else { return nil }
+        return JVMLoweredConstructorVisibilityResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2586,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jVMLoweredConstructorVisibility: JVMLoweredConstructorVisibilityScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2652,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jVMLoweredConstructorVisibility = JVMLoweredConstructorVisibilityScalar(resolve: resolve) else { return nil }
+        self.jVMLoweredConstructorVisibility = jVMLoweredConstructorVisibility
     }
 }
