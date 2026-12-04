@@ -864,6 +864,15 @@ struct IntegerNarrowingInput: Equatable {
 struct IntegerNarrowingResult: Equatable {
     let plan: UInt16
 }
+struct EnumStringConversionInput: Equatable {
+    let hasClassDispatch: UInt8
+    let hasDirectOverride: UInt8
+    let hasBaseDispatch: UInt8
+    let hasOrdinalFallback: UInt8
+}
+struct EnumStringConversionResult: Equatable {
+    let target: UInt8
+}
 struct JVMNumericConversionInput: Equatable {
     let sourceTag: UInt8
     let targetTag: UInt8
@@ -2319,6 +2328,19 @@ struct IntegerNarrowingScalar: Sendable {
         return IntegerNarrowingResult(plan: UInt16(truncatingIfNeeded: raw))
     }
 }
+struct EnumStringConversionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_d0ecc409f18a006f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: EnumStringConversionInput) -> EnumStringConversionResult? {
+        let raw = entry(row.hasClassDispatch, row.hasDirectOverride, row.hasBaseDispatch, row.hasOrdinalFallback)
+        guard raw != .max else { return nil }
+        return EnumStringConversionResult(target: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNumericConversionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2472,6 +2494,7 @@ struct LeanScalarBindings: Sendable {
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
+    let enumStringConversion: EnumStringConversionScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
@@ -2525,6 +2548,8 @@ struct LeanScalarBindings: Sendable {
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
+        guard let enumStringConversion = EnumStringConversionScalar(resolve: resolve) else { return nil }
+        self.enumStringConversion = enumStringConversion
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
