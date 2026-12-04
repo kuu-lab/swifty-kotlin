@@ -1,4 +1,4 @@
-import ParserProofs.LayoutKeySlots
+import ParserProofs.ImportedNominalLayoutValidation
 
 set_option warningAsError true
 
@@ -35,5 +35,14 @@ def encodeWarnings (warnings : List KeySlotWarning) : Array Nat :=
 def parse (buffer count : USize) (separator : UInt8) : Array Nat :=
   let plan := parseKeySlots (makeInput buffer count) separator
   #[plan.pairs.length, plan.warnings.length] ++ encodePairs plan.pairs ++ encodeWarnings plan.warnings
+
+@[export kswiftk_lean_imported_nominal_layout_validate]
+def validate (buffer count maximum : USize) (kind : UInt8) : Bool :=
+  let bytes := makeInput buffer count
+  match kind with
+  | 0 => ImportedNominalLayoutValidation.validIndex bytes 0 bytes.size maximum.toNat
+  | 1 => ImportedNominalLayoutValidation.validateSlots bytes false maximum.toNat
+  | 2 => ImportedNominalLayoutValidation.validateSlots bytes true maximum.toNat
+  | _ => false
 
 end ParserProofs.Runtime.LayoutKeySlotsFFI
