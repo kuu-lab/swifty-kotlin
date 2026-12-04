@@ -29,7 +29,7 @@ struct ContentAddressedKeyLeanParityTests {
         expectLegacyParity(Array(repeating: "", count: 10_000))
     }
 
-    private func expectLegacyParity(_ parts: [String], sourceLocation: SourceLocation = #_sourceLocation) {
+    private func expectLegacyParity(_ parts: [String], sourceLocation: Testing.SourceLocation = #_sourceLocation) {
         var legacyMaterial = Data()
         for part in parts {
             let bytes = Data(part.utf8)
