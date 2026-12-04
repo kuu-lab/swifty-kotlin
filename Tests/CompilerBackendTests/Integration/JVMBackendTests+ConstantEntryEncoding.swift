@@ -47,7 +47,8 @@ extension JVMBackendTests {
     @Test
     func constantPoolEntryEncodingPreservesModifiedUTF8Reference() throws {
         let pool = JVMConstantPool()
-        let padding = Array(repeating: [UInt8(3), 0, 0, 0, 0], count: 257).flatMap { $0 }
+        let seedEntry: [UInt8] = [3, 0, 0, 0, 0]
+        let padding = Array(repeating: seedEntry, count: 257).flatMap { $0 }
         try pool.seed(JVMRawConstantPool.parse([0x01, 0x02] + padding, at: 0).pool)
 
         let literal = KotlinStringSurrogateEncoding.fromUTF16CodeUnits([0xD800, 0, 0xD83D, 0xDE00, 0xDFFF])
@@ -59,7 +60,8 @@ extension JVMBackendTests {
         ]
         var bytes = JVMBytes()
         pool.write(to: &bytes)
-        #expect(Array(bytes.data) == [0x01, 0x04] + padding + utf8 + [8, 0x01, 0x02])
+        let expected: [UInt8] = [0x01, 0x04] + padding + utf8 + [8, 0x01, 0x02]
+        #expect(Array(bytes.data) == expected)
     }
 }
 #endif
