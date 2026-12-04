@@ -970,7 +970,7 @@ enum TypeRefParserCore {
             return 1
         }
         switch token.kind {
-        case .symbol(.dot): return 2
+        case .symbol(.dot): return options.allowQualifiedPath ? 2 : 0
         case .symbol(.lessThan): return 3
         case .symbol(.question): return 4
         default: return 0
@@ -986,15 +986,7 @@ enum TypeRefParserCore {
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
-        if options.allowQualifiedPath,
-           let lean = leanParseNamedTypeOnly(
-               tokens, from: start, interner: interner, astArena: astArena,
-               options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-           )
-        {
-            return lean
-        }
-        return parseNamedTypeOnlyFallback(
+        leanParseNamedTypeOnly(
             tokens, from: start, interner: interner, astArena: astArena,
             options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
         )
@@ -1020,8 +1012,7 @@ enum TypeRefParserCore {
             )
             return nil
         }
-        let scanCap = 512
-        let windowCount = min(scanCap, tokens.count - start)
+        let windowCount = tokens.count - start
         guard windowCount > 0 else { return nil }
 
         var input: [UInt64] = [UInt64(windowCount)]
@@ -1043,14 +1034,15 @@ enum TypeRefParserCore {
             input.append(cls)
             input.append(width)
         }
-        guard let outcome = LeanParser.namedTypeScan(input) else { return nil }
-        guard outcome.success else {
-            return parseNamedTypeOnlyFallback(
-                tokens, from: start, interner: interner, astArena: astArena,
-                options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-            )
+        guard let outcome = LeanParser.namedTypeScan(input) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens[start].range)
+            return nil
         }
-        guard outcome.consumed <= windowCount else { return nil }
+        guard outcome.success else { return nil }
+        guard outcome.consumed <= windowCount else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens[start].range)
+            return nil
+        }
 
         // Replay the scan's decisions to build the real type reference.
         var segments: [NamedTypeSegment] = []
@@ -1095,74 +1087,6 @@ enum TypeRefParserCore {
             .qualifiedNamed(segments: segments, nullable: outcome.nullable)
         } else {
             .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: outcome.nullable)
-        }
-        let ref = astArena.appendTypeRef(typeRef)
-        return (ref, next)
-    }
-
-    private static func parseNamedTypeOnlyFallback(
-        _ tokens: TokenBuffer,
-        from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
-        diagnostics: DiagnosticEngine?,
-        recursionDepth: Int
-    ) -> (ref: TypeRefID, next: Int)? {
-        guard start < tokens.count,
-              let firstName = identifier(from: tokens[start], interner: interner, options: options)
-        else {
-            return nil
-        }
-
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
-            )
-            return nil
-        }
-
-        var segments: [NamedTypeSegment] = [NamedTypeSegment(name: firstName)]
-        var next = start + 1
-
-        if next < tokens.count,
-           let parsedArgs = parseTypeArgRefsPrefix(
-               tokens, from: next, interner: interner, astArena: astArena, options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-           )
-        {
-            segments[0] = NamedTypeSegment(name: firstName, args: parsedArgs.args)
-            next = parsedArgs.next
-        }
-
-        if options.allowQualifiedPath {
-            while next + 1 < tokens.count,
-                  tokens[next].kind == .symbol(.dot),
-                  let name = identifier(from: tokens[next + 1], interner: interner, options: options)
-            {
-                segments.append(NamedTypeSegment(name: name))
-                next += 2
-
-                if next < tokens.count,
-                   let parsedArgs = parseTypeArgRefsPrefix(
-                       tokens, from: next, interner: interner, astArena: astArena, options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-                   )
-                {
-                    segments[segments.count - 1] = NamedTypeSegment(name: name, args: parsedArgs.args)
-                    next = parsedArgs.next
-                }
-            }
-        }
-
-        var nullable = false
-        if next < tokens.count, tokens[next].kind == .symbol(.question) {
-            nullable = true
-            next += 1
-        }
-        let typeRef: TypeRef = if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
-            .qualifiedNamed(segments: segments, nullable: nullable)
-        } else {
-            .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: nullable)
         }
         let ref = astArena.appendTypeRef(typeRef)
         return (ref, next)
