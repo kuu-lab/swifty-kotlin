@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Driver.AndroidSDKLocator")
 struct AndroidSDKLocatorTests {
-    private func makeSDK(
+    func makeSDK(
         _ body: (URL) throws -> Void
     ) throws {
         let root = FileManager.default.temporaryDirectory
@@ -25,7 +25,7 @@ struct AndroidSDKLocatorTests {
         }
     }
 
-    private func makePlatform(_ root: URL, _ api: String) throws {
+    func makePlatform(_ root: URL, _ api: String) throws {
         let dir = root.appendingPathComponent("platforms/android-\(api)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data("jar".utf8).write(to: dir.appendingPathComponent("android.jar"))
