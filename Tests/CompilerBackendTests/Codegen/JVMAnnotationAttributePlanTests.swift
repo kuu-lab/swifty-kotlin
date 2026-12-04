@@ -5,10 +5,14 @@ import Testing
 
 struct JVMAnnotationAttributePlanTests {
     private func typeParameter(_ annotations: [JVMAnnotation] = []) -> JVMTypeParameter {
-        JVMTypeParameter(name: "T", classBound: nil, interfaceBounds: [], annotations: annotations)
+        JVMTypeParameter(id: 0, name: "T", variance: 2, bounds: [], signature: "", annotations: annotations)
     }
 
-    private func expectLimit(_ message: String, sourceLocation: SourceLocation = #_sourceLocation, performing operation: () throws -> Void) {
+    private func expectLimit(
+        _ message: String,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation,
+        performing operation: () throws -> Void
+    ) {
         let error = #expect(throws: JVMEmissionError.self, sourceLocation: sourceLocation) { try operation() }
         #expect(error?.description == message, sourceLocation: sourceLocation)
     }
