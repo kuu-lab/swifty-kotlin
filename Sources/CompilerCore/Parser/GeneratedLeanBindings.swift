@@ -2081,6 +2081,53 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ArrayConstructorCallPlanInput: Equatable {
+    let arity: UInt64
+    let isBuiltin: Bool
+    let hasSpecialCallKind: Bool
+    let isFunction: Bool
+    let isSourceBacked: Bool
+    let isTopLevelKotlin: Bool
+    let hasReceiver: Bool
+    let parameterCount: UInt64
+    let hasArrayName: Bool
+    let returnsArray: Bool
+    let firstLabel: UInt8
+    let firstIsLambdaLiteral: Bool
+    let secondLabel: UInt8
+    let secondIsLambdaLiteral: Bool
+}
+struct ArrayConstructorCallPlanResult: Equatable {
+    let selected: Bool
+    let sizeIndex: UInt64
+    let hasInitializer: Bool
+    let initializerIndex: UInt64
+    let deferInitializer: Bool
+}
+extension ArrayConstructorCallPlanInput: LeanWordRequest {
+    static let key: UInt64 = 12224163043651163667
+    static let inputWidth = 14
+    static let outputWidth = 5
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.arity)
+        words[start + 1] = self.isBuiltin ? 1 : 0
+        words[start + 2] = self.hasSpecialCallKind ? 1 : 0
+        words[start + 3] = self.isFunction ? 1 : 0
+        words[start + 4] = self.isSourceBacked ? 1 : 0
+        words[start + 5] = self.isTopLevelKotlin ? 1 : 0
+        words[start + 6] = self.hasReceiver ? 1 : 0
+        words[start + 7] = UInt64(self.parameterCount)
+        words[start + 8] = self.hasArrayName ? 1 : 0
+        words[start + 9] = self.returnsArray ? 1 : 0
+        words[start + 10] = UInt64(self.firstLabel)
+        words[start + 11] = self.firstIsLambdaLiteral ? 1 : 0
+        words[start + 12] = UInt64(self.secondLabel)
+        words[start + 13] = self.secondIsLambdaLiteral ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ArrayConstructorCallPlanResult {
+        ArrayConstructorCallPlanResult(selected: words[start + 0] == 1, sizeIndex: words[start + 1], hasInitializer: words[start + 2] == 1, initializerIndex: words[start + 3], deferInitializer: words[start + 4] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
