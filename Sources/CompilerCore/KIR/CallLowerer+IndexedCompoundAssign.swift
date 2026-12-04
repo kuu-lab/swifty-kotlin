@@ -128,6 +128,7 @@ extension CallLowerer {
             getResult = checkedRawGetResult
         }
         let valueID: KIRExprID
+        var valueType = sema.bindings.exprTypes[valueExpr] ?? sema.types.anyType
         if ast.arena.isIncrementDecrement(exprID), elementOperator == nil,
            let receiverElementType
         {
@@ -138,6 +139,7 @@ extension CallLowerer {
             default: one = nil
             }
             if let one {
+                valueType = receiverElementType
                 valueID = arena.appendExpr(one, type: receiverElementType)
                 instructions.append(.constValue(result: valueID, value: one))
             } else {
@@ -189,82 +191,25 @@ extension CallLowerer {
             instructions.append(.constValue(result: unit, value: .unit))
             return unit
         }
-        let opResult: KIRExprID
-        if op == .plusAssign, let elementType = receiverElementType,
-           sema.types.makeNonNullable(elementType) == sema.types.stringType {
-            opResult = emitBuiltinIndexedCompoundOp(
-                op: op, elementType: elementType, current: getResult,
-                valueID: valueID, valueType: sema.bindings.exprTypes[valueExpr] ?? sema.types.anyType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
-        } else {
-            let operationResultType = compoundPrimitiveElementType ?? receiverElementType ?? sema.types.anyType
-            opResult = arena.appendTemporary(type: operationResultType)
-            let stringType = sema.types.stringType
-            let isStringElement = receiverElementType == stringType
-            let isUnsignedElement = receiverElementType.map { sema.types.isUnsigned($0) } ?? false
-            let floatingPointPrefix: String? = if let receiverElementType {
-                switch sema.types.kind(of: receiverElementType) {
-                case .primitive(.double, _): "d"
-                case .primitive(.float, _): "f"
-                default: nil
-                }
-            } else {
-                nil
-            }
-            let opName = if op == .plusAssign, isStringElement {
-                "__kk_string_concat_flat"
-            } else if let floatingPointPrefix {
-                // Compound assignment on Array<Double>/Array<Float> must use the
-                // floating-point runtime ABI. The generic integer stubs reinterpret
-                // the bit-encoded operands as signed integers and corrupt the result.
-                switch op {
-                case .plusAssign: "kk_op_\(floatingPointPrefix)add"
-                case .minusAssign: "kk_op_\(floatingPointPrefix)sub"
-                case .timesAssign: "kk_op_\(floatingPointPrefix)mul"
-                case .divAssign: "kk_op_\(floatingPointPrefix)div"
-                case .modAssign: "kk_op_\(floatingPointPrefix)mod"
-                }
-            } else {
-                switch op {
-                case .plusAssign: "kk_op_add"
-                case .minusAssign: "kk_op_sub"
-                case .timesAssign: "kk_op_mul"
-                case .divAssign: isUnsignedElement ? "kk_op_udiv" : "kk_op_div"
-                case .modAssign: isUnsignedElement ? "kk_op_urem" : "kk_op_mod"
-                }
-            }
-            instructions.append(.call(callee: interner.intern(opName), arguments: [getResult, valueID], result: opResult, canThrow: false))
-        }
-        let elementTypeForWriteBack = compoundPrimitiveElementType ?? receiverElementType
-        let wrappedOpResult: KIRExprID
-        if let elementTypeForWriteBack,
-           let wrapped = SmallIntegerWrap.append(
-               opResult,
-               type: elementTypeForWriteBack,
-               sema: sema,
-               arena: arena,
-               interner: interner,
-               instructions: &instructions
-           )
-        {
-            wrappedOpResult = wrapped
-        } else {
-            wrappedOpResult = opResult
-        }
+        let opResult = emitBuiltinIndexedCompoundOp(
+            op: op, elementType: receiverElementType,
+            current: getResult, valueID: valueID, valueType: valueType,
+            resultType: compoundPrimitiveElementType ?? receiverElementType ?? sema.types.anyType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         let storedOpResult: KIRExprID
         if let elementType = compoundPrimitiveElementType,
            let boxCallee = boxingTable.boxCallee(for: elementType, types: sema.types, requireNonNull: false)
         {
             storedOpResult = emitNonThrowingCall(
                 callee: boxCallee,
-                arg: wrappedOpResult,
+                arg: opResult,
                 resultType: sema.types.anyType,
                 arena: arena,
                 into: &instructions
             )
         } else {
-            storedOpResult = wrappedOpResult
+            storedOpResult = opResult
         }
         instructions.append(.call(
             callee: interner.intern("kk_array_set"),
@@ -399,7 +344,7 @@ extension CallLowerer {
             newElement = emitBuiltinIndexedCompoundOp(
                 op: op, elementType: elementType, current: checkedGetResult, valueID: valueID,
                 valueType: sema.bindings.exprTypes[valueExpr] ?? sema.types.anyType,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+                resultType: elementType, sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
 
@@ -446,104 +391,72 @@ extension CallLowerer {
 
     private func emitBuiltinIndexedCompoundOp(
         op: CompoundAssignOp,
-        elementType: TypeID,
+        elementType: TypeID?,
         current getResult: KIRExprID,
         valueID: KIRExprID,
         valueType: TypeID,
+        resultType: TypeID,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let stringType = sema.types.stringType
-        let nullableStringType = sema.types.makeNullable(stringType)
-        if op == .plusAssign,
-           elementType == stringType || elementType == nullableStringType
-        {
-            let stringCurrent = elementType == stringType
-                ? getResult
-                : emitAnyToStringWithNullGuard(
-                    valueID: getResult,
-                    valueType: elementType,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            let stringValue = valueType == stringType
-                ? valueID
-                : emitAnyToStringWithNullGuard(
-                    valueID: valueID,
-                    valueType: valueType,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            let result = arena.appendTemporary(type: stringType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_string_concat_flat"),
-                arguments: [stringCurrent, stringValue],
-                result: result,
-                canThrow: false
-            ))
-            return result
-        }
-        let isStringElement = elementType == stringType
-        let isUnsignedElement = sema.types.isUnsigned(elementType)
-        let floatingPointPrefix: String? = switch sema.types.kind(of: elementType) {
-        case .primitive(.double, _): "d"
-        case .primitive(.float, _): "f"
-        default: nil
-        }
-        let opName = if op == .plusAssign, isStringElement {
-            "__kk_string_concat_flat"
-        } else if let floatingPointPrefix {
-            switch op {
-            case .plusAssign: "kk_op_\(floatingPointPrefix)add"
-            case .minusAssign: "kk_op_\(floatingPointPrefix)sub"
-            case .timesAssign: "kk_op_\(floatingPointPrefix)mul"
-            case .divAssign: "kk_op_\(floatingPointPrefix)div"
-            case .modAssign: "kk_op_\(floatingPointPrefix)mod"
-            }
-        } else {
-            switch op {
-            case .plusAssign: "kk_op_add"
-            case .minusAssign: "kk_op_sub"
-            case .timesAssign: "kk_op_mul"
-            case .divAssign: isUnsignedElement ? "kk_op_udiv" : "kk_op_div"
-            case .modAssign: isUnsignedElement ? "kk_op_urem" : "kk_op_mod"
-            }
-        }
-        let effectiveValueID: KIRExprID
-        if let floatingPointPrefix {
-            let rhsIsFloatingPoint: Bool = switch sema.types.kind(of: valueType) {
-            case .primitive(.float, _), .primitive(.double, _): true
-            default: false
-            }
-            effectiveValueID = widenIntegerOperandToFloatingPoint(
-                valueID,
-                operandTypeID: valueType,
-                isFloatingPoint: rhsIsFloatingPoint,
-                toDouble: floatingPointPrefix == "d",
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
+        guard let plan = LeanParser.indexedCompoundOperation(
+            op, elementType: elementType, valueType: valueType, resultType: resultType, sema: sema
+        ) else { return getResult }
+        let element = emitIndexedCompoundConversion(
+            plan.elementConversion, value: getResult, type: elementType ?? resultType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        let value = emitIndexedCompoundConversion(
+            plan.valueConversion, value: valueID, type: valueType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        let operationType = plan.callee == .concat ? sema.types.stringType : resultType
+        let result = arena.appendTemporary(type: operationType)
+        instructions.append(.call(
+            callee: interner.intern(plan.callee.runtimeName),
+            arguments: [element, value], result: result, canThrow: false
+        ))
+        return emitIndexedCompoundConversion(
+            plan.resultConversion, value: result, type: operationType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+    }
+
+    private func emitIndexedCompoundConversion(
+        _ conversion: IndexedCompoundOperation.Conversion,
+        value: KIRExprID,
+        type: TypeID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let callee: String
+        let resultType: TypeID
+        switch conversion {
+        case .identity:
+            return value
+        case .stringify:
+            return emitAnyToStringWithNullGuard(
+                valueID: value, valueType: type, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
             )
-        } else {
-            effectiveValueID = valueID
+        case .floatToDouble: (callee, resultType) = ("__kk_float_to_double_bits", sema.types.doubleType)
+        case .intToFloat: (callee, resultType) = ("kk_int_to_float_bits", sema.types.floatType)
+        case .intToDouble: (callee, resultType) = ("kk_int_to_double_bits", sema.types.doubleType)
+        case .longToFloat: (callee, resultType) = ("kk_long_to_float", sema.types.floatType)
+        case .longToDouble: (callee, resultType) = ("kk_long_to_double", sema.types.doubleType)
+        case .toByte: (callee, resultType) = ("kk_int_to_byte", type)
+        case .toShort: (callee, resultType) = ("kk_int_to_short", type)
+        case .toUByte: (callee, resultType) = ("kk_int_to_ubyte", type)
+        case .toUShort: (callee, resultType) = ("kk_int_to_ushort", type)
         }
-        let opResult = arena.appendTemporary(type: elementType)
-        instructions.append(.call(callee: interner.intern(opName), arguments: [getResult, effectiveValueID], result: opResult, canThrow: false))
-        return SmallIntegerWrap.append(
-            opResult,
-            type: elementType,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        ) ?? opResult
+        return emitNonThrowingCall(
+            callee: interner.intern(callee), arg: value, resultType: resultType,
+            arena: arena, into: &instructions
+        )
     }
 
     private func emitIndexedElementOperatorCall(
