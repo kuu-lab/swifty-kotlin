@@ -123,7 +123,7 @@ extension WasmCodegenTests {
             entrySymbol: main, target: .wasmWASI, diagnostics: nil
         )
         #expect(emission.stubbedCallees.isEmpty)
-        let run = try #require(runUnderNode(emission.bytes))
+        let run = try #require(try runUnderNode(emission.bytes))
         #expect(run.status == 0, Comment(rawValue: run.stderr))
         #expect(run.stdout == "1\n")
     }
