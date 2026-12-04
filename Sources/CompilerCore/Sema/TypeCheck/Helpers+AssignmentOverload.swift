@@ -8,11 +8,15 @@ extension TypeCheckHelpers {
         let hasMarkedTypes = !sema.assignmentOverloadTypes.isEmpty
         guard hasMarkedTypes || !sema.assignmentOverloadProperties.isEmpty else { return false }
 
-        let propertyMarked = targetSymbol.map(sema.assignmentOverloadProperties.contains) ?? false
-        let gate = requireLeanResult(LeanParser.runScan(AssignmentOverloadEligibilityInput(
-            graphWords: [], propertyMarked: propertyMarked, hasMarkedTypes: hasMarkedTypes
+        func propertyID(_ symbol: SymbolID) -> UInt64 {
+            UInt64(UInt32(bitPattern: symbol.rawValue))
+        }
+
+        let gate = requireLeanResult(LeanParser.runScan(AssignmentOverloadGateInput(
+            markedProperties: sema.assignmentOverloadProperties.map(propertyID),
+            targetProperty: targetSymbol.map(propertyID) ?? UInt64.max,
+            hasMarkedTypes: hasMarkedTypes
         )))
-        precondition(gate.valid)
         guard gate.needsGraph else { return gate.eligible }
 
         let nominalRoots = allNominalSymbols(
@@ -22,26 +26,26 @@ extension TypeCheckHelpers {
             interner: interner
         )
         let result = requireLeanResult(LeanParser.runScan(AssignmentOverloadEligibilityInput(
-            graphWords: assignmentOverloadGraph(roots: nominalRoots, sema: sema),
-            propertyMarked: propertyMarked,
-            hasMarkedTypes: hasMarkedTypes
+            graphWords: assignmentOverloadGraph(roots: nominalRoots, sema: sema)
         )))
-        precondition(result.valid && !result.needsGraph)
+        precondition(result.valid)
         return result.eligible
     }
 
     private func assignmentOverloadGraph(roots: [SymbolID], sema: SemaModule) -> [UInt64] {
+        // Node 0 is the synthetic root and node 1 is the sink for registered types.
+        let markedTypeNode: UInt64 = 1
+        let firstNominalNode = markedTypeNode + 1
         var symbols: [SymbolID] = []
         var nodeIDs: [SymbolID: UInt64] = [:]
         func nodeID(_ symbol: SymbolID) -> UInt64 {
             if let node = nodeIDs[symbol] { return node }
-            let node = UInt64(symbols.count) + 2
+            let node = UInt64(symbols.count) + firstNominalNode
             symbols.append(symbol)
             nodeIDs[symbol] = node
             return node
         }
 
-        // Node 0 is the synthetic root and node 1 is the sink for registered types.
         let rootNodes = roots.map(nodeID)
         var words: [UInt64] = [0, UInt64(rootNodes.count)]
         words.append(contentsOf: rootNodes)
@@ -51,7 +55,7 @@ extension TypeCheckHelpers {
         while index < symbols.count {
             let symbol = symbols[index]
             if sema.assignmentOverloadTypes.contains(symbol) {
-                words.append(contentsOf: [1, 1])
+                words.append(contentsOf: [1, markedTypeNode])
             } else {
                 let supertypes = sema.symbols.directSupertypes(for: symbol)
                 words.append(UInt64(supertypes.count))
@@ -59,7 +63,7 @@ extension TypeCheckHelpers {
             }
             index += 1
         }
-        words[0] = UInt64(symbols.count) + 2
+        words[0] = UInt64(symbols.count) + firstNominalNode
         return words
     }
 }

@@ -42,6 +42,7 @@ import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.AssignmentOverloadGate
 import ParserProofs.Runtime.AssignmentOverloadEligibility
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
@@ -701,7 +702,7 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.order.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
-  | 3855452948511181651 =>
+  | 7458280488235125096 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
     if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
@@ -709,15 +710,28 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:byteCount] do
       arr := arr.push (readWord ctx (2 + j).toUInt64)
     let byteArray := arr
-    let result := ParserProofs.Runtime.AssignmentOverloadEligibility.run {
-      graphWords := byteArray
-      propertyMarked := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+    let result := ParserProofs.Runtime.AssignmentOverloadGate.run {
+      markedProperties := byteArray
+      targetProperty := (readWord ctx (2 + packedWords + 0).toUInt64)
       hasMarkedTypes := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
     }
+    writeWord ctx (0 : UInt64) (if result.needsGraph then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.eligible then 1 else 0)
+    return (2 : UInt64)
+  | 9123213093094565133 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AssignmentOverloadEligibility.run {
+      graphWords := byteArray
+    }
     writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
-    writeWord ctx (1 : UInt64) (if result.needsGraph then 1 else 0)
-    writeWord ctx (2 : UInt64) (if result.eligible then 1 else 0)
-    return (3 : UInt64)
+    writeWord ctx (1 : UInt64) (if result.eligible then 1 else 0)
+    return (2 : UInt64)
   | 6526750172027351032 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

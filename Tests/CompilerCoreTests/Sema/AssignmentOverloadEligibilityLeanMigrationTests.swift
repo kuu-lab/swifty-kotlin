@@ -22,6 +22,7 @@ struct AssignmentOverloadEligibilityLeanMigrationTests {
         #expect(!eligible(property))
         sema.assignmentOverloadProperties.insert(property)
         #expect(!eligible(nil))
+        #expect(!eligible(SymbolID(rawValue: 74)))
         sema.assignmentOverloadTypes.insert(SymbolID(rawValue: 91))
         #expect(eligible(property))
         #expect(loaded.isEmpty)

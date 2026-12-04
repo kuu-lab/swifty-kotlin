@@ -4,31 +4,42 @@ namespace ParserProofs.AssignmentOverloadEligibility
 
 open CoroutineReachability
 
-/-- Node 0 links to the nominal roots. Edges from registered types lead to the
-    synthetic sink at node 1. A missing graph requests nominal type evidence. -/
-def decideEligibility (propertyMarked hasMarkedTypes : Bool) (graph : Option Graph) : Option Bool :=
-  if propertyMarked then some true
-  else if !hasMarkedTypes then some false
-  else graph.map fun graph => decide (1 ∈ blockOrder graph)
+inductive Gate where
+  | reject | eligible | needsGraph
+  deriving DecidableEq
 
-theorem markedProperty (hasMarkedTypes : Bool) (graph : Option Graph) :
-    decideEligibility true hasMarkedTypes graph = some true := rfl
+def checkProperty (markedProperties : Array UInt64) (targetProperty : UInt64)
+    (hasMarkedTypes : Bool) : Gate :=
+  if targetProperty ∈ markedProperties then .eligible
+  else if hasMarkedTypes then .needsGraph
+  else .reject
 
-theorem noMarks (graph : Option Graph) :
-    decideEligibility false false graph = some false := rfl
+theorem markedProperty (markedProperties : Array UInt64) (targetProperty : UInt64)
+    (hasMarkedTypes : Bool) (marked : targetProperty ∈ markedProperties) :
+    checkProperty markedProperties targetProperty hasMarkedTypes = .eligible := by
+  simp [checkProperty, marked]
 
-theorem requiresGraph : decideEligibility false true none = none := rfl
+theorem noMarks (targetProperty : UInt64) : checkProperty #[] targetProperty false = .reject := rfl
 
-theorem markedTypeReachable (graph : Graph) :
-    decideEligibility false true (some graph) = some true ↔ Reachable graph 1 := by
-  simp [decideEligibility, mem_blockOrder]
+theorem requiresGraph (markedProperties : Array UInt64) (targetProperty : UInt64)
+    (unmarked : targetProperty ∉ markedProperties) :
+    checkProperty markedProperties targetProperty true = .needsGraph := by
+  simp [checkProperty, unmarked]
 
-example : decideEligibility false true (some #[[2], [], [3], [2]]) = some false := by native_decide
+/-- Node 0 links to the nominal roots. Edges from registered types lead to
+    the synthetic sink at node 1. -/
+def hasReachableMark (graph : Graph) : Bool :=
+  1 ∈ blockOrder graph
 
-example : decideEligibility false true (some #[[2], [], [3], [2, 4], [1]]) = some true := by native_decide
+theorem markedTypeReachable (graph : Graph) : hasReachableMark graph = true ↔ Reachable graph 1 := by
+  simp [hasReachableMark, mem_blockOrder]
 
-example : decideEligibility false true (some #[[2], [], [3, 4], [5], [5], [1]]) = some true := by native_decide
+example : hasReachableMark #[[2], [], [3], [2]] = false := by native_decide
 
-example : decideEligibility false true (some #[[2], [], [3, 4], [5], [5], [], [1]]) = some false := by native_decide
+example : hasReachableMark #[[2], [], [3], [2, 4], [1]] = true := by native_decide
+
+example : hasReachableMark #[[2], [], [3, 4], [5], [5], [1]] = true := by native_decide
+
+example : hasReachableMark #[[2], [], [3, 4], [5], [5], [], [1]] = false := by native_decide
 
 end ParserProofs.AssignmentOverloadEligibility
