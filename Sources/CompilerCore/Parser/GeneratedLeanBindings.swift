@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JavaCollectionsSignatureProjectionInput: Equatable {
+    let method: UInt8
+    let position: UInt8
+    let variance: UInt8
+    let kind: UInt8
+}
+struct JavaCollectionsSignatureProjectionResult: Equatable {
+    let platform: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JavaCollectionsSignatureProjectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f0042cb4f731b6e8") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JavaCollectionsSignatureProjectionInput) -> JavaCollectionsSignatureProjectionResult? {
+        let raw = entry(row.method, row.position, row.variance, row.kind)
+        guard raw != .max else { return nil }
+        return JavaCollectionsSignatureProjectionResult(platform: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let javaCollectionsSignatureProjection: JavaCollectionsSignatureProjectionScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let javaCollectionsSignatureProjection = JavaCollectionsSignatureProjectionScalar(resolve: resolve) else { return nil }
+        self.javaCollectionsSignatureProjection = javaCollectionsSignatureProjection
     }
 }
