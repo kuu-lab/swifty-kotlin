@@ -1453,6 +1453,36 @@ extension StackMapFramesScanInput: LeanScanRequest {
         StackMapFramesScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMClassSignatureScanInput: Equatable {
+    let bytes: [UInt8]
+}
+struct JVMClassSignatureScanResult: Equatable {
+    let valid: UInt8
+    let spans: [UInt64]
+}
+extension JVMClassSignatureScanInput: LeanScanRequest {
+    static let key: UInt64 = 17940427228140854148
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMClassSignatureScanResult {
+        JVMClassSignatureScanResult(valid: UInt8(words[start + 0]), spans: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct DoWhileScanInput: Equatable {
     let tokens: [UInt64]
     let startIndex: UInt64
