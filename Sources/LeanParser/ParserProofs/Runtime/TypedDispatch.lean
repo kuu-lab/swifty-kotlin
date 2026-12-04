@@ -126,6 +126,7 @@ import ParserProofs.Runtime.NativeNameMangling
 import ParserProofs.Runtime.LinkerForceLoadPlan
 import ParserProofs.Runtime.InlineRecursiveCallees
 import ParserProofs.Runtime.InlineMandatoryExpansion
+import ParserProofs.Runtime.DeclarationReferenceEdges
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -2046,6 +2047,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 2 + 0).toUInt64 result.valid
       writeWord ctx (i * 2 + 1).toUInt64 result.result
     return (count * 2).toUInt64
+  | 415089839061388094 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.DeclarationReferenceEdges.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
