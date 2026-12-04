@@ -30,6 +30,7 @@ import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
+import ParserProofs.Runtime.InitializationFlow
 import ParserProofs.Runtime.ExceptionGuard
 import ParserProofs.Runtime.InlineThrowRoute
 import ParserProofs.Runtime.FlatStringArgument
@@ -164,6 +165,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MaxStackBound.run
 #describe word ParserProofs.Runtime.SpillSlotLayout.run
 #describe word ParserProofs.Runtime.LoopExitInitialization.run
+#describe word ParserProofs.Runtime.InitializationFlow.run
 #describe word ParserProofs.Runtime.ExceptionGuard.run
 #describe word ParserProofs.Runtime.InlineThrowRoute.run
 #describe word ParserProofs.Runtime.FlatStringArgument.run

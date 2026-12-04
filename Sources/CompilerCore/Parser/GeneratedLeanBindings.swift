@@ -468,6 +468,28 @@ extension LoopExitInitializationInput: LeanScanRequest {
         LoopExitInitializationResult(confirmed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct InitializationFlowInput: Equatable {
+    let words: [UInt64]
+    let catchEntry: Bool
+}
+struct InitializationFlowResult: Equatable {
+    let valid: Bool
+    let states: [UInt64]
+}
+extension InitializationFlowInput: LeanScanRequest {
+    static let key: UInt64 = 1195066258651114929
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.catchEntry ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InitializationFlowResult {
+        InitializationFlowResult(valid: words[start + 0] == 1, states: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct ExceptionGuardInput: Equatable {
     let words: [UInt64]
 }
