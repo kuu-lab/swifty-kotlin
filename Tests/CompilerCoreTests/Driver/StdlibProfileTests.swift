@@ -24,6 +24,36 @@ struct StdlibProfileTests {
     }
 
     @Test
+    func minimalPackageDecisionsMatchLegacyOracleForBundledPackages() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources(profile: .full)
+        var packages = Set(sources.map { StdlibProfile.declaredPackage(in: $0.contents) })
+        packages.insert("kotlin.test")
+        packages.insert("kotlin.testing")
+        packages.insert("kotlinx.atomicfu")
+        packages.insert("kotlinx.atomicfu.locks")
+
+        for package in packages.sorted() {
+            #expect(
+                StdlibProfile.isExcludedFromMinimal(package: package) == legacyIsExcludedFromMinimal(package: package),
+                "\(package)"
+            )
+            #expect(StdlibProfile.full.includes(package: package))
+        }
+    }
+
+    private func legacyIsExcludedFromMinimal(package: String) -> Bool {
+        if StdlibProfile.minimalExcludedExactPackages.contains(package) {
+            return true
+        }
+        for prefix in StdlibProfile.minimalExcludedPackagePrefixes
+            where package == prefix || package.hasPrefix(prefix + ".")
+        {
+            return true
+        }
+        return false
+    }
+
+    @Test
     func declaredPackageReadsFirstPackageLine() {
         let source = "// header\n/* block */\npackage kotlin.text\n\nfun f() {}\n"
         #expect(StdlibProfile.declaredPackage(in: Data(source.utf8)) == "kotlin.text")

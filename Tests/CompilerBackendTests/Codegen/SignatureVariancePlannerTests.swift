@@ -45,3 +45,20 @@ struct SignatureVariancePlannerTests {
         #expect(LeanSignatureVariancePlanner.authoritativePrefix(kind: 0, declVariance: 0, parameterPosition: true, suppressed: false) == "")
     }
 }
+
+private extension LeanSignatureVariancePlanner {
+    static func fallbackPrefix(kind: Int, declVariance: Int, parameterPosition: Bool, suppressed: Bool) -> String {
+        switch kind {
+        case 3: return "*"
+        case 1: return "-"
+        case 2: return "+"
+        default:
+            guard parameterPosition && !suppressed else { return "" }
+            switch declVariance {
+            case 2: return "+"
+            case 1: return "-"
+            default: return ""
+            }
+        }
+    }
+}

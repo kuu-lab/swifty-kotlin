@@ -16,6 +16,23 @@ def encodeFrom (previous : Nat) : List Nat → List FrameDelta
   | [] => []
   | pc :: rest => ⟨pc, pc - previous - 1⟩ :: encodeFrom pc rest
 
+private def encodeFromRev (previous : Nat) (acc : List FrameDelta) : List Nat → List FrameDelta
+  | [] => acc.reverse
+  | pc :: rest => encodeFromRev pc (⟨pc, pc - previous - 1⟩ :: acc) rest
+
+private theorem encodeFromRev_eq (previous : Nat) (acc : List FrameDelta) (pcs : List Nat) :
+    encodeFromRev previous acc pcs = acc.reverse ++ encodeFrom previous pcs := by
+  induction pcs generalizing previous acc with
+  | nil => simp [encodeFromRev, encodeFrom]
+  | cons pc rest ih => simp [encodeFromRev, ih, encodeFrom, List.append_assoc]
+
+private def encodeFromTR (previous : Nat) (pcs : List Nat) : List FrameDelta :=
+  encodeFromRev previous [] pcs
+
+@[csimp] private theorem encodeFrom_eq_encodeFromTR : @encodeFrom = @encodeFromTR := by
+  funext previous pcs
+  simp [encodeFromTR, encodeFromRev_eq]
+
 def encodeSorted : List Nat → List FrameDelta
   | [] => []
   | pc :: rest => ⟨pc, pc⟩ :: encodeFrom pc rest
