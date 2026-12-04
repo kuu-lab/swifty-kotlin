@@ -113,6 +113,8 @@ import ParserProofs.Runtime.TypeArgumentsEnd
 import ParserProofs.Runtime.UnclosedStatementDelimiter
 import ParserProofs.Runtime.TemplateScan
 import ParserProofs.Runtime.WhenBranchBodyEnd
+import ParserProofs.Runtime.XMLEntity
+import ParserProofs.Runtime.JavaProperties
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -266,6 +268,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.UnclosedStatementDelimiter.run
 #describe word ParserProofs.Runtime.TemplateScan.run
 #describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
+#describe word ParserProofs.Runtime.XMLEntity.run
+#describe word ParserProofs.Runtime.JavaProperties.run
 #describe word ParserProofs.Runtime.ManifestWrap.run
 #describe word ParserProofs.Runtime.PostfixDispatch.run
 #describe word ParserProofs.Runtime.PrefixUnaryDispatch.run

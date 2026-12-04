@@ -2171,6 +2171,48 @@ extension WhenBranchBodyEndInput: LeanScanRequest {
         WhenBranchBodyEndResult(endOffset: words[start + 0])
     }
 }
+struct XMLEntityInput: Equatable {
+    let scalars: [UInt64]
+    let start: UInt64
+}
+struct XMLEntityResult: Equatable {
+    let status: UInt64
+    let scalar: UInt64
+    let next: UInt64
+}
+extension XMLEntityInput: LeanScanRequest {
+    static let key: UInt64 = 16841777485051131175
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(scalars.count)]
+        words.append(contentsOf: self.scalars)
+        words.append(UInt64(self.start))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> XMLEntityResult {
+        XMLEntityResult(status: words[start + 0], scalar: words[start + 1], next: words[start + 2])
+    }
+}
+struct JavaPropertiesInput: Equatable {
+    let units: [UInt64]
+}
+struct JavaPropertiesResult: Equatable {
+    let words: [UInt64]
+}
+extension JavaPropertiesInput: LeanScanRequest {
+    static let key: UInt64 = 7459984761685964769
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(units.count)]
+        words.append(contentsOf: self.units)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JavaPropertiesResult {
+        JavaPropertiesResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64

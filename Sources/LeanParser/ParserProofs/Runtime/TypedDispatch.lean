@@ -82,6 +82,8 @@ import ParserProofs.Runtime.TypeArgumentsEnd
 import ParserProofs.Runtime.UnclosedStatementDelimiter
 import ParserProofs.Runtime.TemplateScan
 import ParserProofs.Runtime.WhenBranchBodyEnd
+import ParserProofs.Runtime.XMLEntity
+import ParserProofs.Runtime.JavaProperties
 import ParserProofs.Runtime.ManifestWrap
 import ParserProofs.Runtime.PostfixDispatch
 import ParserProofs.Runtime.PrefixUnaryDispatch
@@ -1324,6 +1326,37 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     }
     writeWord ctx (0 : UInt64) result.endOffset
     return (1 : UInt64)
+  | 16841777485051131175 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.XMLEntity.run {
+      scalars := byteArray
+      start := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.status
+    writeWord ctx (1 : UInt64) result.scalar
+    writeWord ctx (2 : UInt64) result.next
+    return (3 : UInt64)
+  | 7459984761685964769 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JavaProperties.run {
+      units := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 5040675871388700524 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
