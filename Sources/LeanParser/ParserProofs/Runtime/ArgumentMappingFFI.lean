@@ -103,4 +103,20 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
             writeWord context 0
         return UInt64.ofNat (3 + 2 * ctxMap.length + 1 + 2 * compactMapping.length)
 
+-- Input: parameter count, mapping size, and one parameter index per source argument.
+-- An out-of-range index encodes an absent binding or invalid argument. No output means rejection.
+@[export kswiftk_lean_callable_value_order_compute]
+def callableValueOrder (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  if inputCount < 2 then
+    return UInt64.ofNat (UInt64.size - 1)
+  let parameterCount := (readWord context 0).toNat
+  let mappingCount := (readWord context 1).toNat
+  let mut targets := #[]
+  for index in [2:inputCount.toNat] do
+    targets := targets.push (readWord context (UInt64.ofNat index)).toNat
+  let some order := amCallableValueOrder parameterCount mappingCount targets | return 0
+  for index in order do
+    writeWord context (UInt64.ofNat index)
+  return UInt64.ofNat order.size
+
 end ParserProofs.Runtime.ArgumentMappingFFI
