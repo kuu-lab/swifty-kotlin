@@ -31,12 +31,12 @@ theorem shape_matches_jvms (tag : UInt8) :
   simpa using allTags tag.toFin
 
 def readU2 (bytes : ByteArray) (offset : Nat) : Option Nat := do
-  let high ← bytes.data[offset]?
-  let low ← bytes.data[offset + 1]?
+  let high ← bytes[offset]?
+  let low ← bytes[offset + 1]?
   return high.toNat * 256 + low.toNat
 
 def readLayout (bytes : ByteArray) (offset : Nat) : Option (Nat × Bool) := do
-  let tag ← bytes.data[offset]?
+  let tag ← bytes[offset]?
   match ← shape tag with
   | .utf8 =>
     let length ← readU2 bytes (offset + 1)
@@ -72,17 +72,17 @@ def scan (bytes : ByteArray) (start : Nat) : Option (Nat × Array Nat) := do
   else scanEntries bytes (start + 2) (count - 1) #[]
 
 theorem invalid_tag_rejected (bytes : ByteArray) (offset : Nat) (tag : UInt8)
-    (atTag : bytes.data[offset]? = some tag) (invalid : jvmsShapes.lookup tag = none) :
+    (atTag : bytes[offset]? = some tag) (invalid : jvmsShapes.lookup tag = none) :
     readLayout bytes offset = none := by
   simp [readLayout, atTag, shape_matches_jvms, invalid]
 
 theorem utf8_layout (bytes : ByteArray) (offset : Nat)
-    (atTag : bytes.data[offset]? = some 1) :
+    (atTag : bytes[offset]? = some 1) :
     readLayout bytes offset = (readU2 bytes (offset + 1)).map (fun n => (3 + n, false)) := by
   cases h : readU2 bytes (offset + 1) <;> simp [readLayout, atTag, shape, h]
 
 theorem fixed_layout (bytes : ByteArray) (offset : Nat) (tag : UInt8) (size : Nat) (wide : Bool)
-    (atTag : bytes.data[offset]? = some tag) (spec : jvmsShapes.lookup tag = some (.fixed size wide)) :
+    (atTag : bytes[offset]? = some tag) (spec : jvmsShapes.lookup tag = some (.fixed size wide)) :
     readLayout bytes offset = some (1 + size, wide) := by
   simp [readLayout, atTag, shape_matches_jvms, spec]
 
@@ -127,14 +127,17 @@ theorem scanEntries_bounds (bytes : ByteArray) (offset remaining : Nat) (sizes :
 theorem readU2_bounds (bytes : ByteArray) (offset value : Nat)
     (ok : readU2 bytes offset = some value) :
     offset + 2 ≤ bytes.size ∧ value < 65536 := by
-  cases highAt : bytes.data[offset]? with
+  cases highAt : bytes[offset]? with
   | none => simp [readU2, highAt] at ok
   | some high =>
-    cases lowAt : bytes.data[offset + 1]? with
+    cases lowAt : bytes[offset + 1]? with
     | none => simp [readU2, highAt, lowAt] at ok
     | some low =>
-      obtain ⟨inBounds, _⟩ := Array.getElem?_eq_some_iff.mp lowAt
-      change offset + 1 < bytes.size at inBounds
+      have inBounds : offset + 1 < bytes.size := by
+        by_cases h : offset + 1 < bytes.size
+        · exact h
+        · rw [getElem?_neg bytes (offset + 1) h] at lowAt
+          contradiction
       simp [readU2, highAt, lowAt] at ok
       have highBound := high.toNat_lt
       have lowBound := low.toNat_lt
