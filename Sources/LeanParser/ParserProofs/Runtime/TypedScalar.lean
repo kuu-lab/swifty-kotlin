@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.FunctionValueSAMWrapper
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.FunctionValueSAMWrapper
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueSAMWrapper.Result) : UInt16 :=
+  result.planCode.toUInt16
+@[export kswiftk_scalar_b3688ec9dcbb8bf5_compute]
+def scalar (sourceCanBeNull : UInt8) (targetCanBeNull : UInt8) (hasInvoke : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueSAMWrapper.run { sourceCanBeNull := sourceCanBeNull, targetCanBeNull := targetCanBeNull, hasInvoke := hasInvoke })} from by
+    unfold ParserProofs.Runtime.FunctionValueSAMWrapper.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueSAMWrapper
