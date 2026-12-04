@@ -910,6 +910,25 @@ struct AnnotationUseSiteTargetInput: Equatable {
 struct AnnotationUseSiteTargetResult: Equatable {
     let site: UInt8
 }
+struct PropertyInitializationInput: Equatable {
+    let modifiers: UInt32
+    let owner: UInt8
+    let ownerIsExpect: UInt8
+    let allowsImperativeInit: UInt8
+    let defersInitialization: UInt8
+    let hasInitializer: UInt8
+    let hasDelegate: UInt8
+    let hasExplicitBackingField: UInt8
+    let isExtension: UInt8
+    let isVar: UInt8
+    let getter: UInt8
+    let setter: UInt8
+}
+struct PropertyInitializationResult: Equatable {
+    let scansBackingField: UInt8
+    let withoutBackingField: UInt8
+    let withBackingField: UInt8
+}
 struct BinaryRightAssociativeInput: Equatable {
     let op: UInt8
 }
@@ -2410,6 +2429,19 @@ struct AnnotationUseSiteTargetScalar: Sendable {
         return AnnotationUseSiteTargetResult(site: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PropertyInitializationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_cdc0baf3bc4deb20") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PropertyInitializationInput) -> PropertyInitializationResult? {
+        let raw = entry(row.modifiers, row.owner, row.ownerIsExpect, row.allowsImperativeInit, row.defersInitialization, row.hasInitializer, row.hasDelegate, row.hasExplicitBackingField, row.isExtension, row.isVar, row.getter, row.setter)
+        guard raw != .max else { return nil }
+        return PropertyInitializationResult(scansBackingField: UInt8(truncatingIfNeeded: raw), withoutBackingField: UInt8(truncatingIfNeeded: raw >> 8), withBackingField: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 struct BinaryRightAssociativeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2479,6 +2511,7 @@ struct LeanScalarBindings: Sendable {
     let binaryOperator: BinaryOperatorScalar
     let binaryPrecedence: BinaryPrecedenceScalar
     let annotationUseSiteTarget: AnnotationUseSiteTargetScalar
+    let propertyInitialization: PropertyInitializationScalar
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
@@ -2539,6 +2572,8 @@ struct LeanScalarBindings: Sendable {
         self.binaryPrecedence = binaryPrecedence
         guard let annotationUseSiteTarget = AnnotationUseSiteTargetScalar(resolve: resolve) else { return nil }
         self.annotationUseSiteTarget = annotationUseSiteTarget
+        guard let propertyInitialization = PropertyInitializationScalar(resolve: resolve) else { return nil }
+        self.propertyInitialization = propertyInitialization
         guard let binaryRightAssociative = BinaryRightAssociativeScalar(resolve: resolve) else { return nil }
         self.binaryRightAssociative = binaryRightAssociative
         guard let thrownChannelPlan = ThrownChannelPlanScalar(resolve: resolve) else { return nil }
