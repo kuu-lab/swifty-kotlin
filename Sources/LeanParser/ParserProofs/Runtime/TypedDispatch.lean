@@ -3,6 +3,7 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.ValueClassABIConversion
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
@@ -151,6 +152,26 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 2 + 0).toUInt64 (if result.unbox then 1 else 0)
       writeWord ctx (i * 2 + 1).toUInt64 (if result.boxForCopy then 1 else 0)
     return (count * 2).toUInt64
+  | 2106222406090694074 =>
+    if (size.toNat - 1) % 9 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 9
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ValueClassABIConversion.run {
+        isCopy := ((readWord ctx (1 + i * 9 + 0).toUInt64) == 1)
+        symbolRepresentation := (readWord ctx (1 + i * 9 + 1).toUInt64).toUInt8
+        symbolClass := (readWord ctx (1 + i * 9 + 2).toUInt64).toUInt32
+        nameRepresentation := (readWord ctx (1 + i * 9 + 3).toUInt64).toUInt8
+        nameClass := (readWord ctx (1 + i * 9 + 4).toUInt64).toUInt32
+        targetRepresentation := (readWord ctx (1 + i * 9 + 5).toUInt64).toUInt8
+        targetClass := (readWord ctx (1 + i * 9 + 6).toUInt64).toUInt32
+        rawRuntimeResult := ((readWord ctx (1 + i * 9 + 7).toUInt64) == 1)
+        boxedRuntimeResult := ((readWord ctx (1 + i * 9 + 8).toUInt64) == 1)
+      }
+      writeWord ctx (i * 4 + 0).toUInt64 result.signatureSource.toUInt64
+      writeWord ctx (i * 4 + 1).toUInt64 (if result.hasConversion then 1 else 0)
+      writeWord ctx (i * 4 + 2).toUInt64 (if result.boxing then 1 else 0)
+      writeWord ctx (i * 4 + 3).toUInt64 result.classSymbol.toUInt64
+    return (count * 4).toUInt64
   | 345967369388628441 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
