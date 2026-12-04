@@ -7,8 +7,10 @@ public enum LeanFlatStringArgumentPlanner {
     }
 
     public static func expansionPlan(isString: [Bool]) -> [Slot]? {
-        if let planned = authoritativePlan(isString) { return planned }
-        return fallbackPlan(isString)
+        guard let planned = authoritativePlan(isString) else {
+            preconditionFailure("LeanFlatStringArgumentPlanner did not return a valid result")
+        }
+        return planned
     }
 
     private static func authoritativePlan(_ isString: [Bool]) -> [Slot]? {
@@ -30,21 +32,6 @@ public enum LeanFlatStringArgumentPlanner {
                 slots.append(.field(Int(output[base + 1]), Int(output[base + 2])))
             default:
                 return nil
-            }
-        }
-        return slots
-    }
-
-    private static func fallbackPlan(_ isString: [Bool]) -> [Slot]? {
-        var slots: [Slot] = []
-        for (index, flag) in isString.enumerated() {
-            if flag {
-                slots.append(.field(index, 0))
-                slots.append(.field(index, 1))
-                slots.append(.field(index, 2))
-                slots.append(.field(index, 3))
-            } else {
-                slots.append(.single(index))
             }
         }
         return slots
