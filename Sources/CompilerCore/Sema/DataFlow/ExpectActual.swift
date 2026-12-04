@@ -1,5 +1,26 @@
 import Foundation
 
+struct ExpectActualCandidates {
+    private(set) var expects: [SemanticSymbol] = []
+    private(set) var actuals: [SemanticSymbol] = []
+
+    init(symbols: SymbolTable) {
+        // Unqueried compact-index expects must participate even when no
+        // earlier lookup registered their metadata shells.
+        symbols.drainIndexedExpectEntries()
+        // Source headers are complete at this point. Shells registered by
+        // later indexed lookups have no declaration site for an orphan error.
+        for symbol in symbols.allSymbols() {
+            if symbol.flags.contains(.expectDeclaration) {
+                expects.append(symbol)
+            }
+            if symbol.flags.contains(.actualDeclaration) {
+                actuals.append(symbol)
+            }
+        }
+    }
+}
+
 struct ExpectActualSourceDeclarations {
     var functionsByRange: [SourceRange: [FunDecl]] = [:]
     var propertiesByRange: [SourceRange: [PropertyDecl]] = [:]
@@ -22,6 +43,7 @@ extension DataFlowSemaPhase {
             diagnostics: diagnostics,
             interner: interner,
             commonModuleMode: commonModuleMode,
+            candidates: ExpectActualCandidates(symbols: symbols),
             deferredInferredTypePairs: &deferred
         )
     }
@@ -33,17 +55,11 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine,
         interner: StringInterner,
         commonModuleMode: Bool,
+        candidates: ExpectActualCandidates,
         deferredInferredTypePairs: inout [(expect: SymbolID, actual: SymbolID)]
     ) {
-        // Compact-indexed libraries register shells only when a lookup
-        // reaches them, and this check runs before body analysis — an
-        // imported expect no earlier query touched would escape validation
-        // and its compiled stub would link silently (KUU-3969). Claim every
-        // pending expect entry so the check sees the full expect surface.
-        symbols.drainIndexedExpectEntries()
-        let expects = symbols.allSymbols().filter { sym in
-            sym.flags.contains(.expectDeclaration)
-                && (sym.declSite != nil || sym.flags.contains(.importedLibrary))
+        let expects = candidates.expects.filter { sym in
+            sym.declSite != nil || sym.flags.contains(.importedLibrary)
         }.map { symbol in
             (
                 symbol: symbol,
@@ -67,6 +83,7 @@ extension DataFlowSemaPhase {
             guard case let .propertyDecl(property) = decl else { return nil }
             return property
         }, by: \.range)
+        var sameNameCandidates: [[InternedString]: [SymbolID]] = [:]
         for expectSym in expects {
             var expectationOwner: SymbolID? = expectSym.id
             var isOptionalExpectation = false
@@ -79,7 +96,14 @@ extension DataFlowSemaPhase {
                 }
                 expectationOwner = symbols.parentSymbol(for: owner)
             }
-            let actuals = symbols.lookupAll(fqName: expectSym.fqName)
+            let candidateIDs: [SymbolID]
+            if let cached = sameNameCandidates[expectSym.fqName] {
+                candidateIDs = cached
+            } else {
+                candidateIDs = symbols.lookupAll(fqName: expectSym.fqName)
+                sameNameCandidates[expectSym.fqName] = candidateIDs
+            }
+            let actuals = candidateIDs
                 .compactMap { symbols.symbol($0) }
                 .filter { actual in
                     guard actual.flags.contains(.actualDeclaration) else {
