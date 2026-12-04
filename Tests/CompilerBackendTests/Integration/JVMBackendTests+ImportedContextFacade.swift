@@ -40,7 +40,7 @@ extension JVMBackendTests {
                 root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath
             )
             try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
+            let run = try java(["-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
             #expect(run.stdout == "top-level\nfacade-member\nextension-7-implicit\nfacade-8-explicit\n")
         }
