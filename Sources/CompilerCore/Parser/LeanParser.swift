@@ -1026,7 +1026,10 @@ enum LeanParser {
                 bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        guard let required = Int(exactly: count) else { return nil }
+        if required > output.count {
+            return signatureClassRefs(input, outputCapacity: required)
+        }
         return Array(output.prefix(Int(count)))
     }
 
@@ -1276,23 +1279,14 @@ enum LeanParser {
 
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings else { return nil }
-        return input.withUnsafeBufferPointer { inputBuffer in
-            guard let inputBase = inputBuffer.baseAddress else { return nil }
-
-            func write(into output: inout [UInt64]) -> UInt64 {
-                output.withUnsafeMutableBufferPointer { buffer in
-                    bindings.signatureClassRefs(inputBase, inputBuffer.count, buffer.baseAddress!, buffer.count)
-                }
+        var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
-
-            var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
-            guard let required = Int(exactly: write(into: &output)) else { return nil }
-            if required > output.count {
-                output = Array(repeating: UInt64.max, count: required)
-                guard write(into: &output) == UInt64(required) else { return nil }
-            }
-            return Array(output.prefix(required))
         }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
+        return Array(output.prefix(Int(count)))
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
