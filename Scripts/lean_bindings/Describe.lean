@@ -55,6 +55,7 @@ import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.AnnotationUseSiteTarget
+import ParserProofs.Runtime.PropertyInitialization
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -190,6 +191,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.BinaryOperator.run
 #describe scalar ParserProofs.Runtime.BinaryPrecedence.run
 #describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
+#describe scalar ParserProofs.Runtime.PropertyInitialization.run
 #describe scalar ParserProofs.Runtime.BinaryRightAssociative.run
 #describe word ParserProofs.Runtime.JVMBranchPatch.run
 #describe scalar ParserProofs.Runtime.ThrownChannelPlan.run

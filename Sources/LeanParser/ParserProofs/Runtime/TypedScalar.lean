@@ -1,6 +1,7 @@
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
+import ParserProofs.Runtime.PropertyInitialization
 import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
@@ -309,6 +310,16 @@ def scalar (category : UInt8) (target : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AnnotationUseSiteTarget
+namespace ParserProofs.Runtime.PropertyInitialization
+@[inline] private def packScalar (result : ParserProofs.Runtime.PropertyInitialization.Result) : UInt32 :=
+  result.scansBackingField.toUInt32 ||| (result.withoutBackingField.toUInt32 <<< 8) ||| (result.withBackingField.toUInt32 <<< 16)
+@[export kswiftk_scalar_cdc0baf3bc4deb20_compute]
+def scalar (modifiers : UInt32) (owner : UInt8) (ownerIsExpect : UInt8) (allowsImperativeInit : UInt8) (defersInitialization : UInt8) (hasInitializer : UInt8) (hasDelegate : UInt8) (hasExplicitBackingField : UInt8) (isExtension : UInt8) (isVar : UInt8) (getter : UInt8) (setter : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.PropertyInitialization.run { modifiers := modifiers, owner := owner, ownerIsExpect := ownerIsExpect, allowsImperativeInit := allowsImperativeInit, defersInitialization := defersInitialization, hasInitializer := hasInitializer, hasDelegate := hasDelegate, hasExplicitBackingField := hasExplicitBackingField, isExtension := isExtension, isVar := isVar, getter := getter, setter := setter })} from by
+    unfold ParserProofs.Runtime.PropertyInitialization.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PropertyInitialization
 namespace ParserProofs.Runtime.BinaryRightAssociative
 @[inline] private def packScalar (result : ParserProofs.Runtime.BinaryRightAssociative.Result) : UInt16 :=
   result.rightAssociative.toUInt16

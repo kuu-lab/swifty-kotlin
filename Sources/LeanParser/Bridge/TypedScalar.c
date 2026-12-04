@@ -139,6 +139,11 @@ uint16_t kswiftk_scalar_11f16bf41536e6ab(uint8_t category, uint8_t target) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_11f16bf41536e6ab_compute(category, target);
 }
+extern uint32_t kswiftk_scalar_cdc0baf3bc4deb20_compute(uint32_t modifiers, uint8_t owner, uint8_t ownerIsExpect, uint8_t allowsImperativeInit, uint8_t defersInitialization, uint8_t hasInitializer, uint8_t hasDelegate, uint8_t hasExplicitBackingField, uint8_t isExtension, uint8_t isVar, uint8_t getter, uint8_t setter);
+uint32_t kswiftk_scalar_cdc0baf3bc4deb20(uint32_t modifiers, uint8_t owner, uint8_t ownerIsExpect, uint8_t allowsImperativeInit, uint8_t defersInitialization, uint8_t hasInitializer, uint8_t hasDelegate, uint8_t hasExplicitBackingField, uint8_t isExtension, uint8_t isVar, uint8_t getter, uint8_t setter) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_cdc0baf3bc4deb20_compute(modifiers, owner, ownerIsExpect, allowsImperativeInit, defersInitialization, hasInitializer, hasDelegate, hasExplicitBackingField, isExtension, isVar, getter, setter);
+}
 extern uint16_t kswiftk_scalar_ffbe6e3098eac370_compute(uint8_t op);
 uint16_t kswiftk_scalar_ffbe6e3098eac370(uint8_t op) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
