@@ -44,61 +44,7 @@ extension BuildASTPhase.ExpressionParser {
         }
         var input = [UInt64(UInt64(words.count))]
         input.append(contentsOf: words)
-        if let accepted = LeanParser.anonymousFunctionStart(input) {
-            return accepted
-        }
-        return legacyIsAnonymousFunctionLiteralStart(tokens: tokens, at: startIndex)
-    }
-
-    private static func legacyIsAnonymousFunctionLiteralStart<Tokens: Collection>(
-        tokens: Tokens,
-        at startIndex: Tokens.Index
-    ) -> Bool where Tokens.Element == Token {
-        guard startIndex != tokens.endIndex,
-              tokens[startIndex].kind == .keyword(.fun)
-        else {
-            return false
-        }
-        var cursor = tokens.index(after: startIndex)
-        if cursor != tokens.endIndex, tokens[cursor].kind == .symbol(.lParen) {
-            return true
-        }
-        var depth = 0
-        var prevNonTriviaKind: TokenKind? = nil
-        while cursor != tokens.endIndex {
-            let tok = tokens[cursor]
-            switch tok.kind {
-            case .symbol(.lParen):
-                if depth == 0 {
-                    if let prev = prevNonTriviaKind {
-                        switch prev {
-                        case .keyword(.fun),
-                             .symbol(.greaterThan),
-                             .symbol(.dot),
-                             .symbol(.questionDot):
-                            return true
-                        default:
-                            return false
-                        }
-                    }
-                    return false
-                }
-                depth += 1
-            case .symbol(.rParen):
-                depth -= 1
-            case .symbol(.lBracket), .symbol(.lessThan):
-                depth += 1
-            case .symbol(.rBracket), .symbol(.greaterThan):
-                depth -= 1
-            case .symbol(.lBrace), .symbol(.rBrace), .symbol(.semicolon), .symbol(.assign):
-                if depth == 0 { return false }
-            default:
-                break
-            }
-            prevNonTriviaKind = tok.kind
-            cursor = tokens.index(after: cursor)
-        }
-        return false
+        return requireLeanResult(LeanParser.anonymousFunctionStart(input))
     }
 
     func hasContextParameterAnonymousFunctionPrefix() -> Bool {
