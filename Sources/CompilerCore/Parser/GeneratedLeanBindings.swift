@@ -857,6 +857,61 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct CompactIndexScalarEncodeInput: Equatable {
+    let bits: UInt64
+}
+struct CompactIndexScalarEncodeResult: Equatable {
+    let b0: UInt8
+    let b1: UInt8
+    let b2: UInt8
+    let b3: UInt8
+    let b4: UInt8
+    let b5: UInt8
+    let b6: UInt8
+    let b7: UInt8
+}
+extension CompactIndexScalarEncodeInput: LeanWordRequest {
+    static let key: UInt64 = 7578394417458521033
+    static let inputWidth = 1
+    static let outputWidth = 8
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.bits)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompactIndexScalarEncodeResult {
+        CompactIndexScalarEncodeResult(b0: UInt8(words[start + 0]), b1: UInt8(words[start + 1]), b2: UInt8(words[start + 2]), b3: UInt8(words[start + 3]), b4: UInt8(words[start + 4]), b5: UInt8(words[start + 5]), b6: UInt8(words[start + 6]), b7: UInt8(words[start + 7]))
+    }
+}
+struct CompactIndexScalarDecodeInput: Equatable {
+    let b0: UInt8
+    let b1: UInt8
+    let b2: UInt8
+    let b3: UInt8
+    let b4: UInt8
+    let b5: UInt8
+    let b6: UInt8
+    let b7: UInt8
+}
+struct CompactIndexScalarDecodeResult: Equatable {
+    let bits: UInt64
+}
+extension CompactIndexScalarDecodeInput: LeanWordRequest {
+    static let key: UInt64 = 16018999854965781607
+    static let inputWidth = 8
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.b0)
+        words[start + 1] = UInt64(self.b1)
+        words[start + 2] = UInt64(self.b2)
+        words[start + 3] = UInt64(self.b3)
+        words[start + 4] = UInt64(self.b4)
+        words[start + 5] = UInt64(self.b5)
+        words[start + 6] = UInt64(self.b6)
+        words[start + 7] = UInt64(self.b7)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompactIndexScalarDecodeResult {
+        CompactIndexScalarDecodeResult(bits: words[start + 0])
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
