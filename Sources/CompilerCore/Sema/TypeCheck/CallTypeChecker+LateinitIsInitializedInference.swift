@@ -19,44 +19,63 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard case .callableRef = ast.arena.expr(receiverID) else {
-            _ = driver.inferExpr(receiverID, ctx: ctx, locals: &locals)
-            guard let receiverType = sema.bindings.exprType(for: receiverID),
-                  isKProperty0Receiver(receiverType, sema: sema, interner: interner)
-            else {
-                return nil
-            }
-
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-LATEINIT",
-                "'isInitialized' is only available on property literals.",
-                range: range
-            )
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        let literal: Bool
+        if case .callableRef = ast.arena.expr(receiverID) {
+            literal = true
+        } else {
+            literal = false
         }
 
         _ = driver.inferExpr(receiverID, ctx: ctx, locals: &locals)
-        if sema.bindings.isUnboundCallableRef(receiverID) {
-            return nil
-        }
-        if let propertySymbol = sema.bindings.identifierSymbol(for: receiverID),
-           let propertyInfo = sema.symbols.symbol(propertySymbol),
-           propertyInfo.kind == .property,
-           propertyInfo.flags.contains(.lateinitProperty)
-        {
-            guard isLateinitBackingFieldAccessible(
-                propertySymbol: propertySymbol,
-                propertyInfo: propertyInfo,
-                ctx: ctx,
-                sema: sema
-            ) else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-LATEINIT",
-                    "backing field of '\(interner.resolve(propertyInfo.name))' is not accessible at this point.",
-                    range: range
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        var propertyInfo: SemanticSymbol?
+        let decision = LeanParser.lateinitIsInitializedDecision(
+            literal: literal, file: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol,
+            symbolCount: sema.symbols.count
+        ) { query, rawID in
+            switch query {
+            case .valueIsKProperty0:
+                guard let receiverType = sema.bindings.exprType(for: receiverID) else { return 0 }
+                return isKProperty0Receiver(receiverType, sema: sema, interner: interner) ? 1 : 0
+            case .isUnbound:
+                return sema.bindings.isUnboundCallableRef(receiverID) ? 1 : 0
+            case .propertyFlags:
+                guard let symbol = sema.bindings.identifierSymbol(for: receiverID),
+                      let info = sema.symbols.symbol(symbol)
+                else {
+                    return 0
+                }
+                propertyInfo = info
+                let propertyBit: UInt64 = info.kind == .property ? 1 : 0
+                let lateinitBit: UInt64 = info.flags.contains(.lateinitProperty) ? 2 : 0
+                return propertyBit | lateinitBit
+            case .owner:
+                guard let propertyInfo,
+                      let owner = sema.symbols.parentSymbol(for: propertyInfo.id),
+                      let kind = sema.symbols.symbol(owner)?.kind
+                else {
+                    return LeanParser.absentLateinitID
+                }
+                return kind == .package ? LeanParser.lateinitPackageOwner : LeanParser.lateinitID(owner.rawValue)
+            case .declaringFile:
+                return LeanParser.lateinitID(propertyInfo?.declSite?.start.file.rawValue)
+            case .parent:
+                let symbol = SymbolID(rawValue: Int32(bitPattern: UInt32(rawID)))
+                return LeanParser.lateinitID(sema.symbols.parentSymbol(for: symbol)?.rawValue)
             }
+        }
+
+        let message: String
+        switch decision {
+        case .deferToMemberLookup:
+            return nil
+        case .requiresPropertyLiteral:
+            message = "'isInitialized' is only available on property literals."
+        case .requiresLateinitProperty:
+            message = "'isInitialized' is only available on lateinit property references."
+        case .inaccessibleBackingField:
+            let name = interner.resolve(requireLeanResult(propertyInfo).name)
+            message = "backing field of '\(name)' is not accessible at this point."
+        case .accept:
             let boolType = sema.types.make(.primitive(.boolean, .nonNull))
             if let isInitializedProperty = ctx.cachedScopeLookup(calleeName).first(where: { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate),
@@ -72,36 +91,8 @@ extension CallTypeChecker {
             return boolType
         }
 
-        ctx.sema.diagnostics.error(
-            "KSWIFTK-SEMA-LATEINIT",
-            "'isInitialized' is only available on lateinit property references.",
-            range: range
-        )
+        sema.diagnostics.error("KSWIFTK-SEMA-LATEINIT", message, range: range)
         return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-    }
-
-    private func isLateinitBackingFieldAccessible(
-        propertySymbol: SymbolID,
-        propertyInfo: SemanticSymbol,
-        ctx: TypeInferenceContext,
-        sema: SemaModule
-    ) -> Bool {
-        guard let parentSymbol = sema.symbols.parentSymbol(for: propertySymbol),
-              let parentKind = sema.symbols.symbol(parentSymbol)?.kind
-        else {
-            return true
-        }
-        if parentKind == .package {
-            return propertyInfo.declSite?.start.file == ctx.currentFileID
-        }
-        var scope = ctx.enclosingClassSymbol
-        while let current = scope {
-            if current == parentSymbol {
-                return true
-            }
-            scope = sema.symbols.parentSymbol(for: current)
-        }
-        return false
     }
 
     private func isKProperty0Receiver(
