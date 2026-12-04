@@ -1,4 +1,5 @@
 import Lean
+import ParserProofs.Runtime.ContinuationBoundary
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -151,7 +152,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
@@ -227,3 +229,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+#describe word ParserProofs.Runtime.ContinuationBoundary.run

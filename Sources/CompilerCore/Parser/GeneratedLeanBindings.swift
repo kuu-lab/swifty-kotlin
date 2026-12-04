@@ -1901,6 +1901,31 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ContinuationBoundaryInput: Equatable {
+    let previous: [UInt64]
+    let nextFirst: UInt64
+    let nextSecond: UInt64
+    let oracle: UInt64
+}
+struct ContinuationBoundaryResult: Equatable {
+    let continues: Bool
+}
+extension ContinuationBoundaryInput: LeanScanRequest {
+    static let key: UInt64 = 17939059308764445844
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(previous.count)]
+        words.append(contentsOf: self.previous)
+        words.append(UInt64(self.nextFirst))
+        words.append(UInt64(self.nextSecond))
+        words.append(UInt64(self.oracle))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ContinuationBoundaryResult {
+        ContinuationBoundaryResult(continues: words[start + 0] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
