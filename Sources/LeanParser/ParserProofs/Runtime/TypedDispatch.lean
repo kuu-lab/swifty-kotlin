@@ -27,6 +27,7 @@ import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.KlibChunkInt32
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
@@ -501,6 +502,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17644647633092352903 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.KlibChunkInt32.run {
+        byteCount := (readWord ctx (1 + i * 6 + 0).toUInt64)
+        offsetBits := (readWord ctx (1 + i * 6 + 1).toUInt64)
+        first := (readWord ctx (1 + i * 6 + 2).toUInt64).toUInt8
+        second := (readWord ctx (1 + i * 6 + 3).toUInt64).toUInt8
+        third := (readWord ctx (1 + i * 6 + 4).toUInt64).toUInt8
+        fourth := (readWord ctx (1 + i * 6 + 5).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 (if result.valid then 1 else 0)
+      writeWord ctx (i * 2 + 1).toUInt64 result.bits.toUInt64
+    return (count * 2).toUInt64
   | 6046108913638086756 =>
     if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 2

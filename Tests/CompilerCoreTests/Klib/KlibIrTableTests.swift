@@ -5,6 +5,71 @@ import Testing
 @Suite
 struct KlibIrTableTests {
 
+    private static func legacyReadInt32(_ bytes: [UInt8], at offset: Int) -> Result<Int32, KlibFormatError> {
+        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else {
+            return .failure(.corruptChunk("truncated Int32 at offset \(offset)"))
+        }
+        return .success(Int32(bitPattern: UInt32(bytes[offset]) << 24
+            | UInt32(bytes[offset + 1]) << 16
+            | UInt32(bytes[offset + 2]) << 8
+            | UInt32(bytes[offset + 3])))
+    }
+
+    @Test
+    func readInt32MatchesLegacyKnownVectors() {
+        let vectors: [([UInt8], Int32)] = [
+            ([0x00, 0x00, 0x00, 0x00], 0),
+            ([0x01, 0x23, 0x45, 0x67], 0x0123_4567),
+            ([0xFE, 0xDC, 0xBA, 0x99], -0x0123_4567),
+            ([0xFF, 0xFF, 0xFF, 0xFF], -1),
+            ([0x7F, 0xFF, 0xFF, 0xFF], .max),
+            ([0x80, 0x00, 0x00, 0x00], .min),
+        ]
+        for (word, value) in vectors {
+            for (bytes, offset) in [(word, 0), ([0xAB] + word, 1), ([0xAB] + word + [0xCD], 1)] {
+                let legacy = Self.legacyReadInt32(bytes, at: offset)
+                #expect(legacy == .success(value))
+                checkInt32(bytes, at: offset, against: legacy)
+            }
+        }
+    }
+
+    @Test
+    func readInt32MatchesLegacyTruncationAndOffsets() {
+        let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
+        for available in 0 ..< bytes.count {
+            let prefix = Array(bytes.prefix(available))
+            checkInt32(prefix, at: 0, against: Self.legacyReadInt32(prefix, at: 0))
+        }
+        for offset in [Int.min, -1, 1, 2, 3, 4, 5, Int.max] {
+            checkInt32(bytes, at: offset, against: Self.legacyReadInt32(bytes, at: offset))
+        }
+    }
+
+    private func checkInt32(_ bytes: [UInt8], at offset: Int, against legacy: Result<Int32, KlibFormatError>) {
+        switch legacy {
+        case let .success(value):
+            #expect(try KlibChunkIO.readInt32(bytes, at: offset) == value)
+        case let .failure(error):
+            #expect(throws: error) { _ = try KlibChunkIO.readInt32(bytes, at: offset) }
+        }
+    }
+
+    @Test
+    func readsBigEndianDeclarationHeadersAtNonzeroOffset() throws {
+        let bytes: [UInt8] = [
+            0xCD,
+            0, 0, 0, 1,
+            0xFE, 0xDC, 0xBA, 0x99,
+            0, 0, 0, 16,
+            0, 0, 0, 2,
+            0xAB, 0xCD,
+        ]
+        let table = try KlibIrDeclarationTable(bytes: bytes, at: 1)
+        #expect(table.count == 1)
+        #expect(Array(try table.element(-0x0123_4567)) == [0xAB, 0xCD])
+    }
+
     /// `count` + `count` Int32 sizes + payloads (Kotlin pre-2.4 layout).
     private static func fixedTable(_ elements: [[UInt8]]) -> [UInt8] {
         var bytes: [UInt8] = []
@@ -155,9 +220,6 @@ struct KlibIrTableTests {
             var bytes: [UInt8] = []
             for word in words { Self.appendInt32(&bytes, word) }
             #expect(throws: KlibFormatError.self) { _ = try KlibIrTable(bytes: bytes) }
-        }
-        #expect(throws: KlibFormatError.self) {
-            _ = try KlibChunkIO.readInt32([], at: Int.max)
         }
     }
 
