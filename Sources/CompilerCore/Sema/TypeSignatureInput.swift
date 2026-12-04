@@ -30,33 +30,33 @@ struct TypeSignatureInput {
     mutating func append(_ type: TypeID) {
         switch types.kind(of: type) {
         case .error:
-            append(.error)
+            appendOperation(.error)
         case .unit:
-            append(.unit)
+            appendOperation(.unit)
         case .nullableUnit:
-            append(.unit, .nullable)
+            appendOperation(.unit, .nullable)
         case .platformUnit:
-            append(.unit, .platformType)
+            appendOperation(.unit, .platformType)
         case let .nothing(nullability):
-            append(.nothing, nullability)
+            appendOperation(.nothing, nullability)
         case let .any(nullability):
-            append(.any, nullability)
+            appendOperation(.any, nullability)
         case let .stringStruct(nullability):
-            append(.string, nullability)
+            appendOperation(.string, nullability)
         case let .primitive(primitive, nullability):
-            append(.primitive, nullability)
+            appendOperation(.primitive, nullability)
             words.append(Self.primitiveTag(primitive))
         case let .classType(type):
             appendClass(type)
         case let .typeParam(type):
-            append(.typeParameter, type.nullability)
+            appendOperation(.typeParameter, type.nullability)
             appendSymbolID(type.symbol)
         case let .functionType(type):
             for context in type.contextReceivers { append(context) }
             if let receiver = type.receiver { append(receiver) }
             for parameter in type.params { append(parameter) }
             append(type.returnType)
-            append(.function, type.nullability)
+            appendOperation(.function, type.nullability)
             words.append(UInt64(type.contextReceivers.count))
             words.append(type.receiver == nil ? 0 : 1)
             words.append(UInt64(type.params.count))
@@ -64,10 +64,10 @@ struct TypeSignatureInput {
             words.append(type.isCallableReference ? 1 : 0)
         case let .kClassType(type):
             append(type.argument)
-            append(.kClass, type.nullability)
+            appendOperation(.kClass, type.nullability)
         case let .intersection(parts):
             for part in parts { append(part) }
-            append(.intersection)
+            appendOperation(.intersection)
             words.append(UInt64(parts.count))
         }
     }
@@ -83,14 +83,14 @@ struct TypeSignatureInput {
            let underlyingType = symbols.effectiveValueClassUnderlyingType(for: type.classSymbol)
         {
             append(underlyingType)
-            append(.valueClass, type.nullability)
+            appendOperation(.valueClass, type.nullability)
             return
         }
 
         let components = symbol?.fqName.map(resolveName)
         for argument in type.args { append(argument) }
         if let components {
-            append(.namedClass, type.nullability)
+            appendOperation(.namedClass, type.nullability)
             words.append(UInt64(type.args.count))
             words.append(UInt64(components.count))
             for component in components {
@@ -99,7 +99,7 @@ struct TypeSignatureInput {
                 words.append(contentsOf: bytes.lazy.map(UInt64.init))
             }
         } else {
-            append(.missingClass, type.nullability)
+            appendOperation(.missingClass, type.nullability)
             words.append(UInt64(type.args.count))
             appendSymbolID(type.classSymbol)
         }
@@ -111,16 +111,16 @@ struct TypeSignatureInput {
             append(type)
         case let .out(type):
             append(type)
-            append(.covariant)
+            appendOperation(.covariant)
         case let .in(type):
             append(type)
-            append(.contravariant)
+            appendOperation(.contravariant)
         case .star:
-            append(.star)
+            appendOperation(.star)
         }
     }
 
-    private mutating func append(_ operation: Operation, _ nullability: Nullability = .nonNull) {
+    private mutating func appendOperation(_ operation: Operation, _ nullability: Nullability = .nonNull) {
         words.append(operation.rawValue)
         words.append(UInt64(Self.nullabilityTag(nullability)))
     }
