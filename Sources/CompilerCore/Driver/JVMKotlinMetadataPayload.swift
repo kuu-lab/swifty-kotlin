@@ -556,42 +556,41 @@ struct JVMKotlinMetadataPayload {
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let types = try TypeTable(declaration.message(30))
         var result: [JVMKotlinValueConstructor] = []
-        let marker = "Lkotlin/jvm/internal/DefaultConstructorMarker;)V"
         for constructor in try declaration.messages(8) {
-            let visibility = ((constructor.int32(1) ?? 6) >> 1) & 7
-            guard visibility == 2 || visibility == 3 else { continue }
+            guard let visibility = try LeanParser.loweredConstructorVisibility(flags: constructor.int32(1) ?? 6)
+            else { continue }
             let fields = try constructor.messages(2)
             guard !fields.isEmpty else { continue }
             let signature = try constructor.message(100)
-            let explicitDescriptor = try names.resolve(signature?.int32(2))
             let bridgeDescriptor: String
-            if let explicitDescriptor {
+            let resolvedParameterCount: Int
+            if let explicitDescriptor = try names.resolve(signature?.int32(2)) {
                 bridgeDescriptor = explicitDescriptor
+                resolvedParameterCount = fields.count
             } else {
                 let carriers = try fields.compactMap { parameter in
                     try types.resolve(parameter, inline: 3, indexed: 5).flatMap {
                         try Self.resultType($0, types: types, names: names)
                     }
                 }
-                guard carriers.count == fields.count else { continue }
                 bridgeDescriptor = "(" + carriers.map(\.descriptor).joined() + ")V"
+                resolvedParameterCount = carriers.count
             }
-            let requiresMarker = bridgeDescriptor.hasSuffix(marker)
-            guard requiresMarker || fields.contains(where: { ($0.int32(1) ?? 0) & 2 != 0 }),
-                  let (carriers, jvmResult) = try? JVMDescriptor.parse(bridgeDescriptor),
-                  jvmResult == .unit, fields.count + (requiresMarker ? 1 : 0) == carriers.count
-            else { continue }
-            let descriptor = requiresMarker ? String(bridgeDescriptor.dropLast(marker.count)) + ")V" : bridgeDescriptor
-            let parameters = try fields.compactMap { parameter -> JVMKotlinFunction.Parameter? in
+            guard let plan = try LeanParser.loweredConstructorPlan(
+                descriptor: bridgeDescriptor,
+                parameterFlags: fields.map { UInt8(truncatingIfNeeded: $0.int32(1) ?? 0) },
+                resolvedParameterCount: resolvedParameterCount
+            ) else { continue }
+            let parameters = try zip(fields, plan.defaults).compactMap { parameter, hasDefaultValue
+                -> JVMKotlinFunction.Parameter? in
                 guard !parameter.has(4), !parameter.has(6),
                       let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name),
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
                       let sourceType = try Self.sourceType(type, types: types, names: names) else { return nil }
-                return .init(name: name, sourceType: sourceType, isVararg: false,
-                             hasDefaultValue: (parameter.int32(1) ?? 0) & 2 != 0)
+                return .init(name: name, sourceType: sourceType, isVararg: false, hasDefaultValue: hasDefaultValue)
             }
             guard fields.count == parameters.count else { continue }
-            result.append(.init(descriptor: descriptor, parameters: parameters, visibility: visibility == 2 ? "protected " : ""))
+            result.append(.init(descriptor: plan.descriptor, parameters: parameters, visibility: visibility))
         }
         return result
     }

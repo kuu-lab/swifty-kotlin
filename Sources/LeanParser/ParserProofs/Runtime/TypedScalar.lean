@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMLoweredConstructorVisibility
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMLoweredConstructorVisibility
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMLoweredConstructorVisibility.VisibilityResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_30899249d6718fdf_compute]
+def scalar (flags : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMLoweredConstructorVisibility.run { flags := flags })} from by
+    unfold ParserProofs.Runtime.JVMLoweredConstructorVisibility.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMLoweredConstructorVisibility
