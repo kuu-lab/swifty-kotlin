@@ -22,13 +22,13 @@ struct EnumBodyLeanParityTests {
         let lexed = lex("; AFTER")
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
 
-        let separator = LeanParser.enumBodyDispatch(parser, entryListEnded: false)
+        let separator = try #require(LeanParser.enumBodyDispatch(parser, entryListEnded: false))
         #expect(separator.action == .separator)
         #expect(separator.entryListEnded)
         #expect(parser.stream.index == 0)
 
         _ = parser.stream.advance()
-        let statement = LeanParser.enumBodyDispatch(parser, entryListEnded: separator.entryListEnded)
+        let statement = try #require(LeanParser.enumBodyDispatch(parser, entryListEnded: separator.entryListEnded))
         #expect(statement.action == .statement)
         #expect(statement.entryListEnded)
         #expect(parser.stream.index == 1)
@@ -41,7 +41,7 @@ struct EnumBodyLeanParityTests {
     func closeAndEOFDispatchLeaveRecoveryToSwift(source: String, expected: LeanParser.EnumBodyAction) throws {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let decision = LeanParser.enumBodyDispatch(parser, entryListEnded: false)
+        let decision = try #require(LeanParser.enumBodyDispatch(parser, entryListEnded: false))
 
         #expect(decision.action == expected)
         #expect(parser.stream.index == 0)

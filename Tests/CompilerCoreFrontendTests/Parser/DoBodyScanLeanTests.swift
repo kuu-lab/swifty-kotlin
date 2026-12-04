@@ -6,6 +6,13 @@ import Testing
 @Suite
 struct DoBodyScanLeanTests {
     @Test
+    func shortDoBodyInLargeFileLeavesFollowingStatements() throws {
+        let source = "fun demo() { do println(1) while (true); " + String(repeating: "1;", count: 2100) + " }"
+        let (ast, _) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(ast.arena.exprs.contains { if case .doWhileExpr = $0 { true } else { false } })
+    }
+
+    @Test
     func bridgeBasicConsumption() throws {
         // words [x, while] → consume 1
         let result = try #require(LeanParser.doBodyScan([2, 0, 8]))

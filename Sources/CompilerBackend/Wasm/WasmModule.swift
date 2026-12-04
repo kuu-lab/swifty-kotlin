@@ -243,7 +243,9 @@ final class WasmModule {
     private var globalIndexByName: [String: Int] = [:]
     private var exports: [(name: String, kind: WasmExternalKind, index: Int)] = []
     private var tableFunctions: [Int] = []
-    private var tableSlotByFunction: [Int: Int] = [:]
+    // Memoizes slots already returned by the Lean registrar; registration order
+    // and first-use numbering remain decided by Lean.
+    private var tableSlotCache: [Int: Int] = [:]
     private var dataSegments: [(offset: Int64, bytes: [UInt8])] = []
 
     var exportMemoryName: String?
@@ -292,11 +294,14 @@ final class WasmModule {
     }
 
     func tableSlot(forFunction functionIndex: Int) -> Int {
-        if let existing = tableSlotByFunction[functionIndex] { return existing }
-        let slot = tableFunctions.count
-        tableFunctions.append(functionIndex)
-        tableSlotByFunction[functionIndex] = slot
-        return slot
+        if let cached = tableSlotCache[functionIndex] { return cached }
+        let registration = requireLeanResult(registerWasmTableSlotWithLean(
+            tableFunctions: tableFunctions,
+            functionIndex: functionIndex
+        ))
+        tableFunctions = registration.tableFunctions
+        tableSlotCache[functionIndex] = registration.slot
+        return registration.slot
     }
 
     func addDataSegment(offset: Int64, bytes: [UInt8]) {

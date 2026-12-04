@@ -25,29 +25,13 @@ enum LeanAdaptedReferenceRoutingPlanner {
         guard let output = LeanParser.adaptedReferenceRouting(input, paramCount: paramCount),
               output.count == paramCount
         else { return nil }
-        return output.map { RouteKind(rawValue: Int($0)) ?? .unfilled }
-    }
-
-    static func fallbackRoutes(
-        inputCount: Int, paramCount: Int, targetOf: [Int?], hasDefault: [Bool], isVararg: [Bool]
-    ) -> [RouteKind] {
-        (0 ..< paramCount).map { param in
-            let provided = (0 ..< inputCount).filter { targetOf[$0] == param }
-            if provided.isEmpty {
-                if hasDefault[param] { return .missingDefault }
-                return isVararg[param] ? .varargSpread : .unfilled
-            }
-            if isVararg[param] {
-                return provided.count == 1 ? .varargSingle : .varargSpread
-            }
-            return provided.count == 1 ? .direct : .unfilled
-        }
+        let routes = output.compactMap { Int(exactly: $0).flatMap(RouteKind.init(rawValue:)) }
+        return routes.count == output.count ? routes : nil
     }
 
     static func authoritativeRoutes(
         inputCount: Int, paramCount: Int, targetOf: [Int?], hasDefault: [Bool], isVararg: [Bool]
     ) -> [RouteKind] {
-        routes(inputCount: inputCount, paramCount: paramCount, targetOf: targetOf, hasDefault: hasDefault, isVararg: isVararg)
-            ?? fallbackRoutes(inputCount: inputCount, paramCount: paramCount, targetOf: targetOf, hasDefault: hasDefault, isVararg: isVararg)
+        requireLeanResult(routes(inputCount: inputCount, paramCount: paramCount, targetOf: targetOf, hasDefault: hasDefault, isVararg: isVararg))
     }
 }

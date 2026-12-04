@@ -18,12 +18,9 @@ public enum LeanPhysicalTypeLowering {
         return PhysicalRepr(rawValue: UInt64(tag))
     }
 
-    public static func fallbackPhysicalRepr(isStringStruct: Bool) -> PhysicalRepr {
-        isStringStruct ? .stringStructAggregate : .int64Scalar
-    }
 
     public static func authoritativeRepr(isStringStruct: Bool) -> PhysicalRepr {
-        physicalRepr(isStringStruct: isStringStruct) ?? fallbackPhysicalRepr(isStringStruct: isStringStruct)
+        requireLeanResult(physicalRepr(isStringStruct: isStringStruct))
     }
 
     public static func usesIntegerZero(isStringStruct: Bool) -> Bool {
@@ -35,16 +32,8 @@ public enum LeanPhysicalTypeLowering {
         return Int(index)
     }
 
-    public static func fallbackFieldIndex(_ field: StringField) -> Int {
-        switch field {
-        case .data: return 0
-        case .length: return 1
-        case .byteCount: return 2
-        case .hash: return 3
-        }
-    }
 
     public static func authoritativeFieldIndex(_ field: StringField) -> Int {
-        fieldIndex(field) ?? fallbackFieldIndex(field)
+        requireLeanResult(fieldIndex(field))
     }
 }
