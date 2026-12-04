@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.ConstPropertyPosition
 import ParserProofs.Runtime.ConstPropertyHeader
+import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -358,6 +359,12 @@ namespace ParserProofs.Runtime.ConstPropertyPosition
 def scalar (site : UInt8) (isVar : UInt8) : UInt32 :=
   (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.ConstPropertyPosition.run { site := site, isVar := isVar })} from by
     unfold ParserProofs.Runtime.ConstPropertyPosition.run
-    try dsimp only
-    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ConstPropertyPosition
+namespace ParserProofs.Runtime.JVMInverseBranch
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
+  result.inverse.toUInt16
+@[export kswiftk_scalar_eb31efc109921687_compute]
+def scalar (opcode : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMInverseBranch.run { opcode := opcode })} from by
+    unfold ParserProofs.Runtime.JVMInverseBranch.run
+end ParserProofs.Runtime.JVMInverseBranch
