@@ -3131,6 +3131,28 @@ extension InlineExprAliasResolutionInput: LeanScanRequest {
         InlineExprAliasResolutionResult(valid: words[start + 0], resolved: words[start + 1])
     }
 }
+struct WasmTableSlotsInput: Equatable {
+    let words: [UInt64]
+}
+struct WasmTableSlotsResult: Equatable {
+    let valid: UInt64
+    let slot: UInt64
+    let tableCount: UInt64
+    let table: [UInt64]
+}
+extension WasmTableSlotsInput: LeanScanRequest {
+    static let key: UInt64 = 1843935932167900146
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmTableSlotsResult {
+        WasmTableSlotsResult(valid: words[start + 0], slot: words[start + 1], tableCount: words[start + 2], table: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
