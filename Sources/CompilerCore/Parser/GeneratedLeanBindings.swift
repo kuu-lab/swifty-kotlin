@@ -2322,6 +2322,45 @@ extension SerializerPropertiesInput: LeanScanRequest {
         SerializerPropertiesResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct TestInheritanceInput: Equatable {
+    let methods: [UInt64]
+    let declNameId: UInt64
+    let declOverride: UInt64
+    let declParamsEmpty: UInt64
+    let declReceiverNil: UInt64
+    let declContextEmpty: UInt64
+    let declTags: UInt64
+    let testBit: UInt64
+    let ignoreBit: UInt64
+    let lifecycleMask: UInt64
+}
+struct TestInheritanceResult: Equatable {
+    let kept: UInt64
+    let annotations: UInt64
+    let removeIds: [UInt64]
+}
+extension TestInheritanceInput: LeanScanRequest {
+    static let key: UInt64 = 12345701366637135790
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(methods.count)]
+        words.append(contentsOf: self.methods)
+        words.append(UInt64(self.declNameId))
+        words.append(UInt64(self.declOverride))
+        words.append(UInt64(self.declParamsEmpty))
+        words.append(UInt64(self.declReceiverNil))
+        words.append(UInt64(self.declContextEmpty))
+        words.append(UInt64(self.declTags))
+        words.append(UInt64(self.testBit))
+        words.append(UInt64(self.ignoreBit))
+        words.append(UInt64(self.lifecycleMask))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TestInheritanceResult {
+        TestInheritanceResult(kept: words[start + 0], annotations: words[start + 1], removeIds: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct ManifestWrapInput: Equatable {
     let bytes: [UInt64]
     let hasMain: UInt64
