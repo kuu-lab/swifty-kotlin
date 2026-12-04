@@ -1287,6 +1287,32 @@ extension ConstantIntegerArithmeticInput: LeanWordRequest {
         ConstantIntegerArithmeticResult(valid: UInt8(words[start + 0]), value: words[start + 1])
     }
 }
+struct ConstantFloatingPointComparisonInput: Equatable {
+    let widthCode: UInt8
+    let semanticsCode: UInt8
+    let opCode: UInt8
+    let lhs: UInt64
+    let rhs: UInt64
+}
+struct ConstantFloatingPointComparisonResult: Equatable {
+    let valid: UInt8
+    let value: UInt8
+}
+extension ConstantFloatingPointComparisonInput: LeanWordRequest {
+    static let key: UInt64 = 10431882189166236926
+    static let inputWidth = 5
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.widthCode)
+        words[start + 1] = UInt64(self.semanticsCode)
+        words[start + 2] = UInt64(self.opCode)
+        words[start + 3] = UInt64(self.lhs)
+        words[start + 4] = UInt64(self.rhs)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ConstantFloatingPointComparisonResult {
+        ConstantFloatingPointComparisonResult(valid: UInt8(words[start + 0]), value: UInt8(words[start + 1]))
+    }
+}
 struct InlineExpansionBudgetInput: Equatable {
     let values: [UInt64]
 }

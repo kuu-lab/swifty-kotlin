@@ -44,6 +44,7 @@ import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
+import ParserProofs.Runtime.ConstantFloatingPointComparison
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
@@ -730,6 +731,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 2 + 0).toUInt64 result.valid.toUInt64
       writeWord ctx (i * 2 + 1).toUInt64 result.value
+    return (count * 2).toUInt64
+  | 10431882189166236926 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ConstantFloatingPointComparison.run {
+        widthCode := (readWord ctx (1 + i * 5 + 0).toUInt64).toUInt8
+        semanticsCode := (readWord ctx (1 + i * 5 + 1).toUInt64).toUInt8
+        opCode := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
+        lhs := (readWord ctx (1 + i * 5 + 3).toUInt64)
+        rhs := (readWord ctx (1 + i * 5 + 4).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.valid.toUInt64
+      writeWord ctx (i * 2 + 1).toUInt64 result.value.toUInt64
     return (count * 2).toUInt64
   | 15228766566595348770 =>
     let byteCount := (readWord ctx 1).toNat
