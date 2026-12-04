@@ -59,6 +59,7 @@ import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
+import ParserProofs.Runtime.ErasedBridgeCastPlan
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.OptInFirstDiagnostics
@@ -953,6 +954,28 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       nodeCount := (readWord ctx (2 + packedWords + 0).toUInt64)
       startRaw := (readWord ctx (2 + packedWords + 1).toUInt64)
       mode := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 4209538105496118984 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 7 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ErasedBridgeCastPlan.run {
+      bytes := byteArray
+      nodeCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      implementationRaw := (readWord ctx (2 + packedWords + 1).toUInt64)
+      dispatchRaw := (readWord ctx (2 + packedWords + 2).toUInt64)
+      implementationStartRaw := (readWord ctx (2 + packedWords + 3).toUInt64)
+      dispatchStartRaw := (readWord ctx (2 + packedWords + 4).toUInt64)
+      nullableAnyRaw := (readWord ctx (2 + packedWords + 5).toUInt64)
+      allowNonTypeParameterDispatch := ((readWord ctx (2 + packedWords + 6).toUInt64) == 1)
     }
     let outCount := result.words.size
     for j in [0:outCount] do
