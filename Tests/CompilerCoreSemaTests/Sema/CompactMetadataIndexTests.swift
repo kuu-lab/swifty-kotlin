@@ -6,6 +6,93 @@ import Testing
 
 @Suite
 struct CompactMetadataIndexTests {
+    private func leanScan(_ data: Data) -> LeanParser.CompactMetadataIndexScan? {
+        data.withUnsafeBytes { rawBytes in
+            LeanParser.scanCompactMetadataIndex(rawBytes.bindMemory(to: UInt8.self))
+        }
+    }
+
+    private func replaceUInt32(_ value: UInt32, at offset: Int, in data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { bytes in
+            data.replaceSubrange(offset ..< offset + 4, with: bytes)
+        }
+    }
+
+    @Test func leanScanReportsEmptySentinelAndExactBoundaries() throws {
+        let data = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .property, mangledName: "_value", fqName: "demo.value", typeSignature: "I"),
+            MetadataRecord(kind: .class, mangledName: "_box", fqName: "demo.Box"),
+        ])
+        let scan = try #require(leanScan(data))
+        #expect(scan.recordCount == 2)
+        #expect(scan.stringRanges.count == scan.stringCount)
+        let sentinel = try #require(scan.stringRanges.first)
+        #expect(sentinel.isEmpty)
+        #expect(scan.stringRanges.last?.upperBound == scan.tableStart)
+        #expect(scan.bodyStart == scan.tableStart + scan.recordCount * CompactMetadataIndex.entrySize)
+        let file = try #require(IndexedMetadataFile(data: data))
+        #expect(file.entries.count == 2)
+    }
+
+    @Test func leanScanRejectsStringCountMismatchAndTruncatedStringTable() throws {
+        let data = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .property, mangledName: "_value", fqName: "demo.value", typeSignature: "I")
+        ])
+        let header = CompactMetadataIndex.magic.count
+        let stringCount = data.withUnsafeBytes {
+            UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: header + 4, as: UInt32.self))
+        }
+        let stringBytes = data.withUnsafeBytes {
+            Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: header + 8, as: UInt32.self)))
+        }
+        for count in [stringCount - 1, stringCount + 1] {
+            var mismatch = data
+            replaceUInt32(count, at: header + 4, in: &mismatch)
+            #expect(leanScan(mismatch) == nil)
+            #expect(IndexedMetadataFile(data: mismatch) == nil)
+        }
+        let truncated = data.prefix(header + 16 + stringBytes - 1)
+        #expect(leanScan(Data(truncated)) == nil)
+        #expect(IndexedMetadataFile(data: truncated) == nil)
+    }
+
+    @Test func legacyV3GeneratedBytesRemainReadable() throws {
+        let bodyLine = Data("class _box fq=demo.Box schema=v1\n".utf8)
+        var strings = Data()
+        CompactMetadataIndex.append(UInt32(0), to: &strings)
+        CompactMetadataIndex.append(UInt32(8), to: &strings)
+        strings.append(Data("demo.Box".utf8))
+        CompactMetadataIndex.append(UInt32(4), to: &strings)
+        strings.append(Data("_box".utf8))
+
+        var data = CompactMetadataIndex.magic
+        CompactMetadataIndex.append(UInt32(1), to: &data)
+        CompactMetadataIndex.append(UInt32(3), to: &data)
+        CompactMetadataIndex.append(UInt32(strings.count), to: &data)
+        CompactMetadataIndex.append(UInt32(CompactMetadataIndex.entrySize), to: &data)
+        data.append(strings)
+        CompactMetadataIndex.append(UInt64(0), to: &data)
+        CompactMetadataIndex.append(UInt64(bodyLine.count), to: &data)
+        CompactMetadataIndex.append(UInt32(0), to: &data)
+        CompactMetadataIndex.append(UInt32(1 << 15), to: &data)
+        CompactMetadataIndex.append(UInt32(1), to: &data)
+        CompactMetadataIndex.append(UInt32(0), to: &data)
+        for id in [UInt32(1), 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] {
+            CompactMetadataIndex.append(id, to: &data)
+        }
+        data.append(bodyLine)
+
+        let scan = try #require(leanScan(data))
+        #expect(scan.tableStart == CompactMetadataIndex.magic.count + 16 + strings.count)
+        #expect(scan.bodyStart == scan.tableStart + CompactMetadataIndex.entrySize)
+        let file = try #require(IndexedMetadataFile(data: data))
+        let entry = try #require(file.entries.first)
+        #expect(entry.compactRecord?.fqName == "demo.Box")
+        #expect(entry.compactRecord?.mangledName == "_box")
+        #expect(try #require(file.record(for: entry)).fqName == "demo.Box")
+    }
+
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
     func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(

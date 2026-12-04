@@ -58,22 +58,24 @@ struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
 struct ClosureCapturePlanInput: Equatable {
-    let captureCount: UInt16
-    let captureIndex: UInt16
+    let captureCount: UInt64
+    let captureIndex: UInt64
 }
 struct ClosureCapturePlanResult: Equatable {
-    let encoded: UInt64
+    let slotCount: UInt64
+    let fieldOffset: UInt64
+    let valid: Bool
 }
 extension ClosureCapturePlanInput: LeanWordRequest {
-    static let key: UInt64 = 9763072383163148525
+    static let key: UInt64 = 1294062907229134177
     static let inputWidth = 2
-    static let outputWidth = 1
+    static let outputWidth = 3
     func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
         words[start + 0] = UInt64(self.captureCount)
         words[start + 1] = UInt64(self.captureIndex)
     }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ClosureCapturePlanResult {
-        ClosureCapturePlanResult(encoded: words[start + 0])
+        ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
 struct CoroutineResumePlanInput: Equatable {
@@ -828,6 +830,31 @@ extension KlibIrIndexInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibIrIndexResult {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct KlibBinaryEncodingInput: Equatable {
+    let code: UInt64
+    let usesZigZag: UInt8
+}
+struct KlibBinaryEncodingResult: Equatable {
+    let first: UInt64
+    let second: UInt64
+    let start: UInt64
+    let finish: UInt64
+    let projectionIsStar: UInt64
+    let projectionOrdinal: UInt64
+    let projectionTypeIndex: UInt64
+}
+extension KlibBinaryEncodingInput: LeanWordRequest {
+    static let key: UInt64 = 6046108913638086756
+    static let inputWidth = 2
+    static let outputWidth = 7
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.code)
+        words[start + 1] = UInt64(self.usesZigZag)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibBinaryEncodingResult {
+        KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
 struct IntegerNarrowingInput: Equatable {
@@ -1680,6 +1707,39 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InterpreterGraphInput: Equatable {
+    let bytes: [UInt8]
+    let functionCount: UInt64
+    let entryIndex: UInt64
+}
+struct InterpreterGraphResult: Equatable {
+    let words: [UInt64]
+}
+extension InterpreterGraphInput: LeanScanRequest {
+    static let key: UInt64 = 780433323971533884
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.functionCount))
+        words.append(UInt64(self.entryIndex))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InterpreterGraphResult {
+        InterpreterGraphResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct EntryPointSelectionInput: Equatable {
     let bytes: [UInt8]
     let hasExplicit: UInt64
@@ -1744,6 +1804,35 @@ extension IntroducedAtVersionInput: LeanScanRequest {
         IntroducedAtVersionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LombokPropertySelectionInput: Equatable {
+    let bytes: [UInt8]
+}
+struct LombokPropertySelectionResult: Equatable {
+    let words: [UInt64]
+}
+extension LombokPropertySelectionInput: LeanScanRequest {
+    static let key: UInt64 = 10552698999520536290
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LombokPropertySelectionResult {
+        LombokPropertySelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct FingerprintIDNormalizationInput: Equatable {
     let bytes: [UInt8]
     let exprCount: UInt64
@@ -1775,6 +1864,37 @@ extension FingerprintIDNormalizationInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FingerprintIDNormalizationResult {
         FingerprintIDNormalizationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct AnnotationMemberTypeInput: Equatable {
+    let bytes: [UInt8]
+    let nodeCount: UInt64
+}
+struct AnnotationMemberTypeResult: Equatable {
+    let words: [UInt64]
+}
+extension AnnotationMemberTypeInput: LeanScanRequest {
+    static let key: UInt64 = 1166553164766236722
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.nodeCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationMemberTypeResult {
+        AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
 struct ReflectionMetadataSerializationInput: Equatable {
@@ -1835,6 +1955,35 @@ extension NoArgOverlapInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NoArgOverlapResult {
         NoArgOverlapResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct LinkerArgumentTokenizeInput: Equatable {
+    let bytes: [UInt8]
+}
+struct LinkerArgumentTokenizeResult: Equatable {
+    let words: [UInt64]
+}
+extension LinkerArgumentTokenizeInput: LeanScanRequest {
+    static let key: UInt64 = 16989377432427935423
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LinkerArgumentTokenizeResult {
+        LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
 struct CaptureVarianceScalar: Sendable {

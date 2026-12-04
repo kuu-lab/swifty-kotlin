@@ -7,6 +7,8 @@ struct MacOSLinkerPlanTests {
     func decodesQuotedArgumentsWithoutShellExpansion() {
         #expect(MacOSLinkerPlan.tokenize(#"'/a path/clang' a\ b "quoted \"text\"" '$(echo unsafe)' ''"#) ==
             ["/a path/clang", "a b", "quoted \"text\"", "$(echo unsafe)", ""])
+        #expect(MacOSLinkerPlan.tokenize(#"'pre'"post" tail"#) == ["prepost", "tail"])
+        #expect(MacOSLinkerPlan.tokenize("") == [])
         #expect(MacOSLinkerPlan.tokenize("'unfinished") == nil)
         #expect(MacOSLinkerPlan.tokenize("unfinished\\") == nil)
     }
