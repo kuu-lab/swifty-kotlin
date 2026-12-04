@@ -7,16 +7,16 @@ struct StringRuntimeDispatchLeanMigrationTests {
     @Test
     func stringMemberCallsUseSelectedRuntimeTargets() throws {
         let context = try kirContext(from: """
-        fun parse(text: String): Double = text.toDouble()
-        fun parseOrNull(text: String): Double? = text.toDoubleOrNull()
-        fun matchPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
+        fun dispatchStringToDouble(text: String): Double = text.toDouble()
+        fun dispatchStringToDoubleOrNull(text: String): Double? = text.toDoubleOrNull()
+        fun dispatchStringMatchesRegex(text: String, pattern: Regex): Boolean = text.matches(pattern)
         """)
         let module = try #require(context.kir)
 
         let cases: [(function: String, linkName: String, argumentCount: Int, canThrow: Bool)] = [
-            ("parse", "__kk_string_toDouble_flat", 1, true),
-            ("parseOrNull", "__kk_string_toDoubleOrNull_flat", 1, false),
-            ("matchPattern", "__kk_string_matches_regex_flat", 2, false),
+            ("dispatchStringToDouble", "__kk_string_toDouble_flat", 1, true),
+            ("dispatchStringToDoubleOrNull", "__kk_string_toDoubleOrNull_flat", 1, false),
+            ("dispatchStringMatchesRegex", "__kk_string_matches_regex_flat", 2, false),
         ]
         for testCase in cases {
             let function = try findKIRFunction(named: testCase.function, in: module, interner: context.interner)
