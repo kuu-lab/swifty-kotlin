@@ -85,6 +85,7 @@ extension JVMBackendTests {
                 public static void main(String[] args) {
                     AliasMap map = new AliasMap(Collections.singletonMap("one", 1));
                     System.out.println(map.size());
+                    System.out.println(map.getSize());
                     System.out.println(map.getSize(0));
                     System.out.println(map.getKeys().contains("chosen"));
                     System.out.println(map.getValues().contains(1));
