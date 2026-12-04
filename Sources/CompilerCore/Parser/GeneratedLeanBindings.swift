@@ -329,6 +329,32 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
         MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct MethodTypeParameterBoundsInput: Equatable {
+    let words: [UInt64]
+    let binderCount: UInt64
+    let classBinderCount: UInt64
+    let defaultBound: UInt64
+}
+struct MethodTypeParameterBoundsResult: Equatable {
+    let valid: Bool
+    let bounds: [UInt64]
+}
+extension MethodTypeParameterBoundsInput: LeanScanRequest {
+    static let key: UInt64 = 8762642886675331088
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.binderCount))
+        words.append(UInt64(self.classBinderCount))
+        words.append(UInt64(self.defaultBound))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MethodTypeParameterBoundsResult {
+        MethodTypeParameterBoundsResult(valid: words[start + 0] == 1, bounds: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct SuppressionRangeInput: Equatable {
     let words: [UInt64]
 }

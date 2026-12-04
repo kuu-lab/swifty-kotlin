@@ -4,6 +4,7 @@ import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.MethodTypeParameterBounds
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
@@ -165,6 +166,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.matched.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 8762642886675331088 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.MethodTypeParameterBounds.run {
+      words := byteArray
+      binderCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      classBinderCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      defaultBound := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    let outCount := result.bounds.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.bounds.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 17052541033665175041 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
