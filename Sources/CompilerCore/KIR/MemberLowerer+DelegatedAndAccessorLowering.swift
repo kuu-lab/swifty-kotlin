@@ -300,44 +300,69 @@ extension MemberLowerer {
         } else {
             nil
         }
-        if let symbol,
-           let parentID = sema.symbols.parentSymbol(for: symbol),
-           sema.symbols.symbol(parentID)?.kind == .interface,
-           let methodSlot = sema.symbols.nominalLayout(for: parentID)?.vtableSlots[symbol]
+        let knownInterfaceSlot: (owner: SymbolID, slot: Int)? = if let symbol,
+            let parentID = sema.symbols.parentSymbol(for: symbol),
+            sema.symbols.symbol(parentID)?.kind == .interface,
+            let slot = sema.symbols.nominalLayout(for: parentID)?.vtableSlots[symbol]
         {
+            (parentID, slot)
+        } else {
+            nil
+        }
+        var plan = LeanParser.delegateMemberDispatchPlan(
+            knownInterfaceSlot: knownInterfaceSlot != nil,
+            hasDispatchReceiver: dispatchReceiver != nil,
+            resolution: symbol == nil ? .direct : .pending
+        )
+        var resolvedDispatch: KIRDispatchKind?
+        if plan.route == .resolveVirtual, let symbol {
+            resolvedDispatch = resolveVirtualDispatchKind(
+                callee: symbol, receiverTypeID: nil, sema: sema, interner: interner
+            )
+            plan = LeanParser.delegateMemberDispatchPlan(
+                knownInterfaceSlot: false,
+                hasDispatchReceiver: dispatchReceiver != nil,
+                resolution: resolvedDispatch == nil ? .direct : .virtual
+            )
+        }
+
+        let arguments = plan.argumentGroups.flatMap { group -> [KIRExprID] in
+            switch group {
+            case .captures:
+                symbol.flatMap { driver.ctx.localValue(for: $0) }
+                    .flatMap { driver.ctx.callableValueInfo(for: $0) }?.captureArguments ?? []
+            case .dispatchReceiver:
+                [requireLeanResult(dispatchReceiver)]
+            case .delegateReceiver:
+                [receiver]
+            case .extraArguments:
+                extraArguments
+            }
+        }
+        let dispatch: KIRDispatchKind
+        switch plan.route {
+        case .direct:
+            return .call(symbol: symbol, callee: callee, arguments: arguments, result: result, canThrow: false)
+        case .knownInterfaceSlot:
+            let (owner, slot) = requireLeanResult(knownInterfaceSlot)
             let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: parentID, sema: sema, interner: interner
+                symbol: owner, sema: sema, interner: interner
             )
-            return .virtualCall(
-                symbol: symbol,
-                callee: callee,
-                receiver: dispatchReceiver ?? receiver,
-                arguments: dispatchReceiver.map { _ in [receiver] + extraArguments } ?? extraArguments,
-                result: result,
-                canThrow: false,
-                dispatch: .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
-            )
+            dispatch = .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: slot)
+        case .resolvedVirtual:
+            dispatch = requireLeanResult(resolvedDispatch)
+        case .resolveVirtual:
+            preconditionFailure("Delegate member dispatch still requires virtual resolution.")
         }
-        if let symbol,
-           let dispatch = resolveVirtualDispatchKind(
-               callee: symbol, receiverTypeID: nil, sema: sema, interner: interner
-           )
-        {
-            return .virtualCall(
-                symbol: symbol,
-                callee: callee,
-                receiver: dispatchReceiver ?? receiver,
-                arguments: dispatchReceiver.map { _ in [receiver] + extraArguments } ?? extraArguments,
-                result: result,
-                canThrow: false,
-                dispatch: dispatch
-            )
-        }
-        let arguments = dispatchReceiver.map { [$0, receiver] + extraArguments }
-            ?? ([receiver] + extraArguments)
-        let captures = symbol.flatMap { driver.ctx.localValue(for: $0) }
-            .flatMap { driver.ctx.callableValueInfo(for: $0) }?.captureArguments ?? []
-        return .call(symbol: symbol, callee: callee, arguments: captures + arguments, result: result, canThrow: false)
+        return .virtualCall(
+            symbol: symbol,
+            callee: callee,
+            receiver: plan.usesDispatchReceiver ? requireLeanResult(dispatchReceiver) : receiver,
+            arguments: arguments,
+            result: result,
+            canThrow: false,
+            dispatch: dispatch
+        )
     }
 
     /// ordinal-backed. Top-level and `object`-member delegates intentionally
