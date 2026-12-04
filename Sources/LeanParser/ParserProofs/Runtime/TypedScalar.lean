@@ -5,6 +5,7 @@ import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.BuiltinCompoundAssignment
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
@@ -269,6 +270,16 @@ def scalar (child : UInt8) (base : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.OverrideVisibility
+namespace ParserProofs.Runtime.BuiltinCompoundAssignment
+@[inline] private def packScalar (result : ParserProofs.Runtime.BuiltinCompoundAssignment.Result) : UInt32 :=
+  result.availability.toUInt32 ||| (result.invalidCharArithmetic.toUInt32 <<< 8)
+@[export kswiftk_scalar_17acc999d9ab5cee_compute]
+def scalar (operation : UInt8) (lhs : UInt8) (rhs : UInt8) (rhsApproximated : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.BuiltinCompoundAssignment.run { operation := operation, lhs := lhs, rhs := rhs, rhsApproximated := rhsApproximated })} from by
+    unfold ParserProofs.Runtime.BuiltinCompoundAssignment.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.BuiltinCompoundAssignment
 namespace ParserProofs.Runtime.ExpressionStart
 @[inline] private def packScalar (result : ParserProofs.Runtime.ExpressionStart.Result) : UInt16 :=
   result.canStart.toUInt16
