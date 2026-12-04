@@ -14,13 +14,7 @@ extension ExprTypeChecker {
         if target == sema.types.errorType {
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
-        guard let owner = resolveClassType(target, sema: sema),
-              let symbol = sema.symbols.symbol(owner.classSymbol),
-              symbol.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("Array")],
-              sema.types.nullability(of: target) == .nonNull,
-              owner.args.count == 1,
-              isConcreteClassLiteralType(target, arraySymbol: owner.classSymbol, sema: sema)
-        else {
+        guard LeanParser.isArrayClassLiteral(arrayClassLiteralWords(target, ctx: ctx)) else {
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0022",
                 "Only concrete Array types may have type arguments on the left-hand side of '::class'.",
@@ -34,27 +28,54 @@ extension ExprTypeChecker {
         return result
     }
 
-    private func isConcreteClassLiteralType(_ type: TypeID, arraySymbol: SymbolID, sema: SemaModule) -> Bool {
-        switch sema.types.kind(of: type) {
-        case let .typeParam(parameter):
-            return sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true
-        case let .classType(owner):
-            guard owner.classSymbol == arraySymbol else {
-                return owner.args.isEmpty
-            }
-            guard owner.args.count == 1 else { return false }
-            return owner.args.allSatisfy { argument in
+    private enum ClassLiteralWord: UInt64 {
+        case array = 0
+        case otherClass = 1
+        case typeParameter = 2
+        case builtin = 3
+        case star = 4
+        case unsupported = 5
+    }
+
+    private func arrayClassLiteralWords(_ target: TypeID, ctx: TypeInferenceContext) -> [UInt64] {
+        let sema = ctx.sema
+        let arraySymbol: SymbolID?
+        if case let .classType(owner) = sema.types.kind(of: target),
+           sema.symbols.symbol(owner.classSymbol)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("Array")]
+        {
+            arraySymbol = owner.classSymbol
+        } else {
+            arraySymbol = nil
+        }
+
+        var words: [UInt64] = [sema.types.nullability(of: target) == .nonNull ? 1 : 0]
+        var current = target
+        while true {
+            switch sema.types.kind(of: current) {
+            case let .classType(owner):
+                let kind: ClassLiteralWord = owner.classSymbol == arraySymbol ? .array : .otherClass
+                words.append(kind.rawValue)
+                words.append(UInt64(owner.args.count))
+                guard kind == .array, let argument = owner.args.first else { return words }
                 switch argument {
                 case .star:
-                    return false
+                    words.append(ClassLiteralWord.star.rawValue)
+                    return words
                 case let .invariant(inner), let .out(inner), let .in(inner):
-                    return isConcreteClassLiteralType(inner, arraySymbol: arraySymbol, sema: sema)
+                    current = inner
                 }
+            case let .typeParam(parameter):
+                let reified = sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true
+                words.append(ClassLiteralWord.typeParameter.rawValue)
+                words.append(reified ? 1 : 0)
+                return words
+            case .primitive, .stringStruct, .any, .unit:
+                words.append(ClassLiteralWord.builtin.rawValue)
+                return words
+            default:
+                words.append(ClassLiteralWord.unsupported.rawValue)
+                return words
             }
-        case .primitive, .stringStruct, .any, .unit:
-            return true
-        default:
-            return false
         }
     }
 }

@@ -9,9 +9,13 @@ struct ArrayClassReferenceTests {
     class Array<T>
     class List<T>
     class Pair<A, B>
+    class Plain
     """
 
-    @Test(arguments: ["Array<Int>", "kotlin.Array<String>", "Array<Array<String>>", "Array<out Int>", "Array<Int?>"])
+    @Test(arguments: [
+        "Array<Int>", "kotlin.Array<String>", "Array<Array<String>>", "Array<out Int>", "Array<Int?>",
+        "Array<Array<in Plain?>>", "Array<Array<String>?>", "Array<Unit>",
+    ])
     func concreteArrayClassLiteralResolves(receiver: String) throws {
         try withTemporaryFile(contents: classifiers + "\nfun literal() = \(receiver)::class") { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
@@ -28,6 +32,8 @@ struct ArrayClassReferenceTests {
             let symbol = try #require(sema.symbols.symbol(owner.classSymbol))
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Array"])
             #expect(owner.args.count == 1)
+            let result = try #require(sema.bindings.exprType(for: ref))
+            #expect(result == sema.types.makeKClassType(argument: target))
             #expect(!sema.bindings.boundClassRefExprs.contains(ref))
         }
     }
@@ -42,6 +48,23 @@ struct ArrayClassReferenceTests {
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError)
         }
+    }
+
+    @Test(arguments: ["Array<T>", "Array<Array<out T?>>"])
+    func reifiedArrayElementResolves(receiver: String) throws {
+        _ = try semaContext(
+            from: classifiers + "\ninline fun <reified T> literal() = \(receiver)::class",
+            includeStdlib: false
+        )
+    }
+
+    @Test(arguments: ["Array<Array<*>>", "Array<Array<T?>>", "Array<Nothing>", "Array<Unit?>"])
+    func nonConcreteElementReportsClassLiteralDiagnostic(receiver: String) throws {
+        _ = try semaContext(
+            from: classifiers + "\nfun <T> literal() = \(receiver)::class",
+            expecting: [.error("KSWIFTK-SEMA-0022", containing: "Only concrete Array types")],
+            includeStdlib: false
+        )
     }
 
     @Test func nonReifiedArrayElementIsRejected() throws {
