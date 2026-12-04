@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.PropertyFieldTarget
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.PropertyFieldTarget
+@[inline] private def packScalar (result : ParserProofs.Runtime.PropertyFieldTarget.Result) : UInt16 :=
+  result.plan.toUInt16
+@[export kswiftk_scalar_ba3010cda40c0b39_compute]
+def scalar (isExtension : UInt8) (isDelegated : UInt8) (hasAbstractModifier : UInt8) (hasAbstractSymbol : UInt8) (isInterfaceMember : UInt8) (hasExplicitBackingField : UInt8) (isMutable : UInt8) (getterHasBody : UInt8) (setterHasBody : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PropertyFieldTarget.run { isExtension := isExtension, isDelegated := isDelegated, hasAbstractModifier := hasAbstractModifier, hasAbstractSymbol := hasAbstractSymbol, isInterfaceMember := isInterfaceMember, hasExplicitBackingField := hasExplicitBackingField, isMutable := isMutable, getterHasBody := getterHasBody, setterHasBody := setterHasBody })} from by
+    unfold ParserProofs.Runtime.PropertyFieldTarget.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PropertyFieldTarget
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

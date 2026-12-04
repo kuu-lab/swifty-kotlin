@@ -2075,6 +2075,20 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct PropertyFieldTargetInput: Equatable {
+    let isExtension: UInt8
+    let isDelegated: UInt8
+    let hasAbstractModifier: UInt8
+    let hasAbstractSymbol: UInt8
+    let isInterfaceMember: UInt8
+    let hasExplicitBackingField: UInt8
+    let isMutable: UInt8
+    let getterHasBody: UInt8
+    let setterHasBody: UInt8
+}
+struct PropertyFieldTargetResult: Equatable {
+    let plan: UInt8
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
@@ -2484,6 +2498,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PropertyFieldTargetScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ba3010cda40c0b39") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PropertyFieldTargetInput) -> PropertyFieldTargetResult? {
+        let raw = entry(row.isExtension, row.isDelegated, row.hasAbstractModifier, row.hasAbstractSymbol, row.isInterfaceMember, row.hasExplicitBackingField, row.isMutable, row.getterHasBody, row.setterHasBody)
+        guard raw != .max else { return nil }
+        return PropertyFieldTargetResult(plan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2557,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let propertyFieldTarget: PropertyFieldTargetScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2622,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let propertyFieldTarget = PropertyFieldTargetScalar(resolve: resolve) else { return nil }
+        self.propertyFieldTarget = propertyFieldTarget
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
