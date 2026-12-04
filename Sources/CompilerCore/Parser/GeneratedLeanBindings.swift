@@ -2017,6 +2017,14 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SnapshotTypeReferenceInput: Equatable {
+    let discriminator: UInt8
+    let availableFields: UInt16
+    let captured: UInt8
+}
+struct SnapshotTypeReferenceResult: Equatable {
+    let discriminator: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2420,6 +2428,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SnapshotTypeReferenceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt16, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_34d636919bd2b2b7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SnapshotTypeReferenceInput) -> SnapshotTypeReferenceResult? {
+        let raw = entry(row.discriminator, row.availableFields, row.captured)
+        guard raw != .max else { return nil }
+        return SnapshotTypeReferenceResult(discriminator: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2453,6 +2474,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let snapshotTypeReference: SnapshotTypeReferenceScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2516,5 +2538,7 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let snapshotTypeReference = SnapshotTypeReferenceScalar(resolve: resolve) else { return nil }
+        self.snapshotTypeReference = snapshotTypeReference
     }
 }
