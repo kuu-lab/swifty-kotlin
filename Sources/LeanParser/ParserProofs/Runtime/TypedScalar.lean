@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.InferredPropertyPublication
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.InferredPropertyPublication
+@[inline] private def packScalar (result : ParserProofs.Runtime.InferredPropertyPublication.Result) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_33735700d2f7d10f_compute]
+def scalar (hasDeclaredType : UInt8) (hasBackingField : UInt8) (hasReceiver : UInt8) (hasDelegate : UInt8) (hasInitializer : UInt8) (isVar : UInt8) (hasContextReceivers : UInt8) (hasTypeParameters : UInt8) (getterHasReturnType : UInt8) (getterBody : UInt8) (hasSetter : UInt8) (setterHasBody : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InferredPropertyPublication.run { hasDeclaredType := hasDeclaredType, hasBackingField := hasBackingField, hasReceiver := hasReceiver, hasDelegate := hasDelegate, hasInitializer := hasInitializer, isVar := isVar, hasContextReceivers := hasContextReceivers, hasTypeParameters := hasTypeParameters, getterHasReturnType := getterHasReturnType, getterBody := getterBody, hasSetter := hasSetter, setterHasBody := setterHasBody })} from by
+    unfold ParserProofs.Runtime.InferredPropertyPublication.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InferredPropertyPublication

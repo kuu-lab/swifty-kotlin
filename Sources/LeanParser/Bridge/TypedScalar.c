@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_33735700d2f7d10f_compute(uint8_t hasDeclaredType, uint8_t hasBackingField, uint8_t hasReceiver, uint8_t hasDelegate, uint8_t hasInitializer, uint8_t isVar, uint8_t hasContextReceivers, uint8_t hasTypeParameters, uint8_t getterHasReturnType, uint8_t getterBody, uint8_t hasSetter, uint8_t setterHasBody);
+uint16_t kswiftk_scalar_33735700d2f7d10f(uint8_t hasDeclaredType, uint8_t hasBackingField, uint8_t hasReceiver, uint8_t hasDelegate, uint8_t hasInitializer, uint8_t isVar, uint8_t hasContextReceivers, uint8_t hasTypeParameters, uint8_t getterHasReturnType, uint8_t getterBody, uint8_t hasSetter, uint8_t setterHasBody) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_33735700d2f7d10f_compute(hasDeclaredType, hasBackingField, hasReceiver, hasDelegate, hasInitializer, isVar, hasContextReceivers, hasTypeParameters, getterHasReturnType, getterBody, hasSetter, setterHasBody);
+}

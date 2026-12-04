@@ -2081,6 +2081,23 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct InferredPropertyPublicationInput: Equatable {
+    let hasDeclaredType: UInt8
+    let hasBackingField: UInt8
+    let hasReceiver: UInt8
+    let hasDelegate: UInt8
+    let hasInitializer: UInt8
+    let isVar: UInt8
+    let hasContextReceivers: UInt8
+    let hasTypeParameters: UInt8
+    let getterHasReturnType: UInt8
+    let getterBody: UInt8
+    let hasSetter: UInt8
+    let setterHasBody: UInt8
+}
+struct InferredPropertyPublicationResult: Equatable {
+    let tag: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2514,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct InferredPropertyPublicationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_33735700d2f7d10f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InferredPropertyPublicationInput) -> InferredPropertyPublicationResult? {
+        let raw = entry(row.hasDeclaredType, row.hasBackingField, row.hasReceiver, row.hasDelegate, row.hasInitializer, row.isVar, row.hasContextReceivers, row.hasTypeParameters, row.getterHasReturnType, row.getterBody, row.hasSetter, row.setterHasBody)
+        guard raw != .max else { return nil }
+        return InferredPropertyPublicationResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2561,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let inferredPropertyPublication: InferredPropertyPublicationScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2627,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let inferredPropertyPublication = InferredPropertyPublicationScalar(resolve: resolve) else { return nil }
+        self.inferredPropertyPublication = inferredPropertyPublication
     }
 }
