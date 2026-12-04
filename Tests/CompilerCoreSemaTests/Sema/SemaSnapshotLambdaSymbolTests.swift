@@ -70,6 +70,14 @@ struct SemaSnapshotLambdaSymbolTests {
     }
 
     @Test
+    func liveEncodingPreservesIDsOutsideTheSnapshotDomain() {
+        let zero = ExprID(rawValue: 0)
+        let last = ExprID(rawValue: 8_384_701)
+        #expect(LeanParser.liveLambdaParameterSymbol(owner: zero, slot: 256).rawValue == -1_000_256)
+        #expect(LeanParser.liveLambdaParameterSymbol(owner: last, slot: 193).rawValue == .min)
+    }
+
+    @Test
     func malformedRelativeOwnerRejectsRestoration() throws {
         let ctx = try semaContext(from: """
             fun earlier(): Int = 1 + 2

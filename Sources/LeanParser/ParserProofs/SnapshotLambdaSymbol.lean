@@ -4,8 +4,14 @@ def base : Int := -1000000
 def stride : Int := 256
 def minSymbol : Int := -2147483648
 
+def rawSymbol (owner slot : Int) : Int :=
+  base - owner * stride - slot
+
+def encodeLive (owner slot : Int) : Int :=
+  max minSymbol (min 2147483647 (rawSymbol owner slot))
+
 def encode (owner slot : Int) : Option Int :=
-  let symbol := base - owner * stride - slot
+  let symbol := rawSymbol owner slot
   if 0 ≤ owner ∧ 0 ≤ slot ∧ slot < stride ∧ minSymbol ≤ symbol then
     some symbol
   else
@@ -23,7 +29,7 @@ theorem encode_range {owner slot symbol : Int} (h : encode owner slot = some sym
   simp only [encode] at h
   split at h
   · simp only [Option.some.injEq] at h
-    simp [base, stride, minSymbol] at *
+    simp [rawSymbol, base, stride, minSymbol] at *
     omega
   · contradiction
 
@@ -34,7 +40,7 @@ theorem decode_encode {owner slot symbol : Int} (h : encode owner slot = some sy
   simp only [encode] at h
   split at h
   · simp only [Option.some.injEq, Prod.mk.injEq] at *
-    simp [base, stride, minSymbol] at *
+    simp [rawSymbol, base, stride, minSymbol] at *
     omega
   · contradiction
 
@@ -46,10 +52,10 @@ theorem encode_decode {symbol owner slot : Int} (h : decode symbol = some (owner
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     have valid : 0 ≤ owner ∧ 0 ≤ slot ∧ slot < stride ∧
         minSymbol ≤ base - owner * stride - slot := by
-      simp [base, stride, minSymbol] at *
+      simp [rawSymbol, base, stride, minSymbol] at *
       omega
     simp only [encode, if_pos valid, Option.some.injEq]
-    simp [base, stride, minSymbol] at *
+    simp [rawSymbol, base, stride, minSymbol] at *
     omega
   · contradiction
 

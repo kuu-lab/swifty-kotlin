@@ -11,8 +11,10 @@ structure Result where
   symbolBits : UInt32
 
 def run (input : Input) : Result :=
-  match SnapshotLambdaSymbol.encode input.ownerBits.toInt32.toInt input.slotBits.toInt64.toInt with
+  let owner := input.ownerBits.toInt32.toInt
+  let slot := input.slotBits.toInt64.toInt
+  match SnapshotLambdaSymbol.encode owner slot with
   | some symbol => ⟨true, (Int32.ofInt symbol).toUInt32⟩
-  | none => ⟨false, 0⟩
+  | none => ⟨false, (Int32.ofInt (SnapshotLambdaSymbol.encodeLive owner slot)).toUInt32⟩
 
 end ParserProofs.Runtime.SnapshotLambdaSymbolEncode
