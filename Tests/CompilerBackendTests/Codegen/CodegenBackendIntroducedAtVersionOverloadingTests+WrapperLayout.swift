@@ -16,14 +16,15 @@ extension CodegenBackendIntroducedAtVersionOverloadingTests {
                 transform: (String) -> String,
             ): String = transform(value + suffix)
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
         let name = context.interner.intern("format")
-        let original = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
+        let originals = module.arena.declarations.compactMap { declaration -> KIRFunction? in
             guard case let .function(function) = declaration, function.name == name else { return nil }
             return function
-        }.first)
+        }
+        let original = try #require(originals.first)
         let signature = try #require(sema.symbols.functionSignature(for: original.symbol))
         let typeParameter = try #require(signature.typeParameterSymbols.first)
         try #require(original.params.count == 8)
