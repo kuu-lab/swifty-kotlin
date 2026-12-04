@@ -279,6 +279,40 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func pomPropertyExpansionMatchesLegacyBoundaryCases() {
+        func legacyExpand(_ text: String, properties: [String: String]) -> String {
+            var result = text
+            for _ in 0..<8 {
+                guard let start = result.range(of: "${"),
+                      let end = result.range(of: "}", range: start.upperBound..<result.endIndex) else { break }
+                let key = String(result[start.upperBound..<end.lowerBound])
+                guard let value = properties[key] else { break }
+                result.replaceSubrange(start.lowerBound..<end.upperBound, with: value)
+            }
+            return result
+        }
+        func expectExpansion(_ text: String, properties: [String: String], sourceLocation: Testing.SourceLocation = #_sourceLocation) {
+            #expect(
+                LeanParser.mavenPOMExpansion(text, properties: properties) == legacyExpand(text, properties: properties),
+                sourceLocation: sourceLocation
+            )
+        }
+
+        expectExpansion("prefix-${unknown}-${known}", properties: ["known": "x"])
+        expectExpansion("${c0}", properties: [
+            "c0": "${c1}", "c1": "${c2}", "c2": "${c3}", "c3": "${c4}",
+            "c4": "${c5}", "c5": "${c6}", "c6": "${c7}", "c7": "done",
+        ])
+        expectExpansion("${d0}", properties: [
+            "d0": "${d1}", "d1": "${d2}", "d2": "${d3}", "d3": "${d4}",
+            "d4": "${d5}", "d5": "${d6}", "d6": "${d7}", "d7": "${d8}", "d8": "done",
+        ])
+        expectExpansion("${cycleA}", properties: ["cycleA": "${cycleB}", "cycleB": "${cycleA}"])
+        expectExpansion("${self}", properties: ["self": "${self}"])
+        expectExpansion("unclosed-${known", properties: ["known": "x"])
+    }
+
+    @Test
     func pomFallbackInheritsParentPropertiesAndManagedVersions() throws {
         try withRepository { repo in
             try repo.publish("g:parent:3", files: [".pom": """
