@@ -101,14 +101,21 @@ struct JVMClassReader {
     var descriptorCache: JVMDescriptorCache?
     struct Invalid: Error {}
 
-    mutating func u1() throws -> UInt8 {
-        guard offset < bytes.count else { throw Invalid() }
-        defer { offset += 1 }; return bytes[offset]
+    mutating func u1() throws -> UInt8 { UInt8(try readWord(.u1)) }
+    mutating func u2() throws -> UInt16 { UInt16(try readWord(.u2)) }
+    mutating func u4() throws -> UInt32 { try readWord(.u4) }
+
+    private mutating func readWord(_ width: LeanParser.JVMClassCursorWidth) throws -> UInt32 {
+        guard let value = LeanParser.scanJVMClassCursor(bytes, position: &offset, width: width) else {
+            throw Invalid()
+        }
+        return value
     }
-    mutating func u2() throws -> UInt16 { let a = try u1(); return UInt16(a) << 8 | UInt16(try u1()) }
-    mutating func u4() throws -> UInt32 { let a = try u2(); return UInt32(a) << 16 | UInt32(try u2()) }
+
     mutating func skip(_ n: Int) throws {
-        guard n >= 0, n <= bytes.count - offset else { throw Invalid() }; offset += n
+        guard LeanParser.scanJVMClassCursor(bytes, position: &offset, width: .skip, distance: n) != nil else {
+            throw Invalid()
+        }
     }
     func text(_ index: Int) throws -> String { guard let s = strings[index] else { throw Invalid() }; return s }
     func className(_ index: Int) throws -> String { guard let s = classes[index] else { throw Invalid() }; return try text(s) }
