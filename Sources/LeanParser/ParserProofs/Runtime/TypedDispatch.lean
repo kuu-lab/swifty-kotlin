@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.CLITargetTriple
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,26 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 1557103283635161807 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.CLITargetTriple.run {
+      graphemes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.kind.toUInt64
+      if result.archEnd >= 2^64 then return 0xffffffffffffffff
+    writeWord ctx (1 : UInt64) result.archEnd.toUInt64
+      if result.vendorEnd >= 2^64 then return 0xffffffffffffffff
+    writeWord ctx (2 : UInt64) result.vendorEnd.toUInt64
+      if result.osEnd >= 2^64 then return 0xffffffffffffffff
+    writeWord ctx (3 : UInt64) result.osEnd.toUInt64
+      if result.versionEnd >= 2^64 then return 0xffffffffffffffff
+    writeWord ctx (4 : UInt64) result.versionEnd.toUInt64
+    return (5 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
