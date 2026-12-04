@@ -2017,6 +2017,38 @@ extension AllOpenSelectionInput: LeanScanRequest {
         AllOpenSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMLocalFunctionCaptureInput: Equatable {
+    let hasLocal: Bool
+    let hasLocalSymbol: Bool
+    let receiverCount: UInt64
+    let hasExtensionReceiver: Bool
+    let hasReifiedClass: Bool
+    let hasReifiedNullable: Bool
+    let hasReifiedMutableKind: Bool
+}
+struct JVMLocalFunctionCaptureResult: Equatable {
+    let localLookup: UInt8
+    let sources: [UInt64]
+}
+extension JVMLocalFunctionCaptureInput: LeanScanRequest {
+    static let key: UInt64 = 6688061394506070603
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(self.hasLocal ? 1 : 0)
+        words.append(self.hasLocalSymbol ? 1 : 0)
+        words.append(UInt64(self.receiverCount))
+        words.append(self.hasExtensionReceiver ? 1 : 0)
+        words.append(self.hasReifiedClass ? 1 : 0)
+        words.append(self.hasReifiedNullable ? 1 : 0)
+        words.append(self.hasReifiedMutableKind ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMLocalFunctionCaptureResult {
+        JVMLocalFunctionCaptureResult(localLookup: UInt8(words[start + 0]), sources: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct LinkerArgumentTokenizeInput: Equatable {
     let bytes: [UInt8]
 }

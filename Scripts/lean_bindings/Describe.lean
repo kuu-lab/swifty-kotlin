@@ -1,5 +1,6 @@
 import Lean
 import ParserProofs.Runtime.AllOpenSelection
+import ParserProofs.Runtime.JVMLocalFunctionCapture
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -236,4 +237,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
+#describe word ParserProofs.Runtime.JVMLocalFunctionCapture.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
