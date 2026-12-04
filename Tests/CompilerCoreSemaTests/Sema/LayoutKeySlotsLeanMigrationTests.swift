@@ -56,7 +56,7 @@ struct LayoutKeySlotsLeanMigrationTests {
             "a@9223372036854775807", "a@-9223372036854775808",
             "a@9223372036854775808", "a@-9223372036854775809",
             "@1", "@x", "a@", "a", "bad,a@2", ",a@2,,", " a@2\t",
-            "\u{2028}a@3\u{3000}", "bad,a@-2,b@x,c@3", "a@ 1", "a@1 ",
+            "\u{2028}a@3\u{3000}", "\u{200b}a@4\u{200b}", "bad,a@-2,b@x,c@3", "a@ 1", "a@1 ",
         ]
         for token in inputs {
             let expected = referenceParse(token)
@@ -67,6 +67,32 @@ struct LayoutKeySlotsLeanMigrationTests {
         let piped = try leanParse("a@1|b@2", separator: 0x7C)
         #expect(piped.pairs.map(\.key) == ["a", "b"])
         #expect(piped.pairs.map(\.slot) == [1, 2])
+    }
+
+    @Test
+    func v2VTableImportsUsePipeSeparatorWithoutSplittingTypeSignatures() {
+        let phase = DataFlowSemaPhase()
+        let diagnostics = DiagnosticEngine()
+        let interner = StringInterner()
+        let owner = ["owner", "Type"].map(interner.intern)
+
+        let entries = phase.parseImportedVTableSlots(
+            token: "v2:example.Type.method#0#0#kotlin.Function1<kotlin.Int,kotlin.Unit>@1|broken|@3|pset:example.Type.value@2",
+            diagnostics: diagnostics,
+            metadataPath: "metadata.bin",
+            ownerFQName: owner,
+            interner: interner
+        )
+
+        #expect(entries.count == 2)
+        #expect(entries[0].fqName.map(interner.resolve) == ["example", "Type", "method"])
+        #expect(entries[0].slot == 1)
+        #expect(entries[0].typeSignature == "kotlin.Function1<kotlin.Int,kotlin.Unit>")
+        #expect(entries[0].propertyAccessorKind == nil)
+        #expect(entries[1].fqName.map(interner.resolve) == ["example", "Type", "value"])
+        #expect(entries[1].slot == 2)
+        #expect(entries[1].propertyAccessorKind == .setter)
+        #expect(diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }.count == 2)
     }
 
     @Test

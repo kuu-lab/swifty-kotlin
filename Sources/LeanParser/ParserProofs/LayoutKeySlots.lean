@@ -20,6 +20,7 @@ def whitespaceAndNewlineWidthAt (bytes : ByteInput) (index : Nat) : Nat :=
   else if byteSeq2 bytes index 0xC2 0x85 then 2
   else if byteSeq3 bytes index 0xE2 0x80 0xA8 then 3
   else if byteSeq3 bytes index 0xE2 0x80 0xA9 then 3
+  else if byteSeq3 bytes index 0xE2 0x80 0x8B then 3
   else 0
 
 def whitespaceAndNewlineWidthBefore (bytes : ByteInput) (start finish : Nat) : Nat :=
