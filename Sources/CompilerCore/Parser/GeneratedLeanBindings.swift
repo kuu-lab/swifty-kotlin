@@ -2046,6 +2046,38 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotatedFunctionTypeInput: Equatable {
+    let hasExtension: Bool
+    let contextKind: UInt8
+    let contextCount: UInt64
+    let classifierKind: UInt8
+    let arity: UInt64
+    let argumentCount: UInt64
+}
+struct AnnotatedFunctionTypeResult: Equatable {
+    let outcome: UInt8
+    let contextEnd: UInt64
+    let receiverIndex: UInt64
+    let parameterStart: UInt64
+    let returnIndex: UInt64
+    let isContextDiagnostic: Bool
+}
+extension AnnotatedFunctionTypeInput: LeanWordRequest {
+    static let key: UInt64 = 18354687734943029057
+    static let inputWidth = 6
+    static let outputWidth = 6
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasExtension ? 1 : 0
+        words[start + 1] = UInt64(self.contextKind)
+        words[start + 2] = UInt64(self.contextCount)
+        words[start + 3] = UInt64(self.classifierKind)
+        words[start + 4] = UInt64(self.arity)
+        words[start + 5] = UInt64(self.argumentCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> AnnotatedFunctionTypeResult {
+        AnnotatedFunctionTypeResult(outcome: UInt8(words[start + 0]), contextEnd: words[start + 1], receiverIndex: words[start + 2], parameterStart: words[start + 3], returnIndex: words[start + 4], isContextDiagnostic: words[start + 5] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
