@@ -3,13 +3,13 @@
 @testable import CompilerTestSupport
 import Testing
 
-extension InterfaceDelegationCompletenessTests {
+@Suite struct AbstractMemberDelegationLeanMigrationTests {
     @Test func delegationMatchesSpecializedSuspendMemberExtension() throws {
         _ = try semaContext(from: """
         interface Provided<R> { suspend fun R.read(index: Int): String }
         interface Required { suspend fun String.read(index: Int): String }
         class Delegating(delegate: Provided<String>) : Provided<String> by delegate, Required
-        """)
+        """, includeStdlib: false)
     }
 
     @Test func delegationDiagnosesMismatchedMemberExtensionShapes() throws {
@@ -25,7 +25,7 @@ extension InterfaceDelegationCompletenessTests {
             .error("KSWIFTK-SEMA-ABSTRACT", containing: "'WrongReceiver'"),
             .error("KSWIFTK-SEMA-ABSTRACT", containing: "'MissingReceiver'"),
             .error("KSWIFTK-SEMA-ABSTRACT", containing: "'WrongSuspension'"),
-        ])
+        ], includeStdlib: false)
     }
 }
 #endif
