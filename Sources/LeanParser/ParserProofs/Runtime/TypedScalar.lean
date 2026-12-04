@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ErasedVirtualReceiverCheckcast
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ErasedVirtualReceiverCheckcast
+@[inline] private def packScalar (result : ParserProofs.Runtime.ErasedVirtualReceiverCheckcast.Result) : UInt16 :=
+  result.needed.toUInt16
+@[export kswiftk_scalar_ae2a471a7ecd46a7_compute]
+def scalar (hasName : UInt8) (isEnum : UInt8) (isInterface : UInt8) (isSynthetic : UInt8) (erasureCoversOwner : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ErasedVirtualReceiverCheckcast.run { hasName := hasName, isEnum := isEnum, isInterface := isInterface, isSynthetic := isSynthetic, erasureCoversOwner := erasureCoversOwner })} from by
+    unfold ParserProofs.Runtime.ErasedVirtualReceiverCheckcast.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ErasedVirtualReceiverCheckcast
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
