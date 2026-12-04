@@ -989,6 +989,58 @@ extension IndexedAccessControlInput: LeanWordRequest {
         IndexedAccessControlResult(packed: words[start + 0])
     }
 }
+struct ConstructorThisReceiverTowerInput: Equatable {
+    let types: [UInt64]
+    let errorType: UInt64
+    let implicitStackCount: UInt64
+}
+struct ConstructorThisReceiverTowerResult: Equatable {
+    let offsets: [UInt64]
+}
+extension ConstructorThisReceiverTowerInput: LeanScanRequest {
+    static let key: UInt64 = 17378240614385726167
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(types.count)]
+        words.append(contentsOf: self.types)
+        words.append(UInt64(self.errorType))
+        words.append(UInt64(self.implicitStackCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ConstructorThisReceiverTowerResult {
+        ConstructorThisReceiverTowerResult(offsets: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct ConstructorThisReceiverSelectionInput: Equatable {
+    let compatibility: [UInt8]
+}
+struct ConstructorThisReceiverSelectionResult: Equatable {
+    let offset: UInt64
+}
+extension ConstructorThisReceiverSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 146632650739667259
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(compatibility.count)]
+        var index = 0
+        while index < compatibility.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < compatibility.count, shift < 64 {
+                word |= UInt64(compatibility[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ConstructorThisReceiverSelectionResult {
+        ConstructorThisReceiverSelectionResult(offset: words[start + 0])
+    }
+}
 struct DeclarationVisibilityPlanInput: Equatable {
     let mask: UInt8
 }

@@ -61,6 +61,8 @@ import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
+import ParserProofs.Runtime.ConstructorThisReceiverTower
+import ParserProofs.Runtime.ConstructorThisReceiverSelection
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ComposeMaskPlan
@@ -197,6 +199,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
 #describe word ParserProofs.Runtime.ProjectionComposition.run
 #describe word ParserProofs.Runtime.IndexedAccessControl.run
+#describe word ParserProofs.Runtime.ConstructorThisReceiverTower.run
+#describe word ParserProofs.Runtime.ConstructorThisReceiverSelection.run
 #describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
 #describe scalar ParserProofs.Runtime.AccessorVisibility.run
 #describe word ParserProofs.Runtime.ComposeMaskPlan.run

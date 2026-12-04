@@ -31,6 +31,8 @@ import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
+import ParserProofs.Runtime.ConstructorThisReceiverTower
+import ParserProofs.Runtime.ConstructorThisReceiverSelection
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
@@ -553,6 +555,36 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.packed
     return (count * 1).toUInt64
+  | 17378240614385726167 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ConstructorThisReceiverTower.run {
+      types := byteArray
+      errorType := (readWord ctx (2 + packedWords + 0).toUInt64)
+      implicitStackCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    let outCount := result.offsets.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.offsets.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 146632650739667259 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ConstructorThisReceiverSelection.run {
+      compatibility := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.offset
+    return (1 : UInt64)
   | 17721492685737159837 =>
     if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 1
