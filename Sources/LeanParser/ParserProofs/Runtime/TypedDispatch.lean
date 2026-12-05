@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.FlowCollectRouting
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -93,6 +94,19 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
     return (count * 3).toUInt64
+  | 10497857907884957686 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.FlowCollectRouting.run {
+        operation := (readWord ctx (1 + i * 4 + 0).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 4 + 1).toUInt64)
+        hasFlowHandle := ((readWord ctx (1 + i * 4 + 2).toUInt64) == 1)
+        hasRealDeclaration := ((readWord ctx (1 + i * 4 + 3).toUInt64) == 1)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.target
+      writeWord ctx (i * 2 + 1).toUInt64 result.argumentLayout
+    return (count * 2).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

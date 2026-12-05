@@ -142,6 +142,41 @@ extension CoroutineLoweringPass {
             if let releaseHandle = consume.releaseAfterCall { appendFlowReleaseCall(releaseHandle) }
         }
 
+        func emitPlannedFlowCollectCall(
+            _ plan: FlowCollectRoutePlan,
+            symbol: SymbolID?,
+            handleExpr: KIRExprID,
+            arguments: [KIRExprID],
+            result: KIRExprID?,
+            canThrow: Bool,
+            thrownResult: KIRExprID?,
+            isSuperCall: Bool = false
+        ) -> Bool {
+            guard plan.shouldRewrite else { return false }
+            let callee = plan.target == .collect ? names.kkFlowCollect : names.kkFlowCollectLatest
+            let rewrittenArguments: [KIRExprID]
+            switch plan.argumentLayout {
+            case .appendEnvironment:
+                guard arguments.count == 2 else { return false }
+                rewrittenArguments = [handleExpr, arguments[1], appendIntConstantInBody(0)]
+            case .preserveArguments:
+                guard arguments.count == 3 else { return false }
+                rewrittenArguments = arguments
+            case .receiverAndDefaultEnvironment:
+                guard arguments.count == 1 else { return false }
+                rewrittenArguments = [handleExpr, arguments[0], appendIntConstantInBody(0)]
+            case .unchanged:
+                return false
+            }
+            emitFlowCollectCall(
+                symbol: symbol, callee: callee,
+                handleExpr: handleExpr, arguments: rewrittenArguments,
+                result: result, canThrow: canThrow, thrownResult: thrownResult,
+                isSuperCall: isSuperCall
+            )
+            return true
+        }
+
         for (index, instruction) in originalBody.enumerated() {
             liveAfterCurrentInstruction = liveOutByInstruction[index] ?? []
             loweredBody.currentSourceRange = index < originalLocations.count
@@ -360,54 +395,22 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.collect, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollect,
-                        handleExpr: arguments[0],
-                        arguments: [arguments[0], arguments[1], appendIntConstantInBody(0)],
+                if callee == names.collect || callee == names.collectLatest {
+                    let kind: FlowCollectInvocationKind = callee == names.collect ? .directCollect : .directCollectLatest
+                    let handleExpr = arguments.first
+                    let plan = LeanFlowCollectRoutingPlanner.plan(
+                        kind: kind,
+                        argumentCount: arguments.count,
+                        hasFlowHandle: handleExpr.map { flowExprIDs.contains($0.rawValue) } ?? false,
+                        hasRealDeclaration: hasRealDeclaration(symbol, in: ctx)
+                    )
+                    if let handleExpr, emitPlannedFlowCollectCall(
+                        plan, symbol: nil, handleExpr: handleExpr, arguments: arguments,
                         result: result, canThrow: canThrow, thrownResult: thrownResult,
                         isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.collect, arguments.count == 3, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollect,
-                        handleExpr: arguments[0], arguments: arguments,
-                        result: result, canThrow: canThrow, thrownResult: thrownResult,
-                        isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.collectLatest, arguments.count == 2, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollectLatest,
-                        handleExpr: arguments[0],
-                        arguments: [arguments[0], arguments[1], appendIntConstantInBody(0)],
-                        result: result, canThrow: canThrow, thrownResult: thrownResult,
-                        isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.collectLatest, arguments.count == 3, !hasRealDeclaration(symbol, in: ctx),
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollectLatest,
-                        handleExpr: arguments[0], arguments: arguments,
-                        result: result, canThrow: canThrow, thrownResult: thrownResult,
-                        isSuperCall: isSuperCall
-                    )
-                    continue
+                    ) {
+                        continue
+                    }
                 }
 
                 if callee == names.toList, !hasRealDeclaration(symbol, in: ctx),
@@ -492,40 +495,48 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.kkFlowCollect,
-                   arguments.count == 2,
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: symbol, callee: callee,
-                        handleExpr: arguments[0],
-                        arguments: [arguments[0], arguments[1], appendIntConstantInBody(0)],
+                if callee == names.kkFlowCollect || callee == names.kkFlowCollectLatest {
+                    let kind: FlowCollectInvocationKind = callee == names.kkFlowCollect ? .runtimeCollect : .runtimeCollectLatest
+                    let handleExpr = arguments.first
+                    let plan = LeanFlowCollectRoutingPlanner.plan(
+                        kind: kind,
+                        argumentCount: arguments.count,
+                        hasFlowHandle: handleExpr.map { flowExprIDs.contains($0.rawValue) } ?? false,
+                        hasRealDeclaration: hasRealDeclaration(symbol, in: ctx)
+                    )
+                    if let handleExpr, emitPlannedFlowCollectCall(
+                        plan, symbol: symbol, handleExpr: handleExpr, arguments: arguments,
                         result: result, canThrow: canThrow, thrownResult: thrownResult,
                         isSuperCall: isSuperCall
-                    )
-                    continue
-                }
-
-                if callee == names.kkFlowCollect,
-                   arguments.count == 3,
-                   flowExprIDs.contains(arguments[0].rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: symbol, callee: callee,
-                        handleExpr: arguments[0], arguments: arguments,
-                        result: result, canThrow: canThrow, thrownResult: thrownResult,
-                        isSuperCall: isSuperCall
-                    )
-                    continue
+                    ) {
+                        continue
+                    }
                 }
 
                 loweredBody.append(instruction)
 
             case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-                if hasRealDeclaration(symbol, in: ctx) {
+                let sourceHasRealDeclaration = hasRealDeclaration(symbol, in: ctx)
+                if callee == names.collect || callee == names.collectLatest {
+                    let kind: FlowCollectInvocationKind = callee == names.collect ? .memberCollect : .memberCollectLatest
+                    let plan = LeanFlowCollectRoutingPlanner.plan(
+                        kind: kind,
+                        argumentCount: arguments.count,
+                        hasFlowHandle: flowExprIDs.contains(receiver.rawValue),
+                        hasRealDeclaration: sourceHasRealDeclaration
+                    )
+                    if emitPlannedFlowCollectCall(
+                        plan, symbol: nil, handleExpr: receiver, arguments: arguments,
+                        result: result, canThrow: canThrow, thrownResult: thrownResult
+                    ) {
+                        continue
+                    }
+                }
+                if sourceHasRealDeclaration {
                     loweredBody.append(instruction)
                     continue
                 }
+
                 if callee == names.map, arguments.count == 1,
                    flowExprIDs.contains(receiver.rawValue)
                 {
@@ -680,30 +691,6 @@ extension CoroutineLoweringPass {
                     emitFlowTransformCall(
                         handleExpr: receiver, lambdaExpr: arguments[0],
                         tag: .retryWhen, result: result
-                    )
-                    continue
-                }
-
-                if callee == names.collect, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollect,
-                        handleExpr: receiver,
-                        arguments: [receiver, arguments[0], appendIntConstantInBody(0)],
-                        result: result, canThrow: canThrow, thrownResult: thrownResult
-                    )
-                    continue
-                }
-
-                if callee == names.collectLatest, arguments.count == 1,
-                   flowExprIDs.contains(receiver.rawValue)
-                {
-                    emitFlowCollectCall(
-                        symbol: nil, callee: names.kkFlowCollectLatest,
-                        handleExpr: receiver,
-                        arguments: [receiver, arguments[0], appendIntConstantInBody(0)],
-                        result: result, canThrow: canThrow, thrownResult: thrownResult
                     )
                     continue
                 }

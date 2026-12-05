@@ -78,6 +78,30 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct FlowCollectRoutingInput: Equatable {
+    let operation: UInt64
+    let argumentCount: UInt64
+    let hasFlowHandle: Bool
+    let hasRealDeclaration: Bool
+}
+struct FlowCollectRoutingResult: Equatable {
+    let target: UInt64
+    let argumentLayout: UInt64
+}
+extension FlowCollectRoutingInput: LeanWordRequest {
+    static let key: UInt64 = 10497857907884957686
+    static let inputWidth = 4
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.operation)
+        words[start + 1] = UInt64(self.argumentCount)
+        words[start + 2] = self.hasFlowHandle ? 1 : 0
+        words[start + 3] = self.hasRealDeclaration ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FlowCollectRoutingResult {
+        FlowCollectRoutingResult(target: words[start + 0], argumentLayout: words[start + 1])
+    }
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8
