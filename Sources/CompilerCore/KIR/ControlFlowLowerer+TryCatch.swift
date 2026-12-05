@@ -266,12 +266,11 @@ extension ControlFlowLowerer {
         interner: StringInterner,
         into instructions: inout [KIRInstruction]
     ) {
-        guard lowered.contains(where: { instruction in
-            switch instruction {
-            case .call, .virtualCall, .nullAssert, .rethrow: true
-            default: false
-            }
-        }) else {
+        let plan = LeanFinallyInstructionPlanner.plan(
+            instructions: lowered,
+            hasOuterHandler: outerHandler != nil
+        )
+        guard plan.requiresGuard else {
             instructions.append(contentsOf: lowered)
             return
         }
@@ -300,7 +299,10 @@ extension ControlFlowLowerer {
         instructions.append(.endFinallyGuard)
 
         instructions.append(.label(rethrowLabel))
-        if let outerHandler {
+        if plan.routesToOuterHandler {
+            guard let outerHandler else {
+                preconditionFailure("Lean finally plan selected a missing outer handler")
+            }
             instructions.append(.copy(from: exceptionSlot, to: outerHandler.exceptionSlot))
             instructions.append(.copy(from: zeroValue, to: outerHandler.exceptionTypeSlot))
             instructions.append(.jump(outerHandler.thrownTarget))

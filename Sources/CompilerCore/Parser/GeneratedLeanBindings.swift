@@ -508,6 +508,29 @@ extension InlineThrowRouteInput: LeanScanRequest {
         InlineThrowRouteResult(valid: UInt8(words[start + 0]), actions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct FinallyInstructionPlanInput: Equatable {
+    let instructions: [UInt64]
+    let hasOuterHandler: Bool
+}
+struct FinallyInstructionPlanResult: Equatable {
+    let requiresGuard: Bool
+    let routesToOuterHandler: Bool
+    let valid: Bool
+}
+extension FinallyInstructionPlanInput: LeanScanRequest {
+    static let key: UInt64 = 3749120427787767672
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(instructions.count)]
+        words.append(contentsOf: self.instructions)
+        words.append(self.hasOuterHandler ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FinallyInstructionPlanResult {
+        FinallyInstructionPlanResult(requiresGuard: words[start + 0] == 1, routesToOuterHandler: words[start + 1] == 1, valid: words[start + 2] == 1)
+    }
+}
 struct FlatStringArgumentInput: Equatable {
     let words: [UInt64]
 }

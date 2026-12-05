@@ -32,6 +32,7 @@ import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
 import ParserProofs.Runtime.ExceptionGuard
 import ParserProofs.Runtime.InlineThrowRoute
+import ParserProofs.Runtime.FinallyInstructionPlan
 import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
@@ -168,6 +169,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LoopExitInitialization.run
 #describe word ParserProofs.Runtime.ExceptionGuard.run
 #describe word ParserProofs.Runtime.InlineThrowRoute.run
+#describe word ParserProofs.Runtime.FinallyInstructionPlan.run
 #describe word ParserProofs.Runtime.FlatStringArgument.run
 #describe word ParserProofs.Runtime.LabeledLambdaBinding.run
 #describe word ParserProofs.Runtime.TypeAliasCycles.run
