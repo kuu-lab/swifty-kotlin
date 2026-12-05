@@ -2081,6 +2081,16 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct WasmVirtualCallPlanInput: Equatable {
+    let dispatchKind: UInt8
+    let interfaceTypeID: UInt64
+    let lazyTypeID: UInt64
+    let methodSlot: UInt64
+    let argumentCount: UInt64
+}
+struct WasmVirtualCallPlanResult: Equatable {
+    let route: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2507,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct WasmVirtualCallPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt64, UInt64, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8c0d3a84adfc4a50") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: WasmVirtualCallPlanInput) -> WasmVirtualCallPlanResult? {
+        let raw = entry(row.dispatchKind, row.interfaceTypeID, row.lazyTypeID, row.methodSlot, row.argumentCount)
+        guard raw != .max else { return nil }
+        return WasmVirtualCallPlanResult(route: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2554,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let wasmVirtualCallPlan: WasmVirtualCallPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2620,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let wasmVirtualCallPlan = WasmVirtualCallPlanScalar(resolve: resolve) else { return nil }
+        self.wasmVirtualCallPlan = wasmVirtualCallPlan
     }
 }

@@ -13,6 +13,7 @@ import CompilerCore
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
     case leanBranchDepthUnavailable(String)
+    case leanVirtualCallPlanUnavailable(String)
 
     public var description: String {
         switch self {
@@ -20,6 +21,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emitter: non-laminar control flow in '\(name)'"
         case let .leanBranchDepthUnavailable(name):
             "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
+        case let .leanVirtualCallPlanUnavailable(name):
+            "wasm emitter: Lean virtual call plan unavailable in '\(name)'"
         }
     }
 
@@ -29,6 +32,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "KSWIFTK-WASM-0003"
         case .leanBranchDepthUnavailable:
             "KSWIFTK-WASM-0004"
+        case .leanVirtualCallPlanUnavailable:
+            "KSWIFTK-WASM-0005"
         }
     }
 
@@ -38,6 +43,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emission failed: \(self)"
         case .leanBranchDepthUnavailable:
             "wasm branch-depth lookup failed: \(self)"
+        case .leanVirtualCallPlanUnavailable:
+            "wasm virtual call planning failed: \(self)"
         }
     }
 }
