@@ -8,6 +8,7 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMRangeStepPlan
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
@@ -250,6 +251,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMRangeStepPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMRangeStepPlan.Result) : UInt16 :=
+  result.planCode.toUInt16
+@[export kswiftk_scalar_60764e90cf1787c0_compute]
+def scalar (receiverType : UInt8) (isCharRangeExpr : UInt8) (isUnsignedRangeExpr : UInt8) (isRangeExpr : UInt8) (resolvedLong : UInt8) (literalType : UInt8) (valueType : UInt8) (valueBits : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMRangeStepPlan.run { receiverType := receiverType, isCharRangeExpr := isCharRangeExpr, isUnsignedRangeExpr := isUnsignedRangeExpr, isRangeExpr := isRangeExpr, resolvedLong := resolvedLong, literalType := literalType, valueType := valueType, valueBits := valueBits })} from by
+    unfold ParserProofs.Runtime.JVMRangeStepPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMRangeStepPlan
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
