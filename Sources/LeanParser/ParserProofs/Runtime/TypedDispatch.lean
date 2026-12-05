@@ -43,6 +43,7 @@ import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
+import ParserProofs.Runtime.NativeSourceLocationPlanScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
@@ -712,6 +713,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let byteArray := arr
     let result := ParserProofs.Runtime.GCRootClearanceScan.run {
       values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.plan.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.plan.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 9523497090259670244 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.NativeSourceLocationPlanScan.run {
+      words := byteArray
     }
     writeWord ctx (0 : UInt64) result.valid.toUInt64
     let outCount := result.plan.size

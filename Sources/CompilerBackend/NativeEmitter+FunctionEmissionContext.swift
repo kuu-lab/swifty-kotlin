@@ -27,6 +27,7 @@ extension NativeEmitter {
         let returnsRawStringRuntimeCallback: Bool
         let nameCounter: GeneratedNameCounter
         let diContext: DebugInfoContext?
+        let sourceLocationPlan: LeanNativeSourceLocationPlanner.Plan
         let stackTraceMetadata: CodegenStackTraceFunctionMetadata
 
         var builder: LLVMCAPIBindings.LLVMBuilderRef!
@@ -95,6 +96,14 @@ extension NativeEmitter {
             self.returnsRawStringRuntimeCallback = returnsRawStringRuntimeCallback
             self.nameCounter = nameCounter
             self.diContext = diContext
+            self.sourceLocationPlan = diContext?.sourceLocationPlans[function.symbol]
+                ?? LeanNativeSourceLocationPlanner.plan(
+                    functionRange: function.sourceRange,
+                    instructionRanges: function.instructionLocations,
+                    bodyCount: function.body.count,
+                    sourceManagerAvailable: emitter.sourceManager != nil,
+                    debugFileIDs: Set(diContext?.diFiles.keys.map { $0 } ?? [])
+                )
             self.stackTraceMetadata = CodegenSymbolSupport.stackTraceMetadata(
                 for: function,
                 interner: emitter.interner,
@@ -118,6 +127,26 @@ extension NativeEmitter {
         var sourceManager: SourceManager? { emitter.sourceManager }
         var externalFunctionSymbolsByLinkName: [String: SymbolID] {
             emitter.externalFunctionSymbolsByLinkName
+        }
+
+        func sourceRange(
+            for choice: LeanNativeSourceLocationPlanner.PositionChoice,
+            instructionIndex: Int? = nil
+        ) -> SourceRange? {
+            switch choice {
+            case .none:
+                return nil
+            case .function:
+                return function.sourceRange
+            case .instruction:
+                guard let instructionIndex,
+                      instructionIndex >= 0,
+                      instructionIndex < function.instructionLocations.count
+                else {
+                    return nil
+                }
+                return function.instructionLocations[instructionIndex]
+            }
         }
 
         func loweredLLVMType(
