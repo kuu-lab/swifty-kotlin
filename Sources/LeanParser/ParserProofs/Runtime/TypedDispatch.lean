@@ -57,6 +57,7 @@ import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.JVMMetadataFunctionLayout
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
@@ -927,6 +928,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 1002211331029783774 =>
+    if size.toNat != 1 + 4 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.JVMMetadataFunctionLayout.run {
+      contextCount := (readWord ctx (1 + 0).toUInt64)
+      valueCount := (readWord ctx (1 + 1).toUInt64)
+      hasReceiver := ((readWord ctx (1 + 2).toUInt64) == 1)
+      isSuspend := ((readWord ctx (1 + 3).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.arity
+    writeWord ctx (1 : UInt64) result.flags
+    writeWord ctx (2 : UInt64) (if result.extensionAnnotation then 1 else 0)
+    writeWord ctx (3 : UInt64) (if result.contextAnnotation then 1 else 0)
+    let outCount := result.argumentGroups.size
+    for j in [0:outCount] do
+      writeWord ctx (4 + j).toUInt64 (result.argumentGroups.getD j 0)
+    return ((4 + outCount) : Nat).toUInt64
   | 181598225460661376 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

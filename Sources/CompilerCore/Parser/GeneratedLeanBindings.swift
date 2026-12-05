@@ -1573,6 +1573,35 @@ extension JvmOverloadsPlanInput: LeanScanRequest {
         JvmOverloadsPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMMetadataFunctionLayoutInput: Equatable {
+    let contextCount: UInt64
+    let valueCount: UInt64
+    let hasReceiver: Bool
+    let isSuspend: Bool
+}
+struct JVMMetadataFunctionLayoutResult: Equatable {
+    let arity: UInt64
+    let flags: UInt64
+    let extensionAnnotation: Bool
+    let contextAnnotation: Bool
+    let argumentGroups: [UInt64]
+}
+extension JVMMetadataFunctionLayoutInput: LeanScanRequest {
+    static let key: UInt64 = 1002211331029783774
+    static let outputWidth = 5
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.contextCount))
+        words.append(UInt64(self.valueCount))
+        words.append(self.hasReceiver ? 1 : 0)
+        words.append(self.isSuspend ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMMetadataFunctionLayoutResult {
+        JVMMetadataFunctionLayoutResult(arity: words[start + 0], flags: words[start + 1], extensionAnnotation: words[start + 2] == 1, contextAnnotation: words[start + 3] == 1, argumentGroups: (0 ..< max(0, written - 4)).map { words[start + 4 + $0] })
+    }
+}
 struct MetroQualifierKeyInput: Equatable {
     let bytes: [UInt8]
 }
