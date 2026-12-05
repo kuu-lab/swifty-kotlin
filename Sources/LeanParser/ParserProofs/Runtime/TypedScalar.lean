@@ -21,6 +21,7 @@ import ParserProofs.Runtime.FlatStringReturn
 import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
+import ParserProofs.Runtime.SequenceAsSequenceDecision
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.SafeMemberCall
@@ -120,6 +121,16 @@ def scalar (probeCannotBeNull : UInt8) (hasMessage : UInt8) (hasPrimitiveUnbox :
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.NullAssertPlan
+namespace ParserProofs.Runtime.SequenceAsSequenceDecision
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequenceAsSequenceDecision.SequenceAsSequenceDecisionResult) : UInt32 :=
+  result.action.toUInt32 ||| (result.trackReceiverStaticKind.toUInt32 <<< 8) ||| (result.trackSequenceResult.toUInt32 <<< 16)
+@[export kswiftk_scalar_4871f1ff543500b1_compute]
+def scalar (flags : UInt64) (argumentCount : UInt8) (receiverStaticKind : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.SequenceAsSequenceDecision.run { flags := flags, argumentCount := argumentCount, receiverStaticKind := receiverStaticKind })} from by
+    unfold ParserProofs.Runtime.SequenceAsSequenceDecision.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequenceAsSequenceDecision
 namespace ParserProofs.Runtime.SubstituteNullability
 @[inline] private def packScalar (result : ParserProofs.Runtime.SubstituteNullability.SubstScalarResult) : UInt16 :=
   result.outcome.toUInt16

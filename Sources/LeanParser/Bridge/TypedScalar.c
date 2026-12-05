@@ -44,6 +44,11 @@ uint32_t kswiftk_scalar_4ec81eaaca971c84(uint8_t probeCannotBeNull, uint8_t hasM
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_4ec81eaaca971c84_compute(probeCannotBeNull, hasMessage, hasPrimitiveUnbox, hasValueClassUnbox);
 }
+extern uint32_t kswiftk_scalar_4871f1ff543500b1_compute(uint64_t flags, uint8_t argumentCount, uint8_t receiverStaticKind);
+uint32_t kswiftk_scalar_4871f1ff543500b1(uint64_t flags, uint8_t argumentCount, uint8_t receiverStaticKind) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_4871f1ff543500b1_compute(flags, argumentCount, receiverStaticKind);
+}
 extern uint16_t kswiftk_scalar_4dae71c30d2e8441_compute(uint8_t hasCapture, uint8_t hasEntry, uint8_t nullability, uint8_t concreteNullable);
 uint16_t kswiftk_scalar_4dae71c30d2e8441(uint8_t hasCapture, uint8_t hasEntry, uint8_t nullability, uint8_t concreteNullable) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
