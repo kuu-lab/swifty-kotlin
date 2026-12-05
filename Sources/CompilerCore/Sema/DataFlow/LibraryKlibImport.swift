@@ -261,31 +261,33 @@ extension DataFlowSemaPhase {
                 signatureIndex: property.base.symbol.signatureIndex
             )
             guard let propertySymbol = symbolBySignature[propertyKey] else { return }
-            if let field = property.backingField,
-               let fieldSymbol = symbolBySignature[KlibSignatureKey(
-                   fileIndex: fileIndex,
-                   signatureIndex: field.base.symbol.signatureIndex
-               )]
-            {
+            let fieldSymbol = property.backingField.flatMap { field in
+                symbolBySignature[KlibSignatureKey(
+                    fileIndex: fileIndex,
+                    signatureIndex: field.base.symbol.signatureIndex
+                )]
+            }
+            let owner = symbols.parentSymbol(for: propertySymbol)
+            let ownerKind: KlibPropertyOwnerKind = switch owner.flatMap({ symbols.symbol($0)?.kind }) {
+            case nil: .unknown
+            case .package: .package
+            default: .member
+            }
+            let plan = LeanParser.klibPropertyLink(
+                ownerKind: ownerKind,
+                hasOwner: owner != nil,
+                hasBackingField: fieldSymbol != nil,
+                hasGetter: property.getter != nil,
+                hasSetter: property.setter != nil,
+                isExtension: symbols.extensionPropertyReceiverType(for: propertySymbol) != nil
+            )
+            if plan.linkBackingField != 0, let fieldSymbol {
                 symbols.setBackingFieldSymbol(fieldSymbol, for: propertySymbol)
-                // `.backingField` records skip the imported parent-link
-                // pass — restore the owner here so member-field lowering can
-                // resolve `nominalLayout(for: owner).fieldOffsets[field]`.
-                if let owner = symbols.parentSymbol(for: propertySymbol) {
+                if plan.setBackingFieldOwner != 0, let owner {
                     symbols.setParentSymbol(owner, for: fieldSymbol)
                 }
             }
-            // Member reads fall back to `propertyGetterAccessorSymbol`, but
-            // top-level and extension-property reads/writes resolve only
-            // through the extension-accessor maps (the read path requires a
-            // non-nil `extensionPropertyGetterAccessor` to emit the call).
-            // Registering the synthetic ID there keeps both call sites and
-            // emitted accessor bodies in one key space.
-            let parentKind = symbols.parentSymbol(for: propertySymbol)
-                .flatMap { symbols.symbol($0)?.kind }
-            let needsExtensionAccessorMap = parentKind == nil || parentKind == .package
-                || symbols.extensionPropertyReceiverType(for: propertySymbol) != nil
-            if let getter = property.getter {
+            if plan.registerGetter != 0, let getter = property.getter {
                 let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -294,11 +296,16 @@ extension DataFlowSemaPhase {
                     signatureIndex: getter.base.base.symbol.signatureIndex
                 )] = getterSymbol
                 symbols.setPropertyHasCustomGetter(true, for: propertySymbol)
-                if needsExtensionAccessorMap {
+                if plan.mapGetter != 0 {
+                    if let importedAccessor = symbols.extensionPropertyGetterAccessor(for: propertySymbol) {
+                        symbols.preserveKlibExtensionAccessorMetadata(
+                            from: importedAccessor, to: getterSymbol, property: propertySymbol
+                        )
+                    }
                     symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: propertySymbol)
                 }
             }
-            if let setter = property.setter {
+            if plan.registerSetter != 0, let setter = property.setter {
                 let setterSymbol = SyntheticSymbolScheme.propertySetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -306,7 +313,15 @@ extension DataFlowSemaPhase {
                     fileIndex: fileIndex,
                     signatureIndex: setter.base.base.symbol.signatureIndex
                 )] = setterSymbol
-                if needsExtensionAccessorMap {
+                if setter.base.bodyIndex != nil {
+                    symbols.markKlibPropertySetterBody(for: propertySymbol)
+                }
+                if plan.mapSetter != 0 {
+                    if let importedAccessor = symbols.extensionPropertySetterAccessor(for: propertySymbol) {
+                        symbols.preserveKlibExtensionAccessorMetadata(
+                            from: importedAccessor, to: setterSymbol, property: propertySymbol
+                        )
+                    }
                     symbols.setExtensionPropertySetterAccessor(setterSymbol, for: propertySymbol)
                 }
             }

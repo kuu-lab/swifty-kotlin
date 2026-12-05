@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.KlibPropertyLink
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.KlibPropertyLink
+@[inline] private def packScalar (result : ParserProofs.Runtime.KlibPropertyLink.Result) : UInt64 :=
+  result.linkBackingField.toUInt64 ||| (result.setBackingFieldOwner.toUInt64 <<< 8) ||| (result.registerGetter.toUInt64 <<< 16) ||| (result.registerSetter.toUInt64 <<< 24) ||| (result.mapGetter.toUInt64 <<< 32) ||| (result.mapSetter.toUInt64 <<< 40)
+@[export kswiftk_scalar_e6dfbec4f38ad21c_compute]
+def scalar (ownerKind : UInt8) (hasOwner : UInt8) (hasBackingField : UInt8) (hasGetter : UInt8) (hasSetter : UInt8) (isExtension : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.KlibPropertyLink.run { ownerKind := ownerKind, hasOwner := hasOwner, hasBackingField := hasBackingField, hasGetter := hasGetter, hasSetter := hasSetter, isExtension := isExtension })} from by
+    unfold ParserProofs.Runtime.KlibPropertyLink.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.KlibPropertyLink
