@@ -371,7 +371,8 @@ struct CodegenRuntimeObjectDiscoveryTests {
         let starts = CodegenRuntimeSupport.runtimePackageRootSearchStarts(
             executableURL: fakeExecutable
         )
-        #expect(starts == [
+        #expect(starts.map { $0.origin } == [.executable, .buildTimeSource])
+        #expect(starts.map { $0.url } == [
             fakeExecutable.deletingLastPathComponent(),
             CodegenRuntimeSupport.runtimeSourceCheckoutRootURL,
         ])
