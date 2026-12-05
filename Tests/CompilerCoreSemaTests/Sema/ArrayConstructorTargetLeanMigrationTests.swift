@@ -33,7 +33,7 @@ struct ArrayConstructorTargetLeanMigrationTests {
             from: """
             typealias Values<T> = Array<T>
             fun Values(): Int = 1
-            fun make(): Array<Int> = Values(1) { it }
+            fun make(): Array<Int> = Values(1) { 0 }
             """,
             expecting: [.error()]
         )
