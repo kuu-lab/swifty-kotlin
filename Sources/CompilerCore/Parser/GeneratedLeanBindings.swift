@@ -118,6 +118,26 @@ struct SubtypeDecompositionInput: Equatable {
 struct SubtypeDecompositionResult: Equatable {
     let tag: UInt8
 }
+struct InferredPropertyPrecheckInput: Equatable {
+    let hasDeclaredType: UInt8
+    let hasBackingField: UInt8
+    let hasReceiver: UInt8
+    let hasResolvedReceiver: UInt8
+    let isVar: UInt8
+    let hasTypeParameters: UInt8
+    let hasContextReceivers: UInt8
+    let getter: UInt8
+    let getterHasReturnType: UInt8
+    let setter: UInt8
+    let hasInitializer: UInt8
+    let hasDelegate: UInt8
+    let isLazyDelegate: UInt8
+    let hasDelegateParameters: UInt8
+    let hasDelegateExpressionBody: UInt8
+}
+struct InferredPropertyPrecheckResult: Equatable {
+    let probe: UInt8
+}
 struct SuspendConversionInput: Equatable {
     let targetIsSuspendFunction: UInt8
     let kind: UInt8
@@ -2224,6 +2244,19 @@ struct SubtypeDecompositionScalar: Sendable {
         return SubtypeDecompositionResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct InferredPropertyPrecheckScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4a5856aa3e896764") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InferredPropertyPrecheckInput) -> InferredPropertyPrecheckResult? {
+        let raw = entry(row.hasDeclaredType, row.hasBackingField, row.hasReceiver, row.hasResolvedReceiver, row.isVar, row.hasTypeParameters, row.hasContextReceivers, row.getter, row.getterHasReturnType, row.setter, row.hasInitializer, row.hasDelegate, row.isLazyDelegate, row.hasDelegateParameters, row.hasDelegateExpressionBody)
+        guard raw != .max else { return nil }
+        return InferredPropertyPrecheckResult(probe: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct SuspendConversionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2510,6 +2543,7 @@ struct LeanScalarBindings: Sendable {
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
     let subtypeDecomposition: SubtypeDecompositionScalar
+    let inferredPropertyPrecheck: InferredPropertyPrecheckScalar
     let suspendConversion: SuspendConversionScalar
     let flatStringReturn: FlatStringReturnScalar
     let physicalRepr: PhysicalReprScalar
@@ -2554,6 +2588,8 @@ struct LeanScalarBindings: Sendable {
         self.substituteNullability = substituteNullability
         guard let subtypeDecomposition = SubtypeDecompositionScalar(resolve: resolve) else { return nil }
         self.subtypeDecomposition = subtypeDecomposition
+        guard let inferredPropertyPrecheck = InferredPropertyPrecheckScalar(resolve: resolve) else { return nil }
+        self.inferredPropertyPrecheck = inferredPropertyPrecheck
         guard let suspendConversion = SuspendConversionScalar(resolve: resolve) else { return nil }
         self.suspendConversion = suspendConversion
         guard let flatStringReturn = FlatStringReturnScalar(resolve: resolve) else { return nil }
