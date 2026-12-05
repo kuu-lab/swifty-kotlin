@@ -1,4 +1,5 @@
 import Init.Omega
+import ParserProofs.CompactMetadataRecord
 
 set_option warningAsError true
 
@@ -27,7 +28,7 @@ structure ScanSuccess where
 def magic : List Nat :=
   [107, 107, 108, 105, 98, 45, 109, 101, 116, 97, 100, 97, 116, 97, 45, 118, 51, 10]
 
-def entrySize : Nat := 80
+def entrySize : Nat := CompactMetadataRecord.entrySize
 
 private def matchesBytes (input : Input) (offset : Nat) : List Nat → Bool
   | [] => true

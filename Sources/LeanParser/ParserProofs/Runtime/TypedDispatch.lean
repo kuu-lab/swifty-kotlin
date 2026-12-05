@@ -73,6 +73,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.CompactMetadataRecordEncode
+import ParserProofs.Runtime.CompactMetadataRecordDecode
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1187,80 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 2754348144522505315 =>
+    if (size.toNat - 1) % 19 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 19
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompactMetadataRecordEncode.run {
+        offset := (readWord ctx (1 + i * 19 + 0).toUInt64)
+        length := (readWord ctx (1 + i * 19 + 1).toUInt64)
+        arity := (readWord ctx (1 + i * 19 + 2).toUInt64).toUInt32
+        flags := (readWord ctx (1 + i * 19 + 3).toUInt64).toUInt32
+        kind := (readWord ctx (1 + i * 19 + 4).toUInt64).toUInt32
+        visibility := (readWord ctx (1 + i * 19 + 5).toUInt64).toUInt32
+        setterVisibility := (readWord ctx (1 + i * 19 + 6).toUInt64)
+        fqName := (readWord ctx (1 + i * 19 + 7).toUInt64).toUInt32
+        mangledName := (readWord ctx (1 + i * 19 + 8).toUInt64).toUInt32
+        receiverOwner := (readWord ctx (1 + i * 19 + 9).toUInt64)
+        defaultStub := (readWord ctx (1 + i * 19 + 10).toUInt64)
+        externalName := (readWord ctx (1 + i * 19 + 11).toUInt64)
+        receiverType := (readWord ctx (1 + i * 19 + 12).toUInt64)
+        getter := (readWord ctx (1 + i * 19 + 13).toUInt64)
+        typeParameters := (readWord ctx (1 + i * 19 + 14).toUInt64)
+        companion := (readWord ctx (1 + i * 19 + 15).toUInt64)
+        objectInit := (readWord ctx (1 + i * 19 + 16).toUInt64)
+        companionInit := (readWord ctx (1 + i * 19 + 17).toUInt64)
+        enumInit := (readWord ctx (1 + i * 19 + 18).toUInt64)
+      }
+      writeWord ctx (i * 10 + 0).toUInt64 result.word0
+      writeWord ctx (i * 10 + 1).toUInt64 result.word1
+      writeWord ctx (i * 10 + 2).toUInt64 result.word2
+      writeWord ctx (i * 10 + 3).toUInt64 result.word3
+      writeWord ctx (i * 10 + 4).toUInt64 result.word4
+      writeWord ctx (i * 10 + 5).toUInt64 result.word5
+      writeWord ctx (i * 10 + 6).toUInt64 result.word6
+      writeWord ctx (i * 10 + 7).toUInt64 result.word7
+      writeWord ctx (i * 10 + 8).toUInt64 result.word8
+      writeWord ctx (i * 10 + 9).toUInt64 result.word9
+    return (count * 10).toUInt64
+  | 8404585538458357045 =>
+    if (size.toNat - 1) % 12 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 12
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompactMetadataRecordDecode.run {
+        word0 := (readWord ctx (1 + i * 12 + 0).toUInt64)
+        word1 := (readWord ctx (1 + i * 12 + 1).toUInt64)
+        word2 := (readWord ctx (1 + i * 12 + 2).toUInt64)
+        word3 := (readWord ctx (1 + i * 12 + 3).toUInt64)
+        word4 := (readWord ctx (1 + i * 12 + 4).toUInt64)
+        word5 := (readWord ctx (1 + i * 12 + 5).toUInt64)
+        word6 := (readWord ctx (1 + i * 12 + 6).toUInt64)
+        word7 := (readWord ctx (1 + i * 12 + 7).toUInt64)
+        word8 := (readWord ctx (1 + i * 12 + 8).toUInt64)
+        word9 := (readWord ctx (1 + i * 12 + 9).toUInt64)
+        bodySize := (readWord ctx (1 + i * 12 + 10).toUInt64)
+        stringCount := (readWord ctx (1 + i * 12 + 11).toUInt64).toUInt32
+      }
+      writeWord ctx (i * 20 + 0).toUInt64 (if result.valid then 1 else 0)
+      writeWord ctx (i * 20 + 1).toUInt64 result.offset
+      writeWord ctx (i * 20 + 2).toUInt64 result.length
+      writeWord ctx (i * 20 + 3).toUInt64 result.arity.toUInt64
+      writeWord ctx (i * 20 + 4).toUInt64 result.flags.toUInt64
+      writeWord ctx (i * 20 + 5).toUInt64 result.kind.toUInt64
+      writeWord ctx (i * 20 + 6).toUInt64 result.visibility.toUInt64
+      writeWord ctx (i * 20 + 7).toUInt64 result.setterVisibility
+      writeWord ctx (i * 20 + 8).toUInt64 result.fqName.toUInt64
+      writeWord ctx (i * 20 + 9).toUInt64 result.mangledName.toUInt64
+      writeWord ctx (i * 20 + 10).toUInt64 result.receiverOwner
+      writeWord ctx (i * 20 + 11).toUInt64 result.defaultStub
+      writeWord ctx (i * 20 + 12).toUInt64 result.externalName
+      writeWord ctx (i * 20 + 13).toUInt64 result.receiverType
+      writeWord ctx (i * 20 + 14).toUInt64 result.getter
+      writeWord ctx (i * 20 + 15).toUInt64 result.typeParameters
+      writeWord ctx (i * 20 + 16).toUInt64 result.companion
+      writeWord ctx (i * 20 + 17).toUInt64 result.objectInit
+      writeWord ctx (i * 20 + 18).toUInt64 result.companionInit
+      writeWord ctx (i * 20 + 19).toUInt64 result.enumInit
+    return (count * 20).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

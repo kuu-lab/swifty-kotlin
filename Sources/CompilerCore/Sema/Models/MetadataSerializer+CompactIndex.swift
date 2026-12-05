@@ -5,6 +5,7 @@ struct CompactMetadataIndexRecord {
     let visibility: Visibility
     let arity: Int
     let flags: UInt32
+    let propertySetterVisibility: Visibility?
     let fqName: String
     let mangledName: String
     let receiverOwnerFQName: String?
@@ -34,10 +35,6 @@ struct CompactMetadataIndexRecord {
     var isExpect: Bool { flags & (1 << 13) != 0 }
     var isActual: Bool { flags & (1 << 14) != 0 }
     var hasCompleteInitializerInfo: Bool { flags & (1 << 15) != 0 }
-    var propertySetterVisibility: Visibility? {
-        let id = Int((flags >> 18) & 7)
-        return id == 0 ? nil : CompactMetadataIndex.visibilities[id - 1]
-    }
     var modality: MetadataModality {
         switch (flags >> 16) & 3 {
         case 1: .open
@@ -87,20 +84,43 @@ struct CompactMetadataIndexRecord {
 /// entries. IDs are explicit wire values, independent of Swift enum raw values.
 enum CompactMetadataIndex {
     static let magic = Data("kklib-metadata-v3\n".utf8)
-    static let entrySize = 80
+    static let entrySize = CompactMetadataRecordEncodeInput.outputWidth * MemoryLayout<UInt64>.size
+    // These alphabetical tags identify Swift cases at the Lean ABI boundary.
     static let kinds: [SymbolKind] = [
-        .package, .class, .interface, .object, .enumClass, .annotationClass,
-        .typeAlias, .function, .constructor, .property, .field, .backingField,
-        .typeParameter, .valueParameter, .local, .label,
+        .annotationClass, .backingField, .class, .constructor, .enumClass, .field, .function,
+        .interface, .label, .local, .object, .package, .property, .typeAlias, .typeParameter, .valueParameter,
     ]
-    static let visibilities: [Visibility] = [.public, .private, .internal, .protected]
+    static let visibilities: [Visibility] = [.internal, .private, .protected, .public]
 
     static func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
         var littleEndian = value.littleEndian
         withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
     }
 
+    static let recordBatchSize = 1024
     private static let parallelChunkSize = 1024
+
+    static func appendRecords(_ requests: [CompactMetadataRecordEncodeInput], to table: inout Data) {
+        guard !requests.isEmpty else { return }
+        guard let records = LeanParser.runWordBatch(requests) else {
+            preconditionFailure("Lean compact metadata record encoder unavailable")
+        }
+        var words: [UInt64] = []
+        words.reserveCapacity(records.count * CompactMetadataRecordEncodeInput.outputWidth)
+        for record in records {
+            words.append(record.word0.littleEndian)
+            words.append(record.word1.littleEndian)
+            words.append(record.word2.littleEndian)
+            words.append(record.word3.littleEndian)
+            words.append(record.word4.littleEndian)
+            words.append(record.word5.littleEndian)
+            words.append(record.word6.littleEndian)
+            words.append(record.word7.littleEndian)
+            words.append(record.word8.littleEndian)
+            words.append(record.word9.littleEndian)
+        }
+        words.withUnsafeBytes { table.append(contentsOf: $0) }
+    }
 
     /// A read-only view of the file bytes shared by decode workers for the
     /// synchronous duration of the enclosing `withUnsafeBytes`; every
@@ -108,8 +128,19 @@ enum CompactMetadataIndex {
     private struct SharedBytes: @unchecked Sendable {
         let raw: UnsafeRawBufferPointer
 
-        func integer<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T {
-            T(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: T.self))
+        func record(at offset: Int, bodySize: UInt64, stringCount: UInt32) -> CompactMetadataRecordDecodeInput {
+            func word(_ index: Int) -> UInt64 {
+                UInt64(littleEndian: raw.loadUnaligned(
+                    fromByteOffset: offset + index * MemoryLayout<UInt64>.size, as: UInt64.self
+                ))
+            }
+            return CompactMetadataRecordDecodeInput(
+                word0: word(0), word1: word(1),
+                word2: word(2), word3: word(3), word4: word(4),
+                word5: word(5), word6: word(6),
+                word7: word(7), word8: word(8),
+                word9: word(9), bodySize: bodySize, stringCount: stringCount
+            )
         }
 
         func string(_ range: Range<Int>) -> String? {
@@ -171,54 +202,41 @@ enum CompactMetadataIndex {
             guard let entries: [MetadataIndexEntry] = decodeChunks(itemCount: count, decode: { range in
                 var chunk: [MetadataIndexEntry] = []
                 chunk.reserveCapacity(range.count)
-                for index in range {
-                    let base = tableStart + index * entrySize
-                    let offsetValue = shared.integer(UInt64.self, at: base)
-                    let lengthValue = shared.integer(UInt64.self, at: base + 8)
-                    let arityValue = shared.integer(UInt32.self, at: base + 16)
-                    let flags = shared.integer(UInt32.self, at: base + 20)
-                    let kindID = shared.integer(UInt32.self, at: base + 24)
-                    let visibilityID = shared.integer(UInt32.self, at: base + 28)
-                    guard flags >> 22 == 0, ((flags >> 16) & 3) != 3,
-                          ((flags >> 18) & 7) <= 4,
-                          kindID < kinds.count,
-                          flags & (1 << 21) == 0 || kinds[Int(kindID)] == .constructor,
-                          visibilityID < visibilities.count,
-                          offsetValue <= UInt64(bodySize), lengthValue > 0,
-                          lengthValue <= UInt64(bodySize) - offsetValue
-                    else { return nil }
-                    let idsStart = base + 32
-                    for field in 0 ..< 12 {
-                        guard shared.integer(UInt32.self, at: idsStart + field * 4) < strings.count
-                        else { return nil }
+                for start in stride(from: range.lowerBound, to: range.upperBound, by: recordBatchSize) {
+                    let end = min(start + recordBatchSize, range.upperBound)
+                    let requests = (start ..< end).map { index in
+                        shared.record(
+                            at: tableStart + index * entrySize, bodySize: UInt64(bodySize),
+                            stringCount: UInt32(stringCount)
+                        )
                     }
-                    func string(_ field: Int) -> String {
-                        strings[Int(shared.integer(UInt32.self, at: idsStart + field * 4))]
+                    guard let rows = LeanParser.runWordBatch(requests) else { return nil }
+                    for row in rows {
+                        guard row.valid, !strings[Int(row.fqName)].isEmpty else { return nil }
+                        func optionalString(_ id: UInt64) -> String? {
+                            id == .max ? nil : strings[Int(id)]
+                        }
+                        let record = CompactMetadataIndexRecord(
+                            kind: kinds[Int(row.kind)], visibility: visibilities[Int(row.visibility)],
+                            arity: Int(row.arity), flags: row.flags,
+                            propertySetterVisibility: row.setterVisibility == .max
+                                ? nil : visibilities[Int(row.setterVisibility)],
+                            fqName: strings[Int(row.fqName)], mangledName: strings[Int(row.mangledName)],
+                            receiverOwnerFQName: optionalString(row.receiverOwner),
+                            defaultStubExternalLinkName: optionalString(row.defaultStub),
+                            externalLinkName: optionalString(row.externalName),
+                            propertyReceiverTypeSignature: optionalString(row.receiverType),
+                            propertyGetterExternalLinkName: optionalString(row.getter),
+                            nominalTypeParametersSignature: optionalString(row.typeParameters),
+                            companionObjectFQName: optionalString(row.companion),
+                            objectInitializerLinkName: optionalString(row.objectInit),
+                            companionInitializerLinkName: optionalString(row.companionInit),
+                            enumStaticInitLinkName: optionalString(row.enumInit)
+                        )
+                        chunk.append(MetadataIndexEntry(
+                            offset: Int(row.offset), length: Int(row.length), compactRecord: record
+                        ))
                     }
-                    func optionalString(_ field: Int) -> String? {
-                        let id = shared.integer(UInt32.self, at: idsStart + field * 4)
-                        return id == 0 ? nil : strings[Int(id)]
-                    }
-                    guard !string(0).isEmpty else { return nil }
-                    let record = CompactMetadataIndexRecord(
-                        kind: kinds[Int(kindID)], visibility: visibilities[Int(visibilityID)],
-                        arity: Int(arityValue), flags: flags,
-                        fqName: string(0),
-                        mangledName: string(1),
-                        receiverOwnerFQName: optionalString(2),
-                        defaultStubExternalLinkName: optionalString(3),
-                        externalLinkName: optionalString(4),
-                        propertyReceiverTypeSignature: optionalString(5),
-                        propertyGetterExternalLinkName: optionalString(6),
-                        nominalTypeParametersSignature: optionalString(7),
-                        companionObjectFQName: optionalString(8),
-                        objectInitializerLinkName: optionalString(9),
-                        companionInitializerLinkName: optionalString(10),
-                        enumStaticInitLinkName: optionalString(11)
-                    )
-                    chunk.append(MetadataIndexEntry(
-                        offset: Int(offsetValue), length: Int(lengthValue), compactRecord: record
-                    ))
                 }
                 return chunk
             }) else { return nil }
@@ -244,6 +262,11 @@ extension MetadataEncoder {
             stringData.append(bytes)
             return id
         }
+        func optionalID(_ value: String?) -> UInt64 {
+            value.map { UInt64(intern($0)) } ?? .max
+        }
+        var requests: [CompactMetadataRecordEncodeInput] = []
+        requests.reserveCapacity(min(records.count, CompactMetadataIndex.recordBatchSize))
         _ = intern("")
         for (record, line) in zip(records, lines) {
             let callable = record.kind == .function || record.kind == .constructor
@@ -269,31 +292,33 @@ extension MetadataEncoder {
             if nominal { flags |= 1 << 15 }
             if record.modality == .open { flags |= 1 << 16 }
             if record.modality == .abstract { flags |= 2 << 16 }
-            if property, let visibility = record.propertySetterVisibility {
-                let id = CompactMetadataIndex.visibilities.firstIndex(of: visibility)! + 1
-                flags |= UInt32(id) << 18
-            }
+            let setterVisibility = property ? record.propertySetterVisibility : nil
             let bodyLine = Data((line + "\n").utf8)
-            CompactMetadataIndex.append(UInt64(body.count), to: &table)
-            CompactMetadataIndex.append(UInt64(bodyLine.count), to: &table)
-            CompactMetadataIndex.append(UInt32(callable ? record.arity : 0), to: &table)
-            CompactMetadataIndex.append(flags, to: &table)
-            CompactMetadataIndex.append(UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!), to: &table)
-            CompactMetadataIndex.append(UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!), to: &table)
-            CompactMetadataIndex.append(intern(record.fqName), to: &table)
-            CompactMetadataIndex.append(intern(record.mangledName), to: &table)
-            CompactMetadataIndex.append(intern((record.receiverOwnerFQName).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern((callable ? record.defaultStubExternalLinkName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern((record.externalLinkName).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern(property ? record.propertyReceiverTypeSignature : nil), to: &table)
-            CompactMetadataIndex.append(intern((property ? record.propertyGetterExternalLinkName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern(nominal ? record.nominalTypeParametersSignature : nil), to: &table)
-            CompactMetadataIndex.append(intern((nominal ? record.companionObjectFQName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern((nominal ? record.objectInitializerLinkName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern((nominal ? record.companionInitializerLinkName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
-            CompactMetadataIndex.append(intern((nominal ? record.enumStaticInitLinkName : nil).flatMap { $0.isEmpty ? nil : $0 }), to: &table)
+            requests.append(CompactMetadataRecordEncodeInput(
+                offset: UInt64(body.count), length: UInt64(bodyLine.count),
+                arity: UInt32(callable ? record.arity : 0), flags: flags,
+                kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
+                visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
+                setterVisibility: setterVisibility.map { UInt64(CompactMetadataIndex.visibilities.firstIndex(of: $0)!) } ?? .max,
+                fqName: intern(record.fqName), mangledName: intern(record.mangledName),
+                receiverOwner: optionalID(record.receiverOwnerFQName),
+                defaultStub: optionalID(callable ? record.defaultStubExternalLinkName : nil),
+                externalName: optionalID(record.externalLinkName),
+                receiverType: optionalID(property ? record.propertyReceiverTypeSignature : nil),
+                getter: optionalID(property ? record.propertyGetterExternalLinkName : nil),
+                typeParameters: optionalID(nominal ? record.nominalTypeParametersSignature : nil),
+                companion: optionalID(nominal ? record.companionObjectFQName : nil),
+                objectInit: optionalID(nominal ? record.objectInitializerLinkName : nil),
+                companionInit: optionalID(nominal ? record.companionInitializerLinkName : nil),
+                enumInit: optionalID(nominal ? record.enumStaticInitLinkName : nil)
+            ))
+            if requests.count == CompactMetadataIndex.recordBatchSize {
+                CompactMetadataIndex.appendRecords(requests, to: &table)
+                requests.removeAll(keepingCapacity: true)
+            }
             body.append(bodyLine)
         }
+        CompactMetadataIndex.appendRecords(requests, to: &table)
         var result = CompactMetadataIndex.magic
         CompactMetadataIndex.append(UInt32(records.count), to: &result)
         CompactMetadataIndex.append(UInt32(ids.count), to: &result)
