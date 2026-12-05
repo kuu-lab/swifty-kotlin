@@ -300,6 +300,49 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
+struct SequenceBuilderCallRewritePlanInput: Equatable {
+    let callKind: UInt64
+    let argumentCount: UInt64
+    let fqNameCount: UInt64
+    let fqName0: UInt64
+    let fqName1: UInt64
+    let fqName2: UInt64
+    let fqName3: UInt64
+    let expectedFQName0: UInt64
+    let expectedFQName1: UInt64
+    let expectedFQName2: UInt64
+    let expectedFQName3: UInt64
+    let isSuspend: Bool
+    let canBoxYieldValue: Bool
+}
+struct SequenceBuilderCallRewritePlanResult: Equatable {
+    let action: UInt64
+    let boxYieldValue: Bool
+    let canThrow: Bool
+}
+extension SequenceBuilderCallRewritePlanInput: LeanWordRequest {
+    static let key: UInt64 = 3409911023061858309
+    static let inputWidth = 13
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.callKind)
+        words[start + 1] = UInt64(self.argumentCount)
+        words[start + 2] = UInt64(self.fqNameCount)
+        words[start + 3] = UInt64(self.fqName0)
+        words[start + 4] = UInt64(self.fqName1)
+        words[start + 5] = UInt64(self.fqName2)
+        words[start + 6] = UInt64(self.fqName3)
+        words[start + 7] = UInt64(self.expectedFQName0)
+        words[start + 8] = UInt64(self.expectedFQName1)
+        words[start + 9] = UInt64(self.expectedFQName2)
+        words[start + 10] = UInt64(self.expectedFQName3)
+        words[start + 11] = self.isSuspend ? 1 : 0
+        words[start + 12] = self.canBoxYieldValue ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SequenceBuilderCallRewritePlanResult {
+        SequenceBuilderCallRewritePlanResult(action: words[start + 0], boxYieldValue: words[start + 1] == 1, canThrow: words[start + 2] == 1)
+    }
+}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
