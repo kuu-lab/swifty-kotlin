@@ -12,6 +12,7 @@ import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
+import ParserProofs.Runtime.NativeDirectCallSymbolSelection
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -210,6 +211,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
+namespace ParserProofs.Runtime.NativeDirectCallSymbolSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.NativeDirectCallSymbolSelection.SelectionResult) : UInt32 :=
+  result.calleeNamesSymbol.toUInt32 ||| (result.normalizedSymbol.toUInt32 <<< 8)
+@[export kswiftk_scalar_bf3850910eb3774a_compute]
+def scalar (isRuntimeName : UInt8) (hasValidSymbol : UInt8) (symbolNameMatchesCallee : UInt8) (functionLinkNameMatchesCallee : UInt8) (internalLookupMatchesSymbol : UInt8) (calleeHasRealTarget : UInt8) (isFunctionValueInvoke : UInt8) (isSequenceBuilderRuntimeCall : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NativeDirectCallSymbolSelection.run { isRuntimeName := isRuntimeName, hasValidSymbol := hasValidSymbol, symbolNameMatchesCallee := symbolNameMatchesCallee, functionLinkNameMatchesCallee := functionLinkNameMatchesCallee, internalLookupMatchesSymbol := internalLookupMatchesSymbol, calleeHasRealTarget := calleeHasRealTarget, isFunctionValueInvoke := isFunctionValueInvoke, isSequenceBuilderRuntimeCall := isSequenceBuilderRuntimeCall })} from by
+    unfold ParserProofs.Runtime.NativeDirectCallSymbolSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NativeDirectCallSymbolSelection
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)

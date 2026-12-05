@@ -180,6 +180,20 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct NativeDirectCallSymbolSelectionInput: Equatable {
+    let isRuntimeName: UInt8
+    let hasValidSymbol: UInt8
+    let symbolNameMatchesCallee: UInt8
+    let functionLinkNameMatchesCallee: UInt8
+    let internalLookupMatchesSymbol: UInt8
+    let calleeHasRealTarget: UInt8
+    let isFunctionValueInvoke: UInt8
+    let isSequenceBuilderRuntimeCall: UInt8
+}
+struct NativeDirectCallSymbolSelectionResult: Equatable {
+    let calleeNamesSymbol: UInt8
+    let normalizedSymbol: UInt8
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2315,6 +2329,19 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct NativeDirectCallSymbolSelectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_bf3850910eb3774a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NativeDirectCallSymbolSelectionInput) -> NativeDirectCallSymbolSelectionResult? {
+        let raw = entry(row.isRuntimeName, row.hasValidSymbol, row.symbolNameMatchesCallee, row.functionLinkNameMatchesCallee, row.internalLookupMatchesSymbol, row.calleeHasRealTarget, row.isFunctionValueInvoke, row.isSequenceBuilderRuntimeCall)
+        guard raw != .max else { return nil }
+        return NativeDirectCallSymbolSelectionResult(calleeNamesSymbol: UInt8(truncatingIfNeeded: raw), normalizedSymbol: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2517,6 +2544,7 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let nativeDirectCallSymbolSelection: NativeDirectCallSymbolSelectionScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
@@ -2568,6 +2596,8 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let nativeDirectCallSymbolSelection = NativeDirectCallSymbolSelectionScalar(resolve: resolve) else { return nil }
+        self.nativeDirectCallSymbolSelection = nativeDirectCallSymbolSelection
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
