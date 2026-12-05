@@ -5,6 +5,211 @@ struct ExpectActualSourceDeclarations {
     var propertiesByRange: [SourceRange: [PropertyDecl]] = [:]
 }
 
+private struct ExpectActualTypeShapeBuffer {
+    static let nodeWidth = 9
+
+    var nodes: [UInt64] = []
+    var edges: [UInt64] = []
+    var nominalSymbols: Set<SymbolID> = []
+
+    private var nodeByType: [TypeID: Int] = [:]
+
+    mutating func append(_ type: TypeID, types: TypeSystem) -> Int {
+        if let existing = nodeByType[type] {
+            return existing
+        }
+
+        let nodeIndex = nodes.count / Self.nodeWidth
+        nodes.append(contentsOf: repeatElement(0, count: Self.nodeWidth))
+        nodeByType[type] = nodeIndex
+        let kind = types.kind(of: type)
+
+        switch kind {
+        case .error:
+            set(tag: 0, at: nodeIndex)
+        case .unit:
+            set(tag: 1, at: nodeIndex)
+        case .nullableUnit:
+            set(tag: 2, at: nodeIndex)
+        case .platformUnit:
+            set(tag: 3, at: nodeIndex)
+        case let .nothing(nullability):
+            set(tag: 4, nullability: nullability, at: nodeIndex)
+        case let .any(nullability):
+            set(tag: 5, nullability: nullability, at: nodeIndex)
+        case let .stringStruct(nullability):
+            set(tag: 6, nullability: nullability, at: nodeIndex)
+        case let .primitive(primitive, nullability):
+            let primitiveTag: UInt64 = switch primitive {
+            case .boolean: 0
+            case .char: 1
+            case .int: 2
+            case .long: 3
+            case .float: 4
+            case .double: 5
+            case .uint: 6
+            case .ulong: 7
+            case .ubyte: 8
+            case .ushort: 9
+            case .byte: 10
+            case .short: 11
+            }
+            set(tag: 7, nullability: nullability, payload: primitiveTag, at: nodeIndex)
+        case let .typeParam(parameter):
+            set(
+                tag: 8,
+                nullability: parameter.nullability,
+                payload: Self.symbolKey(parameter.symbol),
+                at: nodeIndex
+            )
+        case let .classType(classType):
+            nominalSymbols.insert(classType.classSymbol)
+            let edgeStart = edges.count / 2
+            reserveEdges(classType.args.count)
+            for (offset, argument) in classType.args.enumerated() {
+                append(argument, types: types, edgeIndex: edgeStart + offset)
+            }
+            set(
+                tag: 9,
+                nullability: classType.nullability,
+                payload: Self.symbolKey(classType.classSymbol),
+                edgeStart: UInt64(edgeStart),
+                childCount: UInt64(classType.args.count),
+                at: nodeIndex
+            )
+        case let .functionType(function):
+            let edgeStart = edges.count / 2
+            var children = function.contextReceivers
+            if let receiver = function.receiver {
+                children.append(receiver)
+            }
+            children.append(contentsOf: function.params)
+            children.append(function.returnType)
+            reserveEdges(children.count)
+            for (offset, childType) in children.enumerated() {
+                let child = append(childType, types: types)
+                setEdge(kind: 0, child: child, at: edgeStart + offset)
+            }
+            set(
+                tag: 10,
+                nullability: function.nullability,
+                isSuspend: function.isSuspend,
+                contextCount: UInt64(function.contextReceivers.count),
+                receiverPresent: function.receiver == nil ? 0 : 1,
+                parameterCount: UInt64(function.params.count),
+                edgeStart: UInt64(edgeStart),
+                childCount: UInt64(children.count),
+                at: nodeIndex
+            )
+        case let .kClassType(kClass):
+            let edgeStart = edges.count / 2
+            reserveEdges(1)
+            let child = append(kClass.argument, types: types)
+            setEdge(kind: 0, child: child, at: edgeStart)
+            set(
+                tag: 11,
+                nullability: kClass.nullability,
+                edgeStart: UInt64(edgeStart),
+                childCount: 1,
+                at: nodeIndex
+            )
+        case let .intersection(parts):
+            let edgeStart = edges.count / 2
+            reserveEdges(parts.count)
+            for (offset, part) in parts.enumerated() {
+                let child = append(part, types: types)
+                setEdge(kind: 0, child: child, at: edgeStart + offset)
+            }
+            set(
+                tag: 12,
+                edgeStart: UInt64(edgeStart),
+                childCount: UInt64(parts.count),
+                at: nodeIndex
+            )
+        }
+        return nodeIndex
+    }
+
+    mutating func appendTypeArguments(_ arguments: [TypeArg], types: TypeSystem) -> Int {
+        let nodeIndex = nodes.count / Self.nodeWidth
+        nodes.append(contentsOf: repeatElement(0, count: Self.nodeWidth))
+        let edgeStart = edges.count / 2
+        reserveEdges(arguments.count)
+        for (offset, argument) in arguments.enumerated() {
+            append(argument, types: types, edgeIndex: edgeStart + offset)
+        }
+        set(
+            tag: 13,
+            edgeStart: UInt64(edgeStart),
+            childCount: UInt64(arguments.count),
+            at: nodeIndex
+        )
+        return nodeIndex
+    }
+
+    private mutating func append(_ argument: TypeArg, types: TypeSystem, edgeIndex: Int) {
+        switch argument {
+        case let .invariant(type):
+            let child = append(type, types: types)
+            setEdge(kind: 0, child: child, at: edgeIndex)
+        case let .out(type):
+            let child = append(type, types: types)
+            setEdge(kind: 1, child: child, at: edgeIndex)
+        case let .in(type):
+            let child = append(type, types: types)
+            setEdge(kind: 2, child: child, at: edgeIndex)
+        case .star:
+            setEdge(kind: 3, child: 0, at: edgeIndex)
+        }
+    }
+
+    private mutating func reserveEdges(_ count: Int) {
+        edges.append(contentsOf: repeatElement(0, count: count * 2))
+    }
+
+    private mutating func setEdge(kind: UInt64, child: Int, at edgeIndex: Int) {
+        let base = edgeIndex * 2
+        edges[base] = kind
+        edges[base + 1] = UInt64(child)
+    }
+
+    private mutating func set(
+        tag: UInt64,
+        nullability: Nullability? = nil,
+        payload: UInt64 = 0,
+        isSuspend: Bool = false,
+        contextCount: UInt64 = 0,
+        receiverPresent: UInt64 = 0,
+        parameterCount: UInt64 = 0,
+        edgeStart: UInt64 = 0,
+        childCount: UInt64 = 0,
+        at nodeIndex: Int
+    ) {
+        let base = nodeIndex * Self.nodeWidth
+        nodes[base] = tag
+        nodes[base + 1] = nullability.map(Self.nullabilityCode) ?? 0
+        nodes[base + 2] = payload
+        nodes[base + 3] = isSuspend ? 1 : 0
+        nodes[base + 4] = contextCount
+        nodes[base + 5] = receiverPresent
+        nodes[base + 6] = parameterCount
+        nodes[base + 7] = edgeStart
+        nodes[base + 8] = childCount
+    }
+
+    private static func nullabilityCode(_ nullability: Nullability) -> UInt64 {
+        switch nullability {
+        case .nonNull: 0
+        case .nullable: 1
+        case .platformType: 2
+        }
+    }
+
+    static func symbolKey(_ symbol: SymbolID) -> UInt64 {
+        UInt64(UInt32(bitPattern: symbol.rawValue))
+    }
+}
+
 extension DataFlowSemaPhase {
     func validateExpectActualMatching(
         ast: ASTModule,
@@ -844,32 +1049,19 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
-        guard expectArgs.count == actualArgs.count else {
-            return false
-        }
-
-        for (expectArg, actualArg) in zip(expectArgs, actualArgs) {
-            switch (expectArg, actualArg) {
-            case (.star, .star):
-                continue
-            case let (.invariant(expectType), .invariant(actualType)),
-                 let (.out(expectType), .out(actualType)),
-                 let (.in(expectType), .in(actualType)):
-                guard expectActualTypesMatch(
-                    expectType,
-                    actualType,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                ) else {
-                    return false
-                }
-            default:
-                return false
-            }
-        }
-
-        return true
+        var expectShape = ExpectActualTypeShapeBuffer()
+        var actualShape = ExpectActualTypeShapeBuffer()
+        let expectRoot = expectShape.appendTypeArguments(expectArgs, types: types)
+        let actualRoot = actualShape.appendTypeArguments(actualArgs, types: types)
+        return expectActualEncodedTypeShapesMatch(
+            expectShape: expectShape,
+            expectRoot: expectRoot,
+            actualShape: actualShape,
+            actualRoot: actualRoot,
+            typeParamMapping: typeParamMapping,
+            symbols: symbols,
+            types: types
+        )
     }
 
     private func expectActualTypesMatch(
@@ -879,96 +1071,68 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
-        switch (types.kind(of: expectType), types.kind(of: actualType)) {
-        case (.error, .error), (.unit, .unit), (.nullableUnit, .nullableUnit), (.platformUnit, .platformUnit):
-            return true
+        var expectShape = ExpectActualTypeShapeBuffer()
+        var actualShape = ExpectActualTypeShapeBuffer()
+        let expectRoot = expectShape.append(expectType, types: types)
+        let actualRoot = actualShape.append(actualType, types: types)
+        return expectActualEncodedTypeShapesMatch(
+            expectShape: expectShape,
+            expectRoot: expectRoot,
+            actualShape: actualShape,
+            actualRoot: actualRoot,
+            typeParamMapping: typeParamMapping,
+            symbols: symbols,
+            types: types
+        )
+    }
 
-        case let (.nothing(expectNullability), .nothing(actualNullability)):
-            return expectNullability == actualNullability
-
-        case let (.any(expectNullability), .any(actualNullability)):
-            return expectNullability == actualNullability
-
-        case let (.stringStruct(expectNullability), .stringStruct(actualNullability)):
-            return expectNullability == actualNullability
-
-        case let (.primitive(expectPrimitive, expectNullability), .primitive(actualPrimitive, actualNullability)):
-            return expectPrimitive == actualPrimitive && expectNullability == actualNullability
-
-        case let (.typeParam(expectParam), .typeParam(actualParam)):
-            let mapped = typeParamMapping[expectParam.symbol] ?? expectParam.symbol
-            return mapped == actualParam.symbol && expectParam.nullability == actualParam.nullability
-
-        case let (.classType(expectClass), .classType(actualClass)):
-            return expectClass.nullability == actualClass.nullability
-                && expectActualNominalSymbolsMatch(
-                    expectClass.classSymbol,
-                    actualClass.classSymbol,
-                    symbols: symbols,
-                    types: types
-                )
-                && expectActualTypeArgsMatch(
-                    expectClass.args,
-                    actualClass.args,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-
-        case let (.functionType(expectFunction), .functionType(actualFunction)):
-            return expectFunction.isSuspend == actualFunction.isSuspend
-                && expectFunction.nullability == actualFunction.nullability
-                && expectActualTypeListsMatch(
-                    expectFunction.contextReceivers,
-                    actualFunction.contextReceivers,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-                && expectActualOptionalTypeMatch(
-                    expectFunction.receiver,
-                    actualFunction.receiver,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-                && expectActualTypeListsMatch(
-                    expectFunction.params,
-                    actualFunction.params,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-                && expectActualTypesMatch(
-                    expectFunction.returnType,
-                    actualFunction.returnType,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-
-        case let (.kClassType(expectKClass), .kClassType(actualKClass)):
-            return expectKClass.nullability == actualKClass.nullability
-                && expectActualTypesMatch(
-                    expectKClass.argument,
-                    actualKClass.argument,
-                    typeParamMapping: typeParamMapping,
-                    symbols: symbols,
-                    types: types
-                )
-
-        case let (.intersection(expectParts), .intersection(actualParts)):
-            return expectActualTypeListsMatch(
-                expectParts,
-                actualParts,
-                typeParamMapping: typeParamMapping,
+    private func expectActualEncodedTypeShapesMatch(
+        expectShape: ExpectActualTypeShapeBuffer,
+        expectRoot: Int,
+        actualShape: ExpectActualTypeShapeBuffer,
+        actualRoot: Int,
+        typeParamMapping: [SymbolID: SymbolID],
+        symbols: SymbolTable,
+        types: TypeSystem
+    ) -> Bool {
+        let expectedSymbols = expectShape.nominalSymbols.sorted { $0.rawValue < $1.rawValue }
+        let actualSymbols = actualShape.nominalSymbols.sorted { $0.rawValue < $1.rawValue }
+        var nominalPairs: [(SymbolID, SymbolID)] = []
+        for expectSymbol in expectedSymbols {
+            for actualSymbol in actualSymbols where expectActualNominalSymbolsMatch(
+                expectSymbol,
+                actualSymbol,
                 symbols: symbols,
                 types: types
-            )
-
-        default:
-            return false
+            ) {
+                nominalPairs.append((expectSymbol, actualSymbol))
+            }
         }
+
+        let typeParameterPairs = typeParamMapping.sorted { $0.key.rawValue < $1.key.rawValue }
+        var words: [UInt64] = [
+            UInt64(expectShape.nodes.count / ExpectActualTypeShapeBuffer.nodeWidth),
+            UInt64(expectShape.edges.count / 2),
+            UInt64(actualShape.nodes.count / ExpectActualTypeShapeBuffer.nodeWidth),
+            UInt64(actualShape.edges.count / 2),
+            UInt64(typeParameterPairs.count),
+            UInt64(nominalPairs.count),
+            UInt64(expectRoot),
+            UInt64(actualRoot),
+        ]
+        words.append(contentsOf: expectShape.nodes)
+        words.append(contentsOf: expectShape.edges)
+        words.append(contentsOf: actualShape.nodes)
+        words.append(contentsOf: actualShape.edges)
+        for (expectParameter, actualParameter) in typeParameterPairs {
+            words.append(ExpectActualTypeShapeBuffer.symbolKey(expectParameter))
+            words.append(ExpectActualTypeShapeBuffer.symbolKey(actualParameter))
+        }
+        for (expectSymbol, actualSymbol) in nominalPairs {
+            words.append(ExpectActualTypeShapeBuffer.symbolKey(expectSymbol))
+            words.append(ExpectActualTypeShapeBuffer.symbolKey(actualSymbol))
+        }
+        return LeanParser.matchExpectActualTypeShape(words: words)
     }
 
     private func expectActualNominalSymbolsMatch(
