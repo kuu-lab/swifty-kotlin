@@ -21,10 +21,10 @@ struct ObjectLiteralOperatorInheritanceLeanTests {
             }
             return total
         }
-        """)
+        """, includeStdlib: false)
 
         let members = try objectLiteralFunctions(ctx)
-        #expect(members.count == 3)
+        #expect(members.map { ctx.interner.resolve($0.name) }.sorted() == ["hasNext", "iterator", "next"])
         #expect(members.allSatisfy { $0.flags.contains(.operatorFunction) })
     }
 
@@ -70,7 +70,8 @@ struct ObjectLiteralOperatorInheritanceLeanTests {
         var functions: [SemanticSymbol] = []
         for expression in ast.arena.exprs {
             guard case let .objectLiteral(_, declID?, _) = expression,
-                  case let .objectDecl(objectDecl)? = ast.arena.decl(declID)
+                  case let .objectDecl(objectDecl)? = ast.arena.decl(declID),
+                  ctx.sourceManager.origin(of: objectDecl.range.start.file) == .user
             else { continue }
             for declID in objectDecl.memberFunctions {
                 let id = try #require(sema.bindings.declSymbol(for: declID))
