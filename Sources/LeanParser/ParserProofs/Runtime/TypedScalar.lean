@@ -1,4 +1,8 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.CompoundScopeTarget
+import ParserProofs.Runtime.CompoundScopeReceiver
+import ParserProofs.Runtime.CompoundScopeImport
+import ParserProofs.Runtime.CompoundScopeCandidate
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +344,46 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.CompoundScopeCandidate
+@[inline] private def packScalar (result : ParserProofs.Runtime.CompoundScopeCandidate.Result) : UInt32 :=
+  result.role.toUInt32 ||| (result.objectProperty.toUInt32 <<< 8)
+@[export kswiftk_scalar_7e70249032df6263_compute]
+def scalar (kind : UInt8) (ownerKind : UInt8) (hasReceiver : UInt8) (explicitlyImported : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.CompoundScopeCandidate.run { kind := kind, ownerKind := ownerKind, hasReceiver := hasReceiver, explicitlyImported := explicitlyImported })} from by
+    unfold ParserProofs.Runtime.CompoundScopeCandidate.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CompoundScopeCandidate
+namespace ParserProofs.Runtime.CompoundScopeImport
+@[inline] private def packScalar (result : ParserProofs.Runtime.CompoundScopeImport.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_6c0f27d383462474_compute]
+def scalar (wildcard : UInt8) (hasAlias : UInt8) (aliasMatches : UInt8) (pathNameMatches : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.CompoundScopeImport.run { wildcard := wildcard, hasAlias := hasAlias, aliasMatches := aliasMatches, pathNameMatches := pathNameMatches })} from by
+    unfold ParserProofs.Runtime.CompoundScopeImport.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CompoundScopeImport
+namespace ParserProofs.Runtime.CompoundScopeReceiver
+@[inline] private def packScalar (result : ParserProofs.Runtime.CompoundScopeReceiver.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_f64a7e11086ef3a8_compute]
+def scalar (blocked : UInt8) (nullable : UInt8) (alreadyRemembered : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.CompoundScopeReceiver.run { blocked := blocked, nullable := nullable, alreadyRemembered := alreadyRemembered })} from by
+    unfold ParserProofs.Runtime.CompoundScopeReceiver.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CompoundScopeReceiver
+namespace ParserProofs.Runtime.CompoundScopeTarget
+@[inline] private def packScalar (result : ParserProofs.Runtime.CompoundScopeTarget.Result) : UInt32 :=
+  result.chosenTarget.toUInt32 ||| (result.diagnostic.toUInt32 <<< 8)
+@[export kswiftk_scalar_301dd1a67b07b572_compute]
+def scalar (hasImplicit : UInt8) (hasProperty : UInt8) (hasSingleton : UInt8) (dslBlocked : UInt8) (backingField : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.CompoundScopeTarget.run { hasImplicit := hasImplicit, hasProperty := hasProperty, hasSingleton := hasSingleton, dslBlocked := dslBlocked, backingField := backingField })} from by
+    unfold ParserProofs.Runtime.CompoundScopeTarget.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CompoundScopeTarget
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

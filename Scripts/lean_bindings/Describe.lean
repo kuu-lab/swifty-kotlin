@@ -98,6 +98,10 @@ import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.CompoundScopeCandidate
+import ParserProofs.Runtime.CompoundScopeImport
+import ParserProofs.Runtime.CompoundScopeReceiver
+import ParserProofs.Runtime.CompoundScopeTarget
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
@@ -199,6 +203,10 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.IndexedAccessControl.run
 #describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
 #describe scalar ParserProofs.Runtime.AccessorVisibility.run
+#describe scalar ParserProofs.Runtime.CompoundScopeCandidate.run
+#describe scalar ParserProofs.Runtime.CompoundScopeImport.run
+#describe scalar ParserProofs.Runtime.CompoundScopeReceiver.run
+#describe scalar ParserProofs.Runtime.CompoundScopeTarget.run
 #describe word ParserProofs.Runtime.ComposeMaskPlan.run
 #describe word ParserProofs.Runtime.LEB128Unsigned.run
 #describe word ParserProofs.Runtime.LEB128Signed.run
