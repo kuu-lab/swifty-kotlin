@@ -408,6 +408,35 @@ extension FunctionSubtypeInput: LeanScanRequest {
         FunctionSubtypeResult(accepted: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct ReceiverConstraintBoundsInput: Equatable {
+    let bounds: [UInt64]
+    let signatureCount: UInt64
+}
+struct ReceiverConstraintBoundsResult: Equatable {
+    let bounds: [UInt64]
+}
+extension ReceiverConstraintBoundsInput: LeanScanRequest {
+    static let key: UInt64 = 8881026509846472347
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bounds.count)]
+        words.append(contentsOf: self.bounds)
+        words.append(UInt64(self.signatureCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ReceiverConstraintBoundsResult {
+        ReceiverConstraintBoundsResult(bounds: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct ReceiverConstraintComparisonInput: Equatable {
+    let unresolvedBound: UInt8
+    let actualHead: UInt64
+    let targetHead: UInt64
+}
+struct ReceiverConstraintComparisonResult: Equatable {
+    let comparison: UInt8
+}
 struct MaxStackBoundInput: Equatable {
     let words: [UInt64]
 }
@@ -2328,6 +2357,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct ReceiverConstraintComparisonScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt64, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4d1d1b769c60ab76") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ReceiverConstraintComparisonInput) -> ReceiverConstraintComparisonResult? {
+        let raw = entry(row.unresolvedBound, row.actualHead, row.targetHead)
+        guard raw != .max else { return nil }
+        return ReceiverConstraintComparisonResult(comparison: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2518,6 +2560,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let receiverConstraintComparison: ReceiverConstraintComparisonScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2570,6 +2613,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let receiverConstraintComparison = ReceiverConstraintComparisonScalar(resolve: resolve) else { return nil }
+        self.receiverConstraintComparison = receiverConstraintComparison
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }

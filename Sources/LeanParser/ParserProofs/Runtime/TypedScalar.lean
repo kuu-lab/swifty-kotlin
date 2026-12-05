@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.ReceiverConstraintComparison
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
@@ -220,6 +221,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.ReceiverConstraintComparison
+@[inline] private def packScalar (result : ParserProofs.Runtime.ReceiverConstraintComparison.DecisionResult) : UInt16 :=
+  result.comparison.toUInt16
+@[export kswiftk_scalar_4d1d1b769c60ab76_compute]
+def scalar (unresolvedBound : UInt8) (actualHead : UInt64) (targetHead : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ReceiverConstraintComparison.run { unresolvedBound := unresolvedBound, actualHead := actualHead, targetHead := targetHead })} from by
+    unfold ParserProofs.Runtime.ReceiverConstraintComparison.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ReceiverConstraintComparison
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16
