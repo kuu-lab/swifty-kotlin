@@ -11,6 +11,58 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        let operation: LeanCollectionMemberRewritePlanner.Operation?
+        switch callee {
+        case lookup.sizeName: operation = .size
+        case lookup.countName: operation = .count
+        case lookup.isEmptyName: operation = .isEmpty
+        default: operation = nil
+        }
+
+        if let operation {
+            let receiverID = arguments.first
+            let plan = LeanCollectionMemberRewritePlanner.plan(
+                operation: operation,
+                argumentCount: arguments.count,
+                facts: LeanCollectionMemberRewritePlanner.TrackedFacts(
+                    list: receiverID.map { state.listExprIDs.contains($0.rawValue) } ?? false,
+                    map: receiverID.map { state.mapExprIDs.contains($0.rawValue) } ?? false,
+                    set: receiverID.map { state.setExprIDs.contains($0.rawValue) } ?? false,
+                    array: receiverID.map { state.arrayExprIDs.contains($0.rawValue) } ?? false,
+                    range: receiverID.map { state.rangeExprIDs.contains($0.rawValue) } ?? false,
+                    ulongRange: receiverID.map { state.ulongRangeExprIDs.contains($0.rawValue) } ?? false
+                )
+            )
+            guard plan.target != .sourceFallback,
+                  arguments.count == 1,
+                  let receiverID
+            else {
+                return false
+            }
+
+            let replacementCallee: InternedString? = switch plan.target {
+            case .listSize: lookup.kkListSizeName
+            case .mapSize: lookup.kkMapSizeName
+            case .setSize: lookup.kkSetSizeName
+            case .arraySize: lookup.kkArraySizeName
+            case .rangeCount: lookup.kkRangeCountName
+            case .listIsEmpty: lookup.kkListIsEmptyName
+            case .setIsEmpty: lookup.kkSetIsEmptyName
+            case .mapIsEmpty: lookup.kkMapIsEmptyName
+            case .rangeIsEmpty: lookup.kkRangeIsEmptyName
+            case .sourceFallback: nil
+            }
+            guard let replacementCallee else { return false }
+            loweredBody.append(.call(
+                callee: replacementCallee,
+                arguments: [receiverID],
+                result: result,
+                canThrow: false,
+                thrownResult: plan.preserveThrownResult ? thrownResult : nil
+            ))
+            return true
+        }
+
         if callee == lookup.firstName || callee == lookup.lastName
             || callee == lookup.endExclusiveName
         {
@@ -32,41 +84,6 @@ extension CollectionLiteralConstructionLoweringPass {
                         canThrow: callee == lookup.endExclusiveName,
                         thrownResult: callee == lookup.endExclusiveName ? thrownResult : nil
                     ))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.sizeName || callee == lookup.countName {
-            if arguments.count == 1 {
-                let receiverID = arguments[0]
-                if state.listExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(
-                        callee: lookup.kkListSizeName,
-                        arguments: [receiverID],
-                        result: result,
-                        canThrow: false,
-                        thrownResult: thrownResult
-                    ))
-                    return true
-                }
-                if state.mapExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkMapSizeName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-                if state.setExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkSetSizeName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-                if state.arrayExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkArraySizeName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-                if state.rangeExprIDs.contains(receiverID.rawValue) {
-                    if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                        return false
-                    }
-                    loweredBody.append(.call(callee: lookup.kkRangeCountName, arguments: [receiverID], result: result, canThrow: false))
                     return true
                 }
             }
@@ -123,37 +140,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 let receiverID = arguments[0]
                 if state.setExprIDs.contains(receiverID.rawValue) {
                     loweredBody.append(.call(callee: lookup.kkMutableSetRemoveName, arguments: arguments, result: result, canThrow: false))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.isEmptyName {
-            if arguments.count == 1 {
-                let receiverID = arguments[0]
-                if state.listExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(
-                        callee: lookup.kkListIsEmptyName,
-                        arguments: [receiverID],
-                        result: result,
-                        canThrow: false,
-                        thrownResult: thrownResult
-                    ))
-                    return true
-                }
-                if state.setExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkSetIsEmptyName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-                if state.mapExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkMapIsEmptyName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-                if state.rangeExprIDs.contains(receiverID.rawValue) {
-                    if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                        return false
-                    }
-                    loweredBody.append(.call(callee: lookup.kkRangeIsEmptyName, arguments: [receiverID], result: result, canThrow: false))
                     return true
                 }
             }

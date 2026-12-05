@@ -300,6 +300,38 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
+struct CollectionMemberRewriteInput: Equatable {
+    let operation: UInt64
+    let argumentCount: UInt64
+    let list: Bool
+    let map: Bool
+    let set: Bool
+    let array: Bool
+    let range: Bool
+    let ulongRange: Bool
+}
+struct CollectionMemberRewriteResult: Equatable {
+    let target: UInt64
+    let preserveThrownResult: Bool
+}
+extension CollectionMemberRewriteInput: LeanWordRequest {
+    static let key: UInt64 = 407680952847494238
+    static let inputWidth = 8
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.operation)
+        words[start + 1] = UInt64(self.argumentCount)
+        words[start + 2] = self.list ? 1 : 0
+        words[start + 3] = self.map ? 1 : 0
+        words[start + 4] = self.set ? 1 : 0
+        words[start + 5] = self.array ? 1 : 0
+        words[start + 6] = self.range ? 1 : 0
+        words[start + 7] = self.ulongRange ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CollectionMemberRewriteResult {
+        CollectionMemberRewriteResult(target: words[start + 0], preserveThrownResult: words[start + 1] == 1)
+    }
+}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
