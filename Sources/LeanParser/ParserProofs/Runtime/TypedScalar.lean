@@ -8,6 +8,8 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMImplicitPropertyAction
+import ParserProofs.Runtime.JVMImplicitReceiverSelection
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
@@ -250,6 +252,26 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMImplicitReceiverSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMImplicitReceiverSelection.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_1859f9edc1f78ff4_compute]
+def scalar (localShadow : UInt8) (specialJavaClass : UInt8) (specialReceiverAvailable : UInt8) (memberNameMatches : UInt8) (contextualReceiverAvailable : UInt8) (extensionReceiverAvailable : UInt8) (thisReceiverAvailable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMImplicitReceiverSelection.run { localShadow := localShadow, specialJavaClass := specialJavaClass, specialReceiverAvailable := specialReceiverAvailable, memberNameMatches := memberNameMatches, contextualReceiverAvailable := contextualReceiverAvailable, extensionReceiverAvailable := extensionReceiverAvailable, thisReceiverAvailable := thisReceiverAvailable })} from by
+    unfold ParserProofs.Runtime.JVMImplicitReceiverSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMImplicitReceiverSelection
+namespace ParserProofs.Runtime.JVMImplicitPropertyAction
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMImplicitPropertyAction.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_02fb0d002f251a40_compute]
+def scalar (propertyTag : UInt8) (javaClassDeclaration : UInt8) (receiverIsText : UInt8) (receiverIsChar : UInt8) (receiverIsArray : UInt8) (receiverIsMap : UInt8) (receiverIsCollection : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMImplicitPropertyAction.run { propertyTag := propertyTag, javaClassDeclaration := javaClassDeclaration, receiverIsText := receiverIsText, receiverIsChar := receiverIsChar, receiverIsArray := receiverIsArray, receiverIsMap := receiverIsMap, receiverIsCollection := receiverIsCollection })} from by
+    unfold ParserProofs.Runtime.JVMImplicitPropertyAction.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMImplicitPropertyAction
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16

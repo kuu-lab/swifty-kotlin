@@ -2,63 +2,115 @@ import Foundation
 
 extension JVMFunctionBuilder {
     func implicitReceiverProperty(_ id: ExprID, name: InternedString) throws -> JVMValue? {
-        guard !scopes.contains(where: { $0[name] != nil }) else { return nil }
         let sema = program.sema
         let bindings = sema.bindings
-        if context.interner.resolve(name) == "javaClass",
-           let selected = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee,
-           let property = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: selected) ?? selected),
-           property.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"],
-           let receiver = implicitExtensionReceiver(id) {
-            return try runtimeClass(of: receiver)
-        }
-        guard bindings.implicitReceiverMemberNames[id] == name else { return nil }
-
+        let localShadow = scopes.contains(where: { $0[name] != nil })
+        let selectedSymbol = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee
+        let specialProperty = selectedSymbol
+            .flatMap { sema.symbols.accessorOwnerProperty(for: $0) ?? $0 }
+            .flatMap { sema.symbols.symbol($0) }
+        let isSpecialJavaClass = context.interner.resolve(name) == "javaClass"
+            && specialProperty?.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"]
+        let specialReceiver = isSpecialJavaClass && !localShadow ? implicitExtensionReceiver(id) : nil
+        let memberNameMatches = bindings.implicitReceiverMemberNames[id] == name
         let selected = bindings.implicitReceiverOuterReceiver(for: id)
-        guard let receiver = selected.flatMap({ contextualReceivers[$0] }) ?? extensionValue ?? thisValue else {
+        let contextualReceiver = selected.flatMap { contextualReceivers[$0] }
+
+        let receiverDecision = LeanJVMImplicitReceiverProperty.receiver(
+            localShadow: localShadow,
+            specialJavaClass: isSpecialJavaClass,
+            specialReceiverAvailable: specialReceiver != nil,
+            memberNameMatches: memberNameMatches,
+            contextualReceiverAvailable: contextualReceiver != nil,
+            extensionReceiverAvailable: extensionValue != nil,
+            thisReceiverAvailable: thisValue != nil
+        )
+        let receiver: JVMValue
+        switch receiverDecision {
+        case .none:
+            return nil
+        case .runtimeClass:
+            guard let specialReceiver else { throw fail("Missing implicit JVM javaClass receiver.", id) }
+            return try runtimeClass(of: specialReceiver)
+        case .contextual:
+            guard let contextualReceiver else { throw fail("Missing implicit JVM member property receiver.", id) }
+            receiver = contextualReceiver
+        case .extensionReceiver:
+            guard let extensionValue else { throw fail("Missing implicit JVM member property receiver.", id) }
+            receiver = extensionValue
+        case .instance:
+            guard let thisValue else { throw fail("Missing implicit JVM member property receiver.", id) }
+            receiver = thisValue
+        case .missingReceiver:
             throw fail("Missing implicit JVM member property receiver.", id)
         }
+
         let property = context.interner.resolve(name)
-        switch property {
-        case "javaClass":
-            let symbol = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee
-            let declaration = symbol.flatMap { program.sema.symbols.symbol($0) }
-            guard declaration?.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"]
-                    || declaration == nil else { return nil }
-            return try runtimeJavaClass(receiver)
-        case "length":
-            guard receiver.type.isText else { return nil }
-            return try textLength(receiver)
-        case "code":
-            guard receiver.type == .char else { return nil }
-            return try convert(receiver, to: .int)
-        case "size":
-            guard receiver.type.referenceName?.hasPrefix("[") == true else {
-                let receiverType = selected.flatMap { program.sema.symbols.propertyType(for: $0) }
-                    ?? semanticSignature?.receiverType
-                    ?? bindings.implicitExtensionReceiver(for: id)
-                        .flatMap { program.sema.symbols.propertyType(for: $0) }
-                let mapSymbol = program.sema.symbols.lookup(fqName: ["kotlin", "collections", "Map"].map(context.interner.intern))
-                let collectionSymbol = program.sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(context.interner.intern))
-                let isMap = receiver.type.referenceName == "java/util/Map" || (receiverType.flatMap { type in
-                    mapSymbol.map { target in
-                        program.sema.types.isSubtype(type, program.sema.types.make(.classType(ClassType(classSymbol: target))))
-                    }
-                } ?? false)
-                let isCollection = receiver.type.referenceName.map {
-                    JVMClasspathIndex.collectionNames.values.contains($0) && $0 != "java/util/Map"
-                } == true || (receiverType.flatMap { type in
-                    collectionSymbol.map { target in
-                        program.sema.types.isSubtype(type, program.sema.types.make(.classType(ClassType(classSymbol: target))))
-                    }
-                } ?? false)
-                guard isMap || isCollection else { return nil }
-                let owner = isMap ? "java/util/Map" : "java/util/Collection"
-                return try jdkCall(owner, "size", [], .int, receiver: receiver, interface: true, resolved: program.expressionType(id))
-            }
-            return try textLength(receiver)
-        default:
+        let declaration = selectedSymbol.flatMap { sema.symbols.symbol($0) }
+        let javaClassDeclaration: LeanJVMImplicitReceiverProperty.JavaClassDeclaration
+        if declaration?.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"] {
+            javaClassDeclaration = .canonical
+        } else if declaration == nil {
+            javaClassDeclaration = .unknown
+        } else {
+            javaClassDeclaration = .other
+        }
+
+        let isArray = receiver.type.referenceName?.hasPrefix("[") == true
+        var isMap = false
+        var isCollection = false
+        if property == "size", !isArray {
+            let receiverType = selected.flatMap { sema.symbols.propertyType(for: $0) }
+                ?? semanticSignature?.receiverType
+                ?? bindings.implicitExtensionReceiver(for: id).flatMap { sema.symbols.propertyType(for: $0) }
+            let mapSymbol = sema.symbols.lookup(fqName: ["kotlin", "collections", "Map"].map(context.interner.intern))
+            let collectionSymbol = sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(context.interner.intern))
+            isMap = receiver.type.referenceName == "java/util/Map" || (receiverType.flatMap { type in
+                mapSymbol.map { target in
+                    sema.types.isSubtype(type, sema.types.make(.classType(ClassType(classSymbol: target))))
+                }
+            } ?? false)
+            isCollection = receiver.type.referenceName.map {
+                JVMClasspathIndex.collectionNames.values.contains($0) && $0 != "java/util/Map"
+            } == true || (receiverType.flatMap { type in
+                collectionSymbol.map { target in
+                    sema.types.isSubtype(type, sema.types.make(.classType(ClassType(classSymbol: target))))
+                }
+            } ?? false)
+        }
+
+        let action = LeanJVMImplicitReceiverProperty.action(
+            property: property,
+            javaClassDeclaration: javaClassDeclaration,
+            receiverIsText: receiver.type.isText,
+            receiverIsChar: receiver.type == .char,
+            receiverIsArray: isArray,
+            receiverIsMap: isMap,
+            receiverIsCollection: isCollection
+        )
+        switch action {
+        case .none:
             return nil
+        case .runtimeJavaClass:
+            return try runtimeJavaClass(receiver)
+        case .textLength, .arraySize:
+            return try textLength(receiver)
+        case .characterCode:
+            return try convert(receiver, to: .int)
+        case .mapSize:
+            return try jdkCall(
+                "java/util/Map", "size", [], .int,
+                receiver: receiver,
+                interface: true,
+                resolved: program.expressionType(id)
+            )
+        case .collectionSize:
+            return try jdkCall(
+                "java/util/Collection", "size", [], .int,
+                receiver: receiver,
+                interface: true,
+                resolved: program.expressionType(id)
+            )
         }
     }
 
