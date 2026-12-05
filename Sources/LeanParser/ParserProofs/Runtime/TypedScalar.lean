@@ -9,6 +9,7 @@ import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.ListGroupingRewrite
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
@@ -240,6 +241,16 @@ def scalar (operation : UInt8) (resultKind : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.IntegerNarrowing
+namespace ParserProofs.Runtime.ListGroupingRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.ListGroupingRewrite.Result) : UInt64 :=
+  result.plan.toUInt64
+@[export kswiftk_scalar_3dde8b1b82e16b5f_compute]
+def scalar (callee : UInt8) (argumentCount : UInt8) (receiverIsList : UInt8) (hasDestination : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.ListGroupingRewrite.run { callee := callee, argumentCount := argumentCount, receiverIsList := receiverIsList, hasDestination := hasDestination })} from by
+    unfold ParserProofs.Runtime.ListGroupingRewrite.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ListGroupingRewrite
 namespace ParserProofs.Runtime.JVMNumericConversion
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNumericConversion.Result) : UInt64 :=
   result.plan.toUInt64

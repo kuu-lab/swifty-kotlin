@@ -864,6 +864,15 @@ struct IntegerNarrowingInput: Equatable {
 struct IntegerNarrowingResult: Equatable {
     let plan: UInt16
 }
+struct ListGroupingRewriteInput: Equatable {
+    let callee: UInt8
+    let argumentCount: UInt8
+    let receiverIsList: UInt8
+    let hasDestination: UInt8
+}
+struct ListGroupingRewriteResult: Equatable {
+    let plan: UInt32
+}
 struct JVMNumericConversionInput: Equatable {
     let sourceTag: UInt8
     let targetTag: UInt8
@@ -2354,6 +2363,19 @@ struct IntegerNarrowingScalar: Sendable {
         return IntegerNarrowingResult(plan: UInt16(truncatingIfNeeded: raw))
     }
 }
+struct ListGroupingRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3dde8b1b82e16b5f") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ListGroupingRewriteInput) -> ListGroupingRewriteResult? {
+        let raw = entry(row.callee, row.argumentCount, row.receiverIsList, row.hasDestination)
+        guard raw != .max else { return nil }
+        return ListGroupingRewriteResult(plan: UInt32(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNumericConversionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2520,6 +2542,7 @@ struct LeanScalarBindings: Sendable {
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
+    let listGroupingRewrite: ListGroupingRewriteScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
@@ -2574,6 +2597,8 @@ struct LeanScalarBindings: Sendable {
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
+        guard let listGroupingRewrite = ListGroupingRewriteScalar(resolve: resolve) else { return nil }
+        self.listGroupingRewrite = listGroupingRewrite
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
