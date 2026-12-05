@@ -1347,6 +1347,26 @@ extension PropertyAccessorSlotsScanInput: LeanScanRequest {
         PropertyAccessorSlotsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct ArraySourceBackedCandidatesScanInput: Equatable {
+    let values: [UInt64]
+}
+struct ArraySourceBackedCandidatesScanResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension ArraySourceBackedCandidatesScanInput: LeanScanRequest {
+    static let key: UInt64 = 17962904198715826025
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ArraySourceBackedCandidatesScanResult {
+        ArraySourceBackedCandidatesScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct StackMapFramesScanInput: Equatable {
     let pcs: [UInt64]
 }
