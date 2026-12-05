@@ -3,19 +3,25 @@
 import Testing
 
 struct JsExportDeclarationPlanTests {
+    private static let annotationSource = """
+    package kotlin.js
+
+    @Target(AnnotationTarget.FILE, AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+    annotation class JsExport
+    """
+
     @Test
     func fileExportChecksSuspendThenParametersThenResultAtFunctionDeclaration() throws {
-        let ctx = try semaContext(from: """
-        @file:OptIn(kotlin.js.ExperimentalJsExport::class)
+        let ctx = try semaContext(from: [Self.annotationSource, """
         @file:kotlin.js.JsExport
         package jsplan
 
         class Hidden
 
         private suspend fun Hidden.fileExported(first: Long, second: Hidden): Hidden = this
-        """, expecting: [
+        """], expecting: [
             .error("KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION", containing: "'fileExported'"),
-        ])
+        ], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION" ||
@@ -34,8 +40,7 @@ struct JsExportDeclarationPlanTests {
 
     @Test
     func fileExportChecksPublicMembersAndExplicitNestedDeclarationsInOrder() throws {
-        let ctx = try semaContext(from: """
-        @file:OptIn(kotlin.js.ExperimentalJsExport::class)
+        let ctx = try semaContext(from: [Self.annotationSource, """
         @file:kotlin.js.JsExport
         package jsplan
 
@@ -63,7 +68,7 @@ struct JsExportDeclarationPlanTests {
 
         typealias Alias = Long
         val topLevelProperty: Long = 0L
-        """)
+        """], includeStdlib: false)
 
         let apiConstructor = try declarationRange(["jsplan", "Api", "<init>"], in: ctx)
         let publicMember = try declarationRange(["jsplan", "Api", "publicMember"], in: ctx)
