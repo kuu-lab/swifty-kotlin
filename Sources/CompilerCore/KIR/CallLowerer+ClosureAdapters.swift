@@ -9,27 +9,68 @@ extension CallLowerer {
         arguments: inout [KIRExprID]
     ) {
         guard let chosenCallee,
-              let callee = sema.symbols.symbol(chosenCallee),
-              callee.fqName.starts(with: ["kotlinx", "coroutines"].map(interner.intern)),
-              ["runBlocking", "launch", "async", "withContext", "withTimeout", "withTimeoutOrNull"]
-                .contains(interner.resolve(callee.name)),
-              sema.symbols.isSyntheticStubSymbol(chosenCallee)
-                || ["kk_with_timeout", "kk_with_timeout_or_null_throwing"].contains(
-                    sema.symbols.externalLinkName(for: chosenCallee)
-                ),
-              let blockIndex = arguments.indices.first(where: { index in
-                  guard let type = arena.exprType(arguments[index]),
-                        case let .functionType(function) = sema.types.kind(of: type) else { return false }
-                  return function.isSuspend && function.receiver != nil && function.params.isEmpty
-              }),
-              let type = arena.exprType(arguments[blockIndex]),
-              case let .functionType(functionType) = sema.types.kind(of: type),
-              let receiverType = functionType.receiver
+              let callee = sema.symbols.symbol(chosenCallee)
         else {
             return
         }
-        if sourceArgExprs.contains(where: { sema.bindings.coroutineScopeLambdaReceiverTypes[$0] != nil }) {
-            return
+        var hasFunctionArgument = false
+        let argumentPlans = arguments.map { argument -> CoroutineLauncherBlockPlanArgument in
+            var isSuspend = false
+            var hasReceiver = false
+            var parameterCount: UInt64 = 0
+            if let type = arena.exprType(argument),
+               case let .functionType(function) = sema.types.kind(of: type) {
+                hasFunctionArgument = true
+                isSuspend = function.isSuspend
+                hasReceiver = function.receiver != nil
+                parameterCount = UInt64(function.params.count)
+            }
+            return CoroutineLauncherBlockPlanArgument(
+                isSuspend: isSuspend,
+                hasReceiver: hasReceiver,
+                parameterCount: parameterCount,
+                hasCallableValue: driver.ctx.callableValueInfo(for: argument) != nil
+            )
+        }
+        guard hasFunctionArgument else { return }
+        let knownExternalLinkName = sema.symbols.externalLinkNameIfKnown(for: chosenCallee)
+        let hasBoundScope = sourceArgExprs.contains { sema.bindings.coroutineScopeLambdaReceiverTypes[$0] != nil }
+        let receiverFirstMarker = sourceArgExprs.contains { sema.bindings.isCoroutineLauncherLambdaExpr($0) }
+        func makePlan(externalLinkName: String?, linkLookupComplete: Bool) -> CoroutineLauncherBlockPlanResult {
+            LeanParser.coroutineLauncherBlockPlan(
+                qualifiedName: callee.fqName.map(interner.resolve).joined(separator: "."),
+                functionName: interner.resolve(callee.name),
+                externalLinkName: externalLinkName,
+                externalLinkLookupComplete: linkLookupComplete,
+                isSyntheticStub: sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                hasBoundScope: hasBoundScope,
+                receiverFirstMarker: receiverFirstMarker,
+                arguments: argumentPlans
+            )
+        }
+        var plan = makePlan(
+            externalLinkName: knownExternalLinkName,
+            linkLookupComplete: knownExternalLinkName != nil
+        )
+        if plan.needsExternalLinkLookup {
+            plan = makePlan(
+                externalLinkName: sema.symbols.externalLinkName(for: chosenCallee),
+                linkLookupComplete: true
+            )
+        }
+        guard plan.shouldAdapt else { return }
+        guard plan.blockIndex < UInt64(arguments.count) else {
+            preconditionFailure("Lean coroutine launcher block plan returned an out-of-range argument")
+        }
+        let blockIndex = Int(plan.blockIndex)
+        guard
+              let type = arena.exprType(arguments[blockIndex]),
+              case let .functionType(functionType) = sema.types.kind(of: type),
+              functionType.isSuspend,
+              functionType.params.isEmpty,
+              let receiverType = functionType.receiver
+        else {
+            preconditionFailure("Lean coroutine launcher block plan returned a non-matching argument")
         }
 
         let block = arguments[blockIndex]
@@ -60,10 +101,7 @@ extension CallLowerer {
         }
         let scope = arena.appendTemporary(type: receiverType)
         body.append(.call(callee: interner.intern("kk_coroutine_current_scope"), arguments: [], result: scope, canThrow: false))
-        let receiverFirst = sourceArgExprs.contains { sema.bindings.isCoroutineLauncherLambdaExpr($0) }
-        let callArguments = callable == nil
-            ? captureRefs + [scope]
-            : receiverFirst ? [scope] + captureRefs : captureRefs + [scope]
+        let callArguments = plan.scopeFirst ? [scope] + captureRefs : captureRefs + [scope]
         let result = arena.appendTemporary(type: functionType.returnType)
         body.append(.call(
             symbol: callable?.symbol,
