@@ -63,6 +63,7 @@ import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
+import ParserProofs.Runtime.ResolvedSupertypeDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.IntroducedAtVersion
@@ -1026,6 +1027,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 6083844383895201078 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ResolvedSupertypeDiagnostics.run {
+      bytes := byteArray
+      declarationKind := (readWord ctx (2 + packedWords + 0).toUInt64)
+      candidateCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    writeWord ctx (1 : UInt64) result.diagnosticCount
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.words.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
   | 780433323971533884 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
