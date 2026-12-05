@@ -1736,6 +1736,44 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SuperReferenceInput: Equatable {
+    let candidates: [UInt64]
+    let qualifier: UInt64
+    let isLabeled: Bool
+    let receiver: UInt64
+    let receiverName: UInt64
+    let receiverKind: UInt64
+    let enclosingClass: UInt64
+    let enumEntrySuperOwner: UInt64
+    let declarationParentKind: UInt64
+    let declarationGrandparent: UInt64
+}
+struct SuperReferenceResult: Equatable {
+    let tag: UInt64
+    let index: UInt64
+}
+extension SuperReferenceInput: LeanScanRequest {
+    static let key: UInt64 = 3106675210608393980
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidates.count)]
+        words.append(contentsOf: self.candidates)
+        words.append(UInt64(self.qualifier))
+        words.append(self.isLabeled ? 1 : 0)
+        words.append(UInt64(self.receiver))
+        words.append(UInt64(self.receiverName))
+        words.append(UInt64(self.receiverKind))
+        words.append(UInt64(self.enclosingClass))
+        words.append(UInt64(self.enumEntrySuperOwner))
+        words.append(UInt64(self.declarationParentKind))
+        words.append(UInt64(self.declarationGrandparent))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuperReferenceResult {
+        SuperReferenceResult(tag: words[start + 0], index: words[start + 1])
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
