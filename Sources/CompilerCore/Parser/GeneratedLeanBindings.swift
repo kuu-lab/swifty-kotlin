@@ -884,6 +884,23 @@ struct OverrideVisibilityInput: Equatable {
 struct OverrideVisibilityResult: Equatable {
     let comparison: UInt8
 }
+struct PrivateInternalAccessInput: Equatable {
+    let privateVisibility: UInt8
+    let localOrParameter: UInt8
+    let importedLibrary: UInt8
+    let hasParent: UInt8
+    let companionAccess: UInt8
+    let declaringScopeAccess: UInt8
+    let hasPrivateDeclarationSite: UInt8
+    let samePrivateDeclarationFile: UInt8
+    let declarationIsBundledStdlib: UInt8
+    let accessIsBundledStdlib: UInt8
+    let invisibleAccessFile: UInt8
+    let usageIsSuppressed: UInt8
+}
+struct PrivateInternalAccessResult: Equatable {
+    let accessible: UInt8
+}
 struct ExpressionStartInput: Equatable {
     let token: UInt8
 }
@@ -2393,6 +2410,19 @@ struct OverrideVisibilityScalar: Sendable {
         return OverrideVisibilityResult(comparison: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PrivateInternalAccessScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_d69636a3ec0642fd") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PrivateInternalAccessInput) -> PrivateInternalAccessResult? {
+        let raw = entry(row.privateVisibility, row.localOrParameter, row.importedLibrary, row.hasParent, row.companionAccess, row.declaringScopeAccess, row.hasPrivateDeclarationSite, row.samePrivateDeclarationFile, row.declarationIsBundledStdlib, row.accessIsBundledStdlib, row.invisibleAccessFile, row.usageIsSuppressed)
+        guard raw != .max else { return nil }
+        return PrivateInternalAccessResult(accessible: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ExpressionStartScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2523,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
+    let privateInternalAccess: PrivateInternalAccessScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
     let binaryPrecedence: BinaryPrecedenceScalar
@@ -2580,6 +2611,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
+        guard let privateInternalAccess = PrivateInternalAccessScalar(resolve: resolve) else { return nil }
+        self.privateInternalAccess = privateInternalAccess
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
         self.expressionStart = expressionStart
         guard let binaryOperator = BinaryOperatorScalar(resolve: resolve) else { return nil }

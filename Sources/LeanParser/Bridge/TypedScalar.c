@@ -119,6 +119,11 @@ uint16_t kswiftk_scalar_1769727ea347ca6a(uint8_t child, uint8_t base) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_1769727ea347ca6a_compute(child, base);
 }
+extern uint16_t kswiftk_scalar_d69636a3ec0642fd_compute(uint8_t privateVisibility, uint8_t localOrParameter, uint8_t importedLibrary, uint8_t hasParent, uint8_t companionAccess, uint8_t declaringScopeAccess, uint8_t hasPrivateDeclarationSite, uint8_t samePrivateDeclarationFile, uint8_t declarationIsBundledStdlib, uint8_t accessIsBundledStdlib, uint8_t invisibleAccessFile, uint8_t usageIsSuppressed);
+uint16_t kswiftk_scalar_d69636a3ec0642fd(uint8_t privateVisibility, uint8_t localOrParameter, uint8_t importedLibrary, uint8_t hasParent, uint8_t companionAccess, uint8_t declaringScopeAccess, uint8_t hasPrivateDeclarationSite, uint8_t samePrivateDeclarationFile, uint8_t declarationIsBundledStdlib, uint8_t accessIsBundledStdlib, uint8_t invisibleAccessFile, uint8_t usageIsSuppressed) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_d69636a3ec0642fd_compute(privateVisibility, localOrParameter, importedLibrary, hasParent, companionAccess, declaringScopeAccess, hasPrivateDeclarationSite, samePrivateDeclarationFile, declarationIsBundledStdlib, accessIsBundledStdlib, invisibleAccessFile, usageIsSuppressed);
+}
 extern uint16_t kswiftk_scalar_030ccdf12575dd55_compute(uint8_t token);
 uint16_t kswiftk_scalar_030ccdf12575dd55(uint8_t token) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

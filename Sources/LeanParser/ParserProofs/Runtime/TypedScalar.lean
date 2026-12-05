@@ -6,6 +6,7 @@ import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
+import ParserProofs.Runtime.PrivateInternalAccess
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
@@ -270,6 +271,16 @@ def scalar (child : UInt8) (base : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.OverrideVisibility
+namespace ParserProofs.Runtime.PrivateInternalAccess
+@[inline] private def packScalar (result : ParserProofs.Runtime.PrivateInternalAccess.Result) : UInt16 :=
+  result.accessible.toUInt16
+@[export kswiftk_scalar_d69636a3ec0642fd_compute]
+def scalar (privateVisibility : UInt8) (localOrParameter : UInt8) (importedLibrary : UInt8) (hasParent : UInt8) (companionAccess : UInt8) (declaringScopeAccess : UInt8) (hasPrivateDeclarationSite : UInt8) (samePrivateDeclarationFile : UInt8) (declarationIsBundledStdlib : UInt8) (accessIsBundledStdlib : UInt8) (invisibleAccessFile : UInt8) (usageIsSuppressed : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PrivateInternalAccess.run { privateVisibility := privateVisibility, localOrParameter := localOrParameter, importedLibrary := importedLibrary, hasParent := hasParent, companionAccess := companionAccess, declaringScopeAccess := declaringScopeAccess, hasPrivateDeclarationSite := hasPrivateDeclarationSite, samePrivateDeclarationFile := samePrivateDeclarationFile, declarationIsBundledStdlib := declarationIsBundledStdlib, accessIsBundledStdlib := accessIsBundledStdlib, invisibleAccessFile := invisibleAccessFile, usageIsSuppressed := usageIsSuppressed })} from by
+    unfold ParserProofs.Runtime.PrivateInternalAccess.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PrivateInternalAccess
 namespace ParserProofs.Runtime.ExpressionStart
 @[inline] private def packScalar (result : ParserProofs.Runtime.ExpressionStart.Result) : UInt16 :=
   result.canStart.toUInt16
