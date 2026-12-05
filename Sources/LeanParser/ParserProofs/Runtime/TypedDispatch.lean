@@ -62,6 +62,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.DelegateHandleStoragePlan
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -1010,6 +1011,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 8458786751483423015 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DelegateHandleStoragePlan.run {
+        ownerKind := (readWord ctx (1 + i * 6 + 0).toUInt64).toNat
+        isObjectLiteralProperty := ((readWord ctx (1 + i * 6 + 1).toUInt64) == 1)
+        hasFieldOffset := ((readWord ctx (1 + i * 6 + 2).toUInt64) == 1)
+        hasDispatchReceiver := ((readWord ctx (1 + i * 6 + 3).toUInt64) == 1)
+        hasImplicitReceiver := ((readWord ctx (1 + i * 6 + 4).toUInt64) == 1)
+        hasEnumStorageName := ((readWord ctx (1 + i * 6 + 5).toUInt64) == 1)
+      }
+      if result.plan >= 2^64 then return 0xffffffffffffffff
+      writeWord ctx (i * 1 + 0).toUInt64 result.plan.toUInt64
+    return (count * 1).toUInt64
   | 7533346091423418855 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
