@@ -14,15 +14,15 @@ struct LocalInterfaceModifierDiagnosticsTests {
 
         #expect(diagnostics.allSatisfy { $0.severity == .error })
         #expect(diagnostics.map(\.code) == [
-            "KSWIFTK-SEMA-0401", "KSWIFTK-SEMA-0400", "KSWIFTK-SEMA-0400", "KSWIFTK-SEMA-0401",
-            "KSWIFTK-SEMA-0429", "KSWIFTK-SEMA-0400", "KSWIFTK-SEMA-0429",
+            "KSWIFTK-SEMA-0429", "KSWIFTK-SEMA-0401", "KSWIFTK-SEMA-0400", "KSWIFTK-SEMA-0400",
+            "KSWIFTK-SEMA-0401", "KSWIFTK-SEMA-0400", "KSWIFTK-SEMA-0429",
         ])
         #expect(diagnostics.map(\.message) == [
+            "interface 'Local Action' cannot be local. Try to use an anonymous object or abstract class instead.",
             "modifier 'private' is not applicable inside 'function'.",
             "modifier 'external' is not applicable to 'class'.",
             "modifier 'inner' is not applicable to 'interface'.",
             "modifier 'private' is not applicable inside 'function'.",
-            "interface 'Local Action' cannot be local. Try to use an anonymous object or abstract class instead.",
             "modifier 'companion' is not applicable to 'interface'.",
             "interface 'Second' cannot be local. Try to use an anonymous object or abstract class instead.",
         ])
@@ -30,7 +30,7 @@ struct LocalInterfaceModifierDiagnosticsTests {
             let range = try #require(diagnostic.primaryRange)
             return range.start.offset..<range.end.offset
         }
-        #expect(ranges == [29..<36, 37..<45, 46..<51, 52..<59, 10..<11, 86..<95, 86..<95])
+        #expect(ranges == [10..<11, 29..<36, 37..<45, 46..<51, 52..<59, 86..<95, 86..<95])
     }
 }
 #endif
