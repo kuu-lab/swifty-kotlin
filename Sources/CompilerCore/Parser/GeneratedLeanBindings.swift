@@ -57,6 +57,15 @@ struct SafeMemberCallInput: Equatable {
 struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
+struct RuntimeBuiltinCalleeInput: Equatable {
+    let calleeKind: UInt8
+    let argumentCount: UInt8
+    let firstArgumentKind: UInt8
+    let secondArgumentKind: UInt8
+}
+struct RuntimeBuiltinCalleeResult: Equatable {
+    let tag: UInt8
+}
 struct ClosureCapturePlanInput: Equatable {
     let captureCount: UInt64
     let captureIndex: UInt64
@@ -2172,6 +2181,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct RuntimeBuiltinCalleeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8726307cd91cee61") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: RuntimeBuiltinCalleeInput) -> RuntimeBuiltinCalleeResult? {
+        let raw = entry(row.calleeKind, row.argumentCount, row.firstArgumentKind, row.secondArgumentKind)
+        guard raw != .max else { return nil }
+        return RuntimeBuiltinCalleeResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2528,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let runtimeBuiltinCallee: RuntimeBuiltinCalleeScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2569,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let runtimeBuiltinCallee = RuntimeBuiltinCalleeScalar(resolve: resolve) else { return nil }
+        self.runtimeBuiltinCallee = runtimeBuiltinCallee
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }

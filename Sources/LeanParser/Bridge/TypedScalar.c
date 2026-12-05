@@ -34,6 +34,11 @@ uint16_t kswiftk_scalar_0d76e5d8c4e6e7a9(uint8_t lateinitForm, uint8_t scopeFunc
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_0d76e5d8c4e6e7a9_compute(lateinitForm, scopeFunction, noArgs, constCallee, receiverNonNullable);
 }
+extern uint16_t kswiftk_scalar_8726307cd91cee61_compute(uint8_t calleeKind, uint8_t argumentCount, uint8_t firstArgumentKind, uint8_t secondArgumentKind);
+uint16_t kswiftk_scalar_8726307cd91cee61(uint8_t calleeKind, uint8_t argumentCount, uint8_t firstArgumentKind, uint8_t secondArgumentKind) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_8726307cd91cee61_compute(calleeKind, argumentCount, firstArgumentKind, secondArgumentKind);
+}
 extern uint64_t kswiftk_scalar_73464cb425e5a7cf_compute(uint8_t isFirstBlock, uint8_t hasTransition, uint8_t hasThrownResultSlot, uint8_t isMutexAcquisition, uint8_t hasOverrideSlot, uint8_t hasPlanSlot);
 uint64_t kswiftk_scalar_73464cb425e5a7cf(uint8_t isFirstBlock, uint8_t hasTransition, uint8_t hasThrownResultSlot, uint8_t isMutexAcquisition, uint8_t hasOverrideSlot, uint8_t hasPlanSlot) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
