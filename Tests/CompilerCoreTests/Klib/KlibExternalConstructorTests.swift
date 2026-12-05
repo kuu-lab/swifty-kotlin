@@ -47,7 +47,7 @@ struct KlibExternalConstructorTests {
             .appendingPathComponent("Fixtures/Kotlin2_4_21/ExternalConstructors")
         let paths = ["calls", "declarations"].map { fixtures.appendingPathComponent("\($0).klib").path }
         try withTemporaryFile(contents: "fun main() {}") { source in
-            let ctx = makeCompilationContext(inputs: [source], searchPaths: paths)
+            let ctx = makeCompilationContext(inputs: [source], searchPaths: paths, includeStdlib: false)
             try runToKIR(ctx)
             #expect(ctx.errorDiagnostics.isEmpty)
             #expect(ctx.diagnosticsWithCode("KSWIFTK-LIB-0029").isEmpty)
@@ -94,6 +94,7 @@ struct KlibExternalConstructorTests {
             }
             #expect(applicable.count == 2)
             let fallback = try #require(ambiguous.first)
+            #expect(!applicable.contains(fallback))
             #expect(try emittedConstructor("makeAmbiguous") == fallback)
         }
     }
