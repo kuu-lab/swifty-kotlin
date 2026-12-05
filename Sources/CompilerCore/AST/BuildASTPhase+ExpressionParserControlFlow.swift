@@ -384,9 +384,8 @@ extension BuildASTPhase.ExpressionParser {
         if body == nil || (consumedCount < branchTokens.count && nextTokenIsAssignment) {
             if let assignBody = parseWhenBranchAssignmentBody(branchTokens) {
                 body = assignBody.expr
-                consumedCount = whenBranchBodyConsumedCount(
-                    startIndex: startIndex,
-                    endIndex: endIndex,
+                consumedCount = LeanParser.whenBranchBodyConsumedCount(
+                    branchTokens,
                     bodyEndOffset: assignBody.endOffset
                 )
             }
@@ -453,35 +452,6 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func whenBranchBodyConsumedCount(startIndex: Int, endIndex: Int, bodyEndOffset: Int) -> Int {
-        var scan = startIndex
-        var depth = BuildASTPhase.BracketDepth()
-        while scan < endIndex {
-            let token = tokens[scan]
-            if token.range.start.offset >= bodyEndOffset {
-                // Past the value's last token, only closing delimiters that
-                // balance brackets opened inside the body (the `)` in
-                // `x = (20)`) belong to it. Anything else means the body
-                // expression ended earlier and must not be swallowed.
-                guard !depth.isBracketBraceParenTopLevel, isWhenBranchClosingDelimiter(token.kind) else {
-                    break
-                }
-            }
-            depth.track(token.kind)
-            scan += 1
-        }
-        return scan - startIndex
-    }
-
-    private func isWhenBranchClosingDelimiter(_ kind: TokenKind) -> Bool {
-        switch kind {
-        case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace):
-            return true
-        default:
-            return false
-        }
-    }
-
     func findWhenBranchBodyEnd(startIndex: Int) -> Int {
         guard startIndex < tokens.endIndex else { return startIndex }
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
@@ -498,21 +468,9 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func whenBranchBodyEndTokenWord(_ token: Token) -> UInt64 {
-        var bits: UInt64 = 0
+        var bits = LeanParser.whenBranchBodyDelimiterWord(token.kind)
         func set(_ bit: Int, _ value: Bool) {
             whenBranchBodyEndSetBit(bit, when: value, into: &bits)
-        }
-
-        switch token.kind {
-        case .symbol(.lParen): set(0, true)
-        case .symbol(.rParen): set(1, true)
-        case .symbol(.lBracket): set(2, true)
-        case .symbol(.rBracket): set(3, true)
-        case .symbol(.lBrace): set(4, true)
-        case .symbol(.rBrace): set(5, true)
-        case .templateExprStart: set(6, true)
-        case .templateExprEnd: set(7, true)
-        default: break
         }
 
         switch token.kind {
