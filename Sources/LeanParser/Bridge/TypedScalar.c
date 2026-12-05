@@ -64,6 +64,11 @@ uint16_t kswiftk_scalar_f0f174bb538a2312(uint8_t resultIsAggregate, uint8_t brid
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_f0f174bb538a2312_compute(resultIsAggregate, bridgeable);
 }
+extern uint64_t kswiftk_scalar_27bf0e11a217ab92_compute(uint8_t typeLoweringAvailable, uint8_t dispatchIsVTable, uint8_t getterArityOne, uint8_t propertyResultKnown, uint8_t propertyResultIsAggregate, uint8_t functionResultKnown, uint8_t functionResultIsAggregate, uint8_t callSiteResultIsAggregate, uint8_t receiverThrowableMessageSlotMatches, uint8_t symbolThrowableMessageSlotMatches, uint8_t receiverAnyToStringSlotMatches, uint8_t symbolIsAnyToString, uint8_t ownerAnyToStringSlotMatches);
+uint64_t kswiftk_scalar_27bf0e11a217ab92(uint8_t typeLoweringAvailable, uint8_t dispatchIsVTable, uint8_t getterArityOne, uint8_t propertyResultKnown, uint8_t propertyResultIsAggregate, uint8_t functionResultKnown, uint8_t functionResultIsAggregate, uint8_t callSiteResultIsAggregate, uint8_t receiverThrowableMessageSlotMatches, uint8_t symbolThrowableMessageSlotMatches, uint8_t receiverAnyToStringSlotMatches, uint8_t symbolIsAnyToString, uint8_t ownerAnyToStringSlotMatches) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_27bf0e11a217ab92_compute(typeLoweringAvailable, dispatchIsVTable, getterArityOne, propertyResultKnown, propertyResultIsAggregate, functionResultKnown, functionResultIsAggregate, callSiteResultIsAggregate, receiverThrowableMessageSlotMatches, symbolThrowableMessageSlotMatches, receiverAnyToStringSlotMatches, symbolIsAnyToString, ownerAnyToStringSlotMatches);
+}
 extern uint16_t kswiftk_scalar_650fa94cb614331c_compute(uint8_t isStringStruct);
 uint16_t kswiftk_scalar_650fa94cb614331c(uint8_t isStringStruct) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
