@@ -32,6 +32,7 @@ import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.ProtectedAccessDecision
 import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
@@ -562,6 +563,28 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.packed
     return (count * 1).toUInt64
+  | 2354869870581893723 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 9 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ProtectedAccessDecision.run {
+      facts := byteArray
+      declaringOwner := (readWord ctx (2 + packedWords + 0).toUInt64)
+      companionContainer := (readWord ctx (2 + packedWords + 1).toUInt64)
+      ownerIsCompanion := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      jvmStatic := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+      isClasspathStub := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+      receiverIsExplicit := ((readWord ctx (2 + packedWords + 5).toUInt64) == 1)
+      hasReceiverClass := ((readWord ctx (2 + packedWords + 6).toUInt64) == 1)
+      enclosingClass := (readWord ctx (2 + packedWords + 7).toUInt64)
+      receiverClass := (readWord ctx (2 + packedWords + 8).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.accessible then 1 else 0)
+    return (1 : UInt64)
   | 4776138465240879231 =>
     if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 3

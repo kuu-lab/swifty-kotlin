@@ -1006,6 +1006,43 @@ extension DeclarationVisibilityPlanInput: LeanWordRequest {
         DeclarationVisibilityPlanResult(packed: words[start + 0])
     }
 }
+struct ProtectedAccessDecisionInput: Equatable {
+    let facts: [UInt64]
+    let declaringOwner: UInt64
+    let companionContainer: UInt64
+    let ownerIsCompanion: Bool
+    let jvmStatic: Bool
+    let isClasspathStub: Bool
+    let receiverIsExplicit: Bool
+    let hasReceiverClass: Bool
+    let enclosingClass: UInt64
+    let receiverClass: UInt64
+}
+struct ProtectedAccessDecisionResult: Equatable {
+    let accessible: Bool
+}
+extension ProtectedAccessDecisionInput: LeanScanRequest {
+    static let key: UInt64 = 2354869870581893723
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(facts.count)]
+        words.append(contentsOf: self.facts)
+        words.append(UInt64(self.declaringOwner))
+        words.append(UInt64(self.companionContainer))
+        words.append(self.ownerIsCompanion ? 1 : 0)
+        words.append(self.jvmStatic ? 1 : 0)
+        words.append(self.isClasspathStub ? 1 : 0)
+        words.append(self.receiverIsExplicit ? 1 : 0)
+        words.append(self.hasReceiverClass ? 1 : 0)
+        words.append(UInt64(self.enclosingClass))
+        words.append(UInt64(self.receiverClass))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtectedAccessDecisionResult {
+        ProtectedAccessDecisionResult(accessible: words[start + 0] == 1)
+    }
+}
 struct AccessorVisibilityInput: Equatable {
     let property: UInt8
     let getter: UInt8
