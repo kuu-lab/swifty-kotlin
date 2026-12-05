@@ -1767,6 +1767,47 @@ extension OptInFirstDiagnosticsInput: LeanScanRequest {
         OptInFirstDiagnosticsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotationTypeArgumentPlanInput: Equatable {
+    let bytes: [UInt8]
+    let constructorKind: UInt64
+    let aliasParameterCount: UInt64
+    let nominalParameterCount: UInt64
+    let lessThanStart: UInt64
+    let lessThanEnd: UInt64
+    let argumentCount: UInt64
+}
+struct AnnotationTypeArgumentPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension AnnotationTypeArgumentPlanInput: LeanScanRequest {
+    static let key: UInt64 = 13937404652084283112
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.constructorKind))
+        words.append(UInt64(self.aliasParameterCount))
+        words.append(UInt64(self.nominalParameterCount))
+        words.append(UInt64(self.lessThanStart))
+        words.append(UInt64(self.lessThanEnd))
+        words.append(UInt64(self.argumentCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationTypeArgumentPlanResult {
+        AnnotationTypeArgumentPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct InterpreterGraphInput: Equatable {
     let bytes: [UInt8]
     let functionCount: UInt64
