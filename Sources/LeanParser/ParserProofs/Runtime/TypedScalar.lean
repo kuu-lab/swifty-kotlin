@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.EnumLazyInitGuardDecision
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.EnumLazyInitGuardDecision
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumLazyInitGuardDecision.Result) : UInt64 :=
+  result.route.toUInt64 ||| (result.symbol.toUInt64 <<< 8)
+@[export kswiftk_scalar_fece2aabc372ea83_compute]
+def scalar (enumEnsureInit : UInt32) (localCompanionInit : UInt32) (importedCompanionInit : UInt32) (entryMarker : UInt32) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.EnumLazyInitGuardDecision.run { enumEnsureInit := enumEnsureInit, localCompanionInit := localCompanionInit, importedCompanionInit := importedCompanionInit, entryMarker := entryMarker })} from by
+    unfold ParserProofs.Runtime.EnumLazyInitGuardDecision.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumLazyInitGuardDecision
