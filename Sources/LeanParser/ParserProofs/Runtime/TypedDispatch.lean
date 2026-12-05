@@ -36,6 +36,7 @@ import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
 import ParserProofs.Runtime.DefaultMaskLayout
+import ParserProofs.Runtime.JVMDefaultMethodLayout
 import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
@@ -623,6 +624,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17025893298116893464 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.JVMDefaultMethodLayout.run {
+        parameterCount := (readWord ctx (1 + i * 5 + 0).toUInt64)
+        parameterSlots := (readWord ctx (1 + i * 5 + 1).toUInt64)
+        valueParameterCount := (readWord ctx (1 + i * 5 + 2).toUInt64)
+        hasReceiver := (readWord ctx (1 + i * 5 + 3).toUInt64)
+        hasContinuation := (readWord ctx (1 + i * 5 + 4).toUInt64)
+      }
+      writeWord ctx (i * 4 + 0).toUInt64 result.valid
+      writeWord ctx (i * 4 + 1).toUInt64 result.parameterStart
+      writeWord ctx (i * 4 + 2).toUInt64 result.maskStart
+      writeWord ctx (i * 4 + 3).toUInt64 result.markerIndex
+    return (count * 4).toUInt64
   | 14382438247092984508 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4
