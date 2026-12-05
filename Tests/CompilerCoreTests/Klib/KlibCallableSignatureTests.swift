@@ -87,7 +87,7 @@ struct KlibCallableSignatureTests {
         suspend fun consumer(): String = 7.describe("!")
         """
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], searchPaths: [fixture])
+        let ctx = makeCompilationContext(inputs: [path], searchPaths: [fixture], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runToKIR(ctx)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
