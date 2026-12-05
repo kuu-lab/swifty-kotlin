@@ -2017,6 +2017,17 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SequenceTerminalRewriteInput: Equatable {
+    let operation: UInt8
+    let sequenceReceiver: UInt8
+    let arrayReceiver: UInt8
+    let rangeReceiver: UInt8
+    let ulongRangeReceiver: UInt8
+    let charRangeReceiver: UInt8
+}
+struct SequenceTerminalRewriteResult: Equatable {
+    let plan: UInt8
+}
 struct AllOpenSelectionInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2484,6 +2495,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SequenceTerminalRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_44be9e40951168a8") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequenceTerminalRewriteInput) -> SequenceTerminalRewriteResult? {
+        let raw = entry(row.operation, row.sequenceReceiver, row.arrayReceiver, row.rangeReceiver, row.ulongRangeReceiver, row.charRangeReceiver)
+        guard raw != .max else { return nil }
+        return SequenceTerminalRewriteResult(plan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2554,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let sequenceTerminalRewrite: SequenceTerminalRewriteScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2619,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let sequenceTerminalRewrite = SequenceTerminalRewriteScalar(resolve: resolve) else { return nil }
+        self.sequenceTerminalRewrite = sequenceTerminalRewrite
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
