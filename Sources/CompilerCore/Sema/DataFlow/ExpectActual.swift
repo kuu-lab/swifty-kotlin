@@ -93,7 +93,7 @@ extension DataFlowSemaPhase {
                     return true
                 }
 
-            let aliasTargetMembers = actualTypeAliasMembers(
+            let aliasTargetMembers = LeanParser.actualTypeAliasMembers(
                 for: expectSym,
                 symbols: symbols,
                 types: types
@@ -278,63 +278,6 @@ extension DataFlowSemaPhase {
         return depth
     }
 
-    private func actualTypeAliasMembers(
-        for expectMember: SemanticSymbol,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> [SemanticSymbol] {
-        guard let expectOwnerID = symbols.parentSymbol(for: expectMember.id),
-              let expectOwner = symbols.symbol(expectOwnerID),
-              expectOwner.flags.contains(.expectDeclaration),
-              let actualAliasID = symbols.actualSymbol(for: expectOwnerID),
-              let actualAlias = symbols.symbol(actualAliasID),
-              actualAlias.kind == .typeAlias,
-              let actualOwnerID = actualTypeAliasTargetClassSymbol(
-                  for: actualAlias,
-                  symbols: symbols,
-                  types: types
-              ),
-              let actualOwner = symbols.symbol(actualOwnerID)
-        else {
-            return []
-        }
-
-        let memberFQName = actualOwner.fqName + [expectMember.name]
-        return symbols.lookupAll(fqName: memberFQName).compactMap { symbols.symbol($0) }
-            .filter {
-                $0.kind == expectMember.kind
-                    && symbols.parentSymbol(for: $0.id) == actualOwnerID
-            }
-    }
-
-    private func actualTypeAliasTargetClassSymbol(
-        for alias: SemanticSymbol,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> SymbolID? {
-        var currentAlias = alias
-        var visited: Set<SymbolID> = []
-        while visited.insert(currentAlias.id).inserted,
-              let underlyingType = symbols.typeAliasUnderlyingType(for: currentAlias.id),
-              case let .classType(classType) = types.kind(of: underlyingType),
-              classType.nullability == .nonNull,
-              let target = symbols.symbol(classType.classSymbol)
-        {
-            guard target.kind == .typeAlias else {
-                if target.flags.contains(.expectDeclaration),
-                   let actualID = symbols.actualSymbol(for: target.id),
-                   let actualTarget = symbols.symbol(actualID),
-                   actualTarget.kind == .class
-                {
-                    return actualID
-                }
-                return target.kind == .class ? target.id : nil
-            }
-            currentAlias = target
-        }
-        return nil
-    }
-
     func verifyDeferredExpectActualTypes(
         _ pairs: [(expect: SymbolID, actual: SymbolID)],
         symbols: SymbolTable,
@@ -394,8 +337,8 @@ extension DataFlowSemaPhase {
         if expect.kind == .class, actual.kind == .typeAlias {
             let expectTypeParameters = types.nominalTypeParameterSymbols(for: expect.id)
             let aliasTypeParameters = symbols.typeAliasTypeParameters(for: actual.id)
-            guard let targetClassID = actualTypeAliasTargetClassSymbol(
-                for: actual,
+            guard let targetClassID = LeanParser.actualTypeAliasTargetClass(
+                for: actual.id,
                 symbols: symbols,
                 types: types
             ), let targetClass = symbols.symbol(targetClassID),
@@ -990,7 +933,11 @@ extension DataFlowSemaPhase {
               let actualAlias = symbols.symbol(actualAliasID),
               actualAlias.kind == .typeAlias,
               actualAlias.id == actualSymbolID
-                  || actualTypeAliasTargetClassSymbol(for: actualAlias, symbols: symbols, types: types) == actualSymbolID
+                  || LeanParser.actualTypeAliasTargetClass(
+                      for: actualAlias.id,
+                      symbols: symbols,
+                      types: types
+                  ) == actualSymbolID
         else {
             return false
         }
