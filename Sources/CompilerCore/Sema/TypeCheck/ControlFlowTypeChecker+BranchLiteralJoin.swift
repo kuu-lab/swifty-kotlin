@@ -24,61 +24,112 @@ extension ControlFlowTypeChecker {
         resultType: TypeID,
         ctx: TypeInferenceContext
     ) {
-        let sema = ctx.sema
-        guard case .functionType = sema.types.kind(of: resultType),
-              expressions.count == branchTypes.count
-        else {
-            return
-        }
+        Self.adaptCallableReferenceBranches(
+            expressions: expressions,
+            branchTypes: branchTypes,
+            resultType: resultType,
+            ast: ctx.ast,
+            sema: ctx.sema
+        )
+    }
 
-        for (expression, branchType) in zip(expressions, branchTypes) {
-            guard branchType != resultType,
-                  case .functionType = sema.types.kind(of: branchType),
-                  sema.types.isSubtype(branchType, resultType),
-                  let reference = terminalCallableReference(in: expression, ctx: ctx),
+    static func adaptCallableReferenceBranches(
+        expressions: [ExprID],
+        branchTypes: [TypeID],
+        resultType: TypeID,
+        ast: ASTModule,
+        sema: SemaModule
+    ) {
+        guard case .functionType = sema.types.kind(of: resultType) else { return }
+        let branches = zip(expressions, branchTypes).map { pair in
+            let (expression, branchType) = pair
+            return CallableReferenceBranchFacts(
+                sameTypeAsResult: branchType == resultType,
+                isFunctionType: {
+                    if case .functionType = sema.types.kind(of: branchType) { return true }
+                    return false
+                }(),
+                isSubtypeOfResult: sema.types.isSubtype(branchType, resultType),
+                path: callableReferenceBranchPath(for: expression, ast: ast, sema: sema)
+            )
+        }
+        let plans = LeanParser.callableReferenceBranchAdaptationPlans(
+            resultIsFunctionType: true,
+            expressionCount: expressions.count,
+            branchTypeCount: branchTypes.count,
+            branches: branches
+        )
+        for plan in plans {
+            let reference = plan.reference
+            guard case .callableRef = ast.arena.expr(reference),
                   sema.bindings.callableRefKind(for: reference) == .functionRef
             else {
-                continue
+                preconditionFailure("Lean selected a non-function callable reference branch.")
             }
-
             let binding = sema.bindings.callableReferenceBinding(for: reference)
             guard let chosenCallee = binding?.chosenCallee
                     ?? sema.bindings.identifierSymbol(for: reference)
             else {
                 continue
             }
-            sema.bindings.bindCallableReference(reference, binding: CallBinding(
-                chosenCallee: chosenCallee,
-                substitutedTypeArguments: binding?.substitutedTypeArguments ?? [],
-                parameterMapping: binding?.parameterMapping ?? [:],
-                defaultArgumentOwner: binding?.defaultArgumentOwner,
-                dispatchReceiverSymbol: binding?.dispatchReceiverSymbol,
-                isCallableReferenceAdapter: true
+            sema.bindings.bindCallableReference(reference, binding: Self.callableReferenceAdapterBinding(
+                from: binding,
+                fallbackCallee: chosenCallee
             ))
             sema.bindings.bindExprType(reference, type: resultType)
-            for wrapper in callableReferenceWrappers(in: expression, ctx: ctx) {
+            for wrapper in plan.wrappers {
                 sema.bindings.bindExprType(wrapper, type: resultType)
             }
         }
     }
 
-    private func terminalCallableReference(in expression: ExprID, ctx: TypeInferenceContext) -> ExprID? {
-        switch ctx.ast.arena.expr(expression) {
-        case .callableRef:
-            return expression
-        case let .blockExpr(_, trailingExpr?, _):
-            return terminalCallableReference(in: trailingExpr, ctx: ctx)
-        default:
-            return nil
-        }
+    static func callableReferenceAdapterBinding(
+        from binding: CallBinding?,
+        fallbackCallee: SymbolID
+    ) -> CallBinding {
+        CallBinding(
+            chosenCallee: binding?.chosenCallee ?? fallbackCallee,
+            substitutedTypeArguments: binding?.substitutedTypeArguments ?? [],
+            parameterMapping: binding?.parameterMapping ?? [:],
+            contextParameterArgumentMapping: binding?.contextParameterArgumentMapping ?? [:],
+            defaultArgumentOwner: binding?.defaultArgumentOwner,
+            dispatchReceiverSymbol: binding?.dispatchReceiverSymbol,
+            contextParameterReceiverSymbols: binding?.contextParameterReceiverSymbols ?? [],
+            isCallableReferenceAdapter: true,
+            hidesKCallable: binding?.hidesKCallable ?? false,
+            boundContextParameterTypes: binding?.boundContextParameterTypes ?? []
+        )
     }
 
-    private func callableReferenceWrappers(in expression: ExprID, ctx: TypeInferenceContext) -> [ExprID] {
-        switch ctx.ast.arena.expr(expression) {
-        case let .blockExpr(_, trailingExpr?, _):
-            return callableReferenceWrappers(in: trailingExpr, ctx: ctx) + [expression]
-        default:
-            return []
+    private static func callableReferenceBranchPath(
+        for expression: ExprID,
+        ast: ASTModule,
+        sema: SemaModule
+    ) -> [CallableReferenceBranchPathNode] {
+        var path: [CallableReferenceBranchPathNode] = []
+        var current = expression
+        while true {
+            switch ast.arena.expr(current) {
+            case let .blockExpr(_, trailingExpr?, _):
+                path.append(.block(current))
+                current = trailingExpr
+            case .blockExpr:
+                path.append(.blockWithoutTrailingExpression(current))
+                return path
+            case .callableRef:
+                switch sema.bindings.callableRefKind(for: current) {
+                case .functionRef:
+                    path.append(.functionReference(current))
+                case .propertyRef:
+                    path.append(.propertyReference(current))
+                case nil:
+                    path.append(.other(current))
+                }
+                return path
+            default:
+                path.append(.other(current))
+                return path
+            }
         }
     }
 
