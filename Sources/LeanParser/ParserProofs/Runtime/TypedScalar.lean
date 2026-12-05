@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.InlineExpansionTarget
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.InlineExpansionTarget
+@[inline] private def packScalar (result : ParserProofs.Runtime.InlineExpansionTarget.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_f0fa69eff657ffed_compute]
+def scalar (hasExplicitSymbol : UInt8) (hasExplicitBody : UInt8) (hasExplicitDescriptor : UInt8) (nameCandidateCount : UInt64) (hasNamedBody : UInt8) (hasNamedDescriptor : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InlineExpansionTarget.run { hasExplicitSymbol := hasExplicitSymbol, hasExplicitBody := hasExplicitBody, hasExplicitDescriptor := hasExplicitDescriptor, nameCandidateCount := nameCandidateCount, hasNamedBody := hasNamedBody, hasNamedDescriptor := hasNamedDescriptor })} from by
+    unfold ParserProofs.Runtime.InlineExpansionTarget.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InlineExpansionTarget
