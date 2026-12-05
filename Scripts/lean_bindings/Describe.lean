@@ -25,6 +25,7 @@ import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
+import ParserProofs.Runtime.NativeSymbolRefResolution
 import ParserProofs.Runtime.ClosureWritesPreserve
 import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
@@ -187,6 +188,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
+#describe scalar ParserProofs.Runtime.NativeSymbolRefResolution.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
 #describe scalar ParserProofs.Runtime.ExpressionStart.run
 #describe scalar ParserProofs.Runtime.BinaryOperator.run
