@@ -1391,6 +1391,12 @@ enum LeanParser {
         runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table
     }
 
+    static func selectNullableAnyExtensionFallback(
+        _ input: NullableAnyExtensionFallbackInput
+    ) -> NullableAnyExtensionFallbackResult? {
+        bindings?.scalars.nullableAnyExtensionFallback.call(input)
+    }
+
     private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
         AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
     }()
