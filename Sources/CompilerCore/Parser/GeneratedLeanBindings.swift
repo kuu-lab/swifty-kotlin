@@ -2081,6 +2081,24 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ConstructorFunctionConflictInput: Equatable {
+    let isConstructor: UInt8
+    let isSynthetic: UInt8
+    let hasSource: UInt8
+    let isBundledStdlib: UInt8
+    let isLowPriority: UInt8
+    let isHidden: UInt8
+    let isExpect: UInt8
+    let isActual: UInt8
+    let hasParent: UInt8
+    let hasReceiver: UInt8
+    let hasContextReceivers: UInt8
+    let hasContextParameters: UInt8
+    let isJVMTarget: UInt8
+}
+struct ConstructorFunctionConflictResult: Equatable {
+    let comparison: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2515,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ConstructorFunctionConflictScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_99a0d0e4666d4c29") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ConstructorFunctionConflictInput) -> ConstructorFunctionConflictResult? {
+        let raw = entry(row.isConstructor, row.isSynthetic, row.hasSource, row.isBundledStdlib, row.isLowPriority, row.isHidden, row.isExpect, row.isActual, row.hasParent, row.hasReceiver, row.hasContextReceivers, row.hasContextParameters, row.isJVMTarget)
+        guard raw != .max else { return nil }
+        return ConstructorFunctionConflictResult(comparison: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2562,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let constructorFunctionConflict: ConstructorFunctionConflictScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2628,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let constructorFunctionConflict = ConstructorFunctionConflictScalar(resolve: resolve) else { return nil }
+        self.constructorFunctionConflict = constructorFunctionConflict
     }
 }

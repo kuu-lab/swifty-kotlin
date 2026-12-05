@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_99a0d0e4666d4c29_compute(uint8_t isConstructor, uint8_t isSynthetic, uint8_t hasSource, uint8_t isBundledStdlib, uint8_t isLowPriority, uint8_t isHidden, uint8_t isExpect, uint8_t isActual, uint8_t hasParent, uint8_t hasReceiver, uint8_t hasContextReceivers, uint8_t hasContextParameters, uint8_t isJVMTarget);
+uint16_t kswiftk_scalar_99a0d0e4666d4c29(uint8_t isConstructor, uint8_t isSynthetic, uint8_t hasSource, uint8_t isBundledStdlib, uint8_t isLowPriority, uint8_t isHidden, uint8_t isExpect, uint8_t isActual, uint8_t hasParent, uint8_t hasReceiver, uint8_t hasContextReceivers, uint8_t hasContextParameters, uint8_t isJVMTarget) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_99a0d0e4666d4c29_compute(isConstructor, isSynthetic, hasSource, isBundledStdlib, isLowPriority, isHidden, isExpect, isActual, hasParent, hasReceiver, hasContextReceivers, hasContextParameters, isJVMTarget);
+}

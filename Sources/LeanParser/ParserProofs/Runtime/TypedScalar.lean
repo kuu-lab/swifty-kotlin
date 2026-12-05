@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ConstructorFunctionConflict
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.ConstructorFunctionConflict
+@[inline] private def packScalar (result : ParserProofs.Runtime.ConstructorFunctionConflict.Result) : UInt16 :=
+  result.comparison.toUInt16
+@[export kswiftk_scalar_99a0d0e4666d4c29_compute]
+def scalar (isConstructor : UInt8) (isSynthetic : UInt8) (hasSource : UInt8) (isBundledStdlib : UInt8) (isLowPriority : UInt8) (isHidden : UInt8) (isExpect : UInt8) (isActual : UInt8) (hasParent : UInt8) (hasReceiver : UInt8) (hasContextReceivers : UInt8) (hasContextParameters : UInt8) (isJVMTarget : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ConstructorFunctionConflict.run { isConstructor := isConstructor, isSynthetic := isSynthetic, hasSource := hasSource, isBundledStdlib := isBundledStdlib, isLowPriority := isLowPriority, isHidden := isHidden, isExpect := isExpect, isActual := isActual, hasParent := hasParent, hasReceiver := hasReceiver, hasContextReceivers := hasContextReceivers, hasContextParameters := hasContextParameters, isJVMTarget := isJVMTarget })} from by
+    unfold ParserProofs.Runtime.ConstructorFunctionConflict.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ConstructorFunctionConflict
