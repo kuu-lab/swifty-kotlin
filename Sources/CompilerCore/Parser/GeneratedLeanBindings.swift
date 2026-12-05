@@ -2075,6 +2075,44 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SamFactoryRefinementInput: Equatable {
+    let candidateWords: [UInt64]
+}
+struct SamFactoryRefinementResult: Equatable {
+    let allowsRefinement: Bool
+}
+extension SamFactoryRefinementInput: LeanScanRequest {
+    static let key: UInt64 = 1549489657889360493
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidateWords.count)]
+        words.append(contentsOf: self.candidateWords)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SamFactoryRefinementResult {
+        SamFactoryRefinementResult(allowsRefinement: words[start + 0] == 1)
+    }
+}
+struct SamFactoryLambdaArityInput: Equatable {
+    let lambdaParams: UInt64
+    let functionParams: UInt64
+}
+struct SamFactoryLambdaArityResult: Equatable {
+    let accepts: Bool
+}
+extension SamFactoryLambdaArityInput: LeanWordRequest {
+    static let key: UInt64 = 6278322404025533804
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.lambdaParams)
+        words[start + 1] = UInt64(self.functionParams)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SamFactoryLambdaArityResult {
+        SamFactoryLambdaArityResult(accepts: words[start + 0] == 1)
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
