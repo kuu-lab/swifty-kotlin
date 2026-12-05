@@ -26,16 +26,20 @@ private def outerParent [Monad m] (graph : ReadGraph m) (child : UInt32) : m (Op
   return if (← graph.facts parent).isClass then some parent else none
 
 @[specialize] private def outerChain [Monad m] (graph : ReadGraph m)
-    (emit : CaptureKind → UInt32 → m Unit) (fuel : Nat) (current : UInt32)
-    (visited : Std.HashSet UInt32) (roots : List UInt32) : m (List UInt32) := do
-  match fuel with
-  | 0 => pure roots
-  | remaining + 1 =>
-    let some parent ← outerParent graph current | return roots
+    (emit : CaptureKind → UInt32 → m Unit) (enclosing : UInt32) : m (List UInt32) := do
+  let mut current := enclosing
+  let mut visited : Std.HashSet UInt32 := ({} : Std.HashSet UInt32).insert enclosing
+  let mut roots := []
+  -- Keep long lexical chains off the compiler worker's call stack.
+  for _ in [:UInt32.size] do
+    let some parent ← outerParent graph current | break
     if visited.contains parent then
-      return roots
+      break
     emit .outerClass parent
-    outerChain graph emit remaining parent (visited.insert parent) (parent :: roots)
+    current := parent
+    visited := visited.insert parent
+    roots := parent :: roots
+  return roots
 
 @[specialize] private def reachableOwners [Monad m] (graph : ReadGraph m) (fuel : Nat)
     (pending : List UInt32) (visited : Std.HashSet UInt32) (owners : List UInt32) :
@@ -76,7 +80,7 @@ theorem immutablePropertyCapture (facts : SymbolFacts) :
     (enclosing implicit : Option UInt32) : m Unit := do
   let roots ← match enclosing with
     | some owner => do
-      let outerOwners ← outerChain graph emit UInt32.size owner (({} : Std.HashSet UInt32).insert owner) []
+      let outerOwners ← outerChain graph emit owner
       pure (owner :: outerOwners)
     | none => pure implicit.toList
   let owners ← reachableOwners graph (UInt32.size + 1) roots {} []
