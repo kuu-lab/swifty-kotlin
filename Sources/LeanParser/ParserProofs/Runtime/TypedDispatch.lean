@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.FlowBuilderRewritePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -92,6 +93,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 0).toUInt64 result.slotCount
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
+    return (count * 3).toUInt64
+  | 17988233669521074851 =>
+    if (size.toNat - 1) % 8 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 8
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.FlowBuilderRewritePlan.run {
+        callee := (readWord ctx (1 + i * 8 + 0).toUInt64)
+        hasSymbol := (readWord ctx (1 + i * 8 + 1).toUInt64)
+        symbolResolved := (readWord ctx (1 + i * 8 + 2).toUInt64)
+        symbolSynthetic := (readWord ctx (1 + i * 8 + 3).toUInt64)
+        symbolSourceBacked := (readWord ctx (1 + i * 8 + 4).toUInt64)
+        externalLink := (readWord ctx (1 + i * 8 + 5).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 8 + 6).toUInt64)
+        hasResult := (readWord ctx (1 + i * 8 + 7).toUInt64)
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 result.bridge
+      writeWord ctx (i * 3 + 1).toUInt64 result.appendEnvironmentArgument
+      writeWord ctx (i * 3 + 2).toUInt64 result.trackResultAsFlow
     return (count * 3).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
