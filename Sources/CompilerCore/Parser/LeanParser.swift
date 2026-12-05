@@ -1084,6 +1084,10 @@ enum LeanParser {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
+    static func kClassMemberCall(_ input: KClassMemberCallInput) -> KClassMemberCallResult? {
+        bindings?.scalars.kClassMemberCall.call(input)
+    }
+
     // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
     enum AnnotationDeclCategory: UInt8 {
         case classLike = 0, function = 1, property = 2, typeAlias = 3, enumEntry = 4
