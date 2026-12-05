@@ -2,27 +2,13 @@ import CompilerCore
 
 enum SymbolResolution {
     static func symbol(for expr: ExprID, sema: SemaModule) -> SymbolID? {
-        if let symbol = sema.bindings.identifierSymbol(for: expr) {
-            return symbol
-        }
-        if let call = sema.bindings.callBinding(for: expr) {
-            return call.chosenCallee
-        }
-        if let target = sema.bindings.callableTarget(for: expr) {
-            switch target {
-            case let .symbol(symbol), let .localValue(symbol):
-                return symbol
-            }
-        }
-        if let valueCall = sema.bindings.callableValueCallBinding(for: expr),
-           let target = valueCall.target
-        {
-            switch target {
-            case let .symbol(symbol), let .localValue(symbol):
-                return symbol
-            }
-        }
-        return nil
+        let bindings = sema.bindings
+        return LeanLSPReferenceSymbol.select(
+            identifier: bindings.identifierSymbol(for: expr),
+            call: bindings.callBinding(for: expr)?.chosenCallee,
+            callableTarget: bindings.callableTarget(for: expr)?.referenceSymbol,
+            callableValue: bindings.callableValueCallBinding(for: expr)?.target?.referenceSymbol
+        )
     }
 
     static func label(for kind: SymbolKind) -> String {
@@ -43,6 +29,15 @@ enum SymbolResolution {
         case .valueParameter: "parameter"
         case .local: "local"
         case .label: "label"
+        }
+    }
+}
+
+private extension CallableTarget {
+    var referenceSymbol: SymbolID {
+        switch self {
+        case let .symbol(symbol), let .localValue(symbol):
+            return symbol
         }
     }
 }
