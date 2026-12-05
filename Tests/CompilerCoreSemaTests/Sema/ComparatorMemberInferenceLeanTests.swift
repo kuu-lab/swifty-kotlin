@@ -34,7 +34,25 @@ struct ComparatorMemberInferenceLeanTests {
 
     @Test
     func contextualInferenceContinuesToSourceSymbolResolution() throws {
-        let ctx = try semaContext(from: """
+        let comparator = """
+        package kotlin
+
+        fun interface Comparator<in T> {
+            fun compare(a: T, b: T): Int
+        }
+        """
+        let extensions = """
+        package kotlin.comparisons
+
+        fun <T> Comparator<T>.thenBy(selector: (T) -> Comparable<*>?): Comparator<T> = this
+        fun <T> Comparator<T>.thenByDescending(selector: (T) -> Comparable<*>?): Comparator<T> = this
+        fun <T, K> Comparator<T>.thenBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = this
+        fun <T, K> Comparator<T>.thenByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = this
+        fun <T> Comparator<T>.thenComparator(comparison: (T, T) -> Int): Comparator<T> = this
+        fun <T> Comparator<T>.thenDescending(comparator: (T, T) -> Int): Comparator<T> = this
+        fun <T> Comparator<T>.thenDescending(comparator: Comparator<in T>): Comparator<T> = this
+        """
+        let calls = """
         data class Item(val priority: Int, val name: String)
         fun itemName(value: Item): String = value.name
 
@@ -56,7 +74,8 @@ struct ComparatorMemberInferenceLeanTests {
             val zero: Int = cmp.thenBy()
             val three: Int = cmp.thenComparator(1, 2, 3)
         }
-        """)
+        """
+        let ctx = try semaContext(from: [comparator, extensions, calls], includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let bindings = sema.bindings
