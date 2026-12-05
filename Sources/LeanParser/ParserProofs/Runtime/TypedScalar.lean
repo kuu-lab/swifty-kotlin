@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.CollectionHOFRewrite
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.CollectionHOFRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.CollectionHOFRewrite.Result) : UInt64 :=
+  result.rewriteCode.toUInt64 ||| (result.otherArgumentIndex.toUInt64 <<< 8) ||| (result.transformArgumentIndex.toUInt64 <<< 16) ||| (result.environmentArgumentIndex.toUInt64 <<< 24) ||| (result.bridgeCanThrow.toUInt64 <<< 32) ||| (result.forwardThrownResult.toUInt64 <<< 40) ||| (result.resultActions.toUInt64 <<< 48)
+@[export kswiftk_scalar_21bb65dd026ace85_compute]
+def scalar (operation : UInt8) (argumentCount : UInt8) (receiverIsTrackedList : UInt8) (otherIsGenericKotlinArray : UInt8) (hasResult : UInt8) (canThrow : UInt8) (hasThrownResult : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.CollectionHOFRewrite.run { operation := operation, argumentCount := argumentCount, receiverIsTrackedList := receiverIsTrackedList, otherIsGenericKotlinArray := otherIsGenericKotlinArray, hasResult := hasResult, canThrow := canThrow, hasThrownResult := hasThrownResult })} from by
+    unfold ParserProofs.Runtime.CollectionHOFRewrite.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CollectionHOFRewrite
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

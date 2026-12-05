@@ -154,6 +154,11 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint64_t kswiftk_scalar_21bb65dd026ace85_compute(uint8_t operation, uint8_t argumentCount, uint8_t receiverIsTrackedList, uint8_t otherIsGenericKotlinArray, uint8_t hasResult, uint8_t canThrow, uint8_t hasThrownResult);
+uint64_t kswiftk_scalar_21bb65dd026ace85(uint8_t operation, uint8_t argumentCount, uint8_t receiverIsTrackedList, uint8_t otherIsGenericKotlinArray, uint8_t hasResult, uint8_t canThrow, uint8_t hasThrownResult) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_21bb65dd026ace85_compute(operation, argumentCount, receiverIsTrackedList, otherIsGenericKotlinArray, hasResult, canThrow, hasThrownResult);
+}
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
