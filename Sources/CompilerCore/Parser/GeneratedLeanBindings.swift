@@ -2075,6 +2075,53 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct EnumEntryStorageDecisionInput: Equatable {
+    let expressionShapes: [UInt8]
+    let hasVararg: Bool
+    let hasMutableStoredProperty: Bool
+    let hasNonPrimaryConstructorBinding: Bool
+    let hasClassInitBlock: Bool
+    let hasEntryInitBlock: Bool
+    let hasEnumBodyStoredProperty: Bool
+    let hasEntryBodyProperty: Bool
+    let hasEntryBodyGetter: Bool
+    let expressionCount: UInt64
+}
+struct EnumEntryStorageDecisionResult: Equatable {
+    let words: [UInt64]
+}
+extension EnumEntryStorageDecisionInput: LeanScanRequest {
+    static let key: UInt64 = 1744705412611159519
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(expressionShapes.count)]
+        var index = 0
+        while index < expressionShapes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < expressionShapes.count, shift < 64 {
+                word |= UInt64(expressionShapes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.hasVararg ? 1 : 0)
+        words.append(self.hasMutableStoredProperty ? 1 : 0)
+        words.append(self.hasNonPrimaryConstructorBinding ? 1 : 0)
+        words.append(self.hasClassInitBlock ? 1 : 0)
+        words.append(self.hasEntryInitBlock ? 1 : 0)
+        words.append(self.hasEnumBodyStoredProperty ? 1 : 0)
+        words.append(self.hasEntryBodyProperty ? 1 : 0)
+        words.append(self.hasEntryBodyGetter ? 1 : 0)
+        words.append(UInt64(self.expressionCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> EnumEntryStorageDecisionResult {
+        EnumEntryStorageDecisionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
