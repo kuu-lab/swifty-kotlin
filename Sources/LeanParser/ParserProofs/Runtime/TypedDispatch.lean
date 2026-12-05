@@ -25,6 +25,7 @@ import ParserProofs.Runtime.LambdaBodyRanges
 import ParserProofs.Runtime.LambdaDestructuringClose
 import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
+import ParserProofs.Runtime.ClosureLambdaCapturePrefix
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
@@ -472,6 +473,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.output.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 14513021480817987163 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ClosureLambdaCapturePrefix.run {
+      words := byteArray
+    }
+    let outCount := result.captureCounts.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.captureCounts.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | 12643035627050710322 =>
     let byteCount := (readWord ctx 1).toNat

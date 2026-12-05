@@ -794,6 +794,25 @@ extension LambdaParamSegmentInput: LeanScanRequest {
         LambdaParamSegmentResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ClosureLambdaCapturePrefixInput: Equatable {
+    let words: [UInt64]
+}
+struct ClosureLambdaCapturePrefixResult: Equatable {
+    let captureCounts: [UInt64]
+}
+extension ClosureLambdaCapturePrefixInput: LeanScanRequest {
+    static let key: UInt64 = 14513021480817987163
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ClosureLambdaCapturePrefixResult {
+        ClosureLambdaCapturePrefixResult(captureCounts: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct ControlFlowBlocksInput: Equatable {
     let words: [UInt64]
 }
