@@ -11,7 +11,6 @@ extension JVMBackendTests {
             let library = """
             import kotlin.contracts.*
 
-            @OptIn(ExperimentalContracts::class)
             fun verifyAndRun(
                 unused: Int, condition: Boolean, once: () -> Unit, optional: () -> Unit,
                 repeated: () -> Unit, ignored: () -> Unit
@@ -28,7 +27,6 @@ extension JVMBackendTests {
                 repeated()
             }
 
-            @OptIn(ExperimentalContracts::class)
             fun unknownOnly(block: () -> Unit) {
                 contract { callsInPlace(block, InvocationKind.UNKNOWN) }
                 block()
