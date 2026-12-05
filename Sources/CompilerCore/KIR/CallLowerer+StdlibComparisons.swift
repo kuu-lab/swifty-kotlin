@@ -45,70 +45,7 @@ extension CallLowerer {
             return nil
         }
 
-        let comparisonOp: KIRBinaryOp
-        // Float/Double route through the kk_min_float/kk_max_float/kk_min_double/
-        // kk_max_double runtime helpers instead of a plain `<`/`>` comparison so
-        // that NaN propagation and signed-zero ordering match Kotlin's actual
-        // minOf/maxOf semantics (see RuntimeNumericCompat.swift for details).
-        let floatingPointRuntimeCallee: String?
-        switch specialKind {
-        case .maxOfInt, .maxOfLong:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = nil
-        case .maxOfDouble:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = "kk_max_double"
-        case .maxOfFloat:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = "kk_max_float"
-        case .minOfInt, .minOfLong:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = nil
-        case .minOfDouble:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = "kk_min_double"
-        case .minOfFloat:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = "kk_min_float"
-        case .minOfByte, .minOfShort:
-            guard args.count == 2 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = nil
-        case .maxOfInt3, .maxOfLong3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = nil
-        case .maxOfDouble3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = "kk_max_double"
-        case .maxOfFloat3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .greaterThan
-            floatingPointRuntimeCallee = "kk_max_float"
-        case .minOfInt3, .minOfLong3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = nil
-        case .minOfDouble3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = "kk_min_double"
-        case .minOfFloat3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = "kk_min_float"
-        case .minOfByte3, .minOfShort3:
-            guard args.count == 3 else { return nil }
-            comparisonOp = .lessThan
-            floatingPointRuntimeCallee = nil
-        default:
+        guard let plan = LeanStdlibComparisonPlanner.fixed(specialKind, arity: args.count) else {
             return nil
         }
 
@@ -120,8 +57,8 @@ extension CallLowerer {
         if args.count == 2 {
             return lowerTwoArgComparison(
                 args: args,
-                comparisonOp: comparisonOp,
-                floatingPointRuntimeCallee: floatingPointRuntimeCallee,
+                comparisonOp: plan.predicate,
+                floatingPointRuntimeCallee: plan.floatingPointCallee,
                 boolType: boolType,
                 resultType: resultType,
                 ast: ast,
@@ -134,8 +71,8 @@ extension CallLowerer {
         } else {
             return lowerThreeArgComparison(
                 args: args,
-                comparisonOp: comparisonOp,
-                floatingPointRuntimeCallee: floatingPointRuntimeCallee,
+                comparisonOp: plan.predicate,
+                floatingPointRuntimeCallee: plan.floatingPointCallee,
                 boolType: boolType,
                 resultType: resultType,
                 ast: ast,
@@ -162,7 +99,18 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard let signature = sema.symbols.functionSignature(for: chosenCallee),
-              !args.isEmpty
+              let plan = LeanStdlibComparisonPlanner.signature(
+                  isMin: isMin,
+                  arity: args.count,
+                  firstParameter: signature.parameterTypes.first.map { sema.types.kind(of: $0) },
+                  allNumeric: signature.parameterTypes.allSatisfy { isPrimitiveComparisonType($0, sema: sema) },
+                  hasComparator: signature.parameterTypes.contains { isComparatorType($0, sema: sema, interner: interner) },
+                  hasComparableBound: signature.typeParameterUpperBoundsList.contains { upperBounds in
+                      upperBounds.contains { isComparableUpperBound($0, sema: sema) }
+                  },
+                  hasTypeParameters: !signature.typeParameterSymbols.isEmpty,
+                  isVararg: signature.valueParameterIsVararg.contains(true)
+              )
         else {
             return nil
         }
@@ -172,42 +120,6 @@ extension CallLowerer {
             ?? sema.types.anyType
         let boolType = sema.types.booleanType
         let intType = sema.types.intType
-        let primitiveOp: KIRBinaryOp = isMin ? .lessThan : .greaterThan
-        // JVM extrema folds invoke `compare(current, candidate)` — the running
-        // best first — and replace it when the comparison loses: `> 0` for
-        // min, `< 0` for max. Emitting `compare(candidate, current)` instead
-        // reverses the outcome for degenerate (non-antisymmetric) comparators
-        // and Comparable.compareTo implementations (KUU-3660).
-        let extremaOp: KIRBinaryOp = isMin ? .greaterThan : .lessThan
-
-        let isComparatorOverload = signature.parameterTypes.contains(where: { paramType in
-            isComparatorType(paramType, sema: sema, interner: interner)
-        })
-        let hasComparableUpperBound = signature.typeParameterUpperBoundsList.contains(where: { upperBounds in
-            upperBounds.contains(where: { bound in
-                isComparableUpperBound(bound, sema: sema)
-            })
-        })
-        let isPrimitiveOverload = !isComparatorOverload
-            && signature.typeParameterSymbols.isEmpty
-            && signature.parameterTypes.allSatisfy({ isPrimitiveComparisonType($0, sema: sema) })
-        let isGenericTypeParameterOverload = !signature.typeParameterSymbols.isEmpty
-            && !isComparatorOverload
-            && isUniformTypeParameterOverload(signature, sema: sema)
-        // Source-backed maxOf/minOf declare `T : Comparable<T>`. Precompiled
-        // .kklib metadata currently drops type-parameter upper bounds, so the
-        // imported signature has type parameters without bounds. Still treat
-        // that shape as the generic-comparable overload so we lower via
-        // kk_compare_any instead of a bare `maxOf` external call.
-        let isGenericComparable = hasComparableUpperBound
-            || isGenericTypeParameterOverload
-            || (!isComparatorOverload
-                && !isPrimitiveOverload
-                && !signature.typeParameterSymbols.isEmpty)
-
-        guard isGenericComparable || isComparatorOverload || isPrimitiveOverload else {
-            return nil
-        }
 
         let loweredArgIDs = args.map { argument in
             driver.lowerExpr(
@@ -249,16 +161,14 @@ extension CallLowerer {
         }
 
         let comparisonStrategy: ComparisonStrategy
-        if isPrimitiveOverload,
-           let firstParamType = signature.parameterTypes.first,
-           let floatingPointCallee = floatingPointMinMaxRuntimeCallee(for: firstParamType, sema: sema, isMin: isMin)
-        {
-            comparisonStrategy = .floatingPoint(runtimeCallee: interner.intern(floatingPointCallee))
-        } else if isPrimitiveOverload {
+        switch plan.strategy {
+        case .primitive:
             comparisonStrategy = .primitive
-        } else if isGenericComparable {
+        case let .floatingPoint(runtimeCallee):
+            comparisonStrategy = .floatingPoint(runtimeCallee: interner.intern(runtimeCallee))
+        case .comparable:
             comparisonStrategy = .genericComparable
-        } else {
+        case .comparator:
             guard let callBinding else {
                 return nil
             }
@@ -278,6 +188,12 @@ extension CallLowerer {
             return nil
         }
 
+        if plan.foldFromRight {
+            // The three-value maxOf overload compares the second and third values first.
+            let parameterMapping = callBinding?.parameterMapping ?? [:]
+            comparisonArgIndices.sort { (parameterMapping[$0] ?? $0) > (parameterMapping[$1] ?? $1) }
+        }
+
         var currentExpr = loweredArgIDs[comparisonArgIndices[0]]
         guard comparisonArgIndices.count > 1 else {
             return currentExpr
@@ -285,33 +201,30 @@ extension CallLowerer {
 
         for argIndex in comparisonArgIndices.dropFirst() {
             let candidateExpr = loweredArgIDs[argIndex]
-            if case let .floatingPoint(runtimeCallee) = comparisonStrategy {
+            let conditionExpr: KIRExprID
+            switch comparisonStrategy {
+            case let .floatingPoint(runtimeCallee):
                 let newCurrent = arena.appendTemporary(type: resultType)
                 instructions.append(.call(callee: runtimeCallee, arguments: [candidateExpr, currentExpr], result: newCurrent, canThrow: false))
                 currentExpr = newCurrent
                 continue
-            }
-            let conditionExpr: KIRExprID
-            switch comparisonStrategy {
             case .primitive:
                 conditionExpr = arena.appendTemporary(type: boolType
                 )
-                instructions.append(.binary(op: primitiveOp, lhs: candidateExpr, rhs: currentExpr, result: conditionExpr))
-            case .floatingPoint:
-                fatalError("unreachable: floatingPoint handled above via early continue")
+                instructions.append(.binary(op: plan.predicate, lhs: candidateExpr, rhs: currentExpr, result: conditionExpr))
             case .genericComparable:
                 let compareResultExpr = arena.appendTemporary(type: intType
                 )
                 instructions.append(.call(
                     callee: interner.intern("kk_compare_any"),
-                    arguments: [currentExpr, candidateExpr],
+                    arguments: plan.foldFromRight ? [candidateExpr, currentExpr] : [currentExpr, candidateExpr],
                     result: compareResultExpr,
                     canThrow: false
                 ))
                 conditionExpr = arena.appendTemporary(type: boolType
                 )
                 instructions.append(.binary(
-                    op: extremaOp,
+                    op: plan.predicate,
                     lhs: compareResultExpr,
                     rhs: zeroExpr,
                     result: conditionExpr
@@ -347,20 +260,26 @@ extension CallLowerer {
                 )
                 instructions.append(.call(
                     callee: interner.intern("__kk_compare_with_comparator"),
-                    arguments: [loweredArgIDs[comparatorArgIndex], boxedCurrent, boxedCandidate],
+                    arguments: plan.foldFromRight
+                        ? [loweredArgIDs[comparatorArgIndex], boxedCandidate, boxedCurrent]
+                        : [loweredArgIDs[comparatorArgIndex], boxedCurrent, boxedCandidate],
                     result: compareResultExpr,
                     canThrow: true
                 ))
                 conditionExpr = arena.appendTemporary(type: boolType
                 )
                 instructions.append(.binary(
-                    op: extremaOp,
+                    op: plan.predicate,
                     lhs: compareResultExpr,
                     rhs: zeroExpr,
                     result: conditionExpr
                 ))
             }
-            currentExpr = selectCandidate(lhs: candidateExpr, rhs: currentExpr, conditionExpr: conditionExpr)
+            currentExpr = selectCandidate(
+                lhs: plan.foldFromRight ? currentExpr : candidateExpr,
+                rhs: plan.foldFromRight ? candidateExpr : currentExpr,
+                conditionExpr: conditionExpr
+            )
         }
         return currentExpr
     }
@@ -391,30 +310,6 @@ extension CallLowerer {
         return symbol.name == KnownCompilerNames(interner: interner).comparator
     }
 
-    private func isUniformTypeParameterOverload(
-        _ signature: FunctionSignature,
-        sema: SemaModule
-    ) -> Bool {
-        guard let firstParamType = signature.parameterTypes.first else {
-            return false
-        }
-        return signature.parameterTypes.allSatisfy { paramType in
-            paramType == firstParamType && isTypeParameter(paramType, sema: sema)
-        }
-    }
-
-    private func isTypeParameter(
-        _ type: TypeID,
-        sema: SemaModule
-    ) -> Bool {
-        switch sema.types.kind(of: type) {
-        case .typeParam:
-            return true
-        default:
-            return false
-        }
-    }
-
     private func isPrimitiveComparisonType(
         _ type: TypeID,
         sema: SemaModule
@@ -433,21 +328,6 @@ extension CallLowerer {
             return true
         default:
             return false
-        }
-    }
-
-    private func floatingPointMinMaxRuntimeCallee(
-        for type: TypeID,
-        sema: SemaModule,
-        isMin: Bool
-    ) -> String? {
-        switch sema.types.kind(of: type) {
-        case .primitive(.float, .nonNull):
-            return isMin ? "kk_min_float" : "kk_max_float"
-        case .primitive(.double, .nonNull):
-            return isMin ? "kk_min_double" : "kk_max_double"
-        default:
-            return nil
         }
     }
 
