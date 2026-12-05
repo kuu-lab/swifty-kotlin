@@ -91,6 +91,7 @@ import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.JVMMetadataFunctionLayout
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
@@ -224,6 +225,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
 #describe word ParserProofs.Runtime.JvmOverloadsPlan.run
+#describe word ParserProofs.Runtime.JVMMetadataFunctionLayout.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
