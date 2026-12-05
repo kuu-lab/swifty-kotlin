@@ -34,6 +34,11 @@ uint16_t kswiftk_scalar_0d76e5d8c4e6e7a9(uint8_t lateinitForm, uint8_t scopeFunc
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_0d76e5d8c4e6e7a9_compute(lateinitForm, scopeFunction, noArgs, constCallee, receiverNonNullable);
 }
+extern uint16_t kswiftk_scalar_0a5db130ebb2dbff_compute(uint8_t isClassNameReceiver, uint8_t safeCall, uint8_t hasArguments, uint8_t hasExplicitTypeArguments, uint8_t isExplicitCall, uint8_t hasInvisibleCandidates, uint8_t receiverNullable, uint8_t memberNameTag, uint8_t hasApplicableNullableExtension);
+uint16_t kswiftk_scalar_0a5db130ebb2dbff(uint8_t isClassNameReceiver, uint8_t safeCall, uint8_t hasArguments, uint8_t hasExplicitTypeArguments, uint8_t isExplicitCall, uint8_t hasInvisibleCandidates, uint8_t receiverNullable, uint8_t memberNameTag, uint8_t hasApplicableNullableExtension) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_0a5db130ebb2dbff_compute(isClassNameReceiver, safeCall, hasArguments, hasExplicitTypeArguments, isExplicitCall, hasInvisibleCandidates, receiverNullable, memberNameTag, hasApplicableNullableExtension);
+}
 extern uint64_t kswiftk_scalar_73464cb425e5a7cf_compute(uint8_t isFirstBlock, uint8_t hasTransition, uint8_t hasThrownResultSlot, uint8_t isMutexAcquisition, uint8_t hasOverrideSlot, uint8_t hasPlanSlot);
 uint64_t kswiftk_scalar_73464cb425e5a7cf(uint8_t isFirstBlock, uint8_t hasTransition, uint8_t hasThrownResultSlot, uint8_t isMutexAcquisition, uint8_t hasOverrideSlot, uint8_t hasPlanSlot) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
