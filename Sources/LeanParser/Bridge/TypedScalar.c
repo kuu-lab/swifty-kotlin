@@ -159,3 +159,13 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint32_t kswiftk_scalar_442d5895dd63b666_compute(uint8_t isAsync, uint8_t isNullableTimeout, uint8_t isLambdaLiteral, uint8_t hasLambdaBodyType, uint8_t hasFunctionValueReturnType);
+uint32_t kswiftk_scalar_442d5895dd63b666(uint8_t isAsync, uint8_t isNullableTimeout, uint8_t isLambdaLiteral, uint8_t hasLambdaBodyType, uint8_t hasFunctionValueReturnType) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_442d5895dd63b666_compute(isAsync, isNullableTimeout, isLambdaLiteral, hasLambdaBodyType, hasFunctionValueReturnType);
+}
+extern uint16_t kswiftk_scalar_9b377219419a865a_compute(uint64_t parameterCount, uint64_t argumentCount, uint8_t hasElement);
+uint16_t kswiftk_scalar_9b377219419a865a(uint64_t parameterCount, uint64_t argumentCount, uint8_t hasElement) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_9b377219419a865a_compute(parameterCount, argumentCount, hasElement);
+}
