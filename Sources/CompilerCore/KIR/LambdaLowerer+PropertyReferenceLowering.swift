@@ -542,41 +542,67 @@ extension LambdaLowerer {
         else {
             return nil
         }
-        if let thunk = virtualPropertyGetterThunk(
-            accessor: accessor,
-            sema: sema,
-            arena: arena,
-            interner: interner
-        ) {
-            return thunk
-        }
-        if let getter = arena.function(for: accessor.getterSymbol) {
-            return propertyGetterThunk(
+        let thunkFQName = virtualPropertyGetterThunkFQName(accessor: accessor, interner: interner)
+        let hasCachedVirtualThunk = accessor.ownerType != nil
+            && sema.symbols.lookup(fqName: thunkFQName) != nil
+        let virtualGetterAvailable = hasCachedVirtualThunk
+            || canEmitVirtualPropertyReferenceGetterRead(
                 accessor: accessor,
-                getterName: getter.name,
                 sema: sema,
                 arena: arena,
                 interner: interner
             )
+        let sourceGetter = arena.function(for: accessor.getterSymbol)
+        let externalGetterName = sema.symbols.externalLinkName(for: accessor.getterSymbol)
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let route = LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
+            cachedVirtualThunk: hasCachedVirtualThunk,
+            virtualGetterAvailable: virtualGetterAvailable,
+            sourceGetterAvailable: sourceGetter != nil,
+            externalGetterAvailable: externalGetterName != nil
+        )
+
+        func materialize(_ route: LeanPropertyReferenceGetterRoutePlanner.Route) -> (symbol: SymbolID, name: InternedString)? {
+            switch route {
+            case .virtualThunk:
+                return virtualPropertyGetterThunk(
+                    accessor: accessor,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .sourceGetter:
+                guard let sourceGetter else { return nil }
+                return propertyGetterThunk(
+                    accessor: accessor,
+                    getterName: sourceGetter.name,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .externalGetter:
+                guard let externalGetterName else { return nil }
+                return propertyGetterThunk(
+                    accessor: accessor,
+                    getterName: interner.intern(externalGetterName),
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .missing:
+                return nil
+            }
         }
-        // REFL-EXTPROP: an extension property imported from a precompiled
-        // stdlib `.kklib` (e.g. `String.length`) links its getter externally
-        // instead of getting a body lowered into *this* arena -- see the
-        // matching external-link-name guard in `ensurePropertyReferenceAccessor`,
-        // which deliberately leaves such a getter absent from the arena
-        // rather than synthesizing a bogus stored-property body for it.
-        if let externalLinkName = sema.symbols.externalLinkName(for: accessor.getterSymbol),
-           !externalLinkName.isEmpty
-        {
-            return propertyGetterThunk(
-                accessor: accessor,
-                getterName: interner.intern(externalLinkName),
-                sema: sema,
-                arena: arena,
-                interner: interner
-            )
-        }
-        return nil
+
+        if let target = materialize(route) { return target }
+        guard route == .virtualThunk else { return nil }
+        let fallbackRoute = LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
+            cachedVirtualThunk: false,
+            virtualGetterAvailable: false,
+            sourceGetterAvailable: sourceGetter != nil,
+            externalGetterAvailable: externalGetterName != nil
+        )
+        return materialize(fallbackRoute)
     }
 
     private func propertyGetterThunk(
@@ -1138,6 +1164,35 @@ extension LambdaLowerer {
         ))))
     }
 
+    private func virtualPropertyGetterThunkFQName(
+        accessor: PropertyReferenceAccessor,
+        interner: StringInterner
+    ) -> [InternedString] {
+        [
+            interner.intern("kk_property_virtual_getter_\(accessor.propertySymbol.rawValue)"),
+            interner.intern("get"),
+        ]
+    }
+
+    private func canEmitVirtualPropertyReferenceGetterRead(
+        accessor: PropertyReferenceAccessor,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner
+    ) -> Bool {
+        guard let ownerType = accessor.ownerType else { return false }
+        var probe: [KIRInstruction] = []
+        let probeReceiver = arena.appendExpr(.intLiteral(0), type: ownerType)
+        return emitVirtualPropertyReferenceGetterRead(
+            accessor: accessor,
+            receiver: probeReceiver,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &probe
+        ) != nil
+    }
+
     private func virtualPropertyGetterThunk(
         accessor: PropertyReferenceAccessor,
         sema: SemaModule,
@@ -1146,21 +1201,9 @@ extension LambdaLowerer {
     ) -> (symbol: SymbolID, name: InternedString)? {
         guard let ownerType = accessor.ownerType else { return nil }
         let getName = interner.intern("get")
-        let thunkFQName = [interner.intern("kk_property_virtual_getter_\(accessor.propertySymbol.rawValue)"), getName]
+        let thunkFQName = virtualPropertyGetterThunkFQName(accessor: accessor, interner: interner)
         if let existing = sema.symbols.lookup(fqName: thunkFQName) {
             return (existing, getName)
-        }
-        var probe: [KIRInstruction] = []
-        let probeReceiver = arena.appendExpr(.intLiteral(0), type: ownerType)
-        guard emitVirtualPropertyReferenceGetterRead(
-            accessor: accessor,
-            receiver: probeReceiver,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &probe
-        ) != nil else {
-            return nil
         }
         let thunkSymbol = sema.symbols.define(
             kind: .function,
