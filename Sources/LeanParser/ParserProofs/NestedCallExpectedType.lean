@@ -63,7 +63,9 @@ def candidateSource [Monad m] (original : Shape) (boundArity : Nat)
   | .nominal _ arity =>
     return if arity == boundArity then some .original else none
   | .any =>
-    if boundArity == 2 && (← isLinkedHashMapConstructor) then
+    if boundArity != 2 then
+      return none
+    if ← isLinkedHashMapConstructor then
       return some .linkedHashMap
     return none
   | .nullableAny | .other => return none
@@ -87,7 +89,7 @@ theorem linked_hash_map_source_iff (original : Shape) (arity : Nat) (constructor
     (candidateSource (m := Id) original arity constructor = some .linkedHashMap) ↔
       (match original with | .any => True | _ => False) ∧ arity = 2 ∧ constructor = true := by
   cases original with
-  | any => simp [candidateSource, Bool.and_eq_true]
+  | any => by_cases h : arity = 2 <;> cases constructor <;> simp [candidateSource, h]
   | nullableAny | other => simp [candidateSource]
   | nominal symbol originalArity =>
     by_cases h : originalArity = arity
