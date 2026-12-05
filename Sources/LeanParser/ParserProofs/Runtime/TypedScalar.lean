@@ -8,6 +8,7 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMNullableFloatingEquality
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
@@ -250,6 +251,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMNullableFloatingEquality
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMNullableFloatingEquality.Result) : UInt32 :=
+  result.route.toUInt32 ||| (result.floatingTag.toUInt32 <<< 8) ||| (result.inverted.toUInt32 <<< 16)
+@[export kswiftk_scalar_8b6b3ddce14afaf3_compute]
+def scalar (operatorCode : UInt8) (leftShape : UInt8) (rightShape : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMNullableFloatingEquality.run { operatorCode := operatorCode, leftShape := leftShape, rightShape := rightShape })} from by
+    unfold ParserProofs.Runtime.JVMNullableFloatingEquality.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMNullableFloatingEquality
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
