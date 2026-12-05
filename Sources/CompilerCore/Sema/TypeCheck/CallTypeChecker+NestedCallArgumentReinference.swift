@@ -95,47 +95,17 @@ extension CallTypeChecker {
     }
 
     func nestedCallExpectedTypeRefinesAnyArgument(
-        inferred: ClassType,
-        expected: ClassType,
-        sema: SemaModule,
-        depth: Int = 0
+        inferred: TypeID,
+        expected: TypeID,
+        sema: SemaModule
     ) -> Bool {
-        guard inferred.classSymbol == expected.classSymbol,
-              inferred.args.count == expected.args.count,
-              depth < 4
-        else {
+        guard let refines = LeanParser.nestedCallRefinesAnyArgument(
+            inferred: inferred, expected: expected, types: sema.types
+        ) else {
+            LeanParser.reportUnavailable(sema.diagnostics, at: nil)
             return false
         }
-        func innerType(_ argument: TypeArg) -> TypeID? {
-            switch argument {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                return inner
-            case .star:
-                return nil
-            }
-        }
-        return zip(inferred.args, expected.args).contains { inferredArg, expectedArg in
-            guard let inferredInner = innerType(inferredArg),
-                  let expectedInner = innerType(expectedArg)
-            else {
-                return false
-            }
-            if inferredInner == sema.types.anyType || inferredInner == sema.types.nullableAnyType {
-                return expectedInner != sema.types.anyType
-                    && expectedInner != sema.types.nullableAnyType
-            }
-            if case let .classType(inferredClass) = sema.types.kind(of: inferredInner),
-               case let .classType(expectedClass) = sema.types.kind(of: expectedInner)
-            {
-                return nestedCallExpectedTypeRefinesAnyArgument(
-                    inferred: inferredClass,
-                    expected: expectedClass,
-                    sema: sema,
-                    depth: depth + 1
-                )
-            }
-            return false
-        }
+        return refines
     }
 
     func isInferableNestedCallExpr(_ expr: ExprID, ast: ASTModule) -> Bool {
@@ -520,17 +490,14 @@ extension CallTypeChecker {
         where !unresolvedNestedArgumentIndices.contains(index)
             && !distinctExpectationIndices.contains(index)
         {
-            guard originalArgumentTypes.indices.contains(index),
-                  case let .classType(argumentClassType) = ctx.sema.types.kind(of: originalArgumentTypes[index])
-            else {
+            guard originalArgumentTypes.indices.contains(index) else {
                 continue
             }
             for candidate in candidates {
                 guard let expectedType = expectedTypesByCandidate[candidate]?[index],
-                      case let .classType(expectedClassType) = ctx.sema.types.kind(of: expectedType),
                       nestedCallExpectedTypeRefinesAnyArgument(
-                          inferred: argumentClassType,
-                          expected: expectedClassType,
+                          inferred: originalArgumentTypes[index],
+                          expected: expectedType,
                           sema: ctx.sema
                       )
                 else {
@@ -638,40 +605,39 @@ extension CallTypeChecker {
         nestedCallExpr: ExprID? = nil,
         ctx: TypeInferenceContext? = nil
     ) -> TypeID? {
-        guard case let .classType(boundClassType) = sema.types.kind(of: boundType) else {
-            return nil
+        let plan = LeanParser.concreteNestedCallExpectedTypePlan(
+            original: originalArgumentType, bound: boundType, types: sema.types
+        ) {
+            guard let nestedCallExpr, let ctx else { return false }
+            return isReinferableLinkedHashMapConstructor(nestedCallExpr, ctx: ctx)
         }
         let originalClassSymbol: SymbolID
         let originalNullability: Nullability
-        if case let .classType(originalClassType) = sema.types.kind(of: originalArgumentType),
-           originalClassType.args.count == boundClassType.args.count
-        {
+        let candidateArgs: [TypeArg]
+        switch plan {
+        case let .original(arguments):
+            guard case let .classType(originalClassType) = sema.types.kind(of: originalArgumentType) else {
+                preconditionFailure("Lean selected a non-nominal original nested call type")
+            }
             originalClassSymbol = originalClassType.classSymbol
             originalNullability = originalClassType.nullability
-        } else if originalArgumentType == sema.types.anyType,
-                  let nestedCallExpr,
-                  let ctx,
-                  isReinferableLinkedHashMapConstructor(nestedCallExpr, ctx: ctx),
+            candidateArgs = arguments
+        case let .linkedHashMap(arguments):
+            guard let ctx,
                   let linkedHashMapSymbol = sema.symbols.lookup(fqName: [
                       ctx.interner.intern("kotlin"),
                       ctx.interner.intern("collections"),
                       ctx.interner.intern("LinkedHashMap"),
                   ])
-        {
-            guard boundClassType.args.count == 2 else { return nil }
+            else { return nil }
             originalClassSymbol = linkedHashMapSymbol
             originalNullability = .nonNull
-        } else {
+            candidateArgs = arguments
+        case .noCandidate:
             return nil
-        }
-        var candidateArgs: [TypeArg] = []
-        for boundArg in boundClassType.args {
-            switch boundArg {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                candidateArgs.append(.invariant(inner))
-            case .star:
-                return nil
-            }
+        case .unavailable:
+            LeanParser.reportUnavailable(sema.diagnostics, at: nil)
+            return nil
         }
         let candidate = sema.types.make(.classType(ClassType(
             classSymbol: originalClassSymbol,
