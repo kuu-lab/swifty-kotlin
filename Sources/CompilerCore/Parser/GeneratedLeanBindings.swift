@@ -102,6 +102,16 @@ struct NullAssertPlanResult: Equatable {
     let probeRoute: UInt8
     let resultRoute: UInt8
 }
+struct SequenceAsSequenceDecisionInput: Equatable {
+    let flags: UInt64
+    let argumentCount: UInt8
+    let receiverStaticKind: UInt8
+}
+struct SequenceAsSequenceDecisionResult: Equatable {
+    let action: UInt8
+    let trackReceiverStaticKind: UInt8
+    let trackSequenceResult: UInt8
+}
 struct SubstituteNullabilityInput: Equatable {
     let hasCapture: UInt8
     let hasEntry: UInt8
@@ -2198,6 +2208,19 @@ struct NullAssertPlanScalar: Sendable {
         return NullAssertPlanResult(probeRoute: UInt8(truncatingIfNeeded: raw), resultRoute: UInt8(truncatingIfNeeded: raw >> 8))
     }
 }
+struct SequenceAsSequenceDecisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4871f1ff543500b1") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequenceAsSequenceDecisionInput) -> SequenceAsSequenceDecisionResult? {
+        let raw = entry(row.flags, row.argumentCount, row.receiverStaticKind)
+        guard raw != .max else { return nil }
+        return SequenceAsSequenceDecisionResult(action: UInt8(truncatingIfNeeded: raw), trackReceiverStaticKind: UInt8(truncatingIfNeeded: raw >> 8), trackSequenceResult: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 struct SubstituteNullabilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2508,6 +2531,7 @@ struct LeanScalarBindings: Sendable {
     let safeMemberCall: SafeMemberCallScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
+    let sequenceAsSequenceDecision: SequenceAsSequenceDecisionScalar
     let substituteNullability: SubstituteNullabilityScalar
     let subtypeDecomposition: SubtypeDecompositionScalar
     let suspendConversion: SuspendConversionScalar
@@ -2550,6 +2574,8 @@ struct LeanScalarBindings: Sendable {
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
         self.nullAssertPlan = nullAssertPlan
+        guard let sequenceAsSequenceDecision = SequenceAsSequenceDecisionScalar(resolve: resolve) else { return nil }
+        self.sequenceAsSequenceDecision = sequenceAsSequenceDecision
         guard let substituteNullability = SubstituteNullabilityScalar(resolve: resolve) else { return nil }
         self.substituteNullability = substituteNullability
         guard let subtypeDecomposition = SubtypeDecompositionScalar(resolve: resolve) else { return nil }

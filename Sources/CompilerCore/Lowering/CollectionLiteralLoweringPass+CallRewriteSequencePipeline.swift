@@ -11,6 +11,104 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        if callee == lookup.asSequenceName {
+            let receiverID = arguments.first
+            let receiverRaw = receiverID?.rawValue
+            let receiverHasTrackedClassification: Bool
+            if let receiverRaw {
+                receiverHasTrackedClassification = state.listExprIDs.contains(receiverRaw)
+                    || state.setExprIDs.contains(receiverRaw)
+                    || state.mapExprIDs.contains(receiverRaw)
+                    || state.arrayExprIDs.contains(receiverRaw)
+                    || state.sequenceExprIDs.contains(receiverRaw)
+                    || state.stringExprIDs.contains(receiverRaw)
+                    || state.sequenceTypeExprIDs.contains(receiverRaw)
+            } else {
+                receiverHasTrackedClassification = false
+            }
+            let staticKind = receiverID.flatMap { receiver in
+                receiverHasTrackedClassification ? nil : trackedStaticTypeKind(
+                    of: receiver,
+                    module: module,
+                    sema: ctx.sema,
+                    lookup: lookup
+                )
+            }
+            let isResolvedSymbol = symbol.flatMap { ctx.sema?.symbols.symbol($0) } != nil
+            let externalLinkNameIsEmpty: Bool
+            if let symbol, isResolvedSymbol, let sema = ctx.sema {
+                externalLinkNameIsEmpty = (sema.symbols.externalLinkName(for: symbol) ?? "").isEmpty
+            } else {
+                externalLinkNameIsEmpty = false
+            }
+            let decision = LeanSequenceAsSequencePlanner.authoritativeDecision(.init(
+                isAsSequence: true,
+                argumentCount: arguments.count,
+                receiverHasTrackedClassification: receiverHasTrackedClassification,
+                receiverArrayTracked: receiverRaw.map(state.arrayExprIDs.contains) ?? false,
+                receiverListTracked: receiverRaw.map(state.listExprIDs.contains) ?? false,
+                receiverStaticKind: staticKind,
+                sourceBackedSymbol: isSourceBacked(symbol: symbol, ctx: ctx),
+                receiverRuntimeBox: receiverID.map {
+                    state.sequenceRuntimeRepresentation(of: $0) == .runtimeBox
+                } ?? false,
+                symbolResolved: isResolvedSymbol,
+                externalLinkNameIsEmpty: externalLinkNameIsEmpty,
+                resultExists: result != nil
+            ))
+
+            if decision.trackReceiverStaticKind {
+                guard let receiverID, let staticKind else {
+                    preconditionFailure("Lean selected static collection tracking without a receiver type")
+                }
+                state.tag(receiverID, as: staticKind)
+            }
+
+            switch decision.action {
+            case .arrayBridge:
+                guard let receiverID else {
+                    preconditionFailure("Lean selected the array sequence bridge without a receiver")
+                }
+                loweredBody.append(.call(
+                    callee: lookup.kkArrayAsSequenceName,
+                    arguments: [receiverID],
+                    result: result,
+                    canThrow: false
+                ))
+                if decision.trackSequenceResult {
+                    guard let result else {
+                        preconditionFailure("Lean selected sequence result tracking without a result")
+                    }
+                    state.sequenceExprIDs.insert(result.rawValue)
+                }
+                return true
+            case .listBridge:
+                guard let receiverID else {
+                    preconditionFailure("Lean selected the list sequence bridge without a receiver")
+                }
+                loweredBody.append(.call(
+                    callee: lookup.kkListAsSequenceName,
+                    arguments: [receiverID],
+                    result: result,
+                    canThrow: false
+                ))
+                if decision.trackSequenceResult {
+                    guard let result else {
+                        preconditionFailure("Lean selected sequence result tracking without a result")
+                    }
+                    state.sequenceExprIDs.insert(result.rawValue)
+                }
+                return true
+            case .deferToSource:
+                return false
+            case .preserveUnboundCall, .preserveResolvedCall, .preserveResolvedUnlinkedCall:
+                loweredBody.append(instruction)
+                return true
+            case .notApplicable:
+                break
+            }
+        }
+
         // STDLIB-pipeline §5 / KSP-441〜447: If the resolved callee is a bundled
         // Kotlin source declaration, only a confirmed RuntimeSequenceBox may
         // enter the runtime bridge path. A source object, a non-Sequence
@@ -34,46 +132,6 @@ extension CollectionLiteralConstructionLoweringPass {
     {
         loweredBody.append(instruction)
         if let result { state.sequenceExprIDs.insert(result.rawValue) }
-        return true
-    }
-
-    if callee == lookup.asSequenceName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        classifyTrackedExprByStaticType(
-            receiverID,
-            module: module,
-            sema: ctx.sema,
-            lookup: lookup,
-            state: &state
-        )
-
-        // Runtime array/list handles must use kk_*_asSequence. Source-backed
-        // Iterable/Sequence.asSequence cannot traverse RuntimeArrayBox/ListBox.
-        // Check tracking before the source-backed short-circuit: an unbound
-        // asSequence call (symbol == nil) has an empty externalLinkName and would
-        // otherwise be misclassified as source-backed, leaving a virtual call that
-        // yields an empty sequence (BUG with primitive Array.asSequence pipelines).
-        if state.arrayExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkArrayAsSequenceName, arguments: [receiverID], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkListAsSequenceName, arguments: [receiverID], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-
-        if let symbol,
-           let sema = ctx.sema,
-           sema.symbols.symbol(symbol) != nil,
-           (sema.symbols.externalLinkName(for: symbol) ?? "").isEmpty
-        {
-            loweredBody.append(instruction)
-            return true
-        }
-
-        loweredBody.append(instruction)
         return true
     }
 
