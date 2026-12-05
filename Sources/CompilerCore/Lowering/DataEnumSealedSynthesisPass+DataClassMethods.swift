@@ -1725,19 +1725,12 @@ extension DataEnumSealedSynthesisPass {
         var threshold = 1
         var size = 0
 
-        func jvmHash(_ string: String) -> Int32 {
-            var hash: Int32 = 0
-            for unit in string.utf16 {
-                hash = hash &* 31 &+ Int32(unit)
-            }
-            return hash
-        }
         func spread(_ hash: Int32) -> Int32 {
             let bits = UInt32(bitPattern: hash)
             return Int32(bitPattern: bits ^ (bits >> 16))
         }
         func bucketIndex(_ key: String, capacity: Int) -> Int {
-            Int(spread(jvmHash(key)) & Int32(capacity - 1))
+            Int(spread(JVMNameHash.javaStringHash(key)) & Int32(capacity - 1))
         }
         func resize() {
             let oldCapacity = capacity
