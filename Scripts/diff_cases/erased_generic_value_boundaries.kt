@@ -16,6 +16,9 @@ private fun returnsParent(): Parent? = Marker().uncheckedCast<Target?>()
 private fun returnsTarget(): Target? = Marker().uncheckedCast<Target?>()
 private fun conditionIsTrue(): Boolean = true
 private fun <T> invokeBlock(block: () -> T): T = block()
+@JvmInline
+private value class ErasedChar(val value: Char)
+private fun <A, R> invokeSecond(first: A, block: () -> R): R = block()
 private fun acceptsAny(value: Any?): Boolean = value is Marker
 private fun acceptsParent(value: Parent?): Boolean = value is Marker
 private fun <T> identity(value: T): T = value
@@ -110,6 +113,10 @@ fun main() {
         val value: Any? = invokeBlock { Marker().uncheckedCast<Int?>() }
         println("lambda-generic:" + (value is Marker))
     } catch (e: ClassCastException) { println("lambda-generic:CCE") }
+    println("named-char:" + invokeSecond<String, Char>(block = { 'n' }, first = "ignored"))
+    println("trailing-char:" + invokeSecond<String, Char>("ignored") { 't' })
+    println("named-value-class:" + invokeSecond<String, ErasedChar>(block = { ErasedChar('v') }, first = "ignored").value)
+    println("trailing-value-class:" + invokeSecond<String, ErasedChar>("ignored") { ErasedChar('w') }.value)
     try {
         val supplier: () -> Int? = { Marker().uncheckedCast<Int?>() }
         println("lambda-typed:" + supplier())
