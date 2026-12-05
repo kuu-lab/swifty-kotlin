@@ -76,6 +76,7 @@ import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
+import ParserProofs.Runtime.InlineLambdaResolution
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
@@ -221,6 +222,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineAccessorScan.run
 #describe word ParserProofs.Runtime.ObjectAccessorScan.run
 #describe word ParserProofs.Runtime.InlineBodyScan.run
+#describe word ParserProofs.Runtime.InlineLambdaResolution.run
 #describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
 #describe word ParserProofs.Runtime.JvmOverloadsPlan.run

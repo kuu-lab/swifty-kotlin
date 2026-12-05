@@ -54,6 +54,7 @@ import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
 import ParserProofs.Runtime.InlineBodyScan
+import ParserProofs.Runtime.InlineLambdaResolution
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
@@ -881,6 +882,26 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     }
     writeWord ctx (0 : UInt64) result.consumed
     return (1 : UInt64)
+  | 785815965040999677 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.InlineLambdaResolution.run {
+      words := byteArray
+      producerCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      hasDirectSymbol := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      directSymbol := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.hasSymbol then 1 else 0)
+    writeWord ctx (2 : UInt64) result.symbol
+    writeWord ctx (3 : UInt64) (if result.hasCapture then 1 else 0)
+    writeWord ctx (4 : UInt64) result.capture
+    return (5 : UInt64)
   | 10346090222278497750 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
