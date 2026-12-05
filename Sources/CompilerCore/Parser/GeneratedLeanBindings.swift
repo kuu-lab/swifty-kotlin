@@ -1986,6 +1986,16 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ArrayMemberFallbackInput: Equatable {
+    let memberTag: UInt8
+    let argumentCount: UInt8
+}
+struct ArrayMemberFallbackResult: Equatable {
+    let supported: UInt8
+    let arityValid: UInt8
+    let returnsCollection: UInt8
+    let resultKind: UInt8
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
@@ -2484,6 +2494,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ArrayMemberFallbackScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_c8d5feeeec11d001") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ArrayMemberFallbackInput) -> ArrayMemberFallbackResult? {
+        let raw = entry(row.memberTag, row.argumentCount)
+        guard raw != .max else { return nil }
+        return ArrayMemberFallbackResult(supported: UInt8(truncatingIfNeeded: raw), arityValid: UInt8(truncatingIfNeeded: raw >> 8), returnsCollection: UInt8(truncatingIfNeeded: raw >> 16), resultKind: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let arrayMemberFallback: ArrayMemberFallbackScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2618,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let arrayMemberFallback = ArrayMemberFallbackScalar(resolve: resolve) else { return nil }
+        self.arrayMemberFallback = arrayMemberFallback
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

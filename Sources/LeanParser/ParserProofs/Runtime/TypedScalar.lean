@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ArrayMemberFallback
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ArrayMemberFallback
+@[inline] private def packScalar (result : ParserProofs.Runtime.ArrayMemberFallback.Result) : UInt64 :=
+  result.supported.toUInt64 ||| (result.arityValid.toUInt64 <<< 8) ||| (result.returnsCollection.toUInt64 <<< 16) ||| (result.resultKind.toUInt64 <<< 24)
+@[export kswiftk_scalar_c8d5feeeec11d001_compute]
+def scalar (memberTag : UInt8) (argumentCount : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.ArrayMemberFallback.run { memberTag := memberTag, argumentCount := argumentCount })} from by
+    unfold ParserProofs.Runtime.ArrayMemberFallback.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ArrayMemberFallback
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
