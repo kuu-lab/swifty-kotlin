@@ -1573,6 +1573,33 @@ extension JvmOverloadsPlanInput: LeanScanRequest {
         JvmOverloadsPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibCallArgumentPlanInput: Equatable {
+    let words: [UInt64]
+    let currentCount: UInt64
+    let pre240Count: UInt64
+    let legacyCount: UInt64
+}
+struct KlibCallArgumentPlanResult: Equatable {
+    let representation: UInt64
+    let receiverCount: UInt64
+    let actions: [UInt64]
+}
+extension KlibCallArgumentPlanInput: LeanScanRequest {
+    static let key: UInt64 = 8134495012833856998
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.currentCount))
+        words.append(UInt64(self.pre240Count))
+        words.append(UInt64(self.legacyCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibCallArgumentPlanResult {
+        KlibCallArgumentPlanResult(representation: words[start + 0], receiverCount: words[start + 1], actions: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct MetroQualifierKeyInput: Equatable {
     let bytes: [UInt8]
 }
