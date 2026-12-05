@@ -57,6 +57,21 @@ struct SafeMemberCallInput: Equatable {
 struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
+struct SafeMemberExpressionPlanInput: Equatable {
+    let receiverIsPrimitive: UInt8
+    let receiverIsBoxedPrimitive: UInt8
+    let resultIsVoidUnit: UInt8
+    let resultIsUnitReference: UInt8
+    let discarded: UInt8
+    let branchCompletesNormally: UInt8
+}
+struct SafeMemberExpressionPlanResult: Equatable {
+    let usesSafeDispatch: UInt8
+    let restoresPrimitiveReceiver: UInt8
+    let allocatesResultSlot: UInt8
+    let materializesNull: UInt8
+    let materializesUnitFallback: UInt8
+}
 struct ClosureCapturePlanInput: Equatable {
     let captureCount: UInt64
     let captureIndex: UInt64
@@ -2172,6 +2187,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SafeMemberExpressionPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_eb8620dafb46c78c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SafeMemberExpressionPlanInput) -> SafeMemberExpressionPlanResult? {
+        let raw = entry(row.receiverIsPrimitive, row.receiverIsBoxedPrimitive, row.resultIsVoidUnit, row.resultIsUnitReference, row.discarded, row.branchCompletesNormally)
+        guard raw != .max else { return nil }
+        return SafeMemberExpressionPlanResult(usesSafeDispatch: UInt8(truncatingIfNeeded: raw), restoresPrimitiveReceiver: UInt8(truncatingIfNeeded: raw >> 8), allocatesResultSlot: UInt8(truncatingIfNeeded: raw >> 16), materializesNull: UInt8(truncatingIfNeeded: raw >> 24), materializesUnitFallback: UInt8(truncatingIfNeeded: raw >> 32))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2534,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let safeMemberExpressionPlan: SafeMemberExpressionPlanScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2575,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let safeMemberExpressionPlan = SafeMemberExpressionPlanScalar(resolve: resolve) else { return nil }
+        self.safeMemberExpressionPlan = safeMemberExpressionPlan
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }

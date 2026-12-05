@@ -23,6 +23,7 @@ import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.SafeMemberExpressionPlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -100,6 +101,16 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.SafeMemberExpressionPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.SafeMemberExpressionPlan.Result) : UInt64 :=
+  result.usesSafeDispatch.toUInt64 ||| (result.restoresPrimitiveReceiver.toUInt64 <<< 8) ||| (result.allocatesResultSlot.toUInt64 <<< 16) ||| (result.materializesNull.toUInt64 <<< 24) ||| (result.materializesUnitFallback.toUInt64 <<< 32)
+@[export kswiftk_scalar_eb8620dafb46c78c_compute]
+def scalar (receiverIsPrimitive : UInt8) (receiverIsBoxedPrimitive : UInt8) (resultIsVoidUnit : UInt8) (resultIsUnitReference : UInt8) (discarded : UInt8) (branchCompletesNormally : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.SafeMemberExpressionPlan.run { receiverIsPrimitive := receiverIsPrimitive, receiverIsBoxedPrimitive := receiverIsBoxedPrimitive, resultIsVoidUnit := resultIsVoidUnit, resultIsUnitReference := resultIsUnitReference, discarded := discarded, branchCompletesNormally := branchCompletesNormally })} from by
+    unfold ParserProofs.Runtime.SafeMemberExpressionPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SafeMemberExpressionPlan
 namespace ParserProofs.Runtime.CoroutineResumePlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
   result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)
