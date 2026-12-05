@@ -134,6 +134,27 @@ struct FlatStringReturnInput: Equatable {
 struct FlatStringReturnResult: Equatable {
     let mode: UInt8
 }
+struct VirtualCallABIInput: Equatable {
+    let typeLoweringAvailable: UInt8
+    let dispatchIsVTable: UInt8
+    let getterArityOne: UInt8
+    let propertyResultKnown: UInt8
+    let propertyResultIsAggregate: UInt8
+    let functionResultKnown: UInt8
+    let functionResultIsAggregate: UInt8
+    let callSiteResultIsAggregate: UInt8
+    let receiverThrowableMessageSlotMatches: UInt8
+    let symbolThrowableMessageSlotMatches: UInt8
+    let receiverAnyToStringSlotMatches: UInt8
+    let symbolIsAnyToString: UInt8
+    let ownerAnyToStringSlotMatches: UInt8
+}
+struct VirtualCallABIResult: Equatable {
+    let declaredAggregateResult: UInt8
+    let isThrowableMessageVirtualGetter: UInt8
+    let isAnyToStringRawABISlot: UInt8
+    let returnsAggregate: UInt8
+}
 struct PhysicalReprInput: Equatable {
     let isStringStruct: UInt8
 }
@@ -2250,6 +2271,19 @@ struct FlatStringReturnScalar: Sendable {
         return FlatStringReturnResult(mode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct VirtualCallABIScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_27bf0e11a217ab92") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: VirtualCallABIInput) -> VirtualCallABIResult? {
+        let raw = entry(row.typeLoweringAvailable, row.dispatchIsVTable, row.getterArityOne, row.propertyResultKnown, row.propertyResultIsAggregate, row.functionResultKnown, row.functionResultIsAggregate, row.callSiteResultIsAggregate, row.receiverThrowableMessageSlotMatches, row.symbolThrowableMessageSlotMatches, row.receiverAnyToStringSlotMatches, row.symbolIsAnyToString, row.ownerAnyToStringSlotMatches)
+        guard raw != .max else { return nil }
+        return VirtualCallABIResult(declaredAggregateResult: UInt8(truncatingIfNeeded: raw), isThrowableMessageVirtualGetter: UInt8(truncatingIfNeeded: raw >> 8), isAnyToStringRawABISlot: UInt8(truncatingIfNeeded: raw >> 16), returnsAggregate: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct PhysicalReprScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2512,6 +2546,7 @@ struct LeanScalarBindings: Sendable {
     let subtypeDecomposition: SubtypeDecompositionScalar
     let suspendConversion: SuspendConversionScalar
     let flatStringReturn: FlatStringReturnScalar
+    let virtualCallABI: VirtualCallABIScalar
     let physicalRepr: PhysicalReprScalar
     let physicalFieldIndex: PhysicalFieldIndexScalar
     let valueClassReadPlan: ValueClassReadPlanScalar
@@ -2558,6 +2593,8 @@ struct LeanScalarBindings: Sendable {
         self.suspendConversion = suspendConversion
         guard let flatStringReturn = FlatStringReturnScalar(resolve: resolve) else { return nil }
         self.flatStringReturn = flatStringReturn
+        guard let virtualCallABI = VirtualCallABIScalar(resolve: resolve) else { return nil }
+        self.virtualCallABI = virtualCallABI
         guard let physicalRepr = PhysicalReprScalar(resolve: resolve) else { return nil }
         self.physicalRepr = physicalRepr
         guard let physicalFieldIndex = PhysicalFieldIndexScalar(resolve: resolve) else { return nil }

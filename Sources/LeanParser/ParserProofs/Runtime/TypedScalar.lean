@@ -17,6 +17,7 @@ import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.PhysicalRepr
+import ParserProofs.Runtime.VirtualCallABI
 import ParserProofs.Runtime.FlatStringReturn
 import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.SubtypeDecomposition
@@ -160,6 +161,16 @@ def scalar (resultIsAggregate : UInt8) (bridgeable : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.FlatStringReturn
+namespace ParserProofs.Runtime.VirtualCallABI
+@[inline] private def packScalar (result : ParserProofs.Runtime.VirtualCallABI.VirtualCallABIResult) : UInt64 :=
+  result.declaredAggregateResult.toUInt64 ||| (result.isThrowableMessageVirtualGetter.toUInt64 <<< 8) ||| (result.isAnyToStringRawABISlot.toUInt64 <<< 16) ||| (result.returnsAggregate.toUInt64 <<< 24)
+@[export kswiftk_scalar_27bf0e11a217ab92_compute]
+def scalar (typeLoweringAvailable : UInt8) (dispatchIsVTable : UInt8) (getterArityOne : UInt8) (propertyResultKnown : UInt8) (propertyResultIsAggregate : UInt8) (functionResultKnown : UInt8) (functionResultIsAggregate : UInt8) (callSiteResultIsAggregate : UInt8) (receiverThrowableMessageSlotMatches : UInt8) (symbolThrowableMessageSlotMatches : UInt8) (receiverAnyToStringSlotMatches : UInt8) (symbolIsAnyToString : UInt8) (ownerAnyToStringSlotMatches : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.VirtualCallABI.run { typeLoweringAvailable := typeLoweringAvailable, dispatchIsVTable := dispatchIsVTable, getterArityOne := getterArityOne, propertyResultKnown := propertyResultKnown, propertyResultIsAggregate := propertyResultIsAggregate, functionResultKnown := functionResultKnown, functionResultIsAggregate := functionResultIsAggregate, callSiteResultIsAggregate := callSiteResultIsAggregate, receiverThrowableMessageSlotMatches := receiverThrowableMessageSlotMatches, symbolThrowableMessageSlotMatches := symbolThrowableMessageSlotMatches, receiverAnyToStringSlotMatches := receiverAnyToStringSlotMatches, symbolIsAnyToString := symbolIsAnyToString, ownerAnyToStringSlotMatches := ownerAnyToStringSlotMatches })} from by
+    unfold ParserProofs.Runtime.VirtualCallABI.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.VirtualCallABI
 namespace ParserProofs.Runtime.PhysicalRepr
 @[inline] private def packScalar (result : ParserProofs.Runtime.PhysicalRepr.ReprResult) : UInt16 :=
   result.repr.toUInt16
