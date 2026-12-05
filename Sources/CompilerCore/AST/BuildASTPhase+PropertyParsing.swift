@@ -857,7 +857,7 @@ extension BuildASTPhase {
             }
             if index > 0, case let .token(previous) = items[index - 1] {
                 switch previous.kind {
-                case .symbol(.dot), .symbol(.questionDot): return false
+                case .symbol(.assign), .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon): return false
                 default: break
                 }
             }

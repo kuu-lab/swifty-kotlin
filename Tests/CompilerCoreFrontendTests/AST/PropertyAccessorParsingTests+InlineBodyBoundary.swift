@@ -4,14 +4,14 @@
 import Testing
 
 extension PropertyAccessorParsingTests {
-    @Test(arguments: ["get(1) { 2 }", "this.get() { 2 }", "peer?.get() { 2 }"])
-    func inlineGetterRetainsTrailingLambdaOnGetCall(_ expression: String) throws {
+    @Test(arguments: ["get(1) { 2 }", "this.get() { 2 }", "peer?.get() { 2 }"], [" ", "; "])
+    func inlineGetterRetainsTrailingLambdaOnGetCall(expression: String, separator: String) throws {
         let (ast, ctx) = try buildASTModule(from: """
         class C {
             val peer: C? = null
             fun get(block: () -> Int): Int = block()
             fun get(value: Int, block: () -> Int): Int = value + block()
-            var value: Int? get() = \(expression) set(v) {}
+            var value: Int? get() = \(expression)\(separator)set(v) {}
         }
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -49,12 +49,12 @@ extension PropertyAccessorParsingTests {
         #expect(ctx.diagnosticsWithCode("KSWIFTK-PARSE-0031", severity: .error).count == 1)
     }
 
-    @Test(arguments: ["= 1", "{ return 1 }"])
-    func inlineSetterEndsAtGetterWithExplicitReturnType(_ getterBody: String) throws {
+    @Test(arguments: ["= 1", "{ return 1 }"], [" ", "; "])
+    func inlineSetterEndsAtGetterWithExplicitReturnType(getterBody: String, separator: String) throws {
         let (ast, ctx) = try buildASTModule(from: """
         class C {
             fun set(v: Int) {}
-            var value: Int set(v) = this.set(v) get(): Int \(getterBody)
+            var value: Int set(v) = this.set(v)\(separator)get(): Int \(getterBody)
         }
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
