@@ -1006,6 +1006,30 @@ extension DeclarationVisibilityPlanInput: LeanWordRequest {
         DeclarationVisibilityPlanResult(packed: words[start + 0])
     }
 }
+struct DeclarationModifierConflictsInput: Equatable {
+    let isClass: Bool
+    let present: UInt32
+    let invalid: UInt32
+}
+struct DeclarationModifierConflictsResult: Equatable {
+    let covered: UInt32
+    let emissions: [UInt64]
+}
+extension DeclarationModifierConflictsInput: LeanScanRequest {
+    static let key: UInt64 = 11262297362370916045
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(self.isClass ? 1 : 0)
+        words.append(UInt64(self.present))
+        words.append(UInt64(self.invalid))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DeclarationModifierConflictsResult {
+        DeclarationModifierConflictsResult(covered: UInt32(words[start + 0]), emissions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct AccessorVisibilityInput: Equatable {
     let property: UInt8
     let getter: UInt8

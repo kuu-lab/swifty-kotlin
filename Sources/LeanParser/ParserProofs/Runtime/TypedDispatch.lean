@@ -32,6 +32,7 @@ import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
+import ParserProofs.Runtime.DeclarationModifierConflicts
 import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
@@ -562,6 +563,18 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 1 + 0).toUInt64 result.packed
     return (count * 1).toUInt64
+  | 11262297362370916045 =>
+    if size.toNat != 1 + 3 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.DeclarationModifierConflicts.run {
+      isClass := ((readWord ctx (1 + 0).toUInt64) == 1)
+      present := (readWord ctx (1 + 1).toUInt64).toUInt32
+      invalid := (readWord ctx (1 + 2).toUInt64).toUInt32
+    }
+    writeWord ctx (0 : UInt64) result.covered.toUInt64
+    let outCount := result.emissions.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.emissions.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 4776138465240879231 =>
     if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 3
