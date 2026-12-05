@@ -240,38 +240,6 @@ extension BacktickedIdentifierInput: LeanScanRequest {
         BacktickedIdentifierResult(endOffset: words[start + 0], needsDiagnostic: UInt8(words[start + 1]))
     }
 }
-struct LexerTriviaInput: Equatable {
-    let bytes: [UInt8]
-    let start: UInt64
-}
-struct LexerTriviaResult: Equatable {
-    let endOffset: UInt64
-    let kind: UInt8
-}
-extension LexerTriviaInput: LeanScanRequest {
-    static let key: UInt64 = 15709737217319429540
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        words.append(UInt64(self.start))
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LexerTriviaResult {
-        LexerTriviaResult(endOffset: words[start + 0], kind: UInt8(words[start + 1]))
-    }
-}
 struct BoxingDecisionInput: Equatable {
     let sourceCategory: UInt64
     let sourcePrimitive: UInt64
