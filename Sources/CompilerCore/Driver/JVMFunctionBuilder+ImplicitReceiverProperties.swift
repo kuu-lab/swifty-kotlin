@@ -4,15 +4,27 @@ extension JVMFunctionBuilder {
     func implicitReceiverProperty(_ id: ExprID, name: InternedString) throws -> JVMValue? {
         let sema = program.sema
         let bindings = sema.bindings
+        let property = context.interner.resolve(name)
+        switch property {
+        case "javaClass", "length", "code", "size":
+            break
+        default:
+            return nil
+        }
+        let memberNameMatches = bindings.implicitReceiverMemberNames[id] == name
+        guard property == "javaClass" || memberNameMatches else { return nil }
+
         let localShadow = scopes.contains(where: { $0[name] != nil })
-        let selectedSymbol = bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee
+        let selectedSymbol = property == "javaClass"
+            ? bindings.identifierSymbol(for: id) ?? bindings.callBinding(for: id)?.chosenCallee
+            : nil
         let specialProperty = selectedSymbol
             .flatMap { sema.symbols.accessorOwnerProperty(for: $0) ?? $0 }
             .flatMap { sema.symbols.symbol($0) }
-        let isSpecialJavaClass = context.interner.resolve(name) == "javaClass"
+        let isSpecialJavaClass = property == "javaClass"
             && specialProperty?.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"]
+        guard isSpecialJavaClass || memberNameMatches else { return nil }
         let specialReceiver = isSpecialJavaClass && !localShadow ? implicitExtensionReceiver(id) : nil
-        let memberNameMatches = bindings.implicitReceiverMemberNames[id] == name
         let selected = bindings.implicitReceiverOuterReceiver(for: id)
         let contextualReceiver = selected.flatMap { contextualReceivers[$0] }
 
@@ -45,7 +57,6 @@ extension JVMFunctionBuilder {
             throw fail("Missing implicit JVM member property receiver.", id)
         }
 
-        let property = context.interner.resolve(name)
         let declaration = selectedSymbol.flatMap { sema.symbols.symbol($0) }
         let javaClassDeclaration: LeanJVMImplicitReceiverProperty.JavaClassDeclaration
         if declaration?.fqName.map(context.interner.resolve) == ["kotlin", "jvm", "javaClass"] {
