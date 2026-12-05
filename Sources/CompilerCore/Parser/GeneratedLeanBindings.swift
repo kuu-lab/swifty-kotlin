@@ -1833,6 +1833,47 @@ extension EntryPointSelectionInput: LeanScanRequest {
         EntryPointSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct SequenceTerminalPlanInput: Equatable {
+    let names: [UInt8]
+    let hasResolvedSymbol: UInt64
+    let isFunctionSymbol: UInt64
+    let sourceBackedSymbol: UInt64
+    let hasReceiver: UInt64
+    let receiverKind: UInt64
+    let argumentCount: UInt64
+}
+struct SequenceTerminalPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension SequenceTerminalPlanInput: LeanScanRequest {
+    static let key: UInt64 = 17747278697091014943
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(names.count)]
+        var index = 0
+        while index < names.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < names.count, shift < 64 {
+                word |= UInt64(names[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.hasResolvedSymbol))
+        words.append(UInt64(self.isFunctionSymbol))
+        words.append(UInt64(self.sourceBackedSymbol))
+        words.append(UInt64(self.hasReceiver))
+        words.append(UInt64(self.receiverKind))
+        words.append(UInt64(self.argumentCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SequenceTerminalPlanResult {
+        SequenceTerminalPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct IntroducedAtVersionInput: Equatable {
     let bytes: [UInt8]
     let leftLength: UInt64
