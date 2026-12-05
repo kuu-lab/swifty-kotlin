@@ -46,44 +46,35 @@ def oaSkipParens : Nat → List Nat → Option (List Nat)
     | 6 => if depth == 1 then some rest else oaSkipParens (depth - 1) rest
     | _ => oaSkipParens depth rest
 
-/-- Forward search. `idx` is the absolute index of the head token; candidates
-    count only at or after `startIdx`. `prev` is the encoded word of the
-    previous token (0 at the start). -/
-def oaScanAux : List Nat → Nat → Nat → OADepth → Nat → Bool → Nat
-  | [], _, _, _, _, _ => 0
-  | c :: rest, idx, startIdx, depth, prev, allowIncomplete =>
-    let cls := c % 256
-    let isCandidate :=
-      idx >= startIdx && (cls == 1 || cls == 2) && depth.isTop &&
-      -- Preceded by a continuation operator or `!`: a use, not a declaration.
-      !(prev / 256 == 1 || (prev % 256) == 12)
-    if isCandidate then
-      match rest with
-      | nxt :: afterOpen =>
-        if (nxt % 256) == 5 then
-          match oaSkipParens 1 afterOpen with
-          | none =>
-            -- Unbalanced parens: the candidate fails, keep searching.
-            oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
-          | some afterClose =>
-            match afterClose with
-            | [] =>
-              if allowIncomplete then idx
-              else oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
-            | body :: _ =>
-              if (body % 256) == 7 || (body % 256) == 8 then idx
-              else oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
-        else
-          oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
-      | [] =>
-        oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
+private def oaHasHeader (rest : List Nat) (allowIncomplete : Bool) : Bool :=
+  match rest with
+  | openParen :: afterOpen =>
+    if openParen % 256 != 5 then false
     else
-      oaScanAux rest (idx + 1) startIdx (depth.track c) c allowIncomplete
+      match oaSkipParens 1 afterOpen with
+      | none => false
+      | some [] => allowIncomplete
+      | some (body :: _) => body % 256 == 7 || body % 256 == 8
+  | [] => false
 
-/-- Entry point: scan encoded tokens from index 1 (1-based result),
-    accepting candidates at or after `startIdx` (1-based). Returns the
-    1-based accessor index or 0. -/
+private def oaScanAux (startIdx : Nat) (allowIncomplete stopAtFirst : Bool) :
+    List Nat → Nat → OADepth → Nat → List Nat → List Nat
+  | [], _, _, _, found => found.reverse
+  | token :: rest, idx, depth, prev, found =>
+    let kind := token % 256
+    let isAccessor := idx >= startIdx && (kind == 1 || kind == 2) && depth.isTop &&
+      !(prev / 256 == 1 || prev % 256 == 12) && oaHasHeader rest allowIncomplete
+    if isAccessor && stopAtFirst then [idx]
+    else
+      let found := if isAccessor then idx :: found else found
+      oaScanAux startIdx allowIncomplete stopAtFirst rest (idx + 1) (depth.track token) token found
+
+/-- Search from `startIdx` (one-based), returning the first accessor position or zero. -/
 def oaScan (tokens : List Nat) (startIdx : Nat) (allowIncomplete : Bool) : Nat :=
-  oaScanAux tokens 1 startIdx ⟨0, 0, 0⟩ 0 allowIncomplete
+  (oaScanAux startIdx allowIncomplete true tokens 1 ⟨0, 0, 0⟩ 0 []).headD 0
+
+/-- Return the positions of all complete accessor headers in token order. -/
+def oaScanAll (tokens : List Nat) : List Nat :=
+  oaScanAux 1 false false tokens 1 ⟨0, 0, 0⟩ 0 []
 
 end ParserProofs
