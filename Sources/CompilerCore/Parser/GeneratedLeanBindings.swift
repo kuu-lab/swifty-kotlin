@@ -2075,6 +2075,26 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InheritedNestedClassifiersInput: Equatable {
+    let tokens: [UInt64]
+}
+struct InheritedNestedClassifiersResult: Equatable {
+    let valid: UInt64
+    let words: [UInt64]
+}
+extension InheritedNestedClassifiersInput: LeanScanRequest {
+    static let key: UInt64 = 2412221026774482398
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InheritedNestedClassifiersResult {
+        InheritedNestedClassifiersResult(valid: words[start + 0], words: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
