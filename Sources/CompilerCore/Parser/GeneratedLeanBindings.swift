@@ -2081,6 +2081,32 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct DataClassArrayMemberPlanInput: Equatable {
+    let candidateReceiverClassSymbols: [UInt64]
+    let arrayClassSymbol: UInt64
+    let isArrayLike: UInt8
+    let isAnnotationClass: UInt8
+}
+struct DataClassArrayMemberPlanResult: Equatable {
+    let route: UInt8
+    let candidateIndex: UInt64
+}
+extension DataClassArrayMemberPlanInput: LeanScanRequest {
+    static let key: UInt64 = 14772770977330502316
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidateReceiverClassSymbols.count)]
+        words.append(contentsOf: self.candidateReceiverClassSymbols)
+        words.append(UInt64(self.arrayClassSymbol))
+        words.append(UInt64(self.isArrayLike))
+        words.append(UInt64(self.isAnnotationClass))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DataClassArrayMemberPlanResult {
+        DataClassArrayMemberPlanResult(route: UInt8(words[start + 0]), candidateIndex: words[start + 1])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
