@@ -3,6 +3,7 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.SequenceBuilderCallRewritePlan
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
@@ -151,6 +152,29 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 2 + 0).toUInt64 (if result.unbox then 1 else 0)
       writeWord ctx (i * 2 + 1).toUInt64 (if result.boxForCopy then 1 else 0)
     return (count * 2).toUInt64
+  | 3409911023061858309 =>
+    if (size.toNat - 1) % 13 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 13
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.SequenceBuilderCallRewritePlan.run {
+        callKind := (readWord ctx (1 + i * 13 + 0).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 13 + 1).toUInt64)
+        fqNameCount := (readWord ctx (1 + i * 13 + 2).toUInt64)
+        fqName0 := (readWord ctx (1 + i * 13 + 3).toUInt64)
+        fqName1 := (readWord ctx (1 + i * 13 + 4).toUInt64)
+        fqName2 := (readWord ctx (1 + i * 13 + 5).toUInt64)
+        fqName3 := (readWord ctx (1 + i * 13 + 6).toUInt64)
+        expectedFQName0 := (readWord ctx (1 + i * 13 + 7).toUInt64)
+        expectedFQName1 := (readWord ctx (1 + i * 13 + 8).toUInt64)
+        expectedFQName2 := (readWord ctx (1 + i * 13 + 9).toUInt64)
+        expectedFQName3 := (readWord ctx (1 + i * 13 + 10).toUInt64)
+        isSuspend := ((readWord ctx (1 + i * 13 + 11).toUInt64) == 1)
+        canBoxYieldValue := ((readWord ctx (1 + i * 13 + 12).toUInt64) == 1)
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 result.action
+      writeWord ctx (i * 3 + 1).toUInt64 (if result.boxYieldValue then 1 else 0)
+      writeWord ctx (i * 3 + 2).toUInt64 (if result.canThrow then 1 else 0)
+    return (count * 3).toUInt64
   | 345967369388628441 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
