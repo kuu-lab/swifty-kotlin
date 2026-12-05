@@ -24,6 +24,7 @@ import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.SafeMemberCall
+import ParserProofs.Runtime.DelegateReceiverProjection
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NullabilitySubtype
@@ -90,6 +91,16 @@ def scalar (nullabilityOk : UInt8) (sameSymbol : UInt8) (reachable : UInt8) : UI
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.NominalAlignment
+namespace ParserProofs.Runtime.DelegateReceiverProjection
+@[inline] private def packScalar (result : ParserProofs.Runtime.DelegateReceiverProjection.DecisionResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_80c785406b8945b3_compute]
+def scalar (actualIsNominal : UInt8) (declaredKind : UInt8) (actualNullability : UInt8) (declaredNullability : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.DelegateReceiverProjection.run { actualIsNominal := actualIsNominal, declaredKind := declaredKind, actualNullability := actualNullability, declaredNullability := declaredNullability })} from by
+    unfold ParserProofs.Runtime.DelegateReceiverProjection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.DelegateReceiverProjection
 namespace ParserProofs.Runtime.SafeMemberCall
 @[inline] private def packScalar (result : ParserProofs.Runtime.SafeMemberCall.StrategyResult) : UInt16 :=
   result.tag.toUInt16
