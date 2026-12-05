@@ -154,6 +154,11 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint32_t kswiftk_scalar_1cdb777d307c6ad2_compute(uint8_t operationCode, uint8_t isTrackedRuntimeSequence, uint8_t argumentCount);
+uint32_t kswiftk_scalar_1cdb777d307c6ad2(uint8_t operationCode, uint8_t isTrackedRuntimeSequence, uint8_t argumentCount) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_1cdb777d307c6ad2_compute(operationCode, isTrackedRuntimeSequence, argumentCount);
+}
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
