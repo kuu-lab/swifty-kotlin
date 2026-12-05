@@ -7,14 +7,14 @@ import Foundation
 /// approach, letting `validateManifestSchema` handle each case with appropriate
 /// diagnostics.
 package struct LibraryManifest: Decodable {
-    let formatVersion: Int?
+    package let formatVersion: Int?
     let moduleName: String?
     package let libraryKind: String?
     package let stdlibManifestHash: String?
     let stdlibProfile: String?
     let kotlinLanguageVersion: String?
     package let target: String?
-    let compilerVersion: String?
+    package let compilerVersion: String?
     let sourceVarargStorageABI: String?
     let metadata: String?
     let inlineKIRDir: String?
