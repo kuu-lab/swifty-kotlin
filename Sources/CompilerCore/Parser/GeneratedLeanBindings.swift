@@ -1223,6 +1223,31 @@ extension GCFrameExitInput: LeanScanRequest {
         GCFrameExitResult(exitCount: words[start + 0], handoffPending: UInt8(words[start + 1]), events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct AbstractMemberDelegationTraversalScanInput: Equatable {
+    let values: [UInt64]
+    let rootClass: UInt64
+    let symbolCount: UInt64
+}
+struct AbstractMemberDelegationTraversalScanResult: Equatable {
+    let valid: UInt8
+    let pairCount: UInt64
+    let values: [UInt64]
+}
+extension AbstractMemberDelegationTraversalScanInput: LeanScanRequest {
+    static let key: UInt64 = 13850901309257806621
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        words.append(UInt64(self.rootClass))
+        words.append(UInt64(self.symbolCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AbstractMemberDelegationTraversalScanResult {
+        AbstractMemberDelegationTraversalScanResult(valid: UInt8(words[start + 0]), pairCount: words[start + 1], values: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CoroutineReachabilityScanInput: Equatable {
     let values: [UInt64]
 }

@@ -45,7 +45,7 @@ extension TypeCheckHelpers {
         }
         candidates.append(contentsOf: collectInheritedAbstractMembers(
             for: interfaceSymbol, symbols: symbols
-        ))
+        ).members)
 
         var requirements: [SamRequirementKey: SymbolID] = [:]
         for candidate in candidates {
