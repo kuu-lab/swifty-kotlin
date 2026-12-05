@@ -31,12 +31,13 @@ import Testing
         )
     }
 
-    @Test func interfacePropertyConflictCoversOtherwiseInvalidFinal() throws {
+    @Test func interfacePropertyConflictSuppressesPositionError() throws {
         let declaration = "open final abstract val p: Int"
         try checkDiagnostics(
             for: "interface Owner {\n    \(declaration)\n}",
             at: declaration,
             expected: [
+                ("KSWIFTK-SEMA-MODIFIER-CONFLICT", "'p' cannot be final in interface 'Owner'. Interface members cannot be final."),
                 ("KSWIFTK-SEMA-0402", "modifier 'abstract' is incompatible with 'final'."),
                 ("KSWIFTK-SEMA-0402", "modifier 'final' is incompatible with 'abstract'."),
                 ("KSWIFTK-SEMA-0402", "modifier 'open' is incompatible with 'final'."),
