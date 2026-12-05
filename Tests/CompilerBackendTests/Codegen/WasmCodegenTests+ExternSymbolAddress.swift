@@ -97,7 +97,8 @@ extension WasmCodegenTests {
             entrySymbol: mainSymbol, target: .wasmWASI, diagnostics: diagnostics
         )
         #expect(!diagnostics.hasError)
-        let run = try #require(runUnderNode(wasm.bytes))
+        let result = try runUnderNode(wasm.bytes)
+        let run = try #require(result)
         #expect(run.status == 0, "\(run.stderr)")
         #expect(run.stdout == "42\n43\n1\n0\n")
     }
