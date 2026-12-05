@@ -57,6 +57,20 @@ struct SafeMemberCallInput: Equatable {
 struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
+struct NullableAnyExtensionFallbackInput: Equatable {
+    let isClassNameReceiver: UInt8
+    let safeCall: UInt8
+    let hasArguments: UInt8
+    let hasExplicitTypeArguments: UInt8
+    let isExplicitCall: UInt8
+    let hasInvisibleCandidates: UInt8
+    let receiverNullable: UInt8
+    let memberNameTag: UInt8
+    let hasApplicableNullableExtension: UInt8
+}
+struct NullableAnyExtensionFallbackResult: Equatable {
+    let tag: UInt8
+}
 struct ClosureCapturePlanInput: Equatable {
     let captureCount: UInt64
     let captureIndex: UInt64
@@ -2172,6 +2186,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct NullableAnyExtensionFallbackScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0a5db130ebb2dbff") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NullableAnyExtensionFallbackInput) -> NullableAnyExtensionFallbackResult? {
+        let raw = entry(row.isClassNameReceiver, row.safeCall, row.hasArguments, row.hasExplicitTypeArguments, row.isExplicitCall, row.hasInvisibleCandidates, row.receiverNullable, row.memberNameTag, row.hasApplicableNullableExtension)
+        guard raw != .max else { return nil }
+        return NullableAnyExtensionFallbackResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2533,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let nullableAnyExtensionFallback: NullableAnyExtensionFallbackScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2574,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let nullableAnyExtensionFallback = NullableAnyExtensionFallbackScalar(resolve: resolve) else { return nil }
+        self.nullableAnyExtensionFallback = nullableAnyExtensionFallback
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
