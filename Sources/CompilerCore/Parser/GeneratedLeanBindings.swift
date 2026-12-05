@@ -2075,6 +2075,58 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LSPCodeActionDiagnosticsInput: Equatable {
+    let words: [UInt64]
+    let candidateCount: UInt64
+    let startLine: UInt64
+    let startCharacter: UInt64
+    let endLine: UInt64
+    let endCharacter: UInt64
+}
+struct LSPCodeActionDiagnosticsResult: Equatable {
+    let valid: Bool
+    let indices: [UInt64]
+}
+extension LSPCodeActionDiagnosticsInput: LeanScanRequest {
+    static let key: UInt64 = 13686352636177926262
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.candidateCount))
+        words.append(UInt64(self.startLine))
+        words.append(UInt64(self.startCharacter))
+        words.append(UInt64(self.endLine))
+        words.append(UInt64(self.endCharacter))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LSPCodeActionDiagnosticsResult {
+        LSPCodeActionDiagnosticsResult(valid: words[start + 0] == 1, indices: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct LSPCodeActionKindsInput: Equatable {
+    let words: [UInt64]
+    let candidateCount: UInt64
+}
+struct LSPCodeActionKindsResult: Equatable {
+    let valid: Bool
+    let indices: [UInt64]
+}
+extension LSPCodeActionKindsInput: LeanScanRequest {
+    static let key: UInt64 = 8275489470012768759
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.candidateCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LSPCodeActionKindsResult {
+        LSPCodeActionKindsResult(valid: words[start + 0] == 1, indices: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
