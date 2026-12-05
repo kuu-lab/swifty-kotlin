@@ -28,6 +28,7 @@ import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.JVMStringFormat
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -519,6 +520,32 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
       writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
     return (count * 7).toUInt64
+  | 2874333037116104087 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 11 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMStringFormat.run {
+      spreadFlags := byteArray
+      symbolName := (readWord ctx (2 + packedWords + 0).toUInt64)
+      formatName := (readWord ctx (2 + packedWords + 1).toUInt64)
+      parentSegmentCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+      parentFirst := (readWord ctx (2 + packedWords + 3).toUInt64)
+      parentSecond := (readWord ctx (2 + packedWords + 4).toUInt64)
+      parentThird := (readWord ctx (2 + packedWords + 5).toUInt64)
+      kotlinName := (readWord ctx (2 + packedWords + 6).toUInt64)
+      stringName := (readWord ctx (2 + packedWords + 7).toUInt64)
+      companionName := (readWord ctx (2 + packedWords + 8).toUInt64)
+      argumentCount := (readWord ctx (2 + packedWords + 9).toUInt64)
+      hasReceiver := (readWord ctx (2 + packedWords + 10).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 12930696519606037797 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4
