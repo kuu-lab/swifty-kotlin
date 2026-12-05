@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.KIRDefaultFieldInitializer
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.KIRDefaultFieldInitializer
+@[inline] private def packScalar (result : ParserProofs.Runtime.KIRDefaultFieldInitializer.Result) : UInt16 :=
+  result.shouldOmit.toUInt16
+@[export kswiftk_scalar_2cd2d87fffe4c5cf_compute]
+def scalar (field : UInt8) (nullability : UInt8) (literal : UInt8) (bits : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.KIRDefaultFieldInitializer.run { field := field, nullability := nullability, literal := literal, bits := bits })} from by
+    unfold ParserProofs.Runtime.KIRDefaultFieldInitializer.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.KIRDefaultFieldInitializer
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
