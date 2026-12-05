@@ -1767,6 +1767,29 @@ extension OptInFirstDiagnosticsInput: LeanScanRequest {
         OptInFirstDiagnosticsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct DelegateConstraintRefinementInput: Equatable {
+    let words: [UInt64]
+    let variableCount: UInt64
+    let round: UInt64
+}
+struct DelegateConstraintRefinementResult: Equatable {
+    let actions: [UInt64]
+}
+extension DelegateConstraintRefinementInput: LeanScanRequest {
+    static let key: UInt64 = 5024527212089175624
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.variableCount))
+        words.append(UInt64(self.round))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DelegateConstraintRefinementResult {
+        DelegateConstraintRefinementResult(actions: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct InterpreterGraphInput: Equatable {
     let bytes: [UInt8]
     let functionCount: UInt64
