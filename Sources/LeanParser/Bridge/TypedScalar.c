@@ -164,7 +164,6 @@ uint32_t kswiftk_scalar_7c06cdedbae1badc(uint8_t site, uint8_t isVar) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_7c06cdedbae1badc_compute(site, isVar);
 }
-
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
