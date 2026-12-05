@@ -22,6 +22,7 @@ import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
+import ParserProofs.Runtime.FlowRewriteCandidate
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
@@ -110,6 +111,16 @@ def scalar (isFirstBlock : UInt8) (hasTransition : UInt8) (hasThrownResultSlot :
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.CoroutineResumePlan
+namespace ParserProofs.Runtime.FlowRewriteCandidate
+@[inline] private def packScalar (result : ParserProofs.Runtime.FlowRewriteCandidate.FlowRewriteScalarResult) : UInt32 :=
+  result.isRewriteCandidate.toUInt32 ||| (result.isTransformEmitCall.toUInt32 <<< 8)
+@[export kswiftk_scalar_04ca1aef85822db7_compute]
+def scalar (hasSymbol : UInt8) (symbolIsSynthetic : UInt8) (symbolIsSourceBacked : UInt8) (linkNameIsSourceBacked : UInt8) (calleeTag : UInt8) (argumentCount : UInt8) (hasIntegerRuntimeTag : UInt8) (runtimeTag : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.FlowRewriteCandidate.run { hasSymbol := hasSymbol, symbolIsSynthetic := symbolIsSynthetic, symbolIsSourceBacked := symbolIsSourceBacked, linkNameIsSourceBacked := linkNameIsSourceBacked, calleeTag := calleeTag, argumentCount := argumentCount, hasIntegerRuntimeTag := hasIntegerRuntimeTag, runtimeTag := runtimeTag })} from by
+    unfold ParserProofs.Runtime.FlowRewriteCandidate.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FlowRewriteCandidate
 namespace ParserProofs.Runtime.NullAssertPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.NullAssertPlan.NullAssertScalarResult) : UInt32 :=
   result.probeRoute.toUInt32 ||| (result.resultRoute.toUInt32 <<< 8)

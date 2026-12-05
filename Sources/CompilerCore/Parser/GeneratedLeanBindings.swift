@@ -92,6 +92,20 @@ struct CoroutineResumePlanResult: Equatable {
     let skipCancellationCheck: UInt8
     let slotSource: UInt8
 }
+struct FlowRewriteCandidateInput: Equatable {
+    let hasSymbol: UInt8
+    let symbolIsSynthetic: UInt8
+    let symbolIsSourceBacked: UInt8
+    let linkNameIsSourceBacked: UInt8
+    let calleeTag: UInt8
+    let argumentCount: UInt8
+    let hasIntegerRuntimeTag: UInt8
+    let runtimeTag: UInt8
+}
+struct FlowRewriteCandidateResult: Equatable {
+    let isRewriteCandidate: UInt8
+    let isTransformEmitCall: UInt8
+}
 struct NullAssertPlanInput: Equatable {
     let probeCannotBeNull: UInt8
     let hasMessage: UInt8
@@ -2185,6 +2199,19 @@ struct CoroutineResumePlanScalar: Sendable {
         return CoroutineResumePlanResult(needsDispatcherEntry: UInt8(truncatingIfNeeded: raw), exceptionRoute: UInt8(truncatingIfNeeded: raw >> 8), skipCancellationCheck: UInt8(truncatingIfNeeded: raw >> 16), slotSource: UInt8(truncatingIfNeeded: raw >> 24))
     }
 }
+struct FlowRewriteCandidateScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_04ca1aef85822db7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: FlowRewriteCandidateInput) -> FlowRewriteCandidateResult? {
+        let raw = entry(row.hasSymbol, row.symbolIsSynthetic, row.symbolIsSourceBacked, row.linkNameIsSourceBacked, row.calleeTag, row.argumentCount, row.hasIntegerRuntimeTag, row.runtimeTag)
+        guard raw != .max else { return nil }
+        return FlowRewriteCandidateResult(isRewriteCandidate: UInt8(truncatingIfNeeded: raw), isTransformEmitCall: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct NullAssertPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2507,6 +2534,7 @@ struct LeanScalarBindings: Sendable {
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
+    let flowRewriteCandidate: FlowRewriteCandidateScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
     let subtypeDecomposition: SubtypeDecompositionScalar
@@ -2548,6 +2576,8 @@ struct LeanScalarBindings: Sendable {
         self.safeMemberCall = safeMemberCall
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
+        guard let flowRewriteCandidate = FlowRewriteCandidateScalar(resolve: resolve) else { return nil }
+        self.flowRewriteCandidate = flowRewriteCandidate
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
         self.nullAssertPlan = nullAssertPlan
         guard let substituteNullability = SubstituteNullabilityScalar(resolve: resolve) else { return nil }
