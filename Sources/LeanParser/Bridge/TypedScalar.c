@@ -149,6 +149,11 @@ uint16_t kswiftk_scalar_61f91f42219adc76(uint8_t hasSlot, uint8_t hasResult, uin
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_61f91f42219adc76_compute(hasSlot, hasResult, hasCopyTarget);
 }
+extern uint64_t kswiftk_scalar_9c0e4a52e5ed99cc_compute(uint8_t symbolOperationCode, uint8_t calleeOperationCode, uint8_t hasSymbol, uint8_t sourceBacked, uint8_t runtimeBox, uint8_t receiverIsArray, uint8_t argumentCount, uint8_t lambdaHasCapture, uint8_t hasThrownResult);
+uint64_t kswiftk_scalar_9c0e4a52e5ed99cc(uint8_t symbolOperationCode, uint8_t calleeOperationCode, uint8_t hasSymbol, uint8_t sourceBacked, uint8_t runtimeBox, uint8_t receiverIsArray, uint8_t argumentCount, uint8_t lambdaHasCapture, uint8_t hasThrownResult) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_9c0e4a52e5ed99cc_compute(symbolOperationCode, calleeOperationCode, hasSymbol, sourceBacked, runtimeBox, receiverIsArray, argumentCount, lambdaHasCapture, hasThrownResult);
+}
 extern uint16_t kswiftk_scalar_e5b213bf67313166_compute(uint8_t property, uint8_t getter, uint8_t setter);
 uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8_t setter) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

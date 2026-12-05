@@ -1,5 +1,6 @@
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
+import ParserProofs.Runtime.SequencePipelineRewritePlan
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.AnnotationUseSiteTarget
@@ -330,6 +331,16 @@ def scalar (hasSlot : UInt8) (hasResult : UInt8) (hasCopyTarget : UInt8) : UInt1
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ThrownChannelPlan
+namespace ParserProofs.Runtime.SequencePipelineRewritePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequencePipelineRewritePlan.Result) : UInt64 :=
+  result.operationCode.toUInt64 ||| (result.useRuntimeBridge.toUInt64 <<< 8) ||| (result.lambdaContext.toUInt64 <<< 16) ||| (result.forwardThrownResult.toUInt64 <<< 24)
+@[export kswiftk_scalar_9c0e4a52e5ed99cc_compute]
+def scalar (symbolOperationCode : UInt8) (calleeOperationCode : UInt8) (hasSymbol : UInt8) (sourceBacked : UInt8) (runtimeBox : UInt8) (receiverIsArray : UInt8) (argumentCount : UInt8) (lambdaHasCapture : UInt8) (hasThrownResult : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.SequencePipelineRewritePlan.run { symbolOperationCode := symbolOperationCode, calleeOperationCode := calleeOperationCode, hasSymbol := hasSymbol, sourceBacked := sourceBacked, runtimeBox := runtimeBox, receiverIsArray := receiverIsArray, argumentCount := argumentCount, lambdaHasCapture := lambdaHasCapture, hasThrownResult := hasThrownResult })} from by
+    unfold ParserProofs.Runtime.SequencePipelineRewritePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequencePipelineRewritePlan
 namespace ParserProofs.Runtime.AccessorVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.AccessorVisibility.Result) : UInt16 :=
   result.violations.toUInt16
