@@ -180,6 +180,26 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct UnnamedInternalFunctionResolutionInput: Equatable {
+    let words: [UInt64]
+}
+struct UnnamedInternalFunctionResolutionResult: Equatable {
+    let valid: UInt8
+    let selectedIndexPlusOne: UInt64
+}
+extension UnnamedInternalFunctionResolutionInput: LeanScanRequest {
+    static let key: UInt64 = 9926771877671229347
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> UnnamedInternalFunctionResolutionResult {
+        UnnamedInternalFunctionResolutionResult(valid: UInt8(words[start + 0]), selectedIndexPlusOne: words[start + 1])
+    }
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
