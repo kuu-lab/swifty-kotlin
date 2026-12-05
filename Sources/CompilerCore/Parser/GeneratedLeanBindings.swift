@@ -2075,6 +2075,51 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMInterfaceDefaultRootsInput: Equatable {
+    let strictSubtypes: [UInt64]
+    let count: UInt64
+}
+struct JVMInterfaceDefaultRootsResult: Equatable {
+    let indices: [UInt64]
+}
+extension JVMInterfaceDefaultRootsInput: LeanScanRequest {
+    static let key: UInt64 = 14933401061030020368
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(strictSubtypes.count)]
+        words.append(contentsOf: self.strictSubtypes)
+        words.append(UInt64(self.count))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMInterfaceDefaultRootsResult {
+        JVMInterfaceDefaultRootsResult(indices: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct JVMInterfaceDefaultForwardersInput: Equatable {
+    let rows: [UInt64]
+    let groupCount: UInt64
+    let declarationEdgeCount: UInt64
+}
+struct JVMInterfaceDefaultForwardersResult: Equatable {
+    let valid: Bool
+    let selections: [UInt64]
+}
+extension JVMInterfaceDefaultForwardersInput: LeanScanRequest {
+    static let key: UInt64 = 16403845632004571374
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(rows.count)]
+        words.append(contentsOf: self.rows)
+        words.append(UInt64(self.groupCount))
+        words.append(UInt64(self.declarationEdgeCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMInterfaceDefaultForwardersResult {
+        JVMInterfaceDefaultForwardersResult(valid: words[start + 0] == 1, selections: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

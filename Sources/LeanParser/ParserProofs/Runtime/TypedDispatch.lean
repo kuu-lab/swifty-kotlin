@@ -73,6 +73,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.JVMInterfaceDefaultRoots
+import ParserProofs.Runtime.JVMInterfaceDefaultForwarders
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1187,39 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 14933401061030020368 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMInterfaceDefaultRoots.run {
+      strictSubtypes := byteArray
+      count := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.indices.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.indices.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 16403845632004571374 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMInterfaceDefaultForwarders.run {
+      rows := byteArray
+      groupCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      declarationEdgeCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    let outCount := result.selections.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.selections.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
