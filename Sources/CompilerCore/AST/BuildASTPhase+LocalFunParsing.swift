@@ -206,31 +206,37 @@ extension BuildASTPhase {
 
         let receiverType = declarationReceiverType(from: funTokens, interner: interner, astArena: astArena)
 
+        let parameterEnd: Int
+        switch LeanParser.scanBalancedDelimiter(
+            in: funTokens, from: lParenIndex, open: .symbol(.lParen), close: .symbol(.rParen),
+            diagnostics: diagnostics
+        ) {
+        case let .matched(endIndex)?, let .exhausted(endIndex)?:
+            parameterEnd = endIndex
+        case .missingOpen?, nil:
+            return nil
+        }
+
         var valueParams: [ValueParamDecl] = []
         let parameterSite: ValueParameterSite = .function(
             inline: leadingModifiers.contains { $0.name == "inline" }
         )
-        var depth = BracketDepth()
-        var paramTokens: [Token] = []
-        var index = lParenIndex + 1
-        while index < funTokens.count {
-            let token = funTokens[index]
-            if token.kind == .symbol(.rParen), depth.paren == 0 {
-                break
+        var parameterStart = lParenIndex + 1
+        while parameterStart < parameterEnd {
+            guard let boundary = LeanParser.nextFunctionParameterBoundary(
+                in: funTokens, from: parameterStart, to: parameterEnd
+            ) else {
+                return nil
             }
-            depth.track(token.kind)
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                appendValueParameter(from: paramTokens, into: &valueParams, interner: interner, astArena: astArena,
-                                     allowsImplicitParameterTypes: isAnonymousFunction, site: parameterSite)
-                paramTokens.removeAll(keepingCapacity: true)
-            } else {
-                paramTokens.append(token)
-            }
-            index += 1
-        }
-        if !paramTokens.isEmpty {
-            appendValueParameter(from: paramTokens, into: &valueParams, interner: interner, astArena: astArena,
-                                 allowsImplicitParameterTypes: isAnonymousFunction, site: parameterSite)
+            appendValueParameter(
+                from: Array(funTokens[parameterStart..<boundary.separator]),
+                into: &valueParams,
+                interner: interner,
+                astArena: astArena,
+                allowsImplicitParameterTypes: isAnonymousFunction,
+                site: parameterSite
+            )
+            parameterStart = boundary.hasComma ? boundary.separator + 1 : parameterEnd
         }
         DeclarationPositionValidator.validateMultipleVarargParameters(
             valueParams,
@@ -238,10 +244,10 @@ extension BuildASTPhase {
             diagnostics: diagnostics
         )
 
-        guard index < funTokens.count, funTokens[index].kind == .symbol(.rParen) else {
+        guard parameterEnd < funTokens.endIndex else {
             return nil
         }
-        index += 1
+        var index = parameterEnd + 1
 
         if !isAnonymousFunction {
             for param in valueParams where param.type == nil {
