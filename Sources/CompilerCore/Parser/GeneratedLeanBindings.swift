@@ -468,6 +468,26 @@ extension LoopExitInitializationInput: LeanScanRequest {
         LoopExitInitializationResult(confirmed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct WhenBranchMergeInput: Equatable {
+    let words: [UInt64]
+}
+struct WhenBranchMergeResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension WhenBranchMergeInput: LeanScanRequest {
+    static let key: UInt64 = 5591206781678643263
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WhenBranchMergeResult {
+        WhenBranchMergeResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct ExceptionGuardInput: Equatable {
     let words: [UInt64]
 }

@@ -130,49 +130,61 @@ extension ControlFlowTypeChecker {
             isExhaustive: Bool, branchTypes: [TypeID], allBranchLocals: [LocalBindings],
             locals: inout LocalBindings
         ) -> TypeID {
-            if isExhaustive {
-                let completingBranchLocals = zip(branchTypes, allBranchLocals)
-                    .filter { type, _ in type != sema.types.nothingType }
-                    .map(\.1)
-                if !completingBranchLocals.isEmpty {
-                    for (name, local) in locals where !local.isInitialized {
-                        let allInit = completingBranchLocals.allSatisfy { branchLocal in
-                            guard let bl = branchLocal[name] else { return false }
-                            return bl.isInitialized && bl.symbol == local.symbol
-                        }
-                        if allInit {
-                            let joinedType = joinedInitializedLocalType(
-                                name: name,
-                                symbol: local.symbol,
-                                from: completingBranchLocals,
-                                fallback: local.type,
-                                sema: sema
-                            )
-                            locals[name] = (joinedType, local.symbol, local.isMutable, true)
-                        }
+            let localCandidates = locals.filter { !$0.value.isInitialized }
+            let localInitializationEvidence = localCandidates.map { candidate in
+                branchTypes.indices.map { branchIndex in
+                    guard branchIndex < allBranchLocals.count,
+                          let branchLocal = allBranchLocals[branchIndex][candidate.key]
+                    else {
+                        return false
                     }
+                    return branchLocal.isInitialized && branchLocal.symbol == candidate.value.symbol
                 }
             }
+            let mergePlan = LeanWhenBranchMergePlanner.plan(
+                isExhaustive: isExhaustive,
+                isStatementContext: isStatementContext,
+                branchIsNothing: branchTypes.map { $0 == sema.types.nothingType },
+                localInitializationEvidence: localInitializationEvidence
+            )
+            let completingLocals = mergePlan.completingBranchIndices.compactMap { branchIndex in
+                allBranchLocals.indices.contains(branchIndex) ? allBranchLocals[branchIndex] : nil
+            }
+            let initializationLocals = mergePlan.initializationBranchIndices.compactMap { branchIndex in
+                allBranchLocals.indices.contains(branchIndex) ? allBranchLocals[branchIndex] : nil
+            }
+            for (candidateIndex, candidate) in localCandidates.enumerated()
+                where mergePlan.initializedLocalCandidates[candidateIndex]
+            {
+                let joinedType = joinedInitializedLocalType(
+                    name: candidate.key,
+                    symbol: candidate.value.symbol,
+                    from: initializationLocals,
+                    fallback: candidate.value.type,
+                    sema: sema
+                )
+                locals[candidate.key] = (joinedType, candidate.value.symbol, candidate.value.isMutable, true)
+            }
 
-            let completingLocals = zip(branchTypes, allBranchLocals)
-                .filter { $0.0 != sema.types.nothingType }.map(\.1)
             mergeNullableBranchAssignments(
-                completingLocals + (isExhaustive ? [] : [locals]), sema: sema, locals: &locals
+                completingLocals + (mergePlan.includesIncomingState ? [locals] : []),
+                sema: sema,
+                locals: &locals
             )
             if subjectID == nil {
                 locals.memberFlow = joinMemberFlow(
-                    from: completingLocals + (isExhaustive ? [] : [locals]),
+                    from: completingLocals + (mergePlan.includesIncomingState ? [locals] : []),
                     base: locals.memberFlow)
-                let flowFactBranches = completingLocals + (isExhaustive ? [] : [locals])
+                let flowFactBranches = completingLocals + (mergePlan.includesIncomingState ? [locals] : [])
                 locals.joinVariableFacts(from: flowFactBranches)
             }
             let contextualizedTypes = contextualizeLongBranchLiterals(
                 expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
                 types: branchTypes, ctx: ctx
             )
-            let inferredType = isExhaustive || !isStatementContext
-                ? sema.types.lub(contextualizedTypes)
-                : sema.types.unitType
+            let inferredType = mergePlan.resultIsUnit
+                ? sema.types.unitType
+                : sema.types.lub(contextualizedTypes)
             let type = isExhaustive
                 ? contextualizeBranchJoin(
                     inferredType,
