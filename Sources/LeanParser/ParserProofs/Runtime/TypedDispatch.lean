@@ -8,6 +8,7 @@ import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
 import ParserProofs.Runtime.FunctionSubtype
+import ParserProofs.Runtime.ReceiverConstraintBounds
 import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
@@ -217,6 +218,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.accepted.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 8881026509846472347 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ReceiverConstraintBounds.run {
+      bounds := byteArray
+      signatureCount := (readWord ctx (2 + packedWords + 0).toUInt64).toNat
+    }
+    let outCount := result.bounds.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.bounds.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 2986402764778945864 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

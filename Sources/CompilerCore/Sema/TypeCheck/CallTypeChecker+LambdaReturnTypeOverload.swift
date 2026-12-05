@@ -1512,63 +1512,62 @@ extension CallTypeChecker {
         }
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
         let nonNullDeclared = sema.types.makeNonNullable(declaredReceiver)
-        if case let .typeParam(receiverTypeParam) = sema.types.kind(of: nonNullDeclared) {
-            let signatureBounds: [TypeID]
-            if let index = signature.typeParameterSymbols.firstIndex(of: receiverTypeParam.symbol),
-               signature.typeParameterUpperBoundsList.indices.contains(index) {
-                signatureBounds = signature.typeParameterUpperBoundsList[index]
-            } else {
-                signatureBounds = []
-            }
-            let symbolBounds = sema.symbols.typeParameterUpperBounds(for: receiverTypeParam.symbol)
-            let bounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
-            guard !bounds.isEmpty else {
+        let actualHead = resolveClassType(nonNullReceiver, sema: sema)?.classSymbol
+
+        func matches(_ targetType: TypeID, unresolvedBound: Bool) -> Bool {
+            let targetHead = resolveClassType(targetType, sema: sema)?.classSymbol
+            switch LeanParser.receiverComparison(
+                unresolvedBound: unresolvedBound,
+                actualHead: actualHead,
+                targetHead: targetHead
+            ) {
+            case .accept:
                 return true
-            }
-            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-            guard let typeVar = typeVarBySymbol[receiverTypeParam.symbol] else {
-                return true
-            }
-            let substitution: [TypeVarID: TypeID] = [typeVar: nonNullReceiver]
-            for bound in bounds {
-                let substitutedBound = sema.types.substituteTypeParameters(
-                    in: bound,
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
+            case .nominal:
+                return sema.types.isNominalSubtypeSymbol(
+                    requireLeanResult(actualHead),
+                    of: requireLeanResult(targetHead)
                 )
-                let nonNullBound = sema.types.makeNonNullable(substitutedBound)
-                if case .typeParam = sema.types.kind(of: nonNullBound) {
-                    continue
-                }
-                if let boundClass = resolveClassType(nonNullBound, sema: sema),
-                   let actualClass = resolveClassType(nonNullReceiver, sema: sema)
-                {
-                    if actualClass.classSymbol != boundClass.classSymbol,
-                       !sema.types.isNominalSubtypeSymbol(
-                           actualClass.classSymbol,
-                           of: boundClass.classSymbol
-                       )
-                    {
-                        return false
-                    }
-                    continue
-                }
-                if !sema.types.isSubtype(nonNullReceiver, nonNullBound) {
-                    return false
-                }
+            case .structural:
+                return sema.types.isSubtype(nonNullReceiver, targetType)
             }
+        }
+
+        guard case let .typeParam(receiverTypeParam) = sema.types.kind(of: nonNullDeclared) else {
+            return matches(nonNullDeclared, unresolvedBound: false)
+        }
+        let signatureBounds: [TypeID]
+        if let index = signature.typeParameterSymbols.firstIndex(of: receiverTypeParam.symbol),
+           signature.typeParameterUpperBoundsList.indices.contains(index) {
+            signatureBounds = signature.typeParameterUpperBoundsList[index]
+        } else {
+            signatureBounds = []
+        }
+        let symbolBounds = sema.symbols.typeParameterUpperBounds(for: receiverTypeParam.symbol)
+        let bounds = LeanParser.mergeReceiverBounds(signature: signatureBounds, symbol: symbolBounds)
+        guard !bounds.isEmpty else {
             return true
         }
-        guard let declaredClass = resolveClassType(nonNullDeclared, sema: sema),
-              let actualClass = resolveClassType(nonNullReceiver, sema: sema)
-        else {
-            return sema.types.isSubtype(nonNullReceiver, nonNullDeclared)
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        guard let typeVar = typeVarBySymbol[receiverTypeParam.symbol] else {
+            return true
         }
-        return declaredClass.classSymbol == actualClass.classSymbol
-            || sema.types.isNominalSubtypeSymbol(
-                actualClass.classSymbol,
-                of: declaredClass.classSymbol
+        let substitution: [TypeVarID: TypeID] = [typeVar: nonNullReceiver]
+        return bounds.allSatisfy { bound in
+            let substitutedBound = sema.types.substituteTypeParameters(
+                in: bound,
+                substitution: substitution,
+                typeVarBySymbol: typeVarBySymbol
             )
+            let nonNullBound = sema.types.makeNonNullable(substitutedBound)
+            let unresolvedBound: Bool
+            if case .typeParam = sema.types.kind(of: nonNullBound) {
+                unresolvedBound = true
+            } else {
+                unresolvedBound = false
+            }
+            return matches(nonNullBound, unresolvedBound: unresolvedBound)
+        }
     }
 
     private func declaresConcreteLambdaParameterTypes(

@@ -27,6 +27,8 @@ import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
 import ParserProofs.Runtime.FunctionSubtype
+import ParserProofs.Runtime.ReceiverConstraintBounds
+import ParserProofs.Runtime.ReceiverConstraintComparison
 import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
@@ -163,6 +165,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
 #describe word ParserProofs.Runtime.FunctionSubtype.run
+#describe word ParserProofs.Runtime.ReceiverConstraintBounds.run
+#describe scalar ParserProofs.Runtime.ReceiverConstraintComparison.run
 #describe word ParserProofs.Runtime.MaxStackBound.run
 #describe word ParserProofs.Runtime.SpillSlotLayout.run
 #describe word ParserProofs.Runtime.LoopExitInitialization.run
