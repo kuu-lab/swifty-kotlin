@@ -4,37 +4,39 @@ import Testing
 
 @Suite
 struct CompoundAssignmentLeanMigrationTests {
-    @Test(arguments: [
-        ("a += b", 2, CompoundAssignOp.plusAssign),
-        ("a -= b", 2, .minusAssign),
-        ("a *= b", 2, .timesAssign),
-        ("a /= b", 2, .divAssign),
-        ("a %= b", 2, .modAssign),
-        ("a[key = 0] += b", 11, .plusAssign),
-        ("f(key = 0).value -= b", 17, .minusAssign),
-        ("f { x += 1 }.value *= b", 19, .timesAssign),
-        ("a[if (i < 0) 0 else i] %= b", 23, .modAssign),
-        ("a += b = c", 2, .plusAssign),
-        ("a = b += c", nil, nil),
-        ("f(key = 0)", nil, nil),
-        ("f { x += 1 }", nil, nil),
-        ("(a %= b)", nil, nil),
-    ] as [(String, Int?, CompoundAssignOp?)])
-    func scansOperatorsInStatementSlices(
-        statement: String, offset: Int?, op: CompoundAssignOp?
-    ) throws {
-        let lexed = lex("prefix " + statement)
-        let tokens = lexed.tokens.dropFirst().dropLast()
-        let result = LeanParser.scanCompoundAssignment(tokens, diagnostics: lexed.diagnostics)
-        #expect(result?.op == op)
-        if let offset {
-            let match = try #require(result)
-            #expect(tokens.indices.contains(match.index))
-            #expect(tokens[match.index].range.start.offset == offset + "prefix ".utf8.count)
-        } else {
-            #expect(result == nil)
+    @Test
+    func scansOperatorsInStatementSlices() throws {
+        let cases: [(statement: String, offset: Int?, op: CompoundAssignOp?)] = [
+            ("a += b", 2, .plusAssign),
+            ("a -= b", 2, .minusAssign),
+            ("a *= b", 2, .timesAssign),
+            ("a /= b", 2, .divAssign),
+            ("a %= b", 2, .modAssign),
+            ("a[key = 0] += b", 11, .plusAssign),
+            ("f(key = 0).value -= b", 17, .minusAssign),
+            ("f { x += 1 }.value *= b", 19, .timesAssign),
+            ("a[if (i < 0) 0 else i] %= b", 23, .modAssign),
+            ("a += b = c", 2, .plusAssign),
+            ("a = b += c", nil, nil),
+            ("f(key = 0)", nil, nil),
+            ("f { x += 1 }", nil, nil),
+            ("(a %= b)", nil, nil),
+        ]
+        let prefix = "prefix "
+        for (statement, offset, op) in cases {
+            let lexed = lex(prefix + statement)
+            let tokens = lexed.tokens.dropFirst().dropLast()
+            let result = LeanParser.scanCompoundAssignment(tokens, diagnostics: lexed.diagnostics)
+            #expect(result?.op == op, "Operator for \(statement)")
+            if let offset {
+                let match = try #require(result, "Operator for \(statement)")
+                try #require(tokens.indices.contains(match.index))
+                #expect(tokens[match.index].range.start.offset == offset + prefix.utf8.count)
+            } else {
+                #expect(result == nil, "Unexpected operator in \(statement)")
+            }
+            #expect(!lexed.diagnostics.hasError)
         }
-        #expect(!lexed.diagnostics.hasError)
     }
 
     @Test
