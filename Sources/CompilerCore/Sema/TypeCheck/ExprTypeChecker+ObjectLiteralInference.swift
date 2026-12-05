@@ -1635,48 +1635,18 @@ extension ExprTypeChecker {
         if functionDecl.modifiers.contains(.open) { flags.insert(.openType) }
         if functionDecl.modifiers.contains(.final) { flags.insert(.finalMember) }
 
-        // KSP-441: Object literal overrides of operator functions (e.g. Sequence.iterator,
-        // Iterator.hasNext/next) must carry the operator flag so for-in lowering can
-        // resolve them without an explicit `operator` keyword on the override.
         if !flags.contains(.operatorFunction),
            flags.contains(.overrideMember),
-           functionHasOperatorBase(
+           requireLeanResult(LeanParser.objectLiteralInheritsOperator(
                name: functionDecl.name,
                parameterCount: functionDecl.valueParams.count,
-               ownerSymbol: objectSymbol,
-               sema: sema
-           )
+               owner: objectSymbol,
+               symbols: sema.symbols
+           ))
         {
             flags.insert(.operatorFunction)
         }
         return flags
-    }
-
-    private func functionHasOperatorBase(
-        name: InternedString,
-        parameterCount: Int,
-        ownerSymbol: SymbolID,
-        sema: SemaModule
-    ) -> Bool {
-        var stack = sema.symbols.directSupertypes(for: ownerSymbol)
-        var visited: Set<SymbolID> = []
-        while let current = stack.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            guard let currentSymbol = sema.symbols.symbol(current) else { continue }
-            let candidateFQName = currentSymbol.fqName + [name]
-            for candidate in sema.symbols.lookupAll(fqName: candidateFQName) {
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      symbol.flags.contains(.operatorFunction),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == parameterCount,
-                      sema.symbols.parentSymbol(for: candidate) == current
-                else { continue }
-                return true
-            }
-            stack.append(contentsOf: sema.symbols.directSupertypes(for: current))
-        }
-        return false
     }
 
     private func objectLiteralMemberHasInferredSignatureType(_ functionDecl: FunDecl) -> Bool {
