@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.BroadcastChannelPropertyGetterDispatch
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -93,6 +94,29 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
     return (count * 3).toUInt64
+  | 17497792752210135460 =>
+    if (size.toNat - 1) % 12 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 12
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.BroadcastChannelPropertyGetterDispatch.run {
+        receiverSymbol := (readWord ctx (1 + i * 12 + 0).toUInt64)
+        broadcastChannelSymbol := (readWord ctx (1 + i * 12 + 1).toUInt64)
+        ownerKind := (readWord ctx (1 + i * 12 + 2).toUInt64)
+        propertyKind := (readWord ctx (1 + i * 12 + 3).toUInt64)
+        calleeKind := (readWord ctx (1 + i * 12 + 4).toUInt64)
+        propertyRuntimeBridge := (readWord ctx (1 + i * 12 + 5).toUInt64)
+        accessorRuntimeBridge := (readWord ctx (1 + i * 12 + 6).toUInt64)
+        getterSlot := (readWord ctx (1 + i * 12 + 7).toUInt64)
+        hasExtensionGetter := (readWord ctx (1 + i * 12 + 8).toUInt64)
+        extensionGetterSymbol := (readWord ctx (1 + i * 12 + 9).toUInt64)
+        syntheticGetterSymbol := (readWord ctx (1 + i * 12 + 10).toUInt64)
+        interfaceTypeID := (readWord ctx (1 + i * 12 + 11).toUInt64)
+      }
+      writeWord ctx (i * 4 + 0).toUInt64 result.getterKind
+      writeWord ctx (i * 4 + 1).toUInt64 result.getterSymbol
+      writeWord ctx (i * 4 + 2).toUInt64 result.interfaceTypeID
+      writeWord ctx (i * 4 + 3).toUInt64 result.methodSlot
+    return (count * 4).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

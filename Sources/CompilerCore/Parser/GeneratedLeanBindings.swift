@@ -134,6 +134,48 @@ struct FlatStringReturnInput: Equatable {
 struct FlatStringReturnResult: Equatable {
     let mode: UInt8
 }
+struct BroadcastChannelPropertyGetterDispatchInput: Equatable {
+    let receiverSymbol: UInt64
+    let broadcastChannelSymbol: UInt64
+    let ownerKind: UInt64
+    let propertyKind: UInt64
+    let calleeKind: UInt64
+    let propertyRuntimeBridge: UInt64
+    let accessorRuntimeBridge: UInt64
+    let getterSlot: UInt64
+    let hasExtensionGetter: UInt64
+    let extensionGetterSymbol: UInt64
+    let syntheticGetterSymbol: UInt64
+    let interfaceTypeID: UInt64
+}
+struct BroadcastChannelPropertyGetterDispatchResult: Equatable {
+    let getterKind: UInt64
+    let getterSymbol: UInt64
+    let interfaceTypeID: UInt64
+    let methodSlot: UInt64
+}
+extension BroadcastChannelPropertyGetterDispatchInput: LeanWordRequest {
+    static let key: UInt64 = 17497792752210135460
+    static let inputWidth = 12
+    static let outputWidth = 4
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.receiverSymbol)
+        words[start + 1] = UInt64(self.broadcastChannelSymbol)
+        words[start + 2] = UInt64(self.ownerKind)
+        words[start + 3] = UInt64(self.propertyKind)
+        words[start + 4] = UInt64(self.calleeKind)
+        words[start + 5] = UInt64(self.propertyRuntimeBridge)
+        words[start + 6] = UInt64(self.accessorRuntimeBridge)
+        words[start + 7] = UInt64(self.getterSlot)
+        words[start + 8] = UInt64(self.hasExtensionGetter)
+        words[start + 9] = UInt64(self.extensionGetterSymbol)
+        words[start + 10] = UInt64(self.syntheticGetterSymbol)
+        words[start + 11] = UInt64(self.interfaceTypeID)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> BroadcastChannelPropertyGetterDispatchResult {
+        BroadcastChannelPropertyGetterDispatchResult(getterKind: words[start + 0], getterSymbol: words[start + 1], interfaceTypeID: words[start + 2], methodSlot: words[start + 3])
+    }
+}
 struct PhysicalReprInput: Equatable {
     let isStringStruct: UInt8
 }
