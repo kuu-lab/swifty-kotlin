@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct SupertypeCompanionInitExecutionTests {
-    @Test(arguments: [OptimizationLevel.O0, .O2])
-    func initializesCompanionsInInheritanceOrderOnce(optimization: OptimizationLevel) throws {
+    @Test(arguments: [false, true])
+    func initializesCompanionsInInheritanceOrderOnce(optimized: Bool) throws {
         try assertKotlinOutput(
             """
             var trace = 0
@@ -58,7 +58,7 @@ struct SupertypeCompanionInitExecutionTests {
             """,
             expected: "6\n123456\n6\n123456\n",
             moduleName: "SupertypeCompanionInitOrder",
-            optLevel: optimization,
+            optLevel: optimized ? .O2 : .O0,
             allowDefaultStdlibLibrary: false,
             includeStdlib: false,
             prepareTestStdlibCache: false
