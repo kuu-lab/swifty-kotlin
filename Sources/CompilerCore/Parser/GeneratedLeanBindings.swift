@@ -3403,6 +3403,26 @@ extension ObjectLiteralMemberRangesInput: LeanScanRequest {
         ObjectLiteralMemberRangesResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct MavenVersionInput: Equatable {
+    let words: [UInt64]
+}
+struct MavenVersionResult: Equatable {
+    let valid: UInt64
+    let comparison: UInt64
+}
+extension MavenVersionInput: LeanScanRequest {
+    static let key: UInt64 = 5112877521900493535
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MavenVersionResult {
+        MavenVersionResult(valid: words[start + 0], comparison: words[start + 1])
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
