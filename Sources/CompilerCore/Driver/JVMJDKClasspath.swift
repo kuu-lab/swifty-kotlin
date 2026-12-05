@@ -153,30 +153,21 @@ struct JVMJDKClasspath {
         }
     }
 
-    private static func packagePaths(for path: String) -> Set<String> {
-        let isStarImport = path.hasSuffix(".*")
-        var components = path
+    static func packagePaths(for path: String) -> Set<String> {
+        let components = path
             .replacingOccurrences(of: "`", with: "")
             .split(separator: ".")
             .map(String.init)
-        guard components.count >= 2 else { return [] }
-        if isStarImport {
-            components.removeLast()
-            let typeIndex = components.indices.dropFirst(2).first {
-                guard let first = components[$0].first else { return false }
-                return first.isUppercase
-            }
-            let packageEnd = typeIndex ?? components.count
-            guard packageEnd >= 2 else { return [] }
-            return [components.prefix(packageEnd).joined(separator: "/")]
+        let input = JVMJDKPackageBoundaryInput(uppercaseFlags: components.map {
+            $0.first?.isUppercase == true ? 1 : 0
+        })
+        guard let result = LeanParser.runScan(input),
+              let packageEnd = Int(exactly: result.packageEnd),
+              packageEnd == 0 || (packageEnd >= 2 && packageEnd < components.count)
+        else {
+            preconditionFailure("Lean JDK package boundary selection did not return a valid result")
         }
-
-        let firstType = components.indices.dropFirst(2).first {
-            guard let first = components[$0].first else { return false }
-            return first.isUppercase
-        }
-        let packageEnd = firstType ?? (components.count - 1)
-        guard packageEnd >= 2 else { return [] }
+        guard packageEnd != 0 else { return [] }
         return [components.prefix(packageEnd).joined(separator: "/")]
     }
 
