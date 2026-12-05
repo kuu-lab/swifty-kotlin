@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMValueClassConversion
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMValueClassConversion
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMValueClassConversion.Result) : UInt16 :=
+  result.code.toUInt16
+@[export kswiftk_scalar_82bb49d103706273_compute]
+def scalar (sameType : UInt8) (sourceHasCarrier : UInt8) (targetHasCarrier : UInt8) (sourceNullable : UInt8) (targetNullable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMValueClassConversion.run { sameType := sameType, sourceHasCarrier := sourceHasCarrier, targetHasCarrier := targetHasCarrier, sourceNullable := sourceNullable, targetNullable := targetNullable })} from by
+    unfold ParserProofs.Runtime.JVMValueClassConversion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMValueClassConversion

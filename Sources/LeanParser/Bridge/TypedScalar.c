@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_82bb49d103706273_compute(uint8_t sameType, uint8_t sourceHasCarrier, uint8_t targetHasCarrier, uint8_t sourceNullable, uint8_t targetNullable);
+uint16_t kswiftk_scalar_82bb49d103706273(uint8_t sameType, uint8_t sourceHasCarrier, uint8_t targetHasCarrier, uint8_t sourceNullable, uint8_t targetNullable) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_82bb49d103706273_compute(sameType, sourceHasCarrier, targetHasCarrier, sourceNullable, targetNullable);
+}
