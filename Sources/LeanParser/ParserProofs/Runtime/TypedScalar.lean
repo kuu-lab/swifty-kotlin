@@ -23,6 +23,7 @@ import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.PropertyStubCreatePlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -100,6 +101,16 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.PropertyStubCreatePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.PropertyStubCreatePlan.PlanResult) : UInt32 :=
+  result.tag.toUInt32
+@[export kswiftk_scalar_e4c9d1cd1735677b_compute]
+def scalar (isLocal : UInt8) (ownerKind : UInt8) (hasExtensionReceiver : UInt8) (isMutable : UInt8) (wrapperAvailable : UInt8) (hasDelegateValue : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.PropertyStubCreatePlan.run { isLocal := isLocal, ownerKind := ownerKind, hasExtensionReceiver := hasExtensionReceiver, isMutable := isMutable, wrapperAvailable := wrapperAvailable, hasDelegateValue := hasDelegateValue })} from by
+    unfold ParserProofs.Runtime.PropertyStubCreatePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PropertyStubCreatePlan
 namespace ParserProofs.Runtime.CoroutineResumePlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
   result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)
