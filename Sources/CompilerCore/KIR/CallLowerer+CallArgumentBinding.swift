@@ -193,84 +193,19 @@ extension CallLowerer {
         guard let classType = resolveClassType(nonNullReceiverType, sema: sema) else {
             return nil
         }
-        var ownerQueue: [SymbolID] = [classType.classSymbol]
-        var visitedOwners: Set<SymbolID> = []
-        var candidates: [SymbolID] = []
-        while let owner = ownerQueue.first {
-            ownerQueue.removeFirst()
-            guard visitedOwners.insert(owner).inserted,
-                  let ownerSymbol = sema.symbols.symbol(owner)
-            else {
-                continue
-            }
-            let memberFQName = ownerSymbol.fqName + [calleeName]
-            for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
-                // The fqName lookup already scopes candidates to this owner;
-                // comparing parentSymbol IDs is wrong when the same nominal
-                // owner exists twice (e.g. a stdlib artifact import beside a
-                // bundled declaration gives members a different SymbolID
-                // under the identical fqName).
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function
-                else {
-                    continue
-                }
-                candidates.append(candidate)
-            }
-            ownerQueue.append(contentsOf: sema.symbols.directSupertypes(for: owner))
-        }
-        if receiverType != nonNullReceiverType {
-            candidates.append(contentsOf: extensionCandidates(
-                named: calleeName,
-                nonNullReceiverType: nonNullReceiverType,
-                argumentCount: argumentExprs.count,
-                sema: sema,
-                interner: interner
-            ))
-        }
-        // Duplicate registrations (bundled source decl beside an artifact
-        // import) share the fqName; prefer the imported symbol — its link
-        // name is the one the artifact actually exports, while a bundled
-        // decl's `kk_fn_*` symbol exists only in source-injection mode.
-        candidates.sort { lhs, rhs in
-            let lhsImported = sema.symbols.symbol(lhs)?.declSite == nil
-            let rhsImported = sema.symbols.symbol(rhs)?.declSite == nil
-            if lhsImported != rhsImported {
-                return lhsImported
-            }
-            return lhs.rawValue < rhs.rawValue
-        }
-        guard !candidates.isEmpty else {
-            return nil
-        }
-
         let argumentTypes = argumentExprs.map { exprID in
             sema.bindings.exprTypes[exprID] ?? sema.types.anyType
         }
-
-        let matched = candidates.first { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count == argumentTypes.count
-            else {
-                return false
-            }
-            // Member signatures are declared against the owner's nominal type
-            // parameters (`MutableList<E>.add(element: E)`); check argument
-            // compatibility after substituting the receiver's type arguments
-            // so `MutableList<Any>.add` accepts a concrete enum/class element
-            // instead of leaving the call unbound.
-            let candidateOwner = sema.symbols.parentSymbol(for: candidate)
-            return zip(argumentTypes, signature.parameterTypes).allSatisfy { argumentType, parameterType in
-                let effectiveParameterType = candidateOwner.map {
-                    sema.types.substituteNominalTypeParameters(
-                        in: parameterType, owner: $0, ownerArgs: classType.args
-                    )
-                } ?? parameterType
-                return sema.types.isSubtype(argumentType, effectiveParameterType)
-            }
-        }
-
-        guard let chosen = matched else {
+        guard let chosen = LeanMemberCallBindingPlanner.select(
+            rootOwner: classType.classSymbol,
+            nullableReceiver: receiverType != nonNullReceiverType,
+            nonNullReceiverType: nonNullReceiverType,
+            argumentTypes: argumentTypes,
+            calleeName: calleeName,
+            sema: sema,
+            interner: interner,
+            ownerTypeArguments: classType.args
+        ) else {
             return nil
         }
 
@@ -283,62 +218,6 @@ extension CallLowerer {
             substitutedTypeArguments: [],
             parameterMapping: parameterMapping
         )
-    }
-
-    private func extensionCandidates(
-        named calleeName: InternedString,
-        nonNullReceiverType: TypeID,
-        argumentCount: Int,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        func receiverMatches(_ candidate: SymbolID) -> Bool {
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  signature.parameterTypes.count == argumentCount
-            else {
-                return false
-            }
-            let declaredNonNullReceiver = sema.types.makeNonNullable(declaredReceiver)
-            if sema.types.isSubtype(nonNullReceiverType, declaredNonNullReceiver) {
-                return true
-            }
-            // Generic nullable-receiver predicates such as Map<K, V>?.isNullOrEmpty()
-            // do not reduce to a plain subtype check once their type parameters are
-            // left as symbols. For these zero-argument collection predicates, match
-            // the nominal receiver instead so KIR can still recover the stdlib call.
-            guard argumentCount == 0,
-                  interner.resolve(calleeName) == "isNullOrEmpty",
-                  let actualClassType = resolveClassType(nonNullReceiverType, sema: sema),
-                  let declaredClassType = resolveClassType(declaredNonNullReceiver, sema: sema)
-            else {
-                return false
-            }
-            let actualReceiverSymbol = actualClassType.classSymbol
-            let declaredReceiverSymbol = declaredClassType.classSymbol
-            return actualReceiverSymbol == declaredReceiverSymbol
-                || sema.types.isNominalSubtypeSymbol(actualReceiverSymbol, of: declaredReceiverSymbol)
-        }
-
-        return sema.symbols.lookupByShortName(calleeName).compactMap { candidate in
-            guard let symbol = sema.symbols.symbol(candidate) else {
-                return nil
-            }
-            switch symbol.kind {
-            case .function:
-                return receiverMatches(candidate) ? candidate : nil
-            case .property:
-                guard argumentCount == 0,
-                      let getter = sema.symbols.extensionPropertyGetterAccessor(for: candidate),
-                      receiverMatches(getter)
-                else {
-                    return nil
-                }
-                return getter
-            default:
-                return nil
-            }
-        }
     }
 
     private func normalizedParameterMapping(

@@ -73,6 +73,10 @@ enum LeanParser {
     ) -> Int32
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
     typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias MemberCallBindingQuery = @convention(c) (UnsafeRawPointer, UInt8, UInt64, UInt64) -> UInt64
+    typealias ComputeMemberCallBinding = @convention(c) (
+        UInt64, UInt64, UInt8, UInt8, UInt64, UnsafeRawPointer, MemberCallBindingQuery
+    ) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -189,6 +193,7 @@ enum LeanParser {
         let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
+        let memberCallBinding: ComputeMemberCallBinding
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let interfaceMethodSelection: ComputeInterfaceMethodSelection
@@ -523,6 +528,7 @@ enum LeanParser {
                   let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
+                  let memberCallBinding = dlsym(handle, "kswiftk_lean_parser_member_call_binding"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let interfaceMethodSelection = dlsym(handle, "kswiftk_lean_parser_interface_method_selection"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
@@ -574,6 +580,7 @@ enum LeanParser {
                 signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
+                memberCallBinding: unsafeBitCast(memberCallBinding, to: ComputeMemberCallBinding.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
                     unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
@@ -1194,6 +1201,29 @@ enum LeanParser {
         default:
             return nil
         }
+    }
+
+    static func memberCallBinding(
+        root: UInt64,
+        ownerLimit: UInt64,
+        nullableReceiver: Bool,
+        nameIsNullOrEmpty: Bool,
+        argumentCount: UInt64,
+        context: UnsafeRawPointer,
+        query: MemberCallBindingQuery
+    ) -> UInt64 {
+        guard let bindings else {
+            preconditionFailure("Lean member call binding is unavailable")
+        }
+        return bindings.memberCallBinding(
+            root,
+            ownerLimit,
+            nullableReceiver ? 1 : 0,
+            nameIsNullOrEmpty ? 1 : 0,
+            argumentCount,
+            context,
+            query
+        )
     }
 
     static func overrideDefaultProviderBatch(
