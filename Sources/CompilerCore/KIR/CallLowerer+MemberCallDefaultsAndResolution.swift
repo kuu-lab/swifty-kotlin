@@ -1,41 +1,24 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    /// Safe-call collection fallback can lose the declaration's default-value
-    /// metadata, so the generic argument normalizer may leave raw null
-    /// sentinels in the call. Recover the omitted parameters from the source
-    /// labels before emitting the source-backed call.
     func joinToStringDefaultMask(
         sourceArguments: [CallArgument],
         interner: StringInterner
     ) -> Int64 {
-        let parameterNames = ["separator", "prefix", "postfix", "limit", "truncated"]
-        var suppliedParameters = Set<Int>()
-        var nextPositionalParameter = 0
-
-        for argument in sourceArguments {
-            if let label = argument.label,
-               let parameterIndex = parameterNames.firstIndex(of: interner.resolve(label))
-            {
-                suppliedParameters.insert(parameterIndex)
-                continue
-            }
-
-            while suppliedParameters.contains(nextPositionalParameter) {
-                nextPositionalParameter += 1
-            }
-            guard nextPositionalParameter < parameterNames.count else {
-                continue
-            }
-            suppliedParameters.insert(nextPositionalParameter)
-            nextPositionalParameter += 1
+        let input = JoinToStringDefaultMaskInput(
+            argumentLabels: sourceArguments.map { argument in
+                argument.label.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? .max
+            },
+            separatorLabel: UInt64(interner.intern("separator").rawValue),
+            prefixLabel: UInt64(interner.intern("prefix").rawValue),
+            postfixLabel: UInt64(interner.intern("postfix").rawValue),
+            limitLabel: UInt64(interner.intern("limit").rawValue),
+            truncatedLabel: UInt64(interner.intern("truncated").rawValue)
+        )
+        guard let result = LeanParser.runScan(input) else {
+            preconditionFailure("Invalid Lean joinToString default mask result")
         }
-
-        var defaultMask: Int64 = 0
-        for parameterIndex in parameterNames.indices where !suppliedParameters.contains(parameterIndex) {
-            defaultMask |= Int64(1) << parameterIndex
-        }
-        return defaultMask
+        return Int64(result.mask)
     }
 
     func materializeJoinToStringDefaultArguments(
