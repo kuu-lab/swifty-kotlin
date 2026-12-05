@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.JVMSequenceSuspension
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,32 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 8374513161799329868 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 14 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMSequenceSuspension.run {
+      lambdaWords := byteArray
+      position := (readWord ctx (2 + packedWords + 0).toUInt64)
+      functionReceiver := (readWord ctx (2 + packedWords + 1).toUInt64)
+      functionReceiverIsScope := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      functionIsSuspend := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+      receiverKind := (readWord ctx (2 + packedWords + 4).toUInt64).toUInt8
+      receiverBinding := (readWord ctx (2 + packedWords + 5).toUInt64)
+      outerReceiver := (readWord ctx (2 + packedWords + 6).toUInt64)
+      dispatchReceiver := (readWord ctx (2 + packedWords + 7).toUInt64)
+      memberExtension := ((readWord ctx (2 + packedWords + 8).toUInt64) == 1)
+      scopeMember := ((readWord ctx (2 + packedWords + 9).toUInt64) == 1)
+      scopeExtension := ((readWord ctx (2 + packedWords + 10).toUInt64) == 1)
+      scopeCallable := ((readWord ctx (2 + packedWords + 11).toUInt64) == 1)
+      hasReceiverArgument := ((readWord ctx (2 + packedWords + 12).toUInt64) == 1)
+      stdlibBuilder := ((readWord ctx (2 + packedWords + 13).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.position
+    return (1 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

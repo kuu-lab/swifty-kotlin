@@ -2081,6 +2081,53 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMSequenceSuspensionInput: Equatable {
+    let lambdaWords: [UInt64]
+    let position: UInt64
+    let functionReceiver: UInt64
+    let functionReceiverIsScope: Bool
+    let functionIsSuspend: Bool
+    let receiverKind: UInt8
+    let receiverBinding: UInt64
+    let outerReceiver: UInt64
+    let dispatchReceiver: UInt64
+    let memberExtension: Bool
+    let scopeMember: Bool
+    let scopeExtension: Bool
+    let scopeCallable: Bool
+    let hasReceiverArgument: Bool
+    let stdlibBuilder: Bool
+}
+struct JVMSequenceSuspensionResult: Equatable {
+    let position: UInt64
+}
+extension JVMSequenceSuspensionInput: LeanScanRequest {
+    static let key: UInt64 = 8374513161799329868
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(lambdaWords.count)]
+        words.append(contentsOf: self.lambdaWords)
+        words.append(UInt64(self.position))
+        words.append(UInt64(self.functionReceiver))
+        words.append(self.functionReceiverIsScope ? 1 : 0)
+        words.append(self.functionIsSuspend ? 1 : 0)
+        words.append(UInt64(self.receiverKind))
+        words.append(UInt64(self.receiverBinding))
+        words.append(UInt64(self.outerReceiver))
+        words.append(UInt64(self.dispatchReceiver))
+        words.append(self.memberExtension ? 1 : 0)
+        words.append(self.scopeMember ? 1 : 0)
+        words.append(self.scopeExtension ? 1 : 0)
+        words.append(self.scopeCallable ? 1 : 0)
+        words.append(self.hasReceiverArgument ? 1 : 0)
+        words.append(self.stdlibBuilder ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMSequenceSuspensionResult {
+        JVMSequenceSuspensionResult(position: words[start + 0])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
