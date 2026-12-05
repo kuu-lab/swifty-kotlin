@@ -11,6 +11,7 @@ import ParserProofs.Runtime.FunctionSubtype
 import ParserProofs.Runtime.MaxStackBound
 import ParserProofs.Runtime.SpillSlotLayout
 import ParserProofs.Runtime.LoopExitInitialization
+import ParserProofs.Runtime.WhenBranchMerge
 import ParserProofs.Runtime.ExceptionGuard
 import ParserProofs.Runtime.InlineThrowRoute
 import ParserProofs.Runtime.FlatStringArgument
@@ -261,6 +262,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.confirmed.toUInt64
     writeWord ctx (1 : UInt64) result.valid.toUInt64
     return (2 : UInt64)
+  | 5591206781678643263 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WhenBranchMerge.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 10823673108182649471 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
