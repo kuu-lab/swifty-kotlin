@@ -656,18 +656,6 @@ extension CoroutineLoweringPass {
         )
     }
 
-    /// `builderCallee` picks the family: `launch` returns a `Job` handle,
-    /// `async` a `Deferred` one carrying the block's result, so the two cannot
-    /// share entry points even where their scheduling is identical.
-    ///
-    /// A start argument that is not a compile-time-known entry (a
-    /// `CoroutineStart` read out of a variable, say) falls back to DEFAULT:
-    /// that is Kotlin's own default, and the only mode whose scheduling can be
-    /// chosen without knowing the value.
-    ///
-    /// Each name is spelled out rather than assembled from a base and a suffix
-    /// so that every emitted `kk_*` symbol stays greppable (and so reachable by
-    /// `Scripts/validate_runtime_abi_links.sh`).
     private func coroutineStartRuntimeCallees(
         startExpr: KIRExprID,
         builderCallee: InternedString,
@@ -675,52 +663,16 @@ extension CoroutineLoweringPass {
         using rewrite: SuspendRewriteContext
     ) -> (zeroArg: InternedString, withCont: InternedString) {
         let interner = rewrite.ctx.interner
-        let startMode = coroutineStartEntryName(
+        let entry = coroutineStartEntryName(
             startExpr,
             symbolByExprRaw: symbolByExprRaw,
             using: rewrite
         )
-        if builderCallee == interner.intern("async") {
-            switch startMode {
-            case "ATOMIC":
-                return (
-                    interner.intern("kk_kxmini_async_atomic"),
-                    interner.intern("kk_kxmini_async_atomic_with_cont")
-                )
-            case "LAZY":
-                return (
-                    interner.intern("kk_kxmini_async_lazy"),
-                    interner.intern("kk_kxmini_async_lazy_with_cont")
-                )
-            case "UNDISPATCHED":
-                return (
-                    interner.intern("kk_kxmini_async_undispatched"),
-                    interner.intern("kk_kxmini_async_undispatched_with_cont")
-                )
-            default:
-                return (
-                    interner.intern("kk_kxmini_async"),
-                    interner.intern("kk_kxmini_async_with_cont")
-                )
-            }
-        }
-        switch startMode {
-        case "LAZY":
-            return (
-                interner.intern("kk_kxmini_launch_lazy"),
-                interner.intern("kk_kxmini_launch_lazy_with_cont")
-            )
-        case "UNDISPATCHED":
-            return (
-                interner.intern("kk_kxmini_launch_undispatched"),
-                interner.intern("kk_kxmini_launch_undispatched_with_cont")
-            )
-        default:
-            return (
-                interner.intern("kk_kxmini_launch"),
-                interner.intern("kk_kxmini_launch_with_cont")
-            )
-        }
+        let symbols = LeanParser.coroutineStartRuntimeSymbols(
+            entry: entry,
+            isAsync: builderCallee == interner.intern("async")
+        )
+        return (interner.intern(symbols.zeroArg), interner.intern(symbols.withCont))
     }
 
     func coroutineStartEntryName(
