@@ -210,40 +210,38 @@ extension ExprTypeChecker {
         // constructor arguments, which type-check with `implicitReceiverType`
         // nil but keep the enclosing receiver entries (KUU-3226).
         if let label {
-            if let qualifiedType = ctx.resolveQualifiedThis(label: label) {
-                var boundReceiverSymbol: SymbolID?
-                if let receiverSymbol = ctx.resolveQualifiedThisReceiverSymbol(label: label) {
-                    boundReceiverSymbol = receiverSymbol
-                    sema.bindings.bindIdentifier(id, symbol: receiverSymbol)
-                } else if let currentDeclSymbol = ctx.currentDeclSymbol,
-                          let currentDecl = sema.symbols.symbol(currentDeclSymbol),
-                          currentDecl.name == label,
-                          sema.symbols.functionSignature(for: currentDeclSymbol)?.receiverType != nil
+            if let qualifiedReceiver = ctx.qualifiedThisReceiver(label: label) {
+                let extensionReceiver: SymbolID? = if let currentDeclSymbol = ctx.currentDeclSymbol,
+                                                      sema.symbols.symbol(currentDeclSymbol)?.name == label,
+                                                      sema.symbols.functionSignature(for: currentDeclSymbol)?.receiverType != nil
                 {
-                    boundReceiverSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: currentDeclSymbol)
-                    sema.bindings.bindIdentifier(
-                        id,
-                        symbol: boundReceiverSymbol!
-                    )
-                } else if case let .classType(objectType) = sema.types.kind(of: qualifiedType),
-                          sema.symbols.symbol(objectType.classSymbol)?.kind == .object
-                {
-                    // `this@Object` names a singleton, not a capturable
-                    // receiver. Bind the object symbol so KIR emits the
-                    // singleton load — including from nested-class supertype
-                    // arguments, where no implicit receiver is active and the
-                    // fallback would read the not-yet-initialized `this`.
-                    boundReceiverSymbol = objectType.classSymbol
-                    sema.bindings.bindIdentifier(id, symbol: objectType.classSymbol)
-                }
-                let resultType = if let boundReceiverSymbol,
-                                    let thisLocal = locals[ctx.interner.intern("this")],
-                                    thisLocal.symbol == boundReceiverSymbol
-                {
-                    thisLocal.type
+                    SyntheticSymbolScheme.receiverParameterSymbol(for: currentDeclSymbol)
                 } else {
-                    qualifiedType
+                    nil
                 }
+                // Binding the singleton symbol lets KIR load it before the nested class's receiver is initialized.
+                let objectSingleton: SymbolID? = if case let .classType(objectType) = sema.types.kind(of: qualifiedReceiver.type),
+                                                    sema.symbols.symbol(objectType.classSymbol)?.kind == .object
+                {
+                    objectType.classSymbol
+                } else {
+                    nil
+                }
+                let thisLocal = locals[ctx.interner.intern("this")]
+                guard let binding = LeanParser.qualifiedThisBinding(
+                    receiverParameter: qualifiedReceiver.symbol,
+                    extensionReceiver: extensionReceiver,
+                    objectSingleton: objectSingleton,
+                    localReceiver: thisLocal?.symbol
+                ) else {
+                    LeanParser.reportUnavailable(sema.diagnostics, at: range)
+                    sema.bindings.bindExprType(id, type: sema.types.errorType)
+                    return sema.types.errorType
+                }
+                if let symbol = binding.symbol {
+                    sema.bindings.bindIdentifier(id, symbol: symbol)
+                }
+                let resultType = (binding.useLocalType ? thisLocal?.type : nil) ?? qualifiedReceiver.type
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
             }

@@ -11,6 +11,7 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.QualifiedThisBinding
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
@@ -220,6 +221,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.QualifiedThisBinding
+@[inline] private def packScalar (result : ParserProofs.Runtime.QualifiedThisBinding.Result) : UInt64 :=
+  result.symbol.toUInt64 ||| (result.hasSymbol.toUInt64 <<< 32) ||| (result.useLocalType.toUInt64 <<< 40)
+@[export kswiftk_scalar_ada4173bd6f73c1c_compute]
+def scalar (receiverParameter : UInt64) (extensionReceiver : UInt64) (objectSingleton : UInt64) (localReceiver : UInt64) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.QualifiedThisBinding.run { receiverParameter := receiverParameter, extensionReceiver := extensionReceiver, objectSingleton := objectSingleton, localReceiver := localReceiver })} from by
+    unfold ParserProofs.Runtime.QualifiedThisBinding.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.QualifiedThisBinding
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16
