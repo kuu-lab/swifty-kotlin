@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ToCollectionRewritePlan
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ToCollectionRewritePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.ToCollectionRewritePlan.Result) : UInt16 :=
+  result.plan.toUInt16
+@[export kswiftk_scalar_15062dddcbd49d10_compute]
+def scalar (receiverList : UInt8) (receiverSet : UInt8) (receiverArray : UInt8) (receiverSequence : UInt8) (destinationList : UInt8) (destinationSet : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ToCollectionRewritePlan.run { receiverList := receiverList, receiverSet := receiverSet, receiverArray := receiverArray, receiverSequence := receiverSequence, destinationList := destinationList, destinationSet := destinationSet })} from by
+    unfold ParserProofs.Runtime.ToCollectionRewritePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ToCollectionRewritePlan
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

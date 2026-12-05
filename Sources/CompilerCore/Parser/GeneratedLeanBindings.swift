@@ -2075,6 +2075,17 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ToCollectionRewritePlanInput: Equatable {
+    let receiverList: UInt8
+    let receiverSet: UInt8
+    let receiverArray: UInt8
+    let receiverSequence: UInt8
+    let destinationList: UInt8
+    let destinationSet: UInt8
+}
+struct ToCollectionRewritePlanResult: Equatable {
+    let plan: UInt8
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
@@ -2484,6 +2495,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ToCollectionRewritePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_15062dddcbd49d10") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ToCollectionRewritePlanInput) -> ToCollectionRewritePlanResult? {
+        let raw = entry(row.receiverList, row.receiverSet, row.receiverArray, row.receiverSequence, row.destinationList, row.destinationSet)
+        guard raw != .max else { return nil }
+        return ToCollectionRewritePlanResult(plan: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2554,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let toCollectionRewritePlan: ToCollectionRewritePlanScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2619,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let toCollectionRewritePlan = ToCollectionRewritePlanScalar(resolve: resolve) else { return nil }
+        self.toCollectionRewritePlan = toCollectionRewritePlan
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
