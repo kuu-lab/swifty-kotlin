@@ -664,6 +664,29 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct ReifiedCallTokenPlanInput: Equatable {
+    let facts: [UInt64]
+    let runtimeBridge: Bool
+    let legacyABI: Bool
+}
+struct ReifiedCallTokenPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension ReifiedCallTokenPlanInput: LeanScanRequest {
+    static let key: UInt64 = 11693931218061813471
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(facts.count)]
+        words.append(contentsOf: self.facts)
+        words.append(self.runtimeBridge ? 1 : 0)
+        words.append(self.legacyABI ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ReifiedCallTokenPlanResult {
+        ReifiedCallTokenPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }

@@ -19,6 +19,7 @@ import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
+import ParserProofs.Runtime.ReifiedCallTokenPlan
 import ParserProofs.Runtime.LambdaBodyPlanStatement
 import ParserProofs.Runtime.LambdaBodyPlanBlock
 import ParserProofs.Runtime.LambdaBodyRanges
@@ -385,6 +386,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.outcome.toUInt64
     writeWord ctx (1 : UInt64) result.bits
     return (2 : UInt64)
+  | 11693931218061813471 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ReifiedCallTokenPlan.run {
+      facts := byteArray
+      runtimeBridge := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      legacyABI := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 7287165317301730202 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

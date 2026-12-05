@@ -1,3 +1,17 @@
+private enum ReifiedCallTokenAction: UInt64 {
+    case encodeArgument = 0
+    case forwardParameter = 1
+    case forwardNullableParameter = 2
+    case encodeAny = 3
+}
+
+private enum ReifiedCallComponentAction: UInt64 {
+    case omit = 0
+    case argument = 1
+    case typeParameter = 2
+    case any = 3
+}
+
 extension CallLowerer {
     func appendReifiedTypeTokens(
         chosenCallee: SymbolID?,
@@ -16,38 +30,74 @@ extension CallLowerer {
             return
         }
 
-        let carriesComponent = !kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
-            && sema.symbols.symbol(chosenCallee)?.flags.contains(.legacyReifiedClassTokenABI) != true
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        for index in signature.reifiedTypeParameterIndices.sorted() {
+        let indices = signature.reifiedTypeParameterIndices.sorted()
+        var facts: [UInt64] = []
+        var sourceTypeParameters: [TypeParamType?] = []
+        facts.reserveCapacity(indices.count * 3)
+        sourceTypeParameters.reserveCapacity(indices.count)
+        for index in indices {
             let concreteType = index < callBinding.substitutedTypeArguments.count
                 ? callBinding.substitutedTypeArguments[index]
                 : sema.types.anyType
-            var forwardedParameter: TypeParamType?
-            var tokenType = concreteType
+            let shape: UInt64
+            let sourceParameter: TypeParamType?
             switch sema.types.kind(of: concreteType) {
             case let .typeParam(parameter):
-                forwardedParameter = parameter
+                shape = 1
+                sourceParameter = parameter
             case let .intersection(parts):
                 if parts.contains(sema.types.anyType),
                    let parameter = parts.compactMap({ part -> TypeParamType? in
                        if case let .typeParam(parameter) = sema.types.kind(of: part) { return parameter }
                        return nil
                    }).first {
-                    if sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true {
-                        forwardedParameter = parameter
-                    } else {
-                        // Kotlin 2.3.10 erases an unreified U & Any to Any for
-                        // this reified invocation, rather than rejecting it.
-                        tokenType = sema.types.anyType
-                    }
+                    shape = 2
+                    sourceParameter = parameter
+                } else {
+                    shape = 0
+                    sourceParameter = nil
                 }
             default:
-                break
+                shape = 0
+                sourceParameter = nil
             }
-            let componentType = forwardedParameter.map { sema.types.make(.typeParam($0)) } ?? tokenType
-            if let parameter = forwardedParameter,
-               sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true {
+            facts.append(shape)
+            facts.append(sourceParameter.flatMap { sema.symbols.symbol($0.symbol) }?
+                .flags.contains(.reifiedTypeParameter) == true ? 1 : 0)
+            facts.append(sourceParameter?.nullability == .nullable ? 1 : 0)
+            sourceTypeParameters.append(sourceParameter)
+        }
+
+        let plan = requireLeanResult(LeanParser.runScan(ReifiedCallTokenPlanInput(
+            facts: facts,
+            runtimeBridge: kirIsRuntimeBridgedCallee(chosenCallee, sema: sema),
+            legacyABI: sema.symbols.symbol(chosenCallee)?.flags.contains(.legacyReifiedClassTokenABI) == true
+        ))).words
+        precondition(plan.count == indices.count * 2, "Invalid Lean reified call token plan")
+
+        let intType = sema.types.make(.primitive(.int, .nonNull))
+        for (position, index) in indices.enumerated() {
+            let concreteType = index < callBinding.substitutedTypeArguments.count
+                ? callBinding.substitutedTypeArguments[index]
+                : sema.types.anyType
+            let sourceParameter = sourceTypeParameters[position]
+            guard let tokenAction = ReifiedCallTokenAction(rawValue: plan[position * 2]),
+                  let componentAction = ReifiedCallComponentAction(rawValue: plan[position * 2 + 1])
+            else {
+                preconditionFailure("Invalid Lean reified call token action")
+            }
+
+            switch tokenAction {
+            case .encodeArgument, .encodeAny:
+                let tokenType = tokenAction == .encodeAny ? sema.types.anyType : concreteType
+                let encodedToken = RuntimeTypeCheckToken.encode(type: tokenType, sema: sema, interner: interner)
+                let tokenExpr = arena.appendExpr(.intLiteral(encodedToken), type: intType)
+                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encodedToken)))
+                arguments.append(tokenExpr)
+            case .forwardParameter, .forwardNullableParameter:
+                guard let parameter = sourceParameter else {
+                    preconditionFailure("Lean forwarded a missing reified source type parameter")
+                }
                 let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter.symbol)
                 let tokenExpr: KIRExprID
                 if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
@@ -56,34 +106,33 @@ extension CallLowerer {
                     tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
                     instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
                 }
-                if parameter.nullability == .nullable {
+                if tokenAction == .forwardNullableParameter {
                     arguments.append(RuntimeTypeCheckToken.emitNullableToken(
                         tokenExpr, sema: sema, interner: interner, arena: arena, instructions: &instructions
                     ))
                 } else {
                     arguments.append(tokenExpr)
                 }
-                if carriesComponent {
-                    arguments.append(driver.lowerKTypeExpr(
-                        for: componentType, sema: sema, arena: arena,
-                        interner: interner, instructions: &instructions
-                    ))
-                }
+            }
+
+            let componentType: TypeID
+            switch componentAction {
+            case .omit:
                 continue
+            case .argument:
+                componentType = concreteType
+            case .typeParameter:
+                guard let sourceParameter else {
+                    preconditionFailure("Lean selected a missing reified component type parameter")
+                }
+                componentType = sema.types.make(.typeParam(sourceParameter))
+            case .any:
+                componentType = sema.types.anyType
             }
-            let encodedToken = RuntimeTypeCheckToken.encode(type: tokenType, sema: sema, interner: interner)
-            let tokenExpr = arena.appendExpr(
-                .intLiteral(encodedToken),
-                type: intType
-            )
-            instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encodedToken)))
-            arguments.append(tokenExpr)
-            if carriesComponent {
-                arguments.append(driver.lowerKTypeExpr(
-                    for: componentType, sema: sema, arena: arena,
-                    interner: interner, instructions: &instructions
-                ))
-            }
+            arguments.append(driver.lowerKTypeExpr(
+                for: componentType, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            ))
         }
     }
 
