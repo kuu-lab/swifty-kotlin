@@ -300,6 +300,25 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
+struct RegularMemberCandidatePlanInput: Equatable {
+    let words: [UInt64]
+}
+struct RegularMemberCandidatePlanResult: Equatable {
+    let candidateIndices: [UInt64]
+}
+extension RegularMemberCandidatePlanInput: LeanScanRequest {
+    static let key: UInt64 = 9476489783391003529
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> RegularMemberCandidatePlanResult {
+        RegularMemberCandidatePlanResult(candidateIndices: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
