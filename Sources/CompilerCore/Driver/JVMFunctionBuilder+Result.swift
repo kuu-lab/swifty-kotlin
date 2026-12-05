@@ -2,20 +2,34 @@ import Foundation
 
 extension JVMFunctionBuilder {
     func resultCompanionCall(_ symbolID: SymbolID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
-        guard args.count == 1,
-              let parent = program.sema.symbols.parentSymbol(for: symbolID),
-              (try? program.className(parent)) == "kotlin/Result$Companion",
-              let symbol = program.sema.symbols.symbol(symbolID)
+        let symbol = program.sema.symbols.symbol(symbolID)
+        let ownerName = program.sema.symbols.parentSymbol(for: symbolID).flatMap {
+            try? program.className($0)
+        } ?? ""
+        let calleeName = symbol.map { context.interner.resolve($0.name) } ?? ""
+        let isUserDeclaration = symbol?.declSite.map {
+            context.sourceManager.origin(of: $0.start.file) == .user
+        } ?? false
+        let decision = requireLeanResult(LeanJVMResultCompanionCall.decision(
+            ownerName: ownerName,
+            calleeName: calleeName,
+            isResolved: symbol != nil,
+            isUserDeclaration: isUserDeclaration,
+            argumentCount: args.count,
+            stdlibOnly: context.options.stdlibOnly
+        ))
+        guard decision.lowering != .passThrough,
+              args.count == Int(decision.argumentEvaluationCount),
+              let argumentExpr = args.first?.expr
         else { return nil }
 
-        let argument = try requireValue(args[0].expr)
+        let argument = try requireValue(argumentExpr)
         let carrier: JVMValueType = .reference("java/lang/Object", nullable: true)
         let resultType = try program.expressionType(id)
-        switch context.interner.resolve(symbol.name) {
-        case "success":
-            if !context.options.stdlibOnly {
-                return JVMIntrinsicResult(value: try convert(argument, to: resultType))
-            }
+        switch decision.lowering {
+        case .successCarrier:
+            return JVMIntrinsicResult(value: try convert(argument, to: resultType))
+        case .successBoxed:
             let value = try convert(argument, to: carrier)
             return JVMIntrinsicResult(value: try jdkCall(
                 "kotlin/Result",
@@ -24,18 +38,17 @@ extension JVMFunctionBuilder {
                 resultType,
                 arguments: [value]
             ))
-        case "failure":
-            if !context.options.stdlibOnly {
-                let throwable: JVMValueType = .reference("java/lang/Throwable", nullable: false)
-                return JVMIntrinsicResult(value: try jdkCall(
-                    "kotlin/ResultKt",
-                    "createFailure",
-                    [throwable],
-                    carrier,
-                    arguments: [argument],
-                    resolved: resultType
-                ))
-            }
+        case .failureCarrier:
+            let throwable: JVMValueType = .reference("java/lang/Throwable", nullable: false)
+            return JVMIntrinsicResult(value: try jdkCall(
+                "kotlin/ResultKt",
+                "createFailure",
+                [throwable],
+                carrier,
+                arguments: [argument],
+                resolved: resultType
+            ))
+        case .failureBoxed:
             let throwable: JVMValueType = .reference("java/lang/Throwable", nullable: false)
             let failure = try jdkCall(
                 "kotlin/ResultKt",
@@ -52,7 +65,7 @@ extension JVMFunctionBuilder {
                 arguments: [failure]
             ))
         default:
-            return nil
+            throw fail("Lean selected an invalid JVM Result companion lowering.", id)
         }
     }
 }

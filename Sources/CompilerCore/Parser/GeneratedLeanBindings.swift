@@ -871,6 +871,44 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMResultCompanionCallInput: Equatable {
+    let names: [UInt8]
+    let isResolved: Bool
+    let isUserDeclaration: Bool
+    let argumentCount: UInt64
+    let stdlibOnly: Bool
+}
+struct JVMResultCompanionCallResult: Equatable {
+    let lowering: UInt8
+    let argumentEvaluationCount: UInt8
+}
+extension JVMResultCompanionCallInput: LeanScanRequest {
+    static let key: UInt64 = 2753268132232237358
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(names.count)]
+        var index = 0
+        while index < names.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < names.count, shift < 64 {
+                word |= UInt64(names[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isResolved ? 1 : 0)
+        words.append(self.isUserDeclaration ? 1 : 0)
+        words.append(UInt64(self.argumentCount))
+        words.append(self.stdlibOnly ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMResultCompanionCallResult {
+        JVMResultCompanionCallResult(lowering: UInt8(words[start + 0]), argumentEvaluationCount: UInt8(words[start + 1]))
+    }
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
