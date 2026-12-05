@@ -57,6 +57,17 @@ struct SafeMemberCallInput: Equatable {
 struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
+struct PropertyStubCreatePlanInput: Equatable {
+    let isLocal: UInt8
+    let ownerKind: UInt8
+    let hasExtensionReceiver: UInt8
+    let isMutable: UInt8
+    let wrapperAvailable: UInt8
+    let hasDelegateValue: UInt8
+}
+struct PropertyStubCreatePlanResult: Equatable {
+    let tag: UInt16
+}
 struct ClosureCapturePlanInput: Equatable {
     let captureCount: UInt64
     let captureIndex: UInt64
@@ -2172,6 +2183,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PropertyStubCreatePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e4c9d1cd1735677b") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PropertyStubCreatePlanInput) -> PropertyStubCreatePlanResult? {
+        let raw = entry(row.isLocal, row.ownerKind, row.hasExtensionReceiver, row.isMutable, row.wrapperAvailable, row.hasDelegateValue)
+        guard raw != .max else { return nil }
+        return PropertyStubCreatePlanResult(tag: UInt16(truncatingIfNeeded: raw))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2530,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let propertyStubCreatePlan: PropertyStubCreatePlanScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2571,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let propertyStubCreatePlan = PropertyStubCreatePlanScalar(resolve: resolve) else { return nil }
+        self.propertyStubCreatePlan = propertyStubCreatePlan
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }

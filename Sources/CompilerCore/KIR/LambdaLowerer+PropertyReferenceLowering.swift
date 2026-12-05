@@ -1,32 +1,5 @@
 extension LambdaLowerer {
-    private enum PropertyReferenceShape {
-        case property0
-        case mutableProperty0
-        case property1
-        case mutableProperty1
-        case property2
-        case mutableProperty2
-
-        var arity: Int {
-            switch self {
-            case .property0, .mutableProperty0:
-                0
-            case .property1, .mutableProperty1:
-                1
-            case .property2, .mutableProperty2:
-                2
-            }
-        }
-
-        var isMutable: Bool {
-            switch self {
-            case .mutableProperty0, .mutableProperty1, .mutableProperty2:
-                true
-            case .property0, .property1, .property2:
-                false
-            }
-        }
-    }
+    private typealias PropertyReferenceShape = LeanPropertyStubCreatePlanner.PropertyShape
 
     struct PropertyReferenceAccessor {
         let propertySymbol: SymbolID
@@ -1628,6 +1601,7 @@ extension LambdaLowerer {
     func lowerDelegatedPropertyStubWrapper(
         propertySymbol: SymbolID,
         propertyName: InternedString,
+        decision: LeanPropertyStubCreatePlanner.Decision,
         ast: ASTModule?,
         sema: SemaModule,
         arena: KIRArena,
@@ -1636,30 +1610,19 @@ extension LambdaLowerer {
     ) -> KIRExprID? {
         guard let propertyType = sema.symbols.propertyType(for: propertySymbol) else { return nil }
         let ownerSymbol = sema.symbols.parentSymbol(for: propertySymbol)
-        let ownerIsNominal = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
-            .map { [.class, .interface, .object, .enumClass, .annotationClass].contains($0) } == true
         let extensionReceiverType = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
         var receiverTypes: [TypeID] = []
-        if ownerIsNominal, let ownerSymbol {
+        if decision.hasOwnerReceiver, let ownerSymbol {
             receiverTypes.append(sema.types.make(.classType(ClassType(
                 classSymbol: ownerSymbol, args: [], nullability: .nonNull
             ))))
         }
-        if let extensionReceiverType {
+        if decision.hasExtensionReceiver, let extensionReceiverType {
             receiverTypes.append(extensionReceiverType)
         }
-        guard receiverTypes.count <= 2 else { return nil }
-        let isMutable = sema.symbols.symbol(propertySymbol)?.flags.contains(.mutable) == true
-        let shape: PropertyReferenceShape = switch (receiverTypes.count, isMutable) {
-        case (0, false): .property0
-        case (0, true): .mutableProperty0
-        case (1, false): .property1
-        case (1, true): .mutableProperty1
-        case (2, false): .property2
-        case (2, true): .mutableProperty2
-        default: .property0
-        }
-        let interfaceBase = isMutable ? "KMutableProperty" : "KProperty"
+        let shape = decision.shape
+        guard receiverTypes.count == shape.arity else { return nil }
+        let interfaceBase = shape.isMutable ? "KMutableProperty" : "KProperty"
         guard let interfaceSymbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"),
             interner.intern("reflect"),
@@ -1863,22 +1826,24 @@ extension LambdaLowerer {
         // KUU-3947: pin the JVM-style `val pkg.Owner.name: kotlin.T` text on
         // the wrapper so `property` printed inside getValue/setValue/
         // provideDelegate does not render `<object 0x…>`.
-        emitFunctionDescription(
-            value: taggedValue,
-            description: propertyReferenceDescription(
-                memberName: propertyName,
-                propertySymbol: propertySymbol,
-                isMutable: isMutable,
-                returnType: propertyType,
+        if decision.attachDescription {
+            emitFunctionDescription(
+                value: taggedValue,
+                description: propertyReferenceDescription(
+                    memberName: propertyName,
+                    propertySymbol: propertySymbol,
+                    isMutable: shape.isMutable,
+                    returnType: propertyType,
+                    sema: sema,
+                    interner: interner
+                ),
+                identity: false,
                 sema: sema,
-                interner: interner
-            ),
-            identity: false,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+        }
         driver.ctx.registerCallableValue(
             taggedValue,
             symbol: getterMethodSymbol,
