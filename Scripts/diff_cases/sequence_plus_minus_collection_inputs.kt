@@ -10,6 +10,8 @@ fun main() {
     println(sequenceOf(1, 2, 2, 3).minus(2).toList())
     println(sequenceOf(1, 2, 2, 3).minusElement(2).toList())
     println(sequenceOf(1, 2, 2, 3).minus(listOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 2, 3, 3).minus(listOf(2, 2, 3)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(emptyList<Int>()).toList())
     println(sequenceOf(1, 2, 2, 3).minus(arrayOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
