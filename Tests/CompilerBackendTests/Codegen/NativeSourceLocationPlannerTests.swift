@@ -99,7 +99,7 @@ struct NativeSourceLocationPlannerTests {
             arena: arena
         )
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: CompilerTestSupport.defaultTargetTriple(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: DiagnosticEngine()
