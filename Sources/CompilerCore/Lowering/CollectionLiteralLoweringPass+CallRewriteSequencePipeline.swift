@@ -11,17 +11,6 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-        // STDLIB-pipeline §5 / KSP-441〜447: If the resolved callee is a bundled
-        // Kotlin source declaration, only a confirmed RuntimeSequenceBox may
-        // enter the runtime bridge path. A source object, a non-Sequence
-        // receiver, or unknown provenance must keep the original source call;
-        // static `Sequence` type alone is not enough to select a bridge.
-        if isSourceBacked(symbol: symbol, ctx: ctx),
-           let receiverID = arguments.first,
-           state.sequenceRuntimeRepresentation(of: receiverID) != .runtimeBox {
-            return false
-        }
-
     if callee == lookup.kkListAsSequenceName || callee == lookup.kkArrayAsSequenceName
         || callee == lookup.kkSequenceMapName || callee == lookup.kkSequenceFilterName
         || callee == lookup.kkSequenceFlatMapName
@@ -35,6 +24,108 @@ extension CollectionLiteralConstructionLoweringPass {
         loweredBody.append(instruction)
         if let result { state.sequenceExprIDs.insert(result.rawValue) }
         return true
+    }
+
+    let sequenceDeclName = sequenceExtensionSimpleName(
+        symbol: symbol,
+        sema: ctx.sema,
+        interner: ctx.interner
+    )
+    let symbolOperation: LeanSequencePipelineRewritePlanner.Operation?
+    if sequenceDeclName == lookup.takeName {
+        symbolOperation = .take
+    } else if sequenceDeclName == lookup.dropName {
+        symbolOperation = .drop
+    } else if sequenceDeclName == lookup.takeWhileName {
+        symbolOperation = .takeWhile
+    } else if sequenceDeclName == lookup.dropWhileName {
+        symbolOperation = .dropWhile
+    } else {
+        symbolOperation = nil
+    }
+    let calleeOperation: LeanSequencePipelineRewritePlanner.Operation?
+    if callee == lookup.takeName {
+        calleeOperation = .take
+    } else if callee == lookup.dropName {
+        calleeOperation = .drop
+    } else if callee == lookup.takeWhileName {
+        calleeOperation = .takeWhile
+    } else if callee == lookup.dropWhileName {
+        calleeOperation = .dropWhile
+    } else {
+        calleeOperation = nil
+    }
+    let isSequenceLimitCandidate = symbolOperation != nil || (symbol == nil && calleeOperation != nil)
+    let receiverID = arguments.first
+    let limitPlan: LeanSequencePipelineRewritePlanner.Plan?
+    if isSequenceLimitCandidate {
+        let lambdaHasCapture = arguments.dropFirst().first.map {
+            module.arena.callableValueInfo(for: $0)?.captureArguments.first != nil
+        } ?? false
+        let hasThrownResult: Bool
+        if case let .call(_, _, _, _, _, thrownResult, _, _) = instruction {
+            hasThrownResult = thrownResult != nil
+        } else {
+            hasThrownResult = false
+        }
+        limitPlan = LeanSequencePipelineRewritePlanner.plan(.init(
+            symbolOperation: symbolOperation,
+            calleeOperation: calleeOperation,
+            hasSymbol: symbol != nil,
+            sourceBacked: isSourceBacked(symbol: symbol, ctx: ctx),
+            runtimeBox: receiverID.map { state.sequenceRuntimeRepresentation(of: $0) == .runtimeBox } ?? false,
+            receiverIsArray: receiverID.map { state.arrayExprIDs.contains($0.rawValue) } ?? false,
+            argumentCount: UInt8(clamping: arguments.count),
+            lambdaHasCapture: lambdaHasCapture,
+            hasThrownResult: hasThrownResult
+        ))
+    } else {
+        limitPlan = nil
+    }
+    if let limitPlan, let operation = limitPlan.operation {
+        guard limitPlan.usesRuntimeBridge, let receiverID else { return false }
+        switch operation {
+        case .take, .drop:
+            let kkName = operation == .take ? lookup.kkSequenceTakeName : lookup.kkSequenceDropName
+            let thrownResult: KIRExprID?
+            if limitPlan.forwardsThrownResult,
+               case let .call(_, _, _, _, _, originalThrownResult, _, _) = instruction {
+                thrownResult = originalThrownResult
+            } else {
+                thrownResult = nil
+            }
+            loweredBody.append(.call(
+                callee: kkName,
+                arguments: [receiverID, arguments[1]],
+                result: result,
+                canThrow: true,
+                thrownResult: thrownResult
+            ))
+        case .takeWhile, .dropWhile:
+            guard arguments.count > 1, limitPlan.lambdaContext != .unused else { return false }
+            let kkName = operation == .takeWhile ? lookup.kkSequenceTakeWhileName : lookup.kkSequenceDropWhileName
+            let expanded = expandSequenceLambdaArgument(
+                lambdaExpr: arguments[1],
+                module: module,
+                ctx: ctx,
+                closureContext: limitPlan.lambdaContext,
+                loweredBody: &loweredBody
+            )
+            loweredBody.append(.call(
+                callee: kkName,
+                arguments: [receiverID, expanded.fnPtr, expanded.closureRaw],
+                result: result,
+                canThrow: false
+            ))
+        }
+        if let result { state.sequenceExprIDs.insert(result.rawValue) }
+        return true
+    }
+
+    if isSourceBacked(symbol: symbol, ctx: ctx),
+       let receiverID,
+       state.sequenceRuntimeRepresentation(of: receiverID) != .runtimeBox {
+        return false
     }
 
     if callee == lookup.asSequenceName, arguments.count == 1 {
@@ -110,78 +201,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody: &loweredBody
             )
             loweredBody.append(.call(callee: kkName, arguments: [receiverID, expanded.fnPtr, expanded.closureRaw], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    // KUU-3850: `take`/`drop`/`takeWhile`/`dropWhile` would otherwise run the
-    // bundled `object : Sequence`/`object : Iterator` wrappers — a generated
-    // GC-framed hasNext/next pair per element on top of the underlying
-    // iterator dispatch. The runtime step forms stay lazy, keep the eager
-    // `require(n >= 0)` contract via outThrown, and propagate producer
-    // exceptions through the same outThrown channel.
-    //
-    // kklib-imported stdlib callees arrive as `kk_fn_*` link names, so the
-    // resolved `kotlin.sequences`/`kotlin.collections` declaration is matched
-    // as well as the plain callee name.
-    let sequenceDeclName = sequenceExtensionSimpleName(
-        symbol: symbol,
-        sema: ctx.sema,
-        interner: ctx.interner
-    )
-    let isTakeCall = sequenceDeclName == lookup.takeName
-        || (symbol == nil && callee == lookup.takeName)
-    let isDropCall = sequenceDeclName == lookup.dropName
-        || (symbol == nil && callee == lookup.dropName)
-    if isTakeCall || isDropCall, arguments.count == 2 {
-        let receiverID = arguments[0]
-        if state.sequenceRuntimeRepresentation(of: receiverID) == .runtimeBox,
-           !state.arrayExprIDs.contains(receiverID.rawValue)
-        {
-            var origThrownResult: KIRExprID?
-            if case let .call(_, _, _, _, _, thrownResult, _, _) = instruction {
-                origThrownResult = thrownResult
-            }
-            let kkName = isTakeCall
-                ? lookup.kkSequenceTakeName : lookup.kkSequenceDropName
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiverID, arguments[1]],
-                result: result,
-                canThrow: true,
-                thrownResult: origThrownResult
-            ))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    let isTakeWhileCall = sequenceDeclName == lookup.takeWhileName
-        || (symbol == nil && callee == lookup.takeWhileName)
-    let isDropWhileCall = sequenceDeclName == lookup.dropWhileName
-        || (symbol == nil && callee == lookup.dropWhileName)
-    if isTakeWhileCall || isDropWhileCall,
-       arguments.count == 2 || arguments.count == 3
-    {
-        let receiverID = arguments[0]
-        if state.sequenceRuntimeRepresentation(of: receiverID) == .runtimeBox,
-           !state.arrayExprIDs.contains(receiverID.rawValue)
-        {
-            let kkName = isTakeWhileCall
-                ? lookup.kkSequenceTakeWhileName : lookup.kkSequenceDropWhileName
-            let expanded = expandSequenceLambdaArgument(
-                lambdaExpr: arguments[1],
-                module: module,
-                ctx: ctx,
-                loweredBody: &loweredBody
-            )
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiverID, expanded.fnPtr, expanded.closureRaw],
-                result: result,
-                canThrow: false
-            ))
             if let result { state.sequenceExprIDs.insert(result.rawValue) }
             return true
         }
@@ -314,6 +333,7 @@ extension CollectionLiteralConstructionLoweringPass {
         lambdaExpr: KIRExprID,
         module: KIRModule,
         ctx: KIRContext,
+        closureContext: LeanSequencePipelineRewritePlanner.LambdaContext? = nil,
         loweredBody: inout KIRLoweringEmitContext
     ) -> (fnPtr: KIRExprID, closureRaw: KIRExprID) {
         if let sema = ctx.sema,
@@ -321,7 +341,10 @@ extension CollectionLiteralConstructionLoweringPass {
             let intType = sema.types.intType
             let fnPtrExpr = module.arena.appendExpr(.symbolRef(info.symbol), type: intType)
             loweredBody.append(.constValue(result: fnPtrExpr, value: .symbolRef(info.symbol)))
-            if let closureRaw = info.captureArguments.first {
+            if closureContext == .captured {
+                guard let closureRaw = info.captureArguments.first else {
+                    preconditionFailure("Lean sequence pipeline plan expected a lambda capture")
+                }
                 return (fnPtrExpr, closureRaw)
             }
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: intType)
@@ -329,6 +352,9 @@ extension CollectionLiteralConstructionLoweringPass {
             return (fnPtrExpr, zeroExpr)
         }
 
+        if closureContext == .captured {
+            preconditionFailure("Lean sequence pipeline plan expected callable lambda metadata")
+        }
         let intType = ctx.sema?.types.intType
         let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: intType)
         if intType != nil {

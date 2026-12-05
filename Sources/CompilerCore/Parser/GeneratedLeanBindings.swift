@@ -947,6 +947,23 @@ struct ThrownChannelPlanInput: Equatable {
 struct ThrownChannelPlanResult: Equatable {
     let planCode: UInt8
 }
+struct SequencePipelineRewritePlanInput: Equatable {
+    let symbolOperationCode: UInt8
+    let calleeOperationCode: UInt8
+    let hasSymbol: UInt8
+    let sourceBacked: UInt8
+    let runtimeBox: UInt8
+    let receiverIsArray: UInt8
+    let argumentCount: UInt8
+    let lambdaHasCapture: UInt8
+    let hasThrownResult: UInt8
+}
+struct SequencePipelineRewritePlanResult: Equatable {
+    let operationCode: UInt8
+    let useRuntimeBridge: UInt8
+    let lambdaContext: UInt8
+    let forwardThrownResult: UInt8
+}
 struct ProjectionCompositionInput: Equatable {
     let unused: UInt8
 }
@@ -2471,6 +2488,19 @@ struct ThrownChannelPlanScalar: Sendable {
         return ThrownChannelPlanResult(planCode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SequencePipelineRewritePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9c0e4a52e5ed99cc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequencePipelineRewritePlanInput) -> SequencePipelineRewritePlanResult? {
+        let raw = entry(row.symbolOperationCode, row.calleeOperationCode, row.hasSymbol, row.sourceBacked, row.runtimeBox, row.receiverIsArray, row.argumentCount, row.lambdaHasCapture, row.hasThrownResult)
+        guard raw != .max else { return nil }
+        return SequencePipelineRewritePlanResult(operationCode: UInt8(truncatingIfNeeded: raw), useRuntimeBridge: UInt8(truncatingIfNeeded: raw >> 8), lambdaContext: UInt8(truncatingIfNeeded: raw >> 16), forwardThrownResult: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct AccessorVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2529,6 +2559,7 @@ struct LeanScalarBindings: Sendable {
     let annotationUseSiteTarget: AnnotationUseSiteTargetScalar
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
+    let sequencePipelineRewritePlan: SequencePipelineRewritePlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
@@ -2592,6 +2623,8 @@ struct LeanScalarBindings: Sendable {
         self.binaryRightAssociative = binaryRightAssociative
         guard let thrownChannelPlan = ThrownChannelPlanScalar(resolve: resolve) else { return nil }
         self.thrownChannelPlan = thrownChannelPlan
+        guard let sequencePipelineRewritePlan = SequencePipelineRewritePlanScalar(resolve: resolve) else { return nil }
+        self.sequencePipelineRewritePlan = sequencePipelineRewritePlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
