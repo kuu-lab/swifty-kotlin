@@ -267,40 +267,46 @@ extension CallTypeChecker {
         knownNames: KnownCompilerNames
     ) -> (name: InternedString, elementType: TypeID?)? {
         guard let calleeName, locals[calleeName] == nil else { return nil }
-        if knownNames.isArrayLikeName(calleeName) {
-            // A declaration that does not come from the kotlin.* default
-            // imports — a file-local or same-package classifier, typealias,
-            // or callable — shadows the bundled kotlin.<Name> array type.
-            // Leave the call to ordinary call resolution so `UIntArray(5)`
-            // reaches the user declaration instead of the array intrinsic
-            // (KUU-3615). fqName-less synthetic stubs are compiler-owned and
-            // cannot shadow.
-            let isShadowedByNonKotlinSymbol = ctx.cachedScopeLookup(calleeName).contains { candidate in
-                guard let symbol = ctx.cachedSymbol(candidate),
-                      !symbol.fqName.isEmpty
-                else {
-                    return false
-                }
-                return symbol.fqName.first != ctx.interner.intern("kotlin")
-            }
-            if isShadowedByNonKotlinSymbol {
-                return nil
-            }
-            return (calleeName, nil)
-        }
-
         let sema = ctx.sema
         let interner = ctx.interner
-        let visibleSymbols = ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
-        guard !visibleSymbols.contains(where: { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            return symbol.kind == .function || symbol.kind == .constructor
-        }) else {
-            return nil
+        let scopeCandidates = ctx.cachedScopeLookup(calleeName)
+        let scopeFirstNamespaces: [String?] = scopeCandidates.map { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate), let first = symbol.fqName.first else {
+                return nil
+            }
+            return interner.resolve(first)
         }
-
-        let aliases = visibleSymbols.filter { ctx.cachedSymbol($0)?.kind == .typeAlias }
-        for alias in aliases {
+        let visibleSymbols = ctx.filterByVisibility(scopeCandidates).visible
+        let visibleDeclarationKinds = visibleSymbols.map { candidate -> UInt64 in
+            switch ctx.cachedSymbol(candidate)?.kind {
+            case .function: 1
+            case .constructor: 2
+            case .typeAlias: 3
+            default: 0
+            }
+        }
+        let candidatePlan = LeanArrayConstructorTargetPlanner.select(
+            calleeName: interner.resolve(calleeName),
+            scopeFirstNamespaces: scopeFirstNamespaces,
+            visibleDeclarationKinds: visibleDeclarationKinds
+        )
+        switch candidatePlan {
+        case .noMatch:
+            return nil
+        case let .builtin(arrayKind):
+            return (arrayKind.internedName(using: knownNames), nil)
+        case .aliases:
+            break
+        }
+        guard case let .aliases(aliasIndices) = candidatePlan else { return nil }
+        for aliasIndex in aliasIndices {
+            guard visibleSymbols.indices.contains(aliasIndex),
+                  let aliasSymbol = ctx.cachedSymbol(visibleSymbols[aliasIndex]),
+                  aliasSymbol.kind == .typeAlias
+            else {
+                preconditionFailure("Lean array constructor plan selected a non-alias candidate")
+            }
+            let alias = visibleSymbols[aliasIndex]
             let typeParameters = sema.symbols.typeAliasTypeParameters(for: alias)
             let aliasTypeArgs: [TypeArg] = if !explicitTypeArgs.isEmpty {
                 explicitTypeArgs.enumerated().map { index, type in
@@ -326,34 +332,60 @@ extension CallTypeChecker {
                 visited: [],
                 depth: 0,
                 diagnostics: ctx.sema.diagnostics
-            ),
-                  case let .classType(classType) = sema.types.kind(of: expanded),
-                  classType.nullability == .nonNull,
-                  let targetSymbol = sema.symbols.symbol(classType.classSymbol),
-                  targetSymbol.fqName.count == 2,
-                  targetSymbol.fqName[0] == interner.intern("kotlin"),
-                  knownNames.isArrayLikeName(targetSymbol.name)
-            else {
+            ) else {
                 continue
             }
-
-            let elementType: TypeID?
-            if targetSymbol.name == knownNames.array, let firstArg = classType.args.first {
-                let type: TypeID = switch firstArg {
-                case let .invariant(type), let .in(type), let .out(type): type
-                case .star: sema.types.anyType
-                }
-                if case let .typeParam(typeParameter) = sema.types.kind(of: type),
-                   typeParameters.contains(typeParameter.symbol)
-                {
-                    elementType = nil
-                } else {
-                    elementType = type
+            let classType: ClassType? = if case let .classType(classType) = sema.types.kind(of: expanded) {
+                classType
+            } else {
+                nil
+            }
+            let targetSymbol = classType.flatMap { sema.symbols.symbol($0.classSymbol) }
+            let firstArgument: LeanArrayConstructorTargetPlanner.FirstArgument
+            let expandedElementType: TypeID?
+            if let firstArg = classType?.args.first {
+                switch firstArg {
+                case .star:
+                    firstArgument = .star
+                    expandedElementType = nil
+                case let .invariant(type), let .in(type), let .out(type):
+                    expandedElementType = type
+                    if case let .typeParam(typeParameter) = sema.types.kind(of: type) {
+                        firstArgument = .value(
+                            typeParameterSymbol: UInt64(UInt32(bitPattern: typeParameter.symbol.rawValue))
+                        )
+                    } else {
+                        firstArgument = .value(typeParameterSymbol: nil)
+                    }
                 }
             } else {
-                elementType = nil
+                firstArgument = .none
+                expandedElementType = nil
             }
-            return (targetSymbol.name, elementType)
+            let aliasPlan = LeanArrayConstructorTargetPlanner.planAlias(
+                isClassType: classType != nil,
+                isNonNull: classType.map { $0.nullability == .nonNull } ?? false,
+                fqName: targetSymbol?.fqName.map(interner.resolve) ?? [],
+                symbolName: targetSymbol.map { interner.resolve($0.name) } ?? "",
+                firstArgument: firstArgument,
+                typeParameterSymbols: typeParameters.map {
+                    UInt64(UInt32(bitPattern: $0.rawValue))
+                }
+            )
+            guard let aliasPlan else { continue }
+            let elementType: TypeID?
+            switch aliasPlan.elementType {
+            case .none:
+                elementType = nil
+            case .any:
+                elementType = sema.types.anyType
+            case .expanded:
+                guard let expandedElementType else {
+                    preconditionFailure("Lean array constructor alias plan requires a missing element type")
+                }
+                elementType = expandedElementType
+            }
+            return (aliasPlan.arrayKind.internedName(using: knownNames), elementType)
         }
         return nil
     }
