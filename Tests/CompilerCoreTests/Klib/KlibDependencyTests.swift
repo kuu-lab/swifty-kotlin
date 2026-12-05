@@ -110,7 +110,7 @@ struct KlibDependencyTests {
             in: dir.appendingPathComponent("shadow"), name: "middle", depends: ["shadowOnly"]
         )
         let middle = try Self.makeUnpackedKlib(in: dir, name: "middle", depends: [
-            "app", "nested", "café", "nested",
+            "app", "nested", "café", "nested", "middleEnd",
         ])
         let shared = try Self.makeUnpackedKlib(
             in: dir, name: "cafe\u{301}", depends: ["shared", "leaf"]
@@ -131,7 +131,7 @@ struct KlibDependencyTests {
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0030" }.map(\.message)
         let expected = [
             ("app", "before"), ("middle", "nested"), ("cafe\u{301}", "shared"), ("cafe\u{301}", "leaf"),
-            ("middle", "nested"), ("app", "between"), ("app", "shared"), ("last", "lastMissing"),
+            ("middle", "middleEnd"), ("app", "between"), ("app", "shared"), ("last", "lastMissing"),
             ("stdlib", "stdlibMissing"), ("app", "after"), ("independent", "tail"),
         ]
         #expect(warnings == expected.map { name, dependency in
