@@ -89,6 +89,11 @@ uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedS
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
 }
+extern uint16_t kswiftk_scalar_87c567ee335057a7_compute(uint8_t nullability, uint8_t captured);
+uint16_t kswiftk_scalar_87c567ee335057a7(uint8_t nullability, uint8_t captured) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_87c567ee335057a7_compute(nullability, captured);
+}
 extern uint32_t kswiftk_scalar_02719ffed554c847_compute(uint16_t occupied, uint16_t existing, uint8_t tag);
 uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
