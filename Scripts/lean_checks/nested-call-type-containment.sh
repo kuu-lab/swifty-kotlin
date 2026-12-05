@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\\.NestedCallTypeContainmentLeanTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.NestedCallTypeContainmentLeanTests/' "$@"
