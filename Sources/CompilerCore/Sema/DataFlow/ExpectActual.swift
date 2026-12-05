@@ -5,6 +5,12 @@ struct ExpectActualSourceDeclarations {
     var propertiesByRange: [SourceRange: [PropertyDecl]] = [:]
 }
 
+private enum InferenceDeferralKind: UInt8 {
+    case unsupported = 0
+    case property = 1
+    case callable = 2
+}
+
 extension DataFlowSemaPhase {
     func validateExpectActualMatching(
         ast: ASTModule,
@@ -436,11 +442,13 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 types: types,
                 deferActualReturnType: allowDeferredInferredActualTypes
-                    && isDeferredInferredActualReturnType(
-                        actual,
-                        actualSig: actualSig,
-                        functionsByRange: sourceDeclarations.functionsByRange,
-                        types: types
+                    && isDeferredInferredTypePair(
+                        expect: expect,
+                        actual: actual,
+                        sourceDeclarations: sourceDeclarations,
+                        symbols: symbols,
+                        types: types,
+                        actualHeaderType: actualSig.returnType
                     )
             )
 
@@ -477,11 +485,13 @@ extension DataFlowSemaPhase {
                 return true
             }
             return allowDeferredInferredActualTypes
-                && isDeferredInferredActualPropertyType(
-                    actual,
-                    propertiesByRange: sourceDeclarations.propertiesByRange,
+                && isDeferredInferredTypePair(
+                    expect: expect,
+                    actual: actual,
+                    sourceDeclarations: sourceDeclarations,
                     symbols: symbols,
-                    types: types
+                    types: types,
+                    actualHeaderType: actualType
                 )
 
         case .class, .interface, .object, .enumClass, .annotationClass:
@@ -659,66 +669,53 @@ extension DataFlowSemaPhase {
         actual: SemanticSymbol,
         sourceDeclarations: ExpectActualSourceDeclarations,
         symbols: SymbolTable,
-        types: TypeSystem
+        types: TypeSystem,
+        actualHeaderType: TypeID? = nil
     ) -> Bool {
+        let kind: InferenceDeferralKind
+        let headerType: TypeID?
+        let hasDeclaration: Bool
+        let hasExplicitType: Bool
+        var hasExpressionBody = false
+
         switch expect.kind {
         case .property, .field:
-            return isDeferredInferredActualPropertyType(
-                actual,
-                propertiesByRange: sourceDeclarations.propertiesByRange,
-                symbols: symbols,
-                types: types
-            )
-        case .function, .constructor:
-            guard let actualSig = symbols.functionSignature(for: actual.id) else {
-                return false
+            kind = .property
+            headerType = actualHeaderType ?? symbols.propertyType(for: actual.id)
+            let declaration = actual.declSite.flatMap { range in
+                sourceDeclarations.propertiesByRange[range]?.first { $0.name == actual.name }
             }
-            return isDeferredInferredActualReturnType(
-                actual,
-                actualSig: actualSig,
-                functionsByRange: sourceDeclarations.functionsByRange,
-                types: types
-            )
+            hasDeclaration = declaration != nil
+            hasExplicitType = declaration?.type != nil
+        case .function, .constructor:
+            kind = .callable
+            headerType = actualHeaderType ?? symbols.functionSignature(for: actual.id)?.returnType
+            let declaration = functionDeclaration(for: actual, in: sourceDeclarations.functionsByRange)
+            hasDeclaration = declaration != nil
+            hasExplicitType = declaration?.returnType != nil
+            if case .expr? = declaration?.body {
+                hasExpressionBody = true
+            }
         default:
-            return false
+            kind = .unsupported
+            headerType = nil
+            hasDeclaration = false
+            hasExplicitType = false
         }
-    }
 
-    private func isDeferredInferredActualPropertyType(
-        _ actual: SemanticSymbol,
-        propertiesByRange: [SourceRange: [PropertyDecl]],
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> Bool {
-        guard symbols.propertyType(for: actual.id) == types.nullableAnyType,
-              let declSite = actual.declSite,
-              let declaration = propertiesByRange[declSite]?.first(where: {
-                  $0.name == actual.name
-              }),
-              declaration.type == nil
-        else {
-            return false
+        let input = ExpectActualInferenceDeferralInput(
+            kind: kind.rawValue,
+            headerType: UInt32(bitPattern: (headerType ?? .invalid).rawValue),
+            nullableAnyType: UInt32(bitPattern: types.nullableAnyType.rawValue),
+            anyType: UInt32(bitPattern: types.anyType.rawValue),
+            hasDeclaration: hasDeclaration ? 1 : 0,
+            hasExplicitType: hasExplicitType ? 1 : 0,
+            hasExpressionBody: hasExpressionBody ? 1 : 0
+        )
+        guard let decision = LeanParser.bindings?.scalars.expectActualInferenceDeferral.call(input) else {
+            preconditionFailure("Lean expect/actual inference deferral is unavailable")
         }
-        return true
-    }
-
-    private func isDeferredInferredActualReturnType(
-        _ actual: SemanticSymbol,
-        actualSig: FunctionSignature,
-        functionsByRange: [SourceRange: [FunDecl]],
-        types: TypeSystem
-    ) -> Bool {
-        guard actualSig.returnType == types.anyType,
-              let declaration = functionDeclaration(
-                  for: actual,
-                  in: functionsByRange
-              ),
-              declaration.returnType == nil,
-              case .expr = declaration.body
-        else {
-            return false
-        }
-        return true
+        return decision.shouldDefer == 1
     }
 
     private func makeOwnerTypeParameterMapping(
