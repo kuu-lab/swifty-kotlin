@@ -1,0 +1,155 @@
+@testable import CompilerBackend
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct KlibTypeOperatorExecutionTests {
+    @Test
+    func plansEverySerializedTypeOperator() {
+        let cases: [(KlibTypeOperator, UInt8, UInt8, UInt8, UInt8)] = [
+            (.cast, 2, 0, 0, 1),
+            (.implicitCast, 6, 0, 0, 0),
+            (.implicitNotNull, 4, 0, 0, 0),
+            (.implicitCoercionToUnit, 5, 0, 0, 0),
+            (.implicitIntegerCoercion, 6, 0, 0, 0),
+            (.safeCast, 3, 0, 0, 0),
+            (.is, 1, 1, 0, 0),
+            (.notIs, 1, 1, 1, 0),
+            (.samConversion, 6, 0, 0, 0),
+            (.implicitDynamicCast, 6, 0, 0, 0),
+            (.reinterpretCast, 6, 0, 0, 0),
+        ]
+        for (op, action, useSubject, negate, canThrow) in cases {
+            let plan = LeanParser.klibTypeOpPlan(op)
+            #expect(plan.action == action, "\(op)")
+            #expect(plan.usesSubjectType == useSubject, "\(op)")
+            #expect(plan.negatesResult == negate, "\(op)")
+            #expect(plan.runtimeCallCanThrow == canThrow, "\(op)")
+        }
+    }
+
+    @Test(arguments: [0, 2])
+    func executesSerializedTypeOperators(optimization: Int) throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/TypeOperators")
+        let library = fixtures.appendingPathComponent("type-operators.klib").path
+        let source = fixtures.appendingPathComponent("TypeOperatorsConsumer.kt").path
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        let output = directory.appendingPathComponent("consumer").path
+
+        var options = makeTestOptions(
+            moduleName: "KlibTypeOperatorConsumer", inputs: [source], outputPath: output,
+            emit: .executable, optLevel: optimization == 0 ? .O0 : .O2
+        )
+        options.searchPaths = [library]
+        let ctx = CompilationContext(
+            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        try runToKIR(ctx)
+        try assertNoDiagnosticErrors(ctx)
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            ["KSWIFTK-LIB-0027", "KSWIFTK-LIB-0028", "KSWIFTK-LIB-0029"].contains($0.code)
+        })
+        try assertImportedTypeOperators(in: ctx)
+
+        try LoweringPhase().run(ctx)
+        try CodegenPhase().run(ctx)
+        try LinkPhase().run(ctx)
+        try assertNoDiagnosticErrors(ctx)
+        let result = try CommandRunner.run(executable: output, arguments: [])
+        #expect(result.exitCode == 0, result.stderr)
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        operand
+        true
+        operand
+        false
+        operand
+        false
+        operand
+        false
+        operand
+        true
+        operand
+        checked
+        operand
+        ClassCastException
+        operand
+        NullPointerException
+        operand
+        true
+        operand
+        safe
+        operand
+        true
+        operand
+        true
+        operand
+        asserted
+        operand
+        NullPointerException
+        operand
+        operand
+        copied
+        miss
+
+        """)
+    }
+
+    private func assertImportedTypeOperators(in ctx: CompilationContext) throws {
+        let kir = try #require(ctx.kir)
+        func body(_ name: String) throws -> [KIRInstruction] {
+            let target = ctx.interner.intern(name)
+            return try #require(kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration, function.name == target else { return nil }
+                return function
+            }.first, "Imported KLIB function \(name)").body
+        }
+
+        let runtimeCalls: [(name: String, callee: String, token: Int64, canThrow: Bool)] = [
+            ("erasedIs", "kk_op_is", RuntimeTypeCheckToken.stringBase, false),
+            ("typedIs", "kk_op_is", RuntimeTypeCheckToken.anyBase, false),
+            ("notIs", "kk_op_is", RuntimeTypeCheckToken.stringBase, false),
+            ("cast", "kk_op_cast", RuntimeTypeCheckToken.stringBase, true),
+            ("castNullable", "kk_op_cast", RuntimeTypeCheckToken.encode(base: RuntimeTypeCheckToken.stringBase, nullable: true), true),
+            ("safeCast", "kk_op_safe_cast", RuntimeTypeCheckToken.stringBase, false),
+            ("erasedSafeCast", "kk_op_safe_cast", RuntimeTypeCheckToken.stringBase, false),
+        ]
+        for check in runtimeCalls {
+            let instructions = try body(check.name)
+            let callee = ctx.interner.intern(check.callee)
+            let calls = instructions.compactMap { instruction -> ([KIRExprID], KIRExprID?, Bool)? in
+                guard case let .call(_, name, arguments, result, canThrow, _, _, _) = instruction,
+                      name == callee else { return nil }
+                return (arguments, result, canThrow)
+            }
+            try #require(calls.count == 1, "\(check.name) has \(calls.count) runtime calls")
+            let (arguments, result, canThrow) = calls[0]
+            try #require(arguments.count == 2, "\(check.name)")
+            #expect(kir.arena.expr(arguments[1]) == .intLiteral(check.token), "\(check.name)")
+            #expect(canThrow == check.canThrow, "\(check.name)")
+            let negatesResult = instructions.contains { instruction in
+                guard case let .binary(.equal, lhs, rhs, _) = instruction else { return false }
+                return lhs == result && kir.arena.expr(rhs) == .boolLiteral(false)
+            }
+            #expect(negatesResult == (check.name == "notIs"), "\(check.name)")
+        }
+
+        let nullAssert = try body("assertNotNull")
+        #expect(nullAssert.contains { if case .nullAssert = $0 { true } else { false } })
+        let discard = try body("discard")
+        #expect(discard.contains { if case .constValue(_, .unit) = $0 { true } else { false } })
+        let smartCast = try body("smartCast")
+        #expect(smartCast.contains { instruction in
+            guard case let .copy(from, to) = instruction else { return false }
+            return kir.arena.exprTypes[from] == ctx.sema?.types.nullableAnyType
+                && kir.arena.exprTypes[to] == ctx.sema?.types.stringType
+        })
+    }
+}

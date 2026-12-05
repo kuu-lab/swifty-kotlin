@@ -602,6 +602,10 @@ enum LeanParser {
         return Int64(bitPattern: result.value)
     }
 
+    static func klibTypeOpPlan(_ op: KlibTypeOperator) -> KlibTypeOpResult {
+        requireLeanResult(bindings?.scalars.klibTypeOp.call(KlibTypeOpInput(operation: UInt8(op.rawValue))))
+    }
+
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
         guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,
               output != UInt64.max else {
