@@ -2075,6 +2075,33 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct FlowHandleConsumePlanInput: Equatable {
+    let isSymbolBacked: UInt8
+    let hasRemainingConsumes: UInt8
+    let remainingConsumes: UInt64
+    let isLiveAfter: UInt8
+}
+struct FlowHandleConsumePlanResult: Equatable {
+    let valid: UInt8
+    let retainForConsume: UInt8
+    let updatesRemainingConsumes: UInt8
+    let remainingConsumes: UInt64
+    let releaseAfterConsume: UInt8
+}
+extension FlowHandleConsumePlanInput: LeanWordRequest {
+    static let key: UInt64 = 10820368243751849328
+    static let inputWidth = 4
+    static let outputWidth = 5
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.isSymbolBacked)
+        words[start + 1] = UInt64(self.hasRemainingConsumes)
+        words[start + 2] = UInt64(self.remainingConsumes)
+        words[start + 3] = UInt64(self.isLiveAfter)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FlowHandleConsumePlanResult {
+        FlowHandleConsumePlanResult(valid: UInt8(words[start + 0]), retainForConsume: UInt8(words[start + 1]), updatesRemainingConsumes: UInt8(words[start + 2]), remainingConsumes: words[start + 3], releaseAfterConsume: UInt8(words[start + 4]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

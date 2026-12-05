@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.FlowHandleConsumePlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 10820368243751849328 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.FlowHandleConsumePlan.run {
+        isSymbolBacked := (readWord ctx (1 + i * 4 + 0).toUInt64).toUInt8
+        hasRemainingConsumes := (readWord ctx (1 + i * 4 + 1).toUInt64).toUInt8
+        remainingConsumes := (readWord ctx (1 + i * 4 + 2).toUInt64)
+        isLiveAfter := (readWord ctx (1 + i * 4 + 3).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 5 + 0).toUInt64 result.valid.toUInt64
+      writeWord ctx (i * 5 + 1).toUInt64 result.retainForConsume.toUInt64
+      writeWord ctx (i * 5 + 2).toUInt64 result.updatesRemainingConsumes.toUInt64
+      writeWord ctx (i * 5 + 3).toUInt64 result.remainingConsumes
+      writeWord ctx (i * 5 + 4).toUInt64 result.releaseAfterConsume.toUInt64
+    return (count * 5).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
