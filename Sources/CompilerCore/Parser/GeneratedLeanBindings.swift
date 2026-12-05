@@ -1637,6 +1637,25 @@ extension ErasedBridgeChecksInput: LeanScanRequest {
         ErasedBridgeChecksResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ErasedGenericReturnLambdaClaimsInput: Equatable {
+    let words: [UInt64]
+}
+struct ErasedGenericReturnLambdaClaimsResult: Equatable {
+    let words: [UInt64]
+}
+extension ErasedGenericReturnLambdaClaimsInput: LeanScanRequest {
+    static let key: UInt64 = 14079938146172681320
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ErasedGenericReturnLambdaClaimsResult {
+        ErasedGenericReturnLambdaClaimsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct IntroducedAtPlansInput: Equatable {
     let bytes: [UInt8]
     let parameterCount: UInt64
