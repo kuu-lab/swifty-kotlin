@@ -2075,6 +2075,31 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct CallableReferenceInferenceContextInput: Equatable {
+    let words: [UInt64]
+    let nodeWordCount: UInt64
+    let childCount: UInt64
+}
+struct CallableReferenceInferenceContextResult: Equatable {
+    let valid: Bool
+    let contains: Bool
+    let postponed: UInt64
+}
+extension CallableReferenceInferenceContextInput: LeanScanRequest {
+    static let key: UInt64 = 1980733859934807126
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.nodeWordCount))
+        words.append(UInt64(self.childCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CallableReferenceInferenceContextResult {
+        CallableReferenceInferenceContextResult(valid: words[start + 0] == 1, contains: words[start + 1] == 1, postponed: words[start + 2])
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
