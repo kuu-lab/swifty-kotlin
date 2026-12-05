@@ -154,6 +154,26 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint32_t kswiftk_scalar_7e70249032df6263_compute(uint8_t kind, uint8_t ownerKind, uint8_t hasReceiver, uint8_t explicitlyImported);
+uint32_t kswiftk_scalar_7e70249032df6263(uint8_t kind, uint8_t ownerKind, uint8_t hasReceiver, uint8_t explicitlyImported) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_7e70249032df6263_compute(kind, ownerKind, hasReceiver, explicitlyImported);
+}
+extern uint16_t kswiftk_scalar_6c0f27d383462474_compute(uint8_t wildcard, uint8_t hasAlias, uint8_t aliasMatches, uint8_t pathNameMatches);
+uint16_t kswiftk_scalar_6c0f27d383462474(uint8_t wildcard, uint8_t hasAlias, uint8_t aliasMatches, uint8_t pathNameMatches) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_6c0f27d383462474_compute(wildcard, hasAlias, aliasMatches, pathNameMatches);
+}
+extern uint16_t kswiftk_scalar_f64a7e11086ef3a8_compute(uint8_t blocked, uint8_t nullable, uint8_t alreadyRemembered);
+uint16_t kswiftk_scalar_f64a7e11086ef3a8(uint8_t blocked, uint8_t nullable, uint8_t alreadyRemembered) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_f64a7e11086ef3a8_compute(blocked, nullable, alreadyRemembered);
+}
+extern uint32_t kswiftk_scalar_301dd1a67b07b572_compute(uint8_t hasImplicit, uint8_t hasProperty, uint8_t hasSingleton, uint8_t dslBlocked, uint8_t backingField);
+uint32_t kswiftk_scalar_301dd1a67b07b572(uint8_t hasImplicit, uint8_t hasProperty, uint8_t hasSingleton, uint8_t dslBlocked, uint8_t backingField) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_301dd1a67b07b572_compute(hasImplicit, hasProperty, hasSingleton, dslBlocked, backingField);
+}
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

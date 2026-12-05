@@ -1014,6 +1014,44 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct CompoundScopeCandidateInput: Equatable {
+    let kind: UInt8
+    let ownerKind: UInt8
+    let hasReceiver: UInt8
+    let explicitlyImported: UInt8
+}
+struct CompoundScopeCandidateResult: Equatable {
+    let role: UInt8
+    let objectProperty: UInt8
+}
+struct CompoundScopeImportInput: Equatable {
+    let wildcard: UInt8
+    let hasAlias: UInt8
+    let aliasMatches: UInt8
+    let pathNameMatches: UInt8
+}
+struct CompoundScopeImportResult: Equatable {
+    let eligible: UInt8
+}
+struct CompoundScopeReceiverInput: Equatable {
+    let blocked: UInt8
+    let nullable: UInt8
+    let alreadyRemembered: UInt8
+}
+struct CompoundScopeReceiverResult: Equatable {
+    let action: UInt8
+}
+struct CompoundScopeTargetInput: Equatable {
+    let hasImplicit: UInt8
+    let hasProperty: UInt8
+    let hasSingleton: UInt8
+    let dslBlocked: UInt8
+    let backingField: UInt8
+}
+struct CompoundScopeTargetResult: Equatable {
+    let chosenTarget: UInt8
+    let diagnostic: UInt8
+}
 struct ComposeMaskPlanInput: Equatable {
     let paramCount: UInt64
     let hasDefault: UInt8
@@ -2484,6 +2522,58 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct CompoundScopeCandidateScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7e70249032df6263") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CompoundScopeCandidateInput) -> CompoundScopeCandidateResult? {
+        let raw = entry(row.kind, row.ownerKind, row.hasReceiver, row.explicitlyImported)
+        guard raw != .max else { return nil }
+        return CompoundScopeCandidateResult(role: UInt8(truncatingIfNeeded: raw), objectProperty: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct CompoundScopeImportScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_6c0f27d383462474") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CompoundScopeImportInput) -> CompoundScopeImportResult? {
+        let raw = entry(row.wildcard, row.hasAlias, row.aliasMatches, row.pathNameMatches)
+        guard raw != .max else { return nil }
+        return CompoundScopeImportResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct CompoundScopeReceiverScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f64a7e11086ef3a8") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CompoundScopeReceiverInput) -> CompoundScopeReceiverResult? {
+        let raw = entry(row.blocked, row.nullable, row.alreadyRemembered)
+        guard raw != .max else { return nil }
+        return CompoundScopeReceiverResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct CompoundScopeTargetScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_301dd1a67b07b572") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CompoundScopeTargetInput) -> CompoundScopeTargetResult? {
+        let raw = entry(row.hasImplicit, row.hasProperty, row.hasSingleton, row.dslBlocked, row.backingField)
+        guard raw != .max else { return nil }
+        return CompoundScopeTargetResult(chosenTarget: UInt8(truncatingIfNeeded: raw), diagnostic: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2620,10 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let compoundScopeCandidate: CompoundScopeCandidateScalar
+    let compoundScopeImport: CompoundScopeImportScalar
+    let compoundScopeReceiver: CompoundScopeReceiverScalar
+    let compoundScopeTarget: CompoundScopeTargetScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2688,14 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let compoundScopeCandidate = CompoundScopeCandidateScalar(resolve: resolve) else { return nil }
+        self.compoundScopeCandidate = compoundScopeCandidate
+        guard let compoundScopeImport = CompoundScopeImportScalar(resolve: resolve) else { return nil }
+        self.compoundScopeImport = compoundScopeImport
+        guard let compoundScopeReceiver = CompoundScopeReceiverScalar(resolve: resolve) else { return nil }
+        self.compoundScopeReceiver = compoundScopeReceiver
+        guard let compoundScopeTarget = CompoundScopeTargetScalar(resolve: resolve) else { return nil }
+        self.compoundScopeTarget = compoundScopeTarget
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
