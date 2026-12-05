@@ -790,28 +790,17 @@ extension KIRLoweringDriver {
         argExprs: [ExprID],
         sema: SemaModule
     ) -> SymbolID? {
-        guard candidates.count > 1 else {
-            return candidates.first
-        }
-        let arityMatches = candidates.filter {
-            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == argExprs.count
-        }
-        guard arityMatches.count > 1 else {
-            return arityMatches.first ?? candidates.first
-        }
-        let argTypes = argExprs.map { sema.bindings.exprTypes[$0] }
-        let typeMatches = arityMatches.filter { candidate in
-            guard let parameterTypes = sema.symbols.functionSignature(for: candidate)?.parameterTypes else {
-                return false
+        let candidateSignatures = candidates.map { candidate in
+            sema.symbols.functionSignature(for: candidate)?.parameterTypes.map { parameter -> TypeID? in
+                if case .typeParam = sema.types.kind(of: parameter) { return nil }
+                return parameter
             }
-            for (paramType, argType) in zip(parameterTypes, argTypes) {
-                guard let argType else { continue }
-                if case .typeParam = sema.types.kind(of: paramType) { continue }
-                if paramType != argType { return false }
-            }
-            return true
         }
-        return typeMatches.count == 1 ? typeMatches[0] : arityMatches[0]
+        let selectedIndex = LeanParser.objectSuperConstructor(
+            argumentTypes: argExprs.map { sema.bindings.exprTypes[$0] },
+            candidateSignatures: candidateSignatures
+        )
+        return selectedIndex.map { candidates[$0] }
     }
 
     private func emitObjectBodyInitializers(
