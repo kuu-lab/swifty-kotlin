@@ -173,52 +173,73 @@ func emitEnumLazyInitGuard(
     instructions: inout [KIRInstruction]
 ) {
     let ensureInitName = interner.intern(EnumPropertyHelperNames.ensureInitName)
-    if let enumInfo = sema.symbols.symbol(enumSymbol),
-       let ensureInitSymbol = sema.symbols.lookupAll(
-           fqName: enumInfo.fqName + [ensureInitName]
-       ).first(where: { sema.symbols.symbol($0)?.kind == .function })
-    {
+    let enumEnsureInit = sema.symbols.symbol(enumSymbol).flatMap { enumInfo in
+        sema.symbols.lookupAll(
+            fqName: enumInfo.fqName + [ensureInitName]
+        ).first(where: { sema.symbols.symbol($0)?.kind == .function })
+    }
+    let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: enumSymbol)
+    let lazyInitName = companionSymbol.map {
+        interner.intern("__companion_lazy_init_\($0.rawValue)")
+    }
+    let localCompanionInit = lazyInitName.flatMap { name in
+        arena.declarations.first(where: { decl in
+            guard case let .function(function) = decl else { return false }
+            return function.name == name
+        }).flatMap { decl -> SymbolID? in
+            guard case let .function(function) = decl else { return nil }
+            return function.symbol
+        }
+    }
+    let importedCompanionInit = companionSymbol.flatMap {
+        sema.symbols.objectLazyInitializerSymbol(for: $0)
+    }.flatMap { symbol in
+        sema.symbols.symbol(symbol) == nil ? nil : symbol
+    }
+    guard let choice = LeanParser.enumLazyInitGuardChoice(
+        enumEnsureInit: enumEnsureInit,
+        localCompanionInit: localCompanionInit,
+        importedCompanionInit: importedCompanionInit,
+        entryMarker: entryFieldSymbols.first
+    ) else {
+        preconditionFailure("Lean enum lazy-init guard decision failed")
+    }
+    switch choice {
+    case .none:
+        break
+    case let .enumEnsureInit(symbol):
         instructions.append(.call(
-            symbol: ensureInitSymbol,
+            symbol: symbol,
             callee: ensureInitName,
             arguments: [],
             result: arena.appendTemporary(type: sema.types.unitType),
             canThrow: true
         ))
-        return
-    }
-    if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: enumSymbol) {
-        let lazyInitName = interner.intern("__companion_lazy_init_\(companionSymbol.rawValue)")
-        let localInit = arena.declarations.first(where: { decl in
-            guard case let .function(function) = decl else { return false }
-            return function.name == lazyInitName
-        })
-        if case let .function(function) = localInit {
-            instructions.append(.call(
-                symbol: function.symbol,
-                callee: lazyInitName,
-                arguments: [],
-                result: arena.appendTemporary(type: sema.types.unitType),
-                canThrow: true
-            ))
-            return
+    case let .localCompanionInit(symbol):
+        guard let lazyInitName else {
+            preconditionFailure("Lean selected a missing local companion initializer")
         }
-        if let importedInit = sema.symbols.objectLazyInitializerSymbol(for: companionSymbol),
-           let importedInfo = sema.symbols.symbol(importedInit)
-        {
-            instructions.append(.call(
-                symbol: importedInit,
-                callee: importedInfo.name,
-                arguments: [],
-                result: arena.appendTemporary(type: sema.types.unitType),
-                canThrow: true
-            ))
-            return
+        instructions.append(.call(
+            symbol: symbol,
+            callee: lazyInitName,
+            arguments: [],
+            result: arena.appendTemporary(type: sema.types.unitType),
+            canThrow: true
+        ))
+    case let .importedCompanionInit(symbol):
+        guard let importedInfo = sema.symbols.symbol(symbol) else {
+            preconditionFailure("Lean selected an unknown imported companion initializer")
         }
-    }
-    if let firstEntry = entryFieldSymbols.first {
-        let marker = arena.appendExpr(.symbolRef(firstEntry), type: sema.types.anyType)
-        instructions.append(.constValue(result: marker, value: .symbolRef(firstEntry)))
+        instructions.append(.call(
+            symbol: symbol,
+            callee: importedInfo.name,
+            arguments: [],
+            result: arena.appendTemporary(type: sema.types.unitType),
+            canThrow: true
+        ))
+    case let .forwardReferenceMarker(symbol):
+        let marker = arena.appendExpr(.symbolRef(symbol), type: sema.types.anyType)
+        instructions.append(.constValue(result: marker, value: .symbolRef(symbol)))
     }
 }
 
