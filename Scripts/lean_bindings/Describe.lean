@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ObjectSuperConstructor
 import Lean
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
@@ -241,3 +242,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+
+#describe word ParserProofs.Runtime.ObjectSuperConstructor.run
