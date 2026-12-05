@@ -142,6 +142,53 @@ import ParserProofs.Runtime.UnclosedStatementDelimiter
 import ParserProofs.Runtime.WhenBranchBodyEnd
 import ParserProofs.Runtime.WhenBranchHeader
 import ParserProofs.Runtime.XMLEntity
+import ParserProofs.Runtime.ASTModifiers
+import ParserProofs.Runtime.ConstructorDelegation
+import ParserProofs.Runtime.DeflateHuffman
+import ParserProofs.Runtime.ExternalCalleeEntryKey
+import ParserProofs.Runtime.FinallyCleanupPlan
+import ParserProofs.Runtime.InterfaceMethodSelection
+import ParserProofs.Runtime.SignatureVariancePrefix
+import ParserProofs.Runtime.BlockNormalization
+import ParserProofs.Runtime.JVMNameHash
+import ParserProofs.Runtime.CompactMetadataIndex
+import ParserProofs.Runtime.InlineExprAliasResolution
+import ParserProofs.Runtime.WasmTableSlots
+import ParserProofs.Runtime.WasmLocalSlots
+import ParserProofs.Runtime.NativeNameMangling
+import ParserProofs.Runtime.LinkerForceLoadPlan
+import ParserProofs.Runtime.InlineRecursiveCallees
+import ParserProofs.Runtime.InlineMandatoryExpansion
+import ParserProofs.Runtime.DeclarationReferenceEdges
+import ParserProofs.Runtime.ConstraintBoundInsert
+import ParserProofs.Runtime.StdlibPackageInclusion
+import ParserProofs.Runtime.AndroidSDKVersion
+import ParserProofs.Runtime.DeclarationInvalidation
+import ParserProofs.Runtime.TopLevelFunctionReachability
+import ParserProofs.Runtime.ObjectLiteralMemberRanges
+import ParserProofs.Runtime.MavenVersion
+import ParserProofs.Runtime.DependencyRecompilation
+import ParserProofs.Runtime.KlibLambdaCaptures
+import ParserProofs.Runtime.MavenManagedVersions
+import ParserProofs.Runtime.MavenPOMExpansion
+import ParserProofs.Runtime.MavenRequests
+import ParserProofs.Runtime.VirtualCallPlan
+import ParserProofs.Runtime.KIRReadInput
+import ParserProofs.Runtime.ExternalPhysicalSignature
+import ParserProofs.Runtime.InlineLabelRelocation
+import ParserProofs.Runtime.SignatureClassRefs
+import ParserProofs.Runtime.GCRootFramePlan
+import ParserProofs.Runtime.KlibDynamicCodeLengths
+import ParserProofs.Runtime.KlibOverlapCopy
+import ParserProofs.Runtime.KlibStoredBlock
+import ParserProofs.Runtime.KotlinMetadata
+import ParserProofs.Runtime.LocalDestructuring
+import ParserProofs.Runtime.RuntimeVariant
+import ParserProofs.Runtime.SerializerProperties
+import ParserProofs.Runtime.SourceLineStarts
+import ParserProofs.Runtime.StdlibTemplate
+import ParserProofs.Runtime.TestInheritance
+import ParserProofs.Runtime.WhenCoverage
 
 open Lean Meta Elab Command
 
@@ -313,3 +360,50 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.WhenBranchBodyEnd.run
 #describe word ParserProofs.Runtime.WhenBranchHeader.run
 #describe word ParserProofs.Runtime.XMLEntity.run
+#describe word ParserProofs.Runtime.ASTModifiers.run
+#describe word ParserProofs.Runtime.ConstructorDelegation.run
+#describe word ParserProofs.Runtime.DeflateHuffman.run
+#describe word ParserProofs.Runtime.ExternalCalleeEntryKey.run
+#describe word ParserProofs.Runtime.FinallyCleanupPlan.run
+#describe word ParserProofs.Runtime.InterfaceMethodSelection.run
+#describe word ParserProofs.Runtime.SignatureVariancePrefix.run
+#describe word ParserProofs.Runtime.BlockNormalization.run
+#describe word ParserProofs.Runtime.JVMNameHash.run
+#describe word ParserProofs.Runtime.CompactMetadataIndex.run
+#describe word ParserProofs.Runtime.InlineExprAliasResolution.run
+#describe word ParserProofs.Runtime.WasmTableSlots.run
+#describe word ParserProofs.Runtime.WasmLocalSlots.run
+#describe word ParserProofs.Runtime.NativeNameMangling.run
+#describe word ParserProofs.Runtime.LinkerForceLoadPlan.run
+#describe word ParserProofs.Runtime.InlineRecursiveCallees.run
+#describe word ParserProofs.Runtime.InlineMandatoryExpansion.run
+#describe word ParserProofs.Runtime.DeclarationReferenceEdges.run
+#describe word ParserProofs.Runtime.ConstraintBoundInsert.run
+#describe word ParserProofs.Runtime.StdlibPackageInclusion.run
+#describe word ParserProofs.Runtime.AndroidSDKVersion.run
+#describe word ParserProofs.Runtime.DeclarationInvalidation.run
+#describe word ParserProofs.Runtime.TopLevelFunctionReachability.run
+#describe word ParserProofs.Runtime.ObjectLiteralMemberRanges.run
+#describe word ParserProofs.Runtime.MavenVersion.run
+#describe word ParserProofs.Runtime.DependencyRecompilation.run
+#describe word ParserProofs.Runtime.KlibLambdaCaptures.run
+#describe word ParserProofs.Runtime.MavenManagedVersions.run
+#describe word ParserProofs.Runtime.MavenPOMExpansion.run
+#describe word ParserProofs.Runtime.MavenRequests.run
+#describe word ParserProofs.Runtime.VirtualCallPlan.run
+#describe word ParserProofs.Runtime.KIRReadInput.run
+#describe word ParserProofs.Runtime.ExternalPhysicalSignature.run
+#describe word ParserProofs.Runtime.InlineLabelRelocation.run
+#describe word ParserProofs.Runtime.SignatureClassRefs.run
+#describe word ParserProofs.Runtime.GCRootFramePlan.run
+#describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
+#describe word ParserProofs.Runtime.KlibOverlapCopy.run
+#describe word ParserProofs.Runtime.KlibStoredBlock.run
+#describe word ParserProofs.Runtime.KotlinMetadata.run
+#describe word ParserProofs.Runtime.LocalDestructuring.run
+#describe word ParserProofs.Runtime.RuntimeVariant.run
+#describe word ParserProofs.Runtime.SerializerProperties.run
+#describe word ParserProofs.Runtime.SourceLineStarts.run
+#describe word ParserProofs.Runtime.StdlibTemplate.run
+#describe word ParserProofs.Runtime.TestInheritance.run
+#describe word ParserProofs.Runtime.WhenCoverage.run
