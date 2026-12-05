@@ -114,6 +114,16 @@ uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_f420f4945be3ca8a_compute(tag);
 }
+extern uint16_t kswiftk_scalar_878db6aa5abfbb08_compute(uint8_t hasBinding, uint8_t hasSignature, uint8_t varargIndexInBounds, uint8_t isVararg, uint8_t parameterTypeInBounds, uint8_t substitutionState);
+uint16_t kswiftk_scalar_878db6aa5abfbb08(uint8_t hasBinding, uint8_t hasSignature, uint8_t varargIndexInBounds, uint8_t isVararg, uint8_t parameterTypeInBounds, uint8_t substitutionState) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_878db6aa5abfbb08_compute(hasBinding, hasSignature, varargIndexInBounds, isVararg, parameterTypeInBounds, substitutionState);
+}
+extern uint16_t kswiftk_scalar_fa8cf99a3da7f41d_compute(uint8_t spread, uint8_t componentIsReference);
+uint16_t kswiftk_scalar_fa8cf99a3da7f41d(uint8_t spread, uint8_t componentIsReference) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_fa8cf99a3da7f41d_compute(spread, componentIsReference);
+}
 extern uint16_t kswiftk_scalar_1769727ea347ca6a_compute(uint8_t child, uint8_t base);
 uint16_t kswiftk_scalar_1769727ea347ca6a(uint8_t child, uint8_t base) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
