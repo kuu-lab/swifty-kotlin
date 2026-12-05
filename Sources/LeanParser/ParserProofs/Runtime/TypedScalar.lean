@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.IncrementDecrementInference
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.IncrementDecrementInference
+@[inline] private def packScalar (result : ParserProofs.Runtime.IncrementDecrementInference.InferenceResult) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_b3c13966cabc6c36_compute]
+def scalar (receiver : UInt8) (operatorStatus : UInt8) (isMutable : UInt8) (returnsValue : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.IncrementDecrementInference.run { receiver := receiver, operatorStatus := operatorStatus, isMutable := isMutable, returnsValue := returnsValue })} from by
+    unfold ParserProofs.Runtime.IncrementDecrementInference.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.IncrementDecrementInference
