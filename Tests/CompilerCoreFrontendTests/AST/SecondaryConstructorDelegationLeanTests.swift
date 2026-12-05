@@ -35,21 +35,26 @@ struct SecondaryConstructorDelegationLeanTests {
     }
 
     @Test(arguments: [
-        (" : this()", ConstructorDelegationKind.this),
-        (" : this", .this),
-        (" this()", .this),
-        (" :", nil),
-        ("", nil),
-    ] as [(String, ConstructorDelegationKind?)])
-    func parsesEmptyAndMissingDelegationTails(tail: String, expectedKind: ConstructorDelegationKind?) throws {
+        (" : this()", true),
+        (" : this", true),
+        (" this()", true),
+        (" :", false),
+        ("", false),
+    ])
+    func parsesEmptyAndMissingDelegationTails(tail: String, hasDelegation: Bool) throws {
         let source = "class Child { constructor()\(tail) {} }"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
         let child = try #require(firstClassDecl(named: "Child", in: ast, interner: context.interner))
         let constructor = try #require(child.secondaryConstructors.first)
 
         #expect(context.diagnostics.diagnostics.isEmpty)
-        #expect(constructor.delegationCall?.kind == expectedKind)
-        #expect(constructor.delegationCall?.args == expectedKind.map { _ in [] })
+        if hasDelegation {
+            let delegation = try #require(constructor.delegationCall)
+            #expect(delegation.kind == .this)
+            #expect(delegation.args.isEmpty)
+        } else {
+            #expect(constructor.delegationCall == nil)
+        }
     }
 
     @Test
