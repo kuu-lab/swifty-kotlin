@@ -2081,6 +2081,16 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct NativeElvisInput: Equatable {
+    let lhsAggregate: UInt8
+    let rhsAggregate: UInt8
+    let resultAggregate: UInt8
+}
+struct NativeElvisResult: Equatable {
+    let lhsConversion: UInt8
+    let rhsConversion: UInt8
+    let selectAggregate: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2507,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct NativeElvisScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_bdbec9f9221acb68") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NativeElvisInput) -> NativeElvisResult? {
+        let raw = entry(row.lhsAggregate, row.rhsAggregate, row.resultAggregate)
+        guard raw != .max else { return nil }
+        return NativeElvisResult(lhsConversion: UInt8(truncatingIfNeeded: raw), rhsConversion: UInt8(truncatingIfNeeded: raw >> 8), selectAggregate: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2554,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let nativeElvis: NativeElvisScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2620,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let nativeElvis = NativeElvisScalar(resolve: resolve) else { return nil }
+        self.nativeElvis = nativeElvis
     }
 }

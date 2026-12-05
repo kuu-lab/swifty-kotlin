@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.NativeElvis
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.NativeElvis
+@[inline] private def packScalar (result : ParserProofs.Runtime.NativeElvis.Result) : UInt32 :=
+  result.lhsConversion.toUInt32 ||| (result.rhsConversion.toUInt32 <<< 8) ||| (result.selectAggregate.toUInt32 <<< 16)
+@[export kswiftk_scalar_bdbec9f9221acb68_compute]
+def scalar (lhsAggregate : UInt8) (rhsAggregate : UInt8) (resultAggregate : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NativeElvis.run { lhsAggregate := lhsAggregate, rhsAggregate := rhsAggregate, resultAggregate := resultAggregate })} from by
+    unfold ParserProofs.Runtime.NativeElvis.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NativeElvis
