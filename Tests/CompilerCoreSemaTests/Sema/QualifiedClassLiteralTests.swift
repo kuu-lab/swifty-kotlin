@@ -49,6 +49,7 @@ struct QualifiedClassLiteralTests {
         }
         try withTemporaryFiles(contents: [
             "package selected\nclass Outer { class Nested { class Deep } }",
+            "package Outer.Nested\nclass Deep",
             """
             package consumer
             import selected.Outer

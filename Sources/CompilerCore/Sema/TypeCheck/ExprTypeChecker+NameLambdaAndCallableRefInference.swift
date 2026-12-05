@@ -75,20 +75,28 @@ extension ExprTypeChecker {
         // classifier lookup for qualified types and companion members.
         // Interface-inherited classifiers are rejected and collected so the
         // callable fallback below cannot bind them either.
-        let valueLookup = ctx.valueScopeLookup(name) { symbolID in
+        let classLiteralValueLookup = ctx.classLiteralValueRoot == id ? ctx.valueScopeLookup(name) { symbolID in
             guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
-            if isQualifier {
-                return symbol.kind != .function && symbol.kind != .constructor
-            }
-            switch symbol.kind {
-            case .function, .constructor, .package, .typeParameter, .label:
-                return false
-            case .class, .interface, .enumClass, .annotationClass:
-                return sema.symbols.companionObjectSymbol(for: symbolID) != nil
-            case .typeAlias:
-                return expandTypeAliasValueTarget(symbol, sema: sema) != nil
-            case .object, .property, .field, .backingField, .valueParameter, .local:
-                return true
+            return QualifiedClassReferenceCandidate(symbol.kind) == .value
+        } : nil
+        let valueLookup = if let classLiteralValueLookup, !classLiteralValueLookup.matches.isEmpty {
+            classLiteralValueLookup
+        } else {
+            ctx.valueScopeLookup(name) { symbolID in
+                guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+                if isQualifier {
+                    return symbol.kind != .function && symbol.kind != .constructor
+                }
+                switch symbol.kind {
+                case .function, .constructor, .package, .typeParameter, .label:
+                    return false
+                case .class, .interface, .enumClass, .annotationClass:
+                    return sema.symbols.companionObjectSymbol(for: symbolID) != nil
+                case .typeAlias:
+                    return expandTypeAliasValueTarget(symbol, sema: sema) != nil
+                case .object, .property, .field, .backingField, .valueParameter, .local:
+                    return true
+                }
             }
         }
         let valueCandidateIDs = valueLookup.matches

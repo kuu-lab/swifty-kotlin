@@ -62,6 +62,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.QualifiedClassReference
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -1005,6 +1006,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       warningSince := (readWord ctx (1 + 3).toUInt64)
       errorSince := (readWord ctx (1 + 4).toUInt64)
       hiddenSince := (readWord ctx (1 + 5).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 16516326508187521784 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.QualifiedClassReference.run {
+      bytes := byteArray
+      lookup := (readWord ctx (2 + packedWords + 0).toUInt64)
+      shadowed := (readWord ctx (2 + packedWords + 1).toUInt64)
     }
     let outCount := result.words.size
     for j in [0:outCount] do
