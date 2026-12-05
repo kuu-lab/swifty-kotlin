@@ -1,5 +1,6 @@
 import Lean
 import ParserProofs.Runtime.NoArgOverlap
+import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
 import ParserProofs.Runtime.LubNullability
@@ -57,6 +58,7 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.AnnotationUseSiteTarget
 import ParserProofs.Runtime.BinaryRightAssociative
 import ParserProofs.Runtime.JVMBranchPatch
+import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -97,8 +99,11 @@ import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
+import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
@@ -224,12 +229,17 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
+#describe word ParserProofs.Runtime.DeprecationSeverity.run
+#describe word ParserProofs.Runtime.OptInFirstDiagnostics.run
 #describe word ParserProofs.Runtime.InterpreterGraph.run
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
+#describe word ParserProofs.Runtime.PluginOptions.run
 #describe word ParserProofs.Runtime.LombokPropertySelection.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.NoArgOverlap.run
+#describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe scalar ParserProofs.Runtime.JVMInverseBranch.run
