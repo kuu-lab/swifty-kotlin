@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.SequenceFlatMapPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.SequenceFlatMapPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequenceFlatMapPlan.SequenceFlatMapResult) : UInt32 :=
+  result.action.toUInt32 ||| (result.resultIsSequence.toUInt32 <<< 8)
+@[export kswiftk_scalar_feeac2eaf38fc83a_compute]
+def scalar (operation : UInt8) (callbackForm : UInt8) (receiverIsSequence : UInt8) (receiverIsArray : UInt8) (isSequenceStdlibFunction : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.SequenceFlatMapPlan.run { operation := operation, callbackForm := callbackForm, receiverIsSequence := receiverIsSequence, receiverIsArray := receiverIsArray, isSequenceStdlibFunction := isSequenceStdlibFunction })} from by
+    unfold ParserProofs.Runtime.SequenceFlatMapPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequenceFlatMapPlan
