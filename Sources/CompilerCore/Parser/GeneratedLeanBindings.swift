@@ -871,6 +871,30 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMImplicitReceiverSelectionInput: Equatable {
+    let localShadow: UInt8
+    let specialJavaClass: UInt8
+    let specialReceiverAvailable: UInt8
+    let memberNameMatches: UInt8
+    let contextualReceiverAvailable: UInt8
+    let extensionReceiverAvailable: UInt8
+    let thisReceiverAvailable: UInt8
+}
+struct JVMImplicitReceiverSelectionResult: Equatable {
+    let decision: UInt8
+}
+struct JVMImplicitPropertyActionInput: Equatable {
+    let propertyTag: UInt8
+    let javaClassDeclaration: UInt8
+    let receiverIsText: UInt8
+    let receiverIsChar: UInt8
+    let receiverIsArray: UInt8
+    let receiverIsMap: UInt8
+    let receiverIsCollection: UInt8
+}
+struct JVMImplicitPropertyActionResult: Equatable {
+    let decision: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2367,6 +2391,32 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMImplicitReceiverSelectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1859f9edc1f78ff4") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMImplicitReceiverSelectionInput) -> JVMImplicitReceiverSelectionResult? {
+        let raw = entry(row.localShadow, row.specialJavaClass, row.specialReceiverAvailable, row.memberNameMatches, row.contextualReceiverAvailable, row.extensionReceiverAvailable, row.thisReceiverAvailable)
+        guard raw != .max else { return nil }
+        return JVMImplicitReceiverSelectionResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMImplicitPropertyActionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_02fb0d002f251a40") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMImplicitPropertyActionInput) -> JVMImplicitPropertyActionResult? {
+        let raw = entry(row.propertyTag, row.javaClassDeclaration, row.receiverIsText, row.receiverIsChar, row.receiverIsArray, row.receiverIsMap, row.receiverIsCollection)
+        guard raw != .max else { return nil }
+        return JVMImplicitPropertyActionResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2521,6 +2571,8 @@ struct LeanScalarBindings: Sendable {
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMImplicitReceiverSelection: JVMImplicitReceiverSelectionScalar
+    let jVMImplicitPropertyAction: JVMImplicitPropertyActionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2576,6 +2628,10 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMImplicitReceiverSelection = JVMImplicitReceiverSelectionScalar(resolve: resolve) else { return nil }
+        self.jVMImplicitReceiverSelection = jVMImplicitReceiverSelection
+        guard let jVMImplicitPropertyAction = JVMImplicitPropertyActionScalar(resolve: resolve) else { return nil }
+        self.jVMImplicitPropertyAction = jVMImplicitPropertyAction
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
