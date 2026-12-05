@@ -314,45 +314,13 @@ private struct KlibRecordMaterializer {
         let ownerSelfType = ownerClass.flatMap {
             nominalUseSiteSignature($0, fqName: Array(fqName.dropLast()), fileIndex: fileIndex)
         }
-        let receiverSignature: String?
-        if let extensionReceiver = base.extensionReceiver {
-            receiverSignature = encodeType(extensionReceiver.nameType.typeIndex, fileIndex: fileIndex)
-        } else if base.dispatchReceiver != nil || kind == .constructor {
-            receiverSignature = ownerSelfType
-        } else {
-            receiverSignature = nil
-        }
-        let returnType = kind == .constructor
-            ? ownerSelfType
-            : encodeType(base.nameType.typeIndex, fileIndex: fileIndex)
-        guard let returnType else {
+        let signature = LeanParser.klibCallableSignature(
+            base, isConstructor: kind == .constructor, ownerSelfType: ownerSelfType
+        ) { encodeType($0, fileIndex: fileIndex) }
+        guard let signature else {
             skippedDeclarationCount += 1
             return
         }
-
-        var signature = base.base.flags.isSuspend ? "SF" : "F"
-        signature += "\(base.regularParameters.count)<"
-        if !base.contextParameters.isEmpty {
-            let contextTypes = base.contextParameters.compactMap {
-                encodeType($0.nameType.typeIndex, fileIndex: fileIndex)
-            }
-            guard contextTypes.count == base.contextParameters.count else {
-                skippedDeclarationCount += 1
-                return
-            }
-            signature += "C\(contextTypes.count)<\(contextTypes.joined(separator: ","))>,"
-        }
-        if let receiverSignature {
-            signature += "R\(receiverSignature),"
-        }
-        for parameter in base.regularParameters {
-            guard let encoded = encodeType(parameter.varargElementType ?? parameter.nameType.typeIndex, fileIndex: fileIndex) else {
-                skippedDeclarationCount += 1
-                return
-            }
-            signature += "\(encoded),"
-        }
-        signature += "\(returnType)>"
 
         let ownerTypeParameters = ownerClass?.typeParameters ?? []
         let callableTypeParameterSignatures = (ownerTypeParameters + base.typeParameters).map {
