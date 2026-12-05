@@ -73,6 +73,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.SnapshotLambdaSymbolEncode
+import ParserProofs.Runtime.SnapshotLambdaSymbolDecode
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1187,27 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17607035636773618418 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.SnapshotLambdaSymbolEncode.run {
+        ownerBits := (readWord ctx (1 + i * 2 + 0).toUInt64).toUInt32
+        slotBits := (readWord ctx (1 + i * 2 + 1).toUInt64)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 (if result.valid then 1 else 0)
+      writeWord ctx (i * 2 + 1).toUInt64 result.symbolBits.toUInt64
+    return (count * 2).toUInt64
+  | 699074528931521651 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.SnapshotLambdaSymbolDecode.run {
+        symbolBits := (readWord ctx (1 + i * 1 + 0).toUInt64).toUInt32
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 (if result.valid then 1 else 0)
+      writeWord ctx (i * 3 + 1).toUInt64 result.owner.toUInt64
+      writeWord ctx (i * 3 + 2).toUInt64 result.slot.toUInt64
+    return (count * 3).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
