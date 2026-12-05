@@ -159,7 +159,6 @@ uint32_t kswiftk_scalar_b998290b542e7dc4(uint8_t role, uint8_t resultPosition, u
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_b998290b542e7dc4_compute(role, resultPosition, nested, inTry, includeLabeledReturns);
 }
-
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
