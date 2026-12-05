@@ -57,6 +57,7 @@ import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.KlibCallArgumentPlan
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
@@ -927,6 +928,26 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 8134495012833856998 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.KlibCallArgumentPlan.run {
+      words := byteArray
+      currentCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      pre240Count := (readWord ctx (2 + packedWords + 1).toUInt64)
+      legacyCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.representation
+    writeWord ctx (1 : UInt64) result.receiverCount
+    let outCount := result.actions.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.actions.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
   | 181598225460661376 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
