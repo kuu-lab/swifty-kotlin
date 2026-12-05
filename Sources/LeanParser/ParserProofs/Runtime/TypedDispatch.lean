@@ -46,6 +46,7 @@ import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
+import ParserProofs.Runtime.WasmExternSymbolAddress
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
@@ -763,6 +764,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 8558253891369292047 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WasmExternSymbolAddress.run {
+      declarationIndices := byteArray
+      hasExternal := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      externalIndex := (readWord ctx (2 + packedWords + 1).toUInt64)
+      hasHelper := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.route.toUInt64
+    writeWord ctx (1 : UInt64) result.index
+    return (2 : UInt64)
   | 11832405168233213330 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

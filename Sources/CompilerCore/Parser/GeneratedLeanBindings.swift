@@ -1327,6 +1327,32 @@ extension WasmControlFlowIntervalsScanInput: LeanScanRequest {
         WasmControlFlowIntervalsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct WasmExternSymbolAddressInput: Equatable {
+    let declarationIndices: [UInt64]
+    let hasExternal: Bool
+    let externalIndex: UInt64
+    let hasHelper: Bool
+}
+struct WasmExternSymbolAddressResult: Equatable {
+    let route: UInt8
+    let index: UInt64
+}
+extension WasmExternSymbolAddressInput: LeanScanRequest {
+    static let key: UInt64 = 8558253891369292047
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(declarationIndices.count)]
+        words.append(contentsOf: self.declarationIndices)
+        words.append(self.hasExternal ? 1 : 0)
+        words.append(UInt64(self.externalIndex))
+        words.append(self.hasHelper ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmExternSymbolAddressResult {
+        WasmExternSymbolAddressResult(route: UInt8(words[start + 0]), index: words[start + 1])
+    }
+}
 struct PropertyAccessorSlotsScanInput: Equatable {
     let values: [UInt64]
 }
