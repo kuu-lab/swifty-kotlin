@@ -47,6 +47,15 @@ struct NominalAlignmentInput: Equatable {
 struct NominalAlignmentResult: Equatable {
     let tag: UInt8
 }
+struct DelegateReceiverProjectionInput: Equatable {
+    let actualIsNominal: UInt8
+    let declaredKind: UInt8
+    let actualNullability: UInt8
+    let declaredNullability: UInt8
+}
+struct DelegateReceiverProjectionResult: Equatable {
+    let tag: UInt8
+}
 struct SafeMemberCallInput: Equatable {
     let lateinitForm: UInt8
     let scopeFunction: UInt8
@@ -2159,6 +2168,19 @@ struct NominalAlignmentScalar: Sendable {
         return NominalAlignmentResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct DelegateReceiverProjectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_80c785406b8945b3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: DelegateReceiverProjectionInput) -> DelegateReceiverProjectionResult? {
+        let raw = entry(row.actualIsNominal, row.declaredKind, row.actualNullability, row.declaredNullability)
+        guard raw != .max else { return nil }
+        return DelegateReceiverProjectionResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct SafeMemberCallScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2505,6 +2527,7 @@ struct LeanScalarBindings: Sendable {
     let nullabilitySubtype: NullabilitySubtypeScalar
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
+    let delegateReceiverProjection: DelegateReceiverProjectionScalar
     let safeMemberCall: SafeMemberCallScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
@@ -2544,6 +2567,8 @@ struct LeanScalarBindings: Sendable {
         self.projectionSubtype = projectionSubtype
         guard let nominalAlignment = NominalAlignmentScalar(resolve: resolve) else { return nil }
         self.nominalAlignment = nominalAlignment
+        guard let delegateReceiverProjection = DelegateReceiverProjectionScalar(resolve: resolve) else { return nil }
+        self.delegateReceiverProjection = delegateReceiverProjection
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
