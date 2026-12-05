@@ -5,10 +5,10 @@ extension BuildASTPhase {
         astArena: ASTArena,
         diagnostics: DiagnosticEngine?
     ) -> ExprID? {
-        guard let headIndex = localNominalDeclHeadIndex(in: tokens, interner: interner)
-        else {
+        guard let header = LeanParser.scanLocalNominalHeader(tokens, interner: interner) else {
             return nil
         }
+        let headIndex = header.index
         // KUU-1407: `interface`, `enum class` and `companion object` heads are
         // rejected outright inside function bodies on JVM. Returning an empty
         // block expression swallows the tokens so the generic expression
@@ -42,20 +42,20 @@ extension BuildASTPhase {
         default:
             break
         }
-        var nominalHeadIndex = headIndex
+        var nominalHeader = header
         if tokens[headIndex].kind == .keyword(.companion) {
-            guard let realHead = localNominalDeclHeadIndex(
-                in: Array(tokens[(headIndex + 1)...]), interner: interner
+            guard let nested = LeanParser.scanLocalNominalHeader(
+                tokens, from: headIndex + 1, interner: interner
             ) else {
                 return nil
             }
-            nominalHeadIndex = headIndex + 1 + realHead
-            if tokens[nominalHeadIndex].kind == .keyword(.interface) {
-                diagnoseLocalInterface(at: nominalHeadIndex, in: tokens, interner: interner, diagnostics: diagnostics)
+            nominalHeader = nested
+            if tokens[nested.index].kind == .keyword(.interface) {
+                diagnoseLocalInterface(at: nested.index, in: tokens, interner: interner, diagnostics: diagnostics)
                 return rejectedPlaceholder()
             }
         }
-        guard localNominalDeclExpectsName(at: nominalHeadIndex, in: tokens),
+        guard nominalHeader.hasName,
               let first = tokens.first,
               let last = tokens.last
         else {
@@ -180,67 +180,5 @@ extension BuildASTPhase {
             "interface '\(name)' cannot be local. Try to use an anonymous object or abstract class instead.",
             range: tokens[0].range
         )
-    }
-
-    private static func localNominalDeclHeadIndex(
-        in tokens: [Token],
-        interner: StringInterner
-    ) -> Int? {
-        var index = 0
-        while index < tokens.count {
-            let token = tokens[index]
-            if token.kind == .symbol(.at) {
-                guard let parsed = AnnotationParsingSupport.parseAnnotation(
-                    from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-                ) else {
-                    return nil
-                }
-                index = parsed.nextIndex
-                continue
-            }
-            if case let .keyword(keyword) = token.kind,
-               KotlinParser.isDeclarationModifierKeyword(keyword)
-                || (keyword == .enum && index + 1 < tokens.count
-                    && tokens[index + 1].kind != .keyword(.class))
-            {
-                index += 1
-                continue
-            }
-            // A `name@` pair is a label definition, not a declaration head —
-            // `companion` is not a modifier keyword, so `companion@ for ...`
-            // would otherwise reach the local `companion object` rejection.
-            if token.kind.isLabelName,
-               index + 1 < tokens.count,
-               tokens[index + 1].kind == .symbol(.at)
-            {
-                return nil
-            }
-            return index
-        }
-        return nil
-    }
-
-    private static func localNominalDeclExpectsName(
-        at index: Int,
-        in tokens: [Token]
-    ) -> Bool {
-        let nameIndex: Int
-        switch tokens[index].kind {
-        case .keyword(.class), .keyword(.object), .keyword(.typealias):
-            nameIndex = index + 1
-        case .keyword(.enum):
-            guard index + 1 < tokens.count,
-                  tokens[index + 1].kind == .keyword(.class)
-            else {
-                return false
-            }
-            nameIndex = index + 2
-        default:
-            return false
-        }
-        guard nameIndex < tokens.count else {
-            return false
-        }
-        return TypeRefParserCore.isDeclarationNameToken(tokens[nameIndex].kind)
     }
 }
