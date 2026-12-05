@@ -14,21 +14,39 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
+private def packChunkAndRest (bytes : List UInt8) : UInt64 × List UInt8 :=
+  go bytes 0 0 8
+where
+  go (remaining : List UInt8) (offset accumulated : Nat) : Nat → UInt64 × List UInt8
+    | 0 => (UInt64.ofNat accumulated, remaining)
+    | fuel + 1 =>
+      match remaining with
+      | [] => (UInt64.ofNat accumulated, [])
+      | byte :: rest =>
+        go rest (offset + 1) (accumulated + byte.toNat * 256 ^ offset) fuel
 
-def packBytesLoop (bytes : List UInt8) (offset : Nat) (acc : Array UInt64) : Nat → Array UInt64
+def packBytesLoop (bytes : List UInt8) (acc : Array UInt64) : Nat → Array UInt64
   | 0 => acc
   | fuel + 1 =>
-    if offset < bytes.length then
-      let chunk := (bytes.drop offset).take 8
-      packBytesLoop bytes (offset + 8) (acc.push (packChunk chunk)) fuel
-    else
-      acc
+    match bytes with
+    | [] => acc
+    | _ :: _ =>
+      let (word, remaining) := packChunkAndRest bytes
+      packBytesLoop remaining (acc.push word) fuel
 
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes 0 #[] (bytes.length / 8 + 1)
+  let packed := packBytesLoop bytes #[] (bytes.length / 8 + 1)
   #[UInt64.ofNat bytes.length] ++ packed
+
+theorem packOutput_preserves_little_endian_bytes :
+    packOutput [1, 2, 3, 4, 5, 6, 7, 8, 9] =
+      #[UInt64.ofNat 9, UInt64.ofNat 0x0807060504030201, UInt64.ofNat 9] := by
+  native_decide
+
+theorem packOutput_exact_chunk :
+    packOutput [1, 2, 3, 4, 5, 6, 7, 8] =
+      #[UInt64.ofNat 8, UInt64.ofNat 0x0807060504030201] := by
+  native_decide
 
 def run (input : ScanInput) : ScanResult :=
   let encoded :=

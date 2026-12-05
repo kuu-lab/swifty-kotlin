@@ -1,4 +1,5 @@
 import Init.Omega
+import Std.Data.HashMap.Basic
 
 set_option warningAsError true
 
@@ -60,46 +61,57 @@ private def rmLE64At (bytes : List UInt8) (offset : Nat) : Nat :=
 private def rmBoolAt (bytes : List UInt8) (index : Nat) : Bool :=
   rmByteAt bytes index != 0
 
-private def rmParseRecord (bytes : List UInt8) (offset : Nat) : Option (RMInputRecord × Nat) :=
-  if bytes.length < offset + 40 then
-    none
-  else
-    let kind := (rmByteAt bytes offset).toNat
-    let flags := (rmByteAt bytes (offset + 1)).toNat
-    let arityNegative := rmBoolAt bytes (offset + 2)
-    let arityMagnitude := rmLE64At bytes (offset + 3)
-    let fieldCountPresent := rmBoolAt bytes (offset + 11)
-    let fieldCountNegative := rmBoolAt bytes (offset + 12)
-    let fieldCountMagnitude := rmLE64At bytes (offset + 13)
-    let instanceSizePresent := rmBoolAt bytes (offset + 21)
-    let instanceSizeNegative := rmBoolAt bytes (offset + 22)
-    let instanceSizeMagnitude := rmLE64At bytes (offset + 23)
-    let superPresent := rmBoolAt bytes (offset + 31)
-    let fqLen := rmLE32At bytes (offset + 32)
-    let superLen := rmLE32At bytes (offset + 36)
-    let stringStart := offset + 40
-    let superStart := stringStart + fqLen
-    let next := superStart + superLen
-    if bytes.length < next then
-      none
-    else
-      some (RMInputRecord.mk kind flags arityNegative arityMagnitude
-        fieldCountPresent fieldCountNegative fieldCountMagnitude
-        instanceSizePresent instanceSizeNegative instanceSizeMagnitude
-        superPresent fqLen superLen
-        ((bytes.drop stringStart).take fqLen)
-        ((bytes.drop superStart).take superLen), next)
+private def rmTakeN : Nat → List UInt8 → Option (List UInt8 × List UInt8)
+  | 0, bytes => some ([], bytes)
+  | _ + 1, [] => none
+  | count + 1, byte :: rest =>
+      match rmTakeN count rest with
+      | none => none
+      | some (taken, remaining) => some (byte :: taken, remaining)
+
+private def rmParseRecord (bytes : List UInt8) : Option (RMInputRecord × List UInt8) :=
+  match rmTakeN 40 bytes with
+  | none => none
+  | some (header, afterHeader) =>
+    let kind := (rmByteAt header 0).toNat
+    let flags := (rmByteAt header 1).toNat
+    let arityNegative := rmBoolAt header 2
+    let arityMagnitude := rmLE64At header 3
+    let fieldCountPresent := rmBoolAt header 11
+    let fieldCountNegative := rmBoolAt header 12
+    let fieldCountMagnitude := rmLE64At header 13
+    let instanceSizePresent := rmBoolAt header 21
+    let instanceSizeNegative := rmBoolAt header 22
+    let instanceSizeMagnitude := rmLE64At header 23
+    let superPresent := rmBoolAt header 31
+    let fqLen := rmLE32At header 32
+    let superLen := rmLE32At header 36
+    match rmTakeN fqLen afterHeader with
+    | none => none
+    | some (fqName, afterFQName) =>
+      match rmTakeN superLen afterFQName with
+      | none => none
+      | some (superName, remaining) =>
+        some (RMInputRecord.mk kind flags arityNegative arityMagnitude
+          fieldCountPresent fieldCountNegative fieldCountMagnitude
+          instanceSizePresent instanceSizeNegative instanceSizeMagnitude
+          superPresent fqLen superLen fqName superName, remaining)
 
 private def rmParseRecords : Nat → List UInt8 → List RMInputRecord → Option (List RMInputRecord)
   | 0, bytes, reversed =>
       if bytes.isEmpty then some reversed.reverse else none
   | count + 1, bytes, reversed =>
-      match rmParseRecord bytes 0 with
+      match rmParseRecord bytes with
       | none => none
-      | some (record, consumed) => rmParseRecords count (bytes.drop consumed) (record :: reversed)
+      | some (record, remaining) => rmParseRecords count remaining (record :: reversed)
 
 def rmParseInput (recordCount : Nat) (bytes : List UInt8) : Option (List RMInputRecord) :=
   rmParseRecords recordCount bytes []
+
+theorem rmTakeN_preserves_order_and_remainder :
+    rmTakeN 3 ([1, 2, 3, 4, 5] : List UInt8) = some ([1, 2, 3], [4, 5]) ∧
+      rmTakeN 6 ([1, 2, 3, 4, 5] : List UInt8) = none := by
+  native_decide
 
 /-- Swift's `split(separator: ".")` omits empty components. The scan keeps the
 current component reversed and only reinstates non-empty pieces below. -/
@@ -117,20 +129,16 @@ def rmSimpleName (fqName : List UInt8) : List UInt8 :=
   | some simple => simple
   | none => fqName
 
-private def rmFindIndex (needle : List UInt8) : List (List UInt8) → Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, index =>
-      if candidate == needle then some index
-      else rmFindIndex needle rest (index + 1)
-
 structure RMInternState where
-  strings : List (List UInt8)
-  deriving Repr, DecidableEq
+  strings : Array (List UInt8)
+  indices : Std.HashMap (List UInt8) Nat
 
 def rmIntern (bytes : List UInt8) (state : RMInternState) : Nat × RMInternState :=
-  match rmFindIndex bytes state.strings 0 with
+  match state.indices.get? bytes with
   | some index => (index, state)
-  | none => (state.strings.length, ⟨state.strings ++ [bytes]⟩)
+  | none =>
+      let index := state.strings.size
+      (index, ⟨state.strings.push bytes, state.indices.insert bytes index⟩)
 
 structure RMInternedRecord where
   kind : Nat
@@ -204,49 +212,48 @@ def rmSerializeInterned (records : List RMInternedRecord) (strings : List (List 
   rmHeaderBytes records.length ++ records.flatMap rmEncodeRecord ++ rmStringTableBytes strings
 
 def rmSerialize (records : List RMInputRecord) : List UInt8 :=
-  let (interned, state) := rmInternRecords records ⟨[]⟩ []
-  rmSerializeInterned interned state.strings
-
-theorem rmFindIndex_some_bounds (needle : List UInt8) :
-    ∀ (strings : List (List UInt8)) (start index : Nat),
-      rmFindIndex needle strings start = some index →
-        start ≤ index ∧ index < start + strings.length := by
-  intro strings
-  induction strings with
-  | nil =>
-      intro start index found
-      simp [rmFindIndex] at found
-  | cons candidate rest ih =>
-      intro start index found
-      rw [rmFindIndex] at found
-      split at found
-      · injection found with same
-        subst index
-        have lengthPositive : 0 < (candidate :: rest).length := by simp
-        omega
-      · have bounds := ih (start + 1) index found
-        have lengthEq : (candidate :: rest).length = rest.length + 1 := rfl
-        omega
+  let (interned, state) := rmInternRecords records ⟨#[], {}⟩ []
+  rmSerializeInterned interned state.strings.toList
 
 theorem rmIntern_result_in_table (bytes : List UInt8) (state : RMInternState) :
-    (rmIntern bytes state).1 < (rmIntern bytes state).2.strings.length := by
-  cases found : rmFindIndex bytes state.strings 0 with
+    (∀ index, state.indices.get? bytes = some index → index < state.strings.size) →
+      (rmIntern bytes state).1 < (rmIntern bytes state).2.strings.size := by
+  intro valid
+  cases found : state.indices.get? bytes with
   | some index =>
-      have bounds := rmFindIndex_some_bounds bytes state.strings 0 index found
-      simpa [rmIntern, found] using bounds.2
+      simpa [rmIntern, found] using valid index found
   | none =>
-      simp [rmIntern, found, List.length_append]
+      simp [rmIntern, found]
 
 theorem rmIntern_reuses_existing (bytes : List UInt8) (state : RMInternState) (index : Nat)
-    (found : rmFindIndex bytes state.strings 0 = some index) :
+    (found : state.indices.get? bytes = some index) :
     (rmIntern bytes state).1 = index ∧ (rmIntern bytes state).2 = state := by
   simp [rmIntern, found]
 
 theorem rmIntern_new_is_first_append_order (bytes : List UInt8) (state : RMInternState)
-    (missing : rmFindIndex bytes state.strings 0 = none) :
-    (rmIntern bytes state).1 = state.strings.length ∧
-      (rmIntern bytes state).2.strings = state.strings ++ [bytes] := by
+    (missing : state.indices.get? bytes = none) :
+    (rmIntern bytes state).1 = state.strings.size ∧
+      (rmIntern bytes state).2.strings = state.strings.push bytes ∧
+      (rmIntern bytes state).2.indices = state.indices.insert bytes state.strings.size := by
   simp [rmIntern, missing]
+
+private def rmUtf8 (text : String) : List UInt8 := text.toUTF8.toList
+
+private def rmInternOrderExample : List Nat × Array (List UInt8) := Id.run do
+  let first := rmUtf8 "pkg.First"
+  let second := rmUtf8 "pkg.Second"
+  let mut state : RMInternState := ⟨#[], {}⟩
+  let mut reversed := []
+  for value in [first, second, first] do
+    let (index, next) := rmIntern value state
+    reversed := index :: reversed
+    state := next
+  return (reversed.reverse, state.strings)
+
+theorem rmIntern_reuses_first_index_without_changing_order :
+    rmInternOrderExample.1 = [0, 1, 0] ∧
+      rmInternOrderExample.2.toList = [rmUtf8 "pkg.First", rmUtf8 "pkg.Second"] := by
+  native_decide
 
 theorem rmSaturate_negative (magnitude maximum : Nat) :
     rmSaturate true magnitude maximum = 0 := rfl
@@ -256,8 +263,6 @@ theorem rmSaturate_positive (magnitude maximum : Nat) :
 
 theorem rmHeaderBytes_length (recordCount : Nat) :
     (rmHeaderBytes recordCount).length = rmHeaderSize := rfl
-
-private def rmUtf8 (text : String) : List UInt8 := text.toUTF8.toList
 
 theorem rmSimpleName_swift_split_examples :
     rmSimpleName (rmUtf8 "com.example.pkg.MyClass") = rmUtf8 "MyClass" ∧
