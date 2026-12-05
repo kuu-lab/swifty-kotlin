@@ -26,29 +26,6 @@ extension CoroutineLoweringPass {
             return expr
         }
 
-        let channelFlowName = ctx.interner.intern("channelFlow")
-        let callbackFlowName = ctx.interner.intern("callbackFlow")
-        let channelFlowBridgeName = ctx.interner.intern("kk_channel_flow_create")
-        let callbackFlowBridgeName = ctx.interner.intern("kk_callback_flow_create")
-
-        func producerFlowBridgeName(
-            for callee: InternedString,
-            symbol: SymbolID?
-        ) -> InternedString? {
-            if callee == channelFlowBridgeName || callee == callbackFlowBridgeName {
-                return callee
-            }
-            guard callee == channelFlowName || callee == callbackFlowName,
-                  let symbol,
-                  let sema = ctx.sema,
-                  sema.symbols.externalLinkName(for: symbol) ==
-                    (callee == channelFlowName ? "kk_channel_flow_create" : "kk_callback_flow_create")
-            else {
-                return nil
-            }
-            return callee == channelFlowName ? channelFlowBridgeName : callbackFlowBridgeName
-        }
-
         // KSP-CAP-010 / KSP-499 Stage 3: calls whose symbol is unresolved
         // (`nil`) or synthetic are treated as flow intrinsics and rewritten to
         // `kk_flow_*`; real bundled/user Kotlin declarations are left
@@ -149,33 +126,31 @@ extension CoroutineLoweringPass {
                 : nil
             switch instruction {
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-                if let producerBridge = producerFlowBridgeName(for: callee, symbol: symbol),
-                   arguments.count == 1
-                {
-                    loweredBody.append(.call(
-                        callee: producerBridge,
-                        arguments: [arguments[0], appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
-                    if let result {
-                        flowExprIDs.insert(result.rawValue)
+                if let builderInput = LeanFlowBuilderRewritePlanner.input(
+                    callee: callee,
+                    symbol: symbol,
+                    argumentCount: arguments.count,
+                    hasResult: result != nil,
+                    names: names,
+                    ctx: ctx
+                ) {
+                    let builderDecision = LeanFlowBuilderRewritePlanner.authoritativeDecision(builderInput)
+                    if let bridgeName = builderDecision.bridge.runtimeCallee,
+                       builderDecision.appendEnvironmentArgument
+                    {
+                        loweredBody.append(.call(
+                            callee: ctx.interner.intern(bridgeName),
+                            arguments: arguments + [appendIntConstantInBody(0)],
+                            result: result,
+                            canThrow: false,
+                            isSuperCall: isSuperCall,
+                            qualifiedSuperType: qualifiedSuperType
+                        ))
+                        if builderDecision.trackResultAsFlow, let result {
+                            flowExprIDs.insert(result.rawValue)
+                        }
+                        continue
                     }
-                    continue
-                }
-
-                if callee == names.flow, arguments.count == 1, !hasRealDeclaration(symbol, in: ctx) {
-                    loweredBody.append(.call(
-                        callee: names.kkFlowCreate,
-                        arguments: [arguments[0], appendIntConstantInBody(0)],
-                        result: result,
-                        canThrow: false,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
-                    continue
                 }
 
                 // KUU-963: the bare `emit` intrinsic exists only inside a

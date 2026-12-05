@@ -92,6 +92,39 @@ struct CoroutineResumePlanResult: Equatable {
     let skipCancellationCheck: UInt8
     let slotSource: UInt8
 }
+struct FlowBuilderRewritePlanInput: Equatable {
+    let callee: UInt64
+    let hasSymbol: UInt64
+    let symbolResolved: UInt64
+    let symbolSynthetic: UInt64
+    let symbolSourceBacked: UInt64
+    let externalLink: UInt64
+    let argumentCount: UInt64
+    let hasResult: UInt64
+}
+struct FlowBuilderRewritePlanResult: Equatable {
+    let bridge: UInt64
+    let appendEnvironmentArgument: UInt64
+    let trackResultAsFlow: UInt64
+}
+extension FlowBuilderRewritePlanInput: LeanWordRequest {
+    static let key: UInt64 = 17988233669521074851
+    static let inputWidth = 8
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.callee)
+        words[start + 1] = UInt64(self.hasSymbol)
+        words[start + 2] = UInt64(self.symbolResolved)
+        words[start + 3] = UInt64(self.symbolSynthetic)
+        words[start + 4] = UInt64(self.symbolSourceBacked)
+        words[start + 5] = UInt64(self.externalLink)
+        words[start + 6] = UInt64(self.argumentCount)
+        words[start + 7] = UInt64(self.hasResult)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FlowBuilderRewritePlanResult {
+        FlowBuilderRewritePlanResult(bridge: words[start + 0], appendEnvironmentArgument: words[start + 1], trackResultAsFlow: words[start + 2])
+    }
+}
 struct NullAssertPlanInput: Equatable {
     let probeCannotBeNull: UInt8
     let hasMessage: UInt8
