@@ -81,6 +81,7 @@ import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
+import ParserProofs.Runtime.EnumEntryFallback
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
@@ -217,6 +218,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
+#describe word ParserProofs.Runtime.EnumEntryFallback.run
 #describe word ParserProofs.Runtime.NamedTypeScan.run
 #describe word ParserProofs.Runtime.InlineAccessorScan.run
 #describe word ParserProofs.Runtime.ObjectAccessorScan.run
