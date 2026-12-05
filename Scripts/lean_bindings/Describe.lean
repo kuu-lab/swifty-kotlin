@@ -89,6 +89,7 @@ import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.ReifiedCallArguments
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
@@ -241,3 +242,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.ReifiedCallArguments.run

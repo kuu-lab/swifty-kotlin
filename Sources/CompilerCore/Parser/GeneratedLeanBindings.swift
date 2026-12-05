@@ -2081,6 +2081,27 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ReifiedCallArgumentsInput: Equatable {
+    let parameterFacts: [UInt64]
+    let isKotlinArrayOf: Bool
+}
+struct ReifiedCallArgumentsResult: Equatable {
+    let words: [UInt64]
+}
+extension ReifiedCallArgumentsInput: LeanScanRequest {
+    static let key: UInt64 = 10322739650019461346
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(parameterFacts.count)]
+        words.append(contentsOf: self.parameterFacts)
+        words.append(self.isKotlinArrayOf ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ReifiedCallArgumentsResult {
+        ReifiedCallArgumentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
