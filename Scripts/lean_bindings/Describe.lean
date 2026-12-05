@@ -167,6 +167,7 @@ import ParserProofs.Runtime.DeclarationInvalidation
 import ParserProofs.Runtime.TopLevelFunctionReachability
 import ParserProofs.Runtime.ObjectLiteralMemberRanges
 import ParserProofs.Runtime.MavenVersion
+import ParserProofs.Runtime.DependencyRecompilation
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -375,6 +376,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.TopLevelFunctionReachability.run
 #describe word ParserProofs.Runtime.ObjectLiteralMemberRanges.run
 #describe word ParserProofs.Runtime.MavenVersion.run
+#describe word ParserProofs.Runtime.DependencyRecompilation.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run
