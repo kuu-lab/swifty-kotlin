@@ -1243,6 +1243,30 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct SupertypeCompanionInitInput: Equatable {
+    let words: [UInt64]
+    let anyIndex: UInt64
+    let nodeCount: UInt64
+}
+struct SupertypeCompanionInitResult: Equatable {
+    let valid: UInt8
+    let order: [UInt64]
+}
+extension SupertypeCompanionInitInput: LeanScanRequest {
+    static let key: UInt64 = 14073724643773679436
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.anyIndex))
+        words.append(UInt64(self.nodeCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SupertypeCompanionInitResult {
+        SupertypeCompanionInitResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }

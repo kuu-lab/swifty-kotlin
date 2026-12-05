@@ -42,6 +42,7 @@ import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.SupertypeCompanionInit
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
@@ -696,6 +697,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let byteArray := arr
     let result := ParserProofs.Runtime.CoroutineReachabilityScan.run {
       values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.order.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.order.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 14073724643773679436 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.SupertypeCompanionInit.run {
+      words := byteArray
+      anyIndex := (readWord ctx (2 + packedWords + 0).toUInt64)
+      nodeCount := (readWord ctx (2 + packedWords + 1).toUInt64)
     }
     writeWord ctx (0 : UInt64) result.valid.toUInt64
     let outCount := result.order.size
