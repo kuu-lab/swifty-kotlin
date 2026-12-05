@@ -2017,6 +2017,24 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct CollectionHOFRewriteInput: Equatable {
+    let operation: UInt8
+    let argumentCount: UInt8
+    let receiverIsTrackedList: UInt8
+    let otherIsGenericKotlinArray: UInt8
+    let hasResult: UInt8
+    let canThrow: UInt8
+    let hasThrownResult: UInt8
+}
+struct CollectionHOFRewriteResult: Equatable {
+    let rewriteCode: UInt8
+    let otherArgumentIndex: UInt8
+    let transformArgumentIndex: UInt8
+    let environmentArgumentIndex: UInt8
+    let bridgeCanThrow: UInt8
+    let forwardThrownResult: UInt8
+    let resultActions: UInt8
+}
 struct AllOpenSelectionInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2484,6 +2502,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct CollectionHOFRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_21bb65dd026ace85") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CollectionHOFRewriteInput) -> CollectionHOFRewriteResult? {
+        let raw = entry(row.operation, row.argumentCount, row.receiverIsTrackedList, row.otherIsGenericKotlinArray, row.hasResult, row.canThrow, row.hasThrownResult)
+        guard raw != .max else { return nil }
+        return CollectionHOFRewriteResult(rewriteCode: UInt8(truncatingIfNeeded: raw), otherArgumentIndex: UInt8(truncatingIfNeeded: raw >> 8), transformArgumentIndex: UInt8(truncatingIfNeeded: raw >> 16), environmentArgumentIndex: UInt8(truncatingIfNeeded: raw >> 24), bridgeCanThrow: UInt8(truncatingIfNeeded: raw >> 32), forwardThrownResult: UInt8(truncatingIfNeeded: raw >> 40), resultActions: UInt8(truncatingIfNeeded: raw >> 48))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2561,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let collectionHOFRewrite: CollectionHOFRewriteScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2626,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let collectionHOFRewrite = CollectionHOFRewriteScalar(resolve: resolve) else { return nil }
+        self.collectionHOFRewrite = collectionHOFRewrite
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
