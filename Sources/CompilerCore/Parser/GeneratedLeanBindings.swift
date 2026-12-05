@@ -2081,6 +2081,54 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct StringHOFInferenceInput: Equatable {
+    let name: [UInt8]
+    let argumentCount: UInt64
+    let isString: Bool
+    let isStringLike: Bool
+    let typeArgumentCount: UInt64
+    let hasExplicitType: Bool
+    let hasExpectedType: Bool
+}
+struct StringHOFInferenceResult: Equatable {
+    let kind: UInt8
+    let parameters: UInt8
+    let lambdaResult: UInt8
+    let result: UInt8
+    let element: UInt8
+    let refineLambdaArgument: Bool
+    let replaceUnconstrainedResult: Bool
+    let invalidTransformTypeArguments: Bool
+}
+extension StringHOFInferenceInput: LeanScanRequest {
+    static let key: UInt64 = 1030526369006144950
+    static let outputWidth = 8
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(name.count)]
+        var index = 0
+        while index < name.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < name.count, shift < 64 {
+                word |= UInt64(name[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.argumentCount))
+        words.append(self.isString ? 1 : 0)
+        words.append(self.isStringLike ? 1 : 0)
+        words.append(UInt64(self.typeArgumentCount))
+        words.append(self.hasExplicitType ? 1 : 0)
+        words.append(self.hasExpectedType ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 8 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StringHOFInferenceResult {
+        StringHOFInferenceResult(kind: UInt8(words[start + 0]), parameters: UInt8(words[start + 1]), lambdaResult: UInt8(words[start + 2]), result: UInt8(words[start + 3]), element: UInt8(words[start + 4]), refineLambdaArgument: words[start + 5] == 1, replaceUnconstrainedResult: words[start + 6] == 1, invalidTransformTypeArguments: words[start + 7] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
