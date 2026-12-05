@@ -69,10 +69,10 @@ struct DelegateReceiverProjectionTests {
             package projection
 
             class Delegate<V>(val value: V)
-            fun <V> nullableDelegate(): Delegate<V>? = null
-            operator fun <V> Delegate<V>?.getValue(host: Any?, property: Any?): V? = this?.value
+            fun nullableDelegate(): Delegate<String>? = null
+            operator fun Delegate<String>?.getValue(host: Any?, property: Any?): String = this?.value ?: ""
 
-            val answer: String? by nullableDelegate()
+            val answer: String by nullableDelegate()
             """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let property = try #require(sema.symbols.lookup(fqName: ["projection", "answer"].map(ctx.interner.intern)))
