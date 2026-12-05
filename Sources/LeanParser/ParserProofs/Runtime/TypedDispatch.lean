@@ -50,6 +50,7 @@ import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
+import ParserProofs.Runtime.EnumEntryFallback
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
@@ -822,6 +823,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.bodyFound.toUInt64
     writeWord ctx (1 : UInt64) result.index
     return (2 : UInt64)
+  | 4642251156399702532 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.EnumEntryFallback.run {
+      tokens := byteArray
+    }
+    let outCount := result.ranges.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.ranges.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 18348698888876936725 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

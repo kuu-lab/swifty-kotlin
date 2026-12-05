@@ -1407,6 +1407,35 @@ extension EnumHeaderScanInput: LeanScanRequest {
         EnumHeaderScanResult(bodyFound: UInt8(words[start + 0]), index: words[start + 1])
     }
 }
+struct EnumEntryFallbackInput: Equatable {
+    let tokens: [UInt8]
+}
+struct EnumEntryFallbackResult: Equatable {
+    let ranges: [UInt64]
+}
+extension EnumEntryFallbackInput: LeanScanRequest {
+    static let key: UInt64 = 4642251156399702532
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        var index = 0
+        while index < tokens.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < tokens.count, shift < 64 {
+                word |= UInt64(tokens[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> EnumEntryFallbackResult {
+        EnumEntryFallbackResult(ranges: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct NamedTypeScanInput: Equatable {
     let pairs: [UInt64]
 }
