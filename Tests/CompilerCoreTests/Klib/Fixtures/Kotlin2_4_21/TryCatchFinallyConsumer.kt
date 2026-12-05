@@ -18,4 +18,7 @@ fun main() {
     println(earlyReturn(true))
     println(earlyReturn(false))
     println(loopExits())
+    println(nestedReturn())
+    println(nestedBreak())
+    println(cleanupThrow())
 }
