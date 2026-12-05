@@ -2075,6 +2075,29 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct NativeObjectPartitionPlanInput: Equatable {
+    let weights: [UInt64]
+    let workers: UInt64
+    let budget: UInt64
+}
+struct NativeObjectPartitionPlanResult: Equatable {
+    let partitions: [UInt64]
+}
+extension NativeObjectPartitionPlanInput: LeanScanRequest {
+    static let key: UInt64 = 12102507373899462448
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(weights.count)]
+        words.append(contentsOf: self.weights)
+        words.append(UInt64(self.workers))
+        words.append(UInt64(self.budget))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NativeObjectPartitionPlanResult {
+        NativeObjectPartitionPlanResult(partitions: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

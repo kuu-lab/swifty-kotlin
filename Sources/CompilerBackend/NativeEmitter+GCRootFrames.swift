@@ -72,14 +72,18 @@ extension NativeEmitter.FunctionEmissionContext {
             gcRootFrameSlotOrdinalByExpression[expressionID.rawValue] = rootPlan.expressionSlots[ordinal]
         }
 
-        for slot in Array(gcRootSlotsByParameter.values) + Array(gcRootSlotsByExpression.values) {
+        let parameterRoots = parameterIndices.compactMap { index in
+            gcRootSlotsByParameter[index].map { (index, $0) }
+        }
+        let expressionRoots = expressionIDs.compactMap { gcRootSlotsByExpression[$0.rawValue] }
+        for slot in parameterRoots.map(\.1) + expressionRoots {
             guard bindings.buildStore(builder, value: zeroValue, pointer: slot) != nil else {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC root slot")
             }
         }
         // Register the frame with its raw reference parameters already in
         // place, so a collector never observes a partially published frame.
-        for (parameterIndex, slot) in gcRootSlotsByParameter {
+        for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 throw LLVMBackendError.nativeEmissionFailed("missing GC root parameter")
             }
@@ -112,7 +116,7 @@ extension NativeEmitter.FunctionEmissionContext {
             throw LLVMBackendError.nativeEmissionFailed("failed to register GC root frame")
         }
 
-        for (parameterIndex, slot) in gcRootSlotsByParameter {
+        for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 continue
             }
