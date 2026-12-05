@@ -5,7 +5,7 @@
 and explicit arguments. The expected stdout is `73`, `75`, `23`, and `46`,
 one value per line, as produced by Kotlin/JVM 2.4.21.
 
-Regenerate from the repository root with the Kotlin/Native 2.4.21 distribution:
+Run this command from the repository root with Kotlin/Native 2.4.21.
 
 ```sh
 fixture="$PWD/Tests/CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/OverrideDiamond"

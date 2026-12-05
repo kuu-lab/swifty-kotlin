@@ -52,7 +52,7 @@ struct KlibDefaultInheritanceTests {
         let work = DataFlowSemaPhase().loadImportedLibrarySymbols(
             options: CompilerOptions(
                 moduleName: "KlibDiamondConsumer", inputs: [], outputPath: "/tmp/unused-klib-diamond",
-                emit: .kirDump, searchPaths: [fixture.path], target: defaultTargetTriple(), includeStdlib: false
+                emit: .kirDump, searchPaths: [fixture.path], target: .hostDefault(), includeStdlib: false
             ),
             symbols: symbols, types: TypeSystem(), diagnostics: diagnostics,
             interner: interner, importedInlineFunctions: ImportedInlineFunctionStore()
