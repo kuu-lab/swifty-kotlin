@@ -14,6 +14,7 @@ import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SuspendConversion
 import ParserProofs.Runtime.FlatStringReturn
+import ParserProofs.Runtime.BroadcastChannelPropertyGetterDispatch
 import ParserProofs.Runtime.PhysicalRepr
 import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -149,6 +150,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.SubtypeDecomposition.run
 #describe scalar ParserProofs.Runtime.SuspendConversion.run
 #describe scalar ParserProofs.Runtime.FlatStringReturn.run
+#describe word ParserProofs.Runtime.BroadcastChannelPropertyGetterDispatch.run
 #describe scalar ParserProofs.Runtime.PhysicalRepr.run
 #describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
