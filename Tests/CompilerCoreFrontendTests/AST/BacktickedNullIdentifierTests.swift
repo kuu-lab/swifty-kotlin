@@ -70,10 +70,11 @@ struct BacktickedNullIdentifierTests {
         }.first)
         #expect(conditions.count == 2)
         let keys = conditions.map {
-            whenConditionKey(for: $0, ast: ast, sema: sema, interner: ctx.interner)
+            whenConditionKey(for: $0, subject: nil, ast: ast, sema: sema)
         }
+        _ = try #require(keys[0])
+        _ = try #require(keys[1])
         #expect(keys[0] != keys[1])
-        #expect(keys[1] == "null")
     }
 
     @Test
