@@ -23,6 +23,7 @@ import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -100,6 +101,16 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
+@[inline] private def packScalar (result : ParserProofs.Runtime.PropertyReferenceInterfaceRegistration.Result) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_665a12dc512e8701_compute]
+def scalar (methodKind : UInt8) (setterAvailable : UInt8) (implementationReturnsString : UInt8) (interfaceSignatureAvailable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.PropertyReferenceInterfaceRegistration.run { methodKind := methodKind, setterAvailable := setterAvailable, implementationReturnsString := implementationReturnsString, interfaceSignatureAvailable := interfaceSignatureAvailable })} from by
+    unfold ParserProofs.Runtime.PropertyReferenceInterfaceRegistration.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 namespace ParserProofs.Runtime.CoroutineResumePlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
   result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)
