@@ -1736,6 +1736,27 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotationOptInDiagnosticMarkersInput: Equatable {
+    let markerKeys: [UInt64]
+    let requiredMarkerCount: UInt64
+}
+struct AnnotationOptInDiagnosticMarkersResult: Equatable {
+    let markers: [UInt64]
+}
+extension AnnotationOptInDiagnosticMarkersInput: LeanScanRequest {
+    static let key: UInt64 = 1459002691859572616
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(markerKeys.count)]
+        words.append(contentsOf: self.markerKeys)
+        words.append(UInt64(self.requiredMarkerCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationOptInDiagnosticMarkersResult {
+        AnnotationOptInDiagnosticMarkersResult(markers: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
