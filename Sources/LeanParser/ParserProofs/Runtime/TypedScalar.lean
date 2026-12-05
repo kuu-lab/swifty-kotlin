@@ -23,6 +23,7 @@ import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.CoroutineResumePlan
+import ParserProofs.Runtime.SequencePlusMinusPlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ProjectionSubtype
@@ -100,6 +101,16 @@ def scalar (lateinitForm : UInt8) (scopeFunction : UInt8) (noArgs : UInt8) (cons
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.SafeMemberCall
+namespace ParserProofs.Runtime.SequencePlusMinusPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequencePlusMinusPlan.DecisionResult) : UInt32 :=
+  result.action.toUInt32 ||| (result.tracksSequenceResult.toUInt32 <<< 8)
+@[export kswiftk_scalar_0de98c6ea1d81806_compute]
+def scalar (operation : UInt8) (receiverIsTracked : UInt8) (argument : UInt8) (hasResult : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.SequencePlusMinusPlan.run { operation := operation, receiverIsTracked := receiverIsTracked, argument := argument, hasResult := hasResult })} from by
+    unfold ParserProofs.Runtime.SequencePlusMinusPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequencePlusMinusPlan
 namespace ParserProofs.Runtime.CoroutineResumePlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.CoroutineResumePlan.ResumeScalarResult) : UInt64 :=
   result.needsDispatcherEntry.toUInt64 ||| (result.exceptionRoute.toUInt64 <<< 8) ||| (result.skipCancellationCheck.toUInt64 <<< 16) ||| (result.slotSource.toUInt64 <<< 24)

@@ -57,6 +57,16 @@ struct SafeMemberCallInput: Equatable {
 struct SafeMemberCallResult: Equatable {
     let tag: UInt8
 }
+struct SequencePlusMinusPlanInput: Equatable {
+    let operation: UInt8
+    let receiverIsTracked: UInt8
+    let argument: UInt8
+    let hasResult: UInt8
+}
+struct SequencePlusMinusPlanResult: Equatable {
+    let action: UInt8
+    let tracksSequenceResult: UInt8
+}
 struct ClosureCapturePlanInput: Equatable {
     let captureCount: UInt64
     let captureIndex: UInt64
@@ -2172,6 +2182,19 @@ struct SafeMemberCallScalar: Sendable {
         return SafeMemberCallResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SequencePlusMinusPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0de98c6ea1d81806") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequencePlusMinusPlanInput) -> SequencePlusMinusPlanResult? {
+        let raw = entry(row.operation, row.receiverIsTracked, row.argument, row.hasResult)
+        guard raw != .max else { return nil }
+        return SequencePlusMinusPlanResult(action: UInt8(truncatingIfNeeded: raw), tracksSequenceResult: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct CoroutineResumePlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
     private let entry: Entry
@@ -2506,6 +2529,7 @@ struct LeanScalarBindings: Sendable {
     let projectionSubtype: ProjectionSubtypeScalar
     let nominalAlignment: NominalAlignmentScalar
     let safeMemberCall: SafeMemberCallScalar
+    let sequencePlusMinusPlan: SequencePlusMinusPlanScalar
     let coroutineResumePlan: CoroutineResumePlanScalar
     let nullAssertPlan: NullAssertPlanScalar
     let substituteNullability: SubstituteNullabilityScalar
@@ -2546,6 +2570,8 @@ struct LeanScalarBindings: Sendable {
         self.nominalAlignment = nominalAlignment
         guard let safeMemberCall = SafeMemberCallScalar(resolve: resolve) else { return nil }
         self.safeMemberCall = safeMemberCall
+        guard let sequencePlusMinusPlan = SequencePlusMinusPlanScalar(resolve: resolve) else { return nil }
+        self.sequencePlusMinusPlan = sequencePlusMinusPlan
         guard let coroutineResumePlan = CoroutineResumePlanScalar(resolve: resolve) else { return nil }
         self.coroutineResumePlan = coroutineResumePlan
         guard let nullAssertPlan = NullAssertPlanScalar(resolve: resolve) else { return nil }
