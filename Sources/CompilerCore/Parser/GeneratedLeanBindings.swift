@@ -1223,6 +1223,26 @@ extension GCFrameExitInput: LeanScanRequest {
         GCFrameExitResult(exitCount: words[start + 0], handoffPending: UInt8(words[start + 1]), events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct GCRootFramePlanScanInput: Equatable {
+    let values: [UInt64]
+}
+struct GCRootFramePlanScanResult: Equatable {
+    let valid: UInt8
+    let output: [UInt64]
+}
+extension GCRootFramePlanScanInput: LeanScanRequest {
+    static let key: UInt64 = 7320143065340977631
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> GCRootFramePlanScanResult {
+        GCRootFramePlanScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CoroutineReachabilityScanInput: Equatable {
     let values: [UInt64]
 }
