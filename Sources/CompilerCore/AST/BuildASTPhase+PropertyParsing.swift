@@ -839,60 +839,28 @@ extension BuildASTPhase {
         from headerTokens: [Token],
         interner: StringInterner
     ) -> InternedString? {
-        guard let openParenIndex = headerTokens.firstIndex(where: { $0.kind == .symbol(.lParen) }) else {
+        guard let scan = LeanParser.setterParameterScan(headerTokens) else {
+            LeanParser.reportUnavailable(diagnostics, at: headerTokens.first?.range)
             return nil
         }
-        var depth = 0
-        var nameZoneTokens: [Token] = []
-        var colonIndex: Int?
-        var sawTokenAfterColon = false
-        for index in (openParenIndex + 1) ..< headerTokens.count {
-            let token = headerTokens[index]
-            if token.kind == .symbol(.rParen), depth == 0 {
-                break
-            }
-            switch token.kind {
-            case .symbol(.lParen), .symbol(.lBracket):
-                depth += 1
-            case .symbol(.rParen), .symbol(.rBracket):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0, token.kind == .symbol(.colon), colonIndex == nil {
-                colonIndex = index
-                continue
-            }
-            if colonIndex != nil {
-                sawTokenAfterColon = true
-            } else if depth == 0 {
-                nameZoneTokens.append(token)
-            }
-        }
-        if let colonIndex, !sawTokenAfterColon {
-            let following = colonIndex + 1 < headerTokens.count ? headerTokens[colonIndex + 1] : nil
+        if scan.missingType != 0 {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0020",
                 "Expected type after ':'.",
-                range: following?.range ?? headerTokens[colonIndex].range
+                range: headerTokens[Int(scan.missingType) - 1].range
             )
         }
-        let nameIndex = nameZoneTokens.lastIndex(where: { token in
-            internedIdentifier(from: token, interner: interner) != nil
-                && TypeRefParserCore.isDeclarationNameToken(token.kind)
-        })
-        let modifierEntries = nameZoneTokens.indices.prefix(nameIndex ?? nameZoneTokens.count).compactMap { index in
-            let followingIndex = index + 1
-            let followingRange = nameZoneTokens.indices.contains(followingIndex)
-                ? nameZoneTokens[followingIndex].range
-                : nil
-            return ModifierOccurrence(nameZoneTokens[index], followingRange: followingRange)
+        let modifierEntries = scan.modifierPrefix.enumerated().compactMap { offset, position in
+            let next = offset + 1
+            let following = next < scan.modifierPrefix.count ? scan.modifierPrefix[next] : scan.name
+            return ModifierOccurrence(
+                headerTokens[Int(position) - 1],
+                followingRange: following == 0 ? nil : headerTokens[Int(following) - 1].range
+            )
         }
         Self.diagnoseModifiers(modifierEntries, at: .setter, diagnostics: diagnostics)
-        guard let nameIndex else {
-            return nil
-        }
-        return internedIdentifier(from: nameZoneTokens[nameIndex], interner: interner)
+        guard scan.name != 0 else { return nil }
+        return internedIdentifier(from: headerTokens[Int(scan.name) - 1], interner: interner)
     }
 
     private func siblingBlockAccessors(
