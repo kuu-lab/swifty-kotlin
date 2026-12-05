@@ -46,7 +46,7 @@ struct StringHOFInferenceLeanTests {
             fun wrongArity(s: String) = s.map<Int, Char> { it.code }
             """,
             expecting: [
-                .error("KSWIFTK-TYPE-0001", containing: "Conflicting bounds"),
+                .error("KSWIFTK-SEMA-0469", containing: "Return type mismatch"),
                 .error("KSWIFTK-SEMA-0002", containing: "No viable overload"),
             ]
         )
