@@ -977,20 +977,25 @@ extension KIRLoweringDriver {
         // Enum defaults are evaluated here rather than through the ordinary
         // constructor's fixed-width ABI mask. This also keeps defaults beyond
         // bit 63 and defaults that read earlier parameters intact.
-        let suppliedParameters = Set(binding.parameterMapping.values)
         let isVararg = OverloadResolver.normalizeFlags(
             signature.valueParameterIsVararg,
             count: signature.parameterTypes.count
         )
-        let defaultedParameters = Set(signature.parameterTypes.indices.filter { index in
-            !suppliedParameters.contains(index)
-                && (!isVararg[index] || parameters.indices.contains(index) && parameters[index].defaultValue != nil)
-        })
+        let hasDefault = signature.parameterTypes.indices.map { index in
+            parameters.indices.contains(index) && parameters[index].defaultValue != nil
+        }
+        let defaultEvaluationOrder = LeanEnumEntryConstructorInitializationPlanner.authoritativeDefaultEvaluationOrder(
+            parameterCount: signature.parameterTypes.count,
+            suppliedParameterIndices: Array(binding.parameterMapping.values),
+            isVararg: isVararg,
+            hasDefault: hasDefault
+        )
+        let defaultedParameters = Set(defaultEvaluationOrder)
         for (index, value) in argumentValues.enumerated() where !defaultedParameters.contains(index) {
             guard signature.valueParameterSymbols.indices.contains(index) else { continue }
             ctx.setLocalValue(value, for: signature.valueParameterSymbols[index])
         }
-        for index in defaultedParameters.sorted() where parameters.indices.contains(index) {
+        for index in defaultEvaluationOrder where parameters.indices.contains(index) {
             let value: KIRExprID
             if let defaultExpr = parameters[index].defaultValue {
                 value = lowerExpr(defaultExpr, shared: shared, emit: &body)
