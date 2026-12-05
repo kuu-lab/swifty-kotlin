@@ -69,19 +69,36 @@ enum JVMMetadata {
             var p = Proto()
             switch t {
             case let .function(parameters, result, receiver, nullable, suspend, context, _):
-                let inputs = context + [receiver].compactMap { $0 } + parameters
-                if suspend {
-                    // Kotlin metadata records the lowered FunctionN shape and
-                    // marks it as suspend so foreign reflection restores R.
-                    let continuation = JVMKotlinType.named("kotlin/coroutines/Continuation", [JVMKotlinTypeArgument(type: result, variance: 2)], nullable: false)
-                    let runtime = inputs + [continuation, .named("kotlin/Any", [], nullable: true)]
-                    p.bytes = sourceType(.named("kotlin/Function" + String(inputs.count + 1), runtime.map { JVMKotlinTypeArgument(type: $0, variance: 2) }, nullable: nullable))
-                    p.int(1, 1)
-                } else {
-                    p.bytes = sourceType(.named("kotlin/Function" + String(inputs.count), (inputs + [result]).map { JVMKotlinTypeArgument(type: $0, variance: 2) }, nullable: nullable))
+                let layout = JVMMetadataFunctionLayout.plan(
+                    contextCount: context.count, valueCount: parameters.count,
+                    hasReceiver: receiver != nil, isSuspend: suspend
+                )
+                let arguments: [JVMKotlinType] = layout.argumentGroups.flatMap { group in
+                    switch group {
+                    case .context: return context
+                    case .receiver:
+                        guard let receiver else { preconditionFailure("Missing JVM metadata extension receiver") }
+                        return [receiver]
+                    case .values: return parameters
+                    case .result: return [result]
+                    case .continuation:
+                        return [.named("kotlin/coroutines/Continuation", [
+                            JVMKotlinTypeArgument(type: result, variance: 2)
+                        ], nullable: false)]
+                    case .nullableAny: return [.named("kotlin/Any", [], nullable: true)]
+                    }
                 }
-                if receiver != nil { var annotation = Proto(); annotation.int(1, index("kotlin/ExtensionFunctionType")); p.data(100, annotation.bytes) }
-                if !context.isEmpty {
+                p.bytes = sourceType(.named(
+                    "kotlin/Function" + String(layout.arity),
+                    arguments.map { JVMKotlinTypeArgument(type: $0, variance: 2) },
+                    nullable: nullable
+                ))
+                if layout.flags != 0 { p.int(1, layout.flags) }
+                if layout.extensionAnnotation {
+                    var annotation = Proto(); annotation.int(1, index("kotlin/ExtensionFunctionType"))
+                    p.data(100, annotation.bytes)
+                }
+                if layout.contextAnnotation {
                     var value = Proto(); value.int(1, 3); value.int(2, context.count << 1)
                     var argument = Proto(); argument.int(1, index("count")); argument.data(2, value.bytes)
                     var annotation = Proto(); annotation.int(1, index("kotlin/ContextFunctionTypeParams")); annotation.data(2, argument.bytes)
