@@ -1670,28 +1670,24 @@ extension KIRLoweringDriver {
                 // an existing metadata entry, so seed one with the same
                 // `kk_callable_ref_tag_kfunction` call callable references
                 // use, then reuse the shared reflection registration for the
-                // invoker and parameter boxes. Member extensions and
-                // context-receiver functions keep the legacy handle: their
-                // receiver layout differs and is tracked separately.
                 // KSP-INF-011 also reparents public top-level extension
                 // functions under their receiver nominal, so `children(of:)`
                 // yields records like `CoroutineScope.async` whose fqName
                 // still belongs to the declaring package — those are not
                 // declared members and keep the legacy handle as well (their
                 // runtime-bridged bodies have no `$default` stub to call).
-                let isDeclaredNominalMember = sema.symbols.symbol(childID)
-                    .flatMap { sema.symbols.lookup(fqName: Array($0.fqName.dropLast())) }
-                    .flatMap { sema.symbols.symbol($0) }
-                    .map { [.class, .interface, .object, .enumClass, .annotationClass].contains($0.kind) }
-                    ?? false
+                let isDeclaredNominalMember = sema.symbols.memberExtensionOwnerSymbol(for: childID) == ownerSymbol
+                    || (sema.symbols.symbol(childID)
+                        .flatMap { sema.symbols.lookup(fqName: Array($0.fqName.dropLast())) }
+                        .flatMap { sema.symbols.symbol($0) }
+                        .map { [.class, .interface, .object, .enumClass, .annotationClass].contains($0.kind) }
+                        ?? false)
                 var memberCallableMetadataRegistered = false
                 if let receiverType = signature.receiverType,
                    isDeclaredNominalMember,
-                   !childSym.flags.contains(.memberExtension),
-                   signature.contextParameterTypes.isEmpty,
-                   signature.contextReceiverTypes.isEmpty,
                    !callLowerer.kirIsRuntimeBridgedCallee(childID, sema: sema)
                 {
+                    let isMemberExtension = childSym.flags.contains(.memberExtension)
                     let memberCallableType = TypeCheckHelpers().callableFunctionType(
                         for: signature,
                         bindReceiver: false,
@@ -1703,9 +1699,28 @@ extension KIRLoweringDriver {
                     )
                     if case let .functionType(memberFunctionType) = sema.types.kind(of: memberCallableType) {
                         let memberInputs = (memberFunctionType.receiver.map { [$0] } ?? []) + memberFunctionType.params
-                        let memberParameters = Array(memberInputs.prefix(1))
-                            + memberFunctionType.contextReceivers
-                            + Array(memberInputs.dropFirst())
+                        let memberParameters: [TypeID] = {
+                            let callableParameters = Array(memberInputs.prefix(1))
+                                + memberFunctionType.contextReceivers
+                                + Array(memberInputs.dropFirst())
+                            guard isMemberExtension else { return callableParameters }
+                            let ownerTypeArgs = signature.typeParameterSymbols
+                                .prefix(signature.classTypeParameterCount)
+                                .map { symbol in
+                                    TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(
+                                        symbol: symbol, nullability: .nonNull
+                                    ))))
+                                }
+                            let dispatchReceiverType = sema.types.make(.classType(ClassType(
+                                classSymbol: ownerSymbol,
+                                args: ownerTypeArgs,
+                                nullability: .nonNull
+                            )))
+                            return [dispatchReceiverType]
+                                + Array(memberInputs.prefix(1))
+                                + memberFunctionType.contextReceivers
+                                + Array(memberInputs.dropFirst())
+                        }()
                         let memberArity = Int64(memberParameters.count)
                         let memberArityExpr = arena.appendExpr(.intLiteral(memberArity), type: intType)
                         body.append(.constValue(result: memberArityExpr, value: .intLiteral(memberArity)))
@@ -1723,7 +1738,7 @@ extension KIRLoweringDriver {
                             parameterTypes: memberParameters,
                             returnType: memberFunctionType.returnType,
                             captures: [],
-                            receiverCount: 1,
+                            receiverCount: isMemberExtension ? 2 : 1,
                             contextParameterCount: memberFunctionType.contextReceivers.count,
                             unboundMemberFunction: true,
                             includeInvocation: !memberFunctionType.isSuspend
@@ -1791,7 +1806,7 @@ extension KIRLoweringDriver {
                     instructions: &body.instructions
                 )
                 let identityArity = Int64(
-                    (signature.receiverType == nil ? 0 : 1)
+                    (childSym.flags.contains(.memberExtension) ? 2 : (signature.receiverType == nil ? 0 : 1))
                         + signature.contextReceiverTypes.count
                         + signature.parameterTypes.count
                 )

@@ -105,6 +105,7 @@ import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
+import ParserProofs.Runtime.CallableReflectionParameters
 import ParserProofs.Runtime.LinkerArgumentTokenize
 
 open Lean Meta Elab Command
@@ -214,6 +215,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run
 #describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
 #describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
+#describe word ParserProofs.Runtime.CallableReflectionParameters.run
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
