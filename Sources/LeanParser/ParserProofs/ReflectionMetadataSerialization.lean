@@ -60,46 +60,67 @@ private def rmLE64At (bytes : List UInt8) (offset : Nat) : Nat :=
 private def rmBoolAt (bytes : List UInt8) (index : Nat) : Bool :=
   rmByteAt bytes index != 0
 
-private def rmParseRecord (bytes : List UInt8) (offset : Nat) : Option (RMInputRecord × Nat) :=
-  if bytes.length < offset + 40 then
+private def rmParseRecord (bytes : List UInt8) (remaining : Nat) : Option (RMInputRecord × Nat) :=
+  if remaining < 40 then
     none
   else
-    let kind := (rmByteAt bytes offset).toNat
-    let flags := (rmByteAt bytes (offset + 1)).toNat
-    let arityNegative := rmBoolAt bytes (offset + 2)
-    let arityMagnitude := rmLE64At bytes (offset + 3)
-    let fieldCountPresent := rmBoolAt bytes (offset + 11)
-    let fieldCountNegative := rmBoolAt bytes (offset + 12)
-    let fieldCountMagnitude := rmLE64At bytes (offset + 13)
-    let instanceSizePresent := rmBoolAt bytes (offset + 21)
-    let instanceSizeNegative := rmBoolAt bytes (offset + 22)
-    let instanceSizeMagnitude := rmLE64At bytes (offset + 23)
-    let superPresent := rmBoolAt bytes (offset + 31)
-    let fqLen := rmLE32At bytes (offset + 32)
-    let superLen := rmLE32At bytes (offset + 36)
-    let stringStart := offset + 40
-    let superStart := stringStart + fqLen
-    let next := superStart + superLen
-    if bytes.length < next then
+    let kind := (rmByteAt bytes 0).toNat
+    let flags := (rmByteAt bytes 1).toNat
+    let arityNegative := rmBoolAt bytes 2
+    let arityMagnitude := rmLE64At bytes 3
+    let fieldCountPresent := rmBoolAt bytes 11
+    let fieldCountNegative := rmBoolAt bytes 12
+    let fieldCountMagnitude := rmLE64At bytes 13
+    let instanceSizePresent := rmBoolAt bytes 21
+    let instanceSizeNegative := rmBoolAt bytes 22
+    let instanceSizeMagnitude := rmLE64At bytes 23
+    let superPresent := rmBoolAt bytes 31
+    let fqLen := rmLE32At bytes 32
+    let superLen := rmLE32At bytes 36
+    let superStart := 40 + fqLen
+    let consumed := superStart + superLen
+    if remaining < consumed then
       none
     else
       some (RMInputRecord.mk kind flags arityNegative arityMagnitude
         fieldCountPresent fieldCountNegative fieldCountMagnitude
         instanceSizePresent instanceSizeNegative instanceSizeMagnitude
         superPresent fqLen superLen
-        ((bytes.drop stringStart).take fqLen)
-        ((bytes.drop superStart).take superLen), next)
+        ((bytes.drop 40).take fqLen)
+        ((bytes.drop superStart).take superLen), consumed)
 
-private def rmParseRecords : Nat → List UInt8 → List RMInputRecord → Option (List RMInputRecord)
+private def rmParseRecords : Nat → List UInt8 → Nat → List RMInputRecord → Option (List RMInputRecord)
+  | 0, bytes, _, reversed =>
+      if bytes.isEmpty then some reversed.reverse else none
+  | count + 1, bytes, remaining, reversed =>
+      match rmParseRecord bytes remaining with
+      | none => none
+      | some (record, consumed) =>
+          rmParseRecords count (bytes.drop consumed) (remaining - consumed) (record :: reversed)
+
+def rmParseInput (recordCount : Nat) (bytes : List UInt8) : Option (List RMInputRecord) :=
+  rmParseRecords recordCount bytes bytes.length []
+
+private noncomputable def rmParseRecordsReference :
+    Nat → List UInt8 → List RMInputRecord → Option (List RMInputRecord)
   | 0, bytes, reversed =>
       if bytes.isEmpty then some reversed.reverse else none
   | count + 1, bytes, reversed =>
-      match rmParseRecord bytes 0 with
+      match rmParseRecord bytes bytes.length with
       | none => none
-      | some (record, consumed) => rmParseRecords count (bytes.drop consumed) (record :: reversed)
+      | some (record, consumed) =>
+          rmParseRecordsReference count (bytes.drop consumed) (record :: reversed)
 
-def rmParseInput (recordCount : Nat) (bytes : List UInt8) : Option (List RMInputRecord) :=
-  rmParseRecords recordCount bytes []
+private theorem rmParseRecords_eq_reference (count : Nat) (bytes : List UInt8)
+    (reversed : List RMInputRecord) :
+    rmParseRecords count bytes bytes.length reversed = rmParseRecordsReference count bytes reversed := by
+  induction count generalizing bytes reversed with
+  | zero => rfl
+  | succ count ih =>
+      simp only [rmParseRecords, rmParseRecordsReference]
+      split
+      · rfl
+      · rw [← List.length_drop, ih]
 
 /-- Swift's `split(separator: ".")` omits empty components. The scan keeps the
 current component reversed and only reinstates non-empty pieces below. -/
