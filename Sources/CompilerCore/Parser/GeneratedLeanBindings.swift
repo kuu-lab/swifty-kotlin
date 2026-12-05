@@ -1494,6 +1494,35 @@ extension InlineBodyScanInput: LeanScanRequest {
         InlineBodyScanResult(consumed: words[start + 0])
     }
 }
+struct InlineLambdaResolutionInput: Equatable {
+    let words: [UInt64]
+    let producerCount: UInt64
+    let hasDirectSymbol: Bool
+    let directSymbol: UInt64
+}
+struct InlineLambdaResolutionResult: Equatable {
+    let valid: Bool
+    let hasSymbol: Bool
+    let symbol: UInt64
+    let hasCapture: Bool
+    let capture: UInt64
+}
+extension InlineLambdaResolutionInput: LeanScanRequest {
+    static let key: UInt64 = 785815965040999677
+    static let outputWidth = 5
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.producerCount))
+        words.append(self.hasDirectSymbol ? 1 : 0)
+        words.append(UInt64(self.directSymbol))
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InlineLambdaResolutionResult {
+        InlineLambdaResolutionResult(valid: words[start + 0] == 1, hasSymbol: words[start + 1] == 1, symbol: words[start + 2], hasCapture: words[start + 3] == 1, capture: words[start + 4])
+    }
+}
 struct ContextParamsScanInput: Equatable {
     let tokens: [UInt64]
 }
