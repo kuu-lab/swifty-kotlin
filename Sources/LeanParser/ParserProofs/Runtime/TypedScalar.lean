@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.JsExportFunctionChecks
+import ParserProofs.Runtime.JsExportDeclarationPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +352,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JsExportDeclarationPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JsExportDeclarationPlan.Result) : UInt16 :=
+  result.check.toUInt16
+@[export kswiftk_scalar_79c9a3c84ed88059_compute]
+def scalar (kind : UInt8) (isMember : UInt8) (visibility : UInt8) (isTopLevel : UInt8) (fileExported : UInt8) (explicitlyExported : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JsExportDeclarationPlan.run { kind := kind, isMember := isMember, visibility := visibility, isTopLevel := isTopLevel, fileExported := fileExported, explicitlyExported := explicitlyExported })} from by
+    unfold ParserProofs.Runtime.JsExportDeclarationPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JsExportDeclarationPlan
+namespace ParserProofs.Runtime.JsExportFunctionChecks
+@[inline] private def packScalar (result : ParserProofs.Runtime.JsExportFunctionChecks.Result) : UInt32 :=
+  result.first.toUInt32 ||| (result.second.toUInt32 <<< 8) ||| (result.third.toUInt32 <<< 16)
+@[export kswiftk_scalar_defe3712074e1d77_compute]
+def scalar (isSuspend : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JsExportFunctionChecks.run { isSuspend := isSuspend })} from by
+    unfold ParserProofs.Runtime.JsExportFunctionChecks.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JsExportFunctionChecks

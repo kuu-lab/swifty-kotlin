@@ -2081,6 +2081,25 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JsExportDeclarationPlanInput: Equatable {
+    let kind: UInt8
+    let isMember: UInt8
+    let visibility: UInt8
+    let isTopLevel: UInt8
+    let fileExported: UInt8
+    let explicitlyExported: UInt8
+}
+struct JsExportDeclarationPlanResult: Equatable {
+    let check: UInt8
+}
+struct JsExportFunctionChecksInput: Equatable {
+    let isSuspend: UInt8
+}
+struct JsExportFunctionChecksResult: Equatable {
+    let first: UInt8
+    let second: UInt8
+    let third: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2516,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JsExportDeclarationPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_79c9a3c84ed88059") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JsExportDeclarationPlanInput) -> JsExportDeclarationPlanResult? {
+        let raw = entry(row.kind, row.isMember, row.visibility, row.isTopLevel, row.fileExported, row.explicitlyExported)
+        guard raw != .max else { return nil }
+        return JsExportDeclarationPlanResult(check: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JsExportFunctionChecksScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_defe3712074e1d77") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JsExportFunctionChecksInput) -> JsExportFunctionChecksResult? {
+        let raw = entry(row.isSuspend)
+        guard raw != .max else { return nil }
+        return JsExportFunctionChecksResult(first: UInt8(truncatingIfNeeded: raw), second: UInt8(truncatingIfNeeded: raw >> 8), third: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2576,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jsExportDeclarationPlan: JsExportDeclarationPlanScalar
+    let jsExportFunctionChecks: JsExportFunctionChecksScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2643,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jsExportDeclarationPlan = JsExportDeclarationPlanScalar(resolve: resolve) else { return nil }
+        self.jsExportDeclarationPlan = jsExportDeclarationPlan
+        guard let jsExportFunctionChecks = JsExportFunctionChecksScalar(resolve: resolve) else { return nil }
+        self.jsExportFunctionChecks = jsExportFunctionChecks
     }
 }
