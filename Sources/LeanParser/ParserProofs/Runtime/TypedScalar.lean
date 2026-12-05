@@ -1,5 +1,5 @@
-import ParserProofs.Runtime.InterpreterEquality
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.InterpreterEquality
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -358,4 +358,6 @@ namespace ParserProofs.Runtime.JVMInverseBranch
 def scalar (opcode : UInt8) : UInt16 :=
   (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMInverseBranch.run { opcode := opcode })} from by
     unfold ParserProofs.Runtime.JVMInverseBranch.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
