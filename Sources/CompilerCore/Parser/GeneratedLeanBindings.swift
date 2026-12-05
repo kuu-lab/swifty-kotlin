@@ -1014,6 +1014,13 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct PropertyStabilityInput: Equatable {
+    let query: UInt8
+    let facts: UInt16
+}
+struct PropertyStabilityResult: Equatable {
+    let stable: UInt8
+}
 struct ComposeMaskPlanInput: Equatable {
     let paramCount: UInt64
     let hasDefault: UInt8
@@ -2484,6 +2491,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct PropertyStabilityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt16) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_0bbd7d7885b46fcf") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: PropertyStabilityInput) -> PropertyStabilityResult? {
+        let raw = entry(row.query, row.facts)
+        guard raw != .max else { return nil }
+        return PropertyStabilityResult(stable: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2550,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let propertyStability: PropertyStabilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2615,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let propertyStability = PropertyStabilityScalar(resolve: resolve) else { return nil }
+        self.propertyStability = propertyStability
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

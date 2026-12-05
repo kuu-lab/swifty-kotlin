@@ -1,0 +1,67 @@
+namespace ParserProofs.Runtime.PropertyStability
+
+structure Input where
+  query : UInt8
+  facts : UInt16
+
+structure Result where
+  stable : UInt8
+
+inductive Fact where
+  | mutable | openProperty | abstractProperty | imported | extensionProperty
+  | nonPackageParent | sourceDeclaration | delegated | customGetter
+  | overrideProperty | finalProperty | openOwner | abstractOwner
+
+def Fact.bit : Fact → UInt16
+  | .mutable => 0
+  | .openProperty => 1
+  | .abstractProperty => 2
+  | .imported => 3
+  | .extensionProperty => 4
+  | .nonPackageParent => 5
+  | .sourceDeclaration => 6
+  | .delegated => 7
+  | .customGetter => 8
+  | .overrideProperty => 9
+  | .finalProperty => 10
+  | .openOwner => 11
+  | .abstractOwner => 12
+
+def hasFact (facts : UInt16) (fact : Fact) : Bool :=
+  (facts &&& (1 <<< fact.bit)) != 0
+
+def memberSymbolEligible (facts : UInt16) : Bool :=
+  !(hasFact facts .mutable || hasFact facts .openProperty ||
+    hasFact facts .abstractProperty || hasFact facts .imported)
+
+def topLevelEligible (facts : UInt16) : Bool :=
+  !(hasFact facts .extensionProperty || hasFact facts .nonPackageParent)
+
+def overrideCanDispatch (facts : UInt16) : Bool :=
+  hasFact facts .overrideProperty && !hasFact facts .finalProperty &&
+    (hasFact facts .openOwner || hasFact facts .abstractOwner)
+
+def memberDeclarationStable (facts : UInt16) : Bool :=
+  hasFact facts .sourceDeclaration && !hasFact facts .extensionProperty &&
+    !overrideCanDispatch facts &&
+    !(hasFact facts .delegated || hasFact facts .openProperty ||
+      hasFact facts .abstractProperty || hasFact facts .customGetter)
+
+theorem explicitFinalPreventsOverrideDispatch {facts : UInt16}
+    (isFinal : hasFact facts .finalProperty = true) : overrideCanDispatch facts = false := by
+  simp [overrideCanDispatch, isFinal]
+
+theorem stableDeclarationRequiresSource {facts : UInt16}
+    (stable : memberDeclarationStable facts = true) : hasFact facts .sourceDeclaration = true := by
+  simp only [memberDeclarationStable, Bool.and_eq_true] at stable
+  exact stable.1.1.1
+
+def run (input : Input) : Result :=
+  let stable :=
+    if input.query == 0 then memberSymbolEligible input.facts
+    else if input.query == 1 then topLevelEligible input.facts
+    else if input.query == 2 then memberDeclarationStable input.facts
+    else false
+  ⟨stable.toUInt8⟩
+
+end ParserProofs.Runtime.PropertyStability
