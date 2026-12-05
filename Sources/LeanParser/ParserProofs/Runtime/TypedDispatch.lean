@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.WindowedTransformBridgePlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 15485894545343856224 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WindowedTransformBridgePlan.run {
+      callableFlags := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    writeWord ctx (1 : UInt64) result.callableIndex
+    writeWord ctx (2 : UInt64) result.stepArgumentIndex
+    writeWord ctx (3 : UInt64) result.partialWindowsArgumentIndex
+    writeWord ctx (4 : UInt64) result.closureArgumentIndex
+    return (5 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

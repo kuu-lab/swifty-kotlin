@@ -2081,6 +2081,29 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct WindowedTransformBridgePlanInput: Equatable {
+    let callableFlags: [UInt64]
+}
+struct WindowedTransformBridgePlanResult: Equatable {
+    let valid: UInt8
+    let callableIndex: UInt64
+    let stepArgumentIndex: UInt64
+    let partialWindowsArgumentIndex: UInt64
+    let closureArgumentIndex: UInt64
+}
+extension WindowedTransformBridgePlanInput: LeanScanRequest {
+    static let key: UInt64 = 15485894545343856224
+    static let outputWidth = 5
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(callableFlags.count)]
+        words.append(contentsOf: self.callableFlags)
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WindowedTransformBridgePlanResult {
+        WindowedTransformBridgePlanResult(valid: UInt8(words[start + 0]), callableIndex: words[start + 1], stepArgumentIndex: words[start + 2], partialWindowsArgumentIndex: words[start + 3], closureArgumentIndex: words[start + 4])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
