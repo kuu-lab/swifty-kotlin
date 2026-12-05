@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.JsStaticValidation
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.JsStaticValidation
+@[inline] private def packScalar (result : ParserProofs.Runtime.JsStaticValidation.Result) : UInt32 :=
+  result.site.toUInt32 ||| (result.diagnostics.toUInt32 <<< 8)
+@[export kswiftk_scalar_65341abb5789d622_compute]
+def scalar (origin : UInt8) (target : UInt8) (isMember : UInt8) (inCompanion : UInt8) (declarationPublic : UInt8) (getterVisibility : UInt8) (setterVisibility : UInt8) (isConst : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JsStaticValidation.run { origin := origin, target := target, isMember := isMember, inCompanion := inCompanion, declarationPublic := declarationPublic, getterVisibility := getterVisibility, setterVisibility := setterVisibility, isConst := isConst })} from by
+    unfold ParserProofs.Runtime.JsStaticValidation.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JsStaticValidation
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

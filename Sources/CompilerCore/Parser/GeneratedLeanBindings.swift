@@ -2075,6 +2075,20 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JsStaticValidationInput: Equatable {
+    let origin: UInt8
+    let target: UInt8
+    let isMember: UInt8
+    let inCompanion: UInt8
+    let declarationPublic: UInt8
+    let getterVisibility: UInt8
+    let setterVisibility: UInt8
+    let isConst: UInt8
+}
+struct JsStaticValidationResult: Equatable {
+    let site: UInt8
+    let diagnostics: UInt8
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
@@ -2484,6 +2498,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JsStaticValidationScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_65341abb5789d622") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JsStaticValidationInput) -> JsStaticValidationResult? {
+        let raw = entry(row.origin, row.target, row.isMember, row.inCompanion, row.declarationPublic, row.getterVisibility, row.setterVisibility, row.isConst)
+        guard raw != .max else { return nil }
+        return JsStaticValidationResult(site: UInt8(truncatingIfNeeded: raw), diagnostics: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2557,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let jsStaticValidation: JsStaticValidationScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2622,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let jsStaticValidation = JsStaticValidationScalar(resolve: resolve) else { return nil }
+        self.jsStaticValidation = jsStaticValidation
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
