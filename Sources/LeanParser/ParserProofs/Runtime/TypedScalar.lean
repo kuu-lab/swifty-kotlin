@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.KClassMemberCall
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.KClassMemberCall
+@[inline] private def packScalar (result : ParserProofs.Runtime.KClassMemberCall.Result) : UInt32 :=
+  result.action.toUInt32 ||| (result.argumentType.toUInt32 <<< 8)
+@[export kswiftk_scalar_b98a7720d79cd8d9_compute]
+def scalar (receiver : UInt8) (member : UInt8) (argumentCount : UInt8) (projection : UInt8) (receiverNonNull : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.KClassMemberCall.run { receiver := receiver, member := member, argumentCount := argumentCount, projection := projection, receiverNonNull := receiverNonNull })} from by
+    unfold ParserProofs.Runtime.KClassMemberCall.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.KClassMemberCall

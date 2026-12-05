@@ -2081,6 +2081,17 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct KClassMemberCallInput: Equatable {
+    let receiver: UInt8
+    let member: UInt8
+    let argumentCount: UInt8
+    let projection: UInt8
+    let receiverNonNull: UInt8
+}
+struct KClassMemberCallResult: Equatable {
+    let action: UInt8
+    let argumentType: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2508,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct KClassMemberCallScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b98a7720d79cd8d9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: KClassMemberCallInput) -> KClassMemberCallResult? {
+        let raw = entry(row.receiver, row.member, row.argumentCount, row.projection, row.receiverNonNull)
+        guard raw != .max else { return nil }
+        return KClassMemberCallResult(action: UInt8(truncatingIfNeeded: raw), argumentType: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let kClassMemberCall: KClassMemberCallScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2621,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let kClassMemberCall = KClassMemberCallScalar(resolve: resolve) else { return nil }
+        self.kClassMemberCall = kClassMemberCall
     }
 }
