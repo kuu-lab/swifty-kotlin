@@ -45,6 +45,7 @@ import ParserProofs.Runtime.LambdaDestructuringClose
 import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
+import ParserProofs.Runtime.FlowCollectRouting
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
@@ -143,6 +144,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.NominalAlignment.run
 #describe scalar ParserProofs.Runtime.SafeMemberCall.run
 #describe word ParserProofs.Runtime.ClosureCapturePlan.run
+#describe word ParserProofs.Runtime.FlowCollectRouting.run
 #describe scalar ParserProofs.Runtime.CoroutineResumePlan.run
 #describe scalar ParserProofs.Runtime.NullAssertPlan.run
 #describe scalar ParserProofs.Runtime.SubstituteNullability.run
