@@ -79,6 +79,54 @@ extension BundledStdlibExecutionTests {
         )
     }
 
+    @Test
+    func callableReferenceParametersExposeExtensionSetterAndVarargMetadata() throws {
+        try compileAndRunKotlin(
+            try diffCaseSource("callable_reflection_parameters.kt", file: #filePath),
+            expectedOutput: "E:0:null:EXTENSION_RECEIVER:false:false\n"
+                + "E:1:prefix:VALUE:true:false\n"
+                + "E:2:suffixes:VALUE:false:true\n"
+                + "M:0:null:INSTANCE:false:false\n"
+                + "M:1:null:EXTENSION_RECEIVER:false:false\n"
+                + "M:2:suffix:CONTEXT:false:false\n"
+                + "M:3:prefix:VALUE:true:false\n"
+                + "M:4:suffixes:VALUE:false:true\n"
+                + "S:0:null:INSTANCE:false:false\n"
+                + "S:1:customName:VALUE:false:false\n"
+                + ">xa, b\n>xa, b!\nupdated\n",
+            moduleName: "CallableReflectionParameterPlan",
+            allowDefaultStdlibLibrary: false
+        )
+    }
+
+    @Test
+    func contextCallableParametersExposeNamesAndOptionalFlags() throws {
+        try compileAndRunKotlin(
+            """
+            import kotlin.reflect.KFunction
+
+            context(prefix: String, offset: Int)
+            fun addContext(value: Int = 3): Int = prefix.length + offset + value
+
+            fun inspect(function: context(String, Int) (Int) -> Int) {
+                val callable = function as KFunction<Int>
+                for (parameter in callable.parameters) {
+                    println("C:${parameter.index}:${parameter.name}:${parameter.kind}:${parameter.isOptional}:${parameter.isVararg}")
+                }
+                println(callable.call("ab", 5, 7))
+            }
+
+            fun main() { inspect(::addContext) }
+            """,
+            expectedOutput: "C:0:prefix:CONTEXT:false:false\n"
+                + "C:1:offset:CONTEXT:false:false\n"
+                + "C:2:value:VALUE:true:false\n"
+                + "14\n",
+            moduleName: "ContextCallableReflectionParameterPlan",
+            allowDefaultStdlibLibrary: false
+        )
+    }
+
     @Test func callableReferencesExposeGenericTypeParameters() throws {
         try compileAndRunKotlin(
             """
