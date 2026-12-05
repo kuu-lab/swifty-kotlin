@@ -198,7 +198,7 @@ extension NativeEmitter.FunctionEmissionContext {
         var useBits = Array(repeating: [Int](), count: count)
         var defBits = Array(repeating: [Int](), count: count)
         for (index, instruction) in body.enumerated() {
-            defBits[index] = assignmentTargets(for: instruction)
+            defBits[index] = assignmentTargetPlan.targetsByInstruction[index]
                 .compactMap { bitIndexByRawValue[$0.rawValue] }
             useBits[index] = useExpressions(for: instruction)
                 .compactMap { bitIndexByRawValue[$0.rawValue] }
