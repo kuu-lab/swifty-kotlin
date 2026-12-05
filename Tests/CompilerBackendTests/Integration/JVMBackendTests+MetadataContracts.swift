@@ -44,7 +44,9 @@ extension JVMBackendTests {
             try #require(!frontend.context.diagnostics.hasError, "\(frontend.diagnostics.map(\.message))")
             var program = try #require(frontend.context.jvmProgram)
             // Generic callback signatures can exhaust the unrelated class-reference scan's
-            // output buffer. Kotlin's contract reader uses the metadata types directly.
+            // output buffer. The consumer uses the official runtime and reads the Kotlin
+            // metadata types directly.
+            program.classes.removeAll(where: \.isRuntimeFallback)
             for index in program.functions.indices {
                 program.functions[index].genericSignature = nil
             }
