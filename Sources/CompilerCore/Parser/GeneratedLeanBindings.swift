@@ -1112,6 +1112,34 @@ extension DefaultMaskLayoutInput: LeanScanRequest {
         DefaultMaskLayoutResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMDefaultMethodLayoutInput: Equatable {
+    let parameterCount: UInt64
+    let parameterSlots: UInt64
+    let valueParameterCount: UInt64
+    let hasReceiver: UInt64
+    let hasContinuation: UInt64
+}
+struct JVMDefaultMethodLayoutResult: Equatable {
+    let valid: UInt64
+    let parameterStart: UInt64
+    let maskStart: UInt64
+    let markerIndex: UInt64
+}
+extension JVMDefaultMethodLayoutInput: LeanWordRequest {
+    static let key: UInt64 = 17025893298116893464
+    static let inputWidth = 5
+    static let outputWidth = 4
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.parameterCount)
+        words[start + 1] = UInt64(self.parameterSlots)
+        words[start + 2] = UInt64(self.valueParameterCount)
+        words[start + 3] = UInt64(self.hasReceiver)
+        words[start + 4] = UInt64(self.hasContinuation)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMDefaultMethodLayoutResult {
+        JVMDefaultMethodLayoutResult(valid: words[start + 0], parameterStart: words[start + 1], maskStart: words[start + 2], markerIndex: words[start + 3])
+    }
+}
 struct VerificationTypeTagInput: Equatable {
     let isHandlerSlot: UInt8
     let uninitializedCell: UInt64
