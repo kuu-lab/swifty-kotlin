@@ -78,6 +78,33 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct InlineLambdaCapturePlanInput: Equatable {
+    let hasExpressionCaptureMap: Bool
+    let expressionCaptureCount: UInt64
+    let hasSymbolCaptureMap: Bool
+    let symbolCaptureCount: UInt64
+    let hasClosureParameter: Bool
+}
+struct InlineLambdaCapturePlanResult: Equatable {
+    let captureSource: UInt8
+    let captureCount: UInt64
+    let packEnvironment: Bool
+}
+extension InlineLambdaCapturePlanInput: LeanWordRequest {
+    static let key: UInt64 = 13634165189953190454
+    static let inputWidth = 5
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasExpressionCaptureMap ? 1 : 0
+        words[start + 1] = UInt64(self.expressionCaptureCount)
+        words[start + 2] = self.hasSymbolCaptureMap ? 1 : 0
+        words[start + 3] = UInt64(self.symbolCaptureCount)
+        words[start + 4] = self.hasClosureParameter ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> InlineLambdaCapturePlanResult {
+        InlineLambdaCapturePlanResult(captureSource: UInt8(words[start + 0]), captureCount: words[start + 1], packEnvironment: words[start + 2] == 1)
+    }
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8

@@ -4,8 +4,8 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineNestedCaptureTests {
-    @Test(arguments: [false, true])
-    func multipleCapturesRespectTheCallbackParameterABI(hasClosureParam: Bool) {
+    @Test(arguments: [1, 2], [false, true])
+    func capturesRespectTheCallbackParameterABI(captureCount: Int, hasClosureParam: Bool) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -14,8 +14,10 @@ struct InlineNestedCaptureTests {
         let ctx = makeKIRContext(moduleName: "CaptureABI", interner: interner, sema: sema, diagnostics: diagnostics)
         let symbol = SymbolID(rawValue: 1)
         let callable = arena.appendExpr(.symbolRef(symbol), type: types.anyType)
-        let captures = [arena.appendTemporary(type: types.intType), arena.appendTemporary(type: types.stringType)]
-        let values = [arena.appendExpr(.intLiteral(7), type: types.intType), arena.appendExpr(.stringLiteral(interner.intern("message")), type: types.stringType)]
+        let allCaptures = [arena.appendTemporary(type: types.intType), arena.appendTemporary(type: types.stringType)]
+        let allValues = [arena.appendExpr(.intLiteral(7), type: types.intType), arena.appendExpr(.stringLiteral(interner.intern("message")), type: types.stringType)]
+        let captures = Array(allCaptures.suffix(captureCount))
+        let values = Array(allValues.suffix(captureCount))
         arena.registerLambdaCaptureArgs(symbol, captureArgs: captures)
         arena.callableValueInfoByExprID[callable] = KIRCallableValueInfo(
             symbol: symbol, callee: interner.intern("callback"), captureArguments: captures,
@@ -26,7 +28,8 @@ struct InlineNestedCaptureTests {
             for: callable, symbol: symbol, aliases: Dictionary(uniqueKeysWithValues: zip(captures, values)),
             arena: arena, ctx: ctx, into: &emitted
         )
-        if hasClosureParam {
+        let shouldPack = captureCount >= 2 && hasClosureParam
+        if shouldPack {
             #expect(arguments.count == 1)
             let storedValues = emitted.instructions.compactMap { instruction -> KIRExprID? in
                 guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
@@ -34,13 +37,76 @@ struct InlineNestedCaptureTests {
                 return arguments.last
             }
             #expect(storedValues == values)
+            let allocatedSlots = emitted.instructions.compactMap { instruction -> Int64? in
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      interner.resolve(callee) == "kk_object_new",
+                      let first = arguments.first,
+                      case let .intLiteral(value)? = arena.expr(first) else { return nil }
+                return value
+            }
+            let fieldOffsets = emitted.instructions.compactMap { instruction -> Int64? in
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      interner.resolve(callee) == "kk_array_set",
+                      arguments.count > 1,
+                      case let .intLiteral(value)? = arena.expr(arguments[1]) else { return nil }
+                return value
+            }
+            let expectedLayout = LeanClosureCapturePlanner.authoritativeDecision(
+                captureCount: captureCount,
+                captureIndex: 0
+            )
+            #expect(allocatedSlots == [expectedLayout.slotCount])
+            #expect(fieldOffsets == (0 ..< captureCount).map {
+                LeanClosureCapturePlanner.authoritativeDecision(
+                    captureCount: captureCount,
+                    captureIndex: $0
+                ).fieldOffset
+            })
         } else {
-            // Ordinary inline lambdas have separate capture parameters and
-            // must never receive an environment object in their place.
             #expect(arguments == values)
             #expect(emitted.instructions.isEmpty)
         }
         #expect(arena.lambdaCaptureArgsBySymbol[symbol] == captures)
+    }
+
+    @Test
+    func expressionCaptureMapWinsForArgumentsAndClonedCaptures() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 1)
+        let callable = arena.appendExpr(.symbolRef(symbol), type: types.anyType)
+        let cloned = arena.appendExpr(.symbolRef(symbol), type: types.anyType)
+        let expressionCapture = arena.appendTemporary(type: types.stringType)
+        let symbolCapture = arena.appendTemporary(type: types.stringType)
+        let expressionValue = arena.appendExpr(.stringLiteral(interner.intern("expression")), type: types.stringType)
+        let symbolValue = arena.appendExpr(.stringLiteral(interner.intern("symbol")), type: types.stringType)
+        arena.registerLambdaCaptureArgs(symbol, captureArgs: [symbolCapture])
+        let pass = InlineLoweringPass()
+        pass.lambdaCaptureArgsByExpr[callable] = [expressionCapture]
+        arena.callableValueInfoByExprID[callable] = KIRCallableValueInfo(
+            symbol: symbol, callee: interner.intern("callback"), captureArguments: [expressionCapture],
+            hasClosureParam: false
+        )
+        let diagnostics = DiagnosticEngine()
+        let sema = makeSemaModule(symbols: SymbolTable(), types: types, diagnostics: diagnostics).ctx
+        let ctx = makeKIRContext(moduleName: "CapturePriority", interner: interner, sema: sema, diagnostics: diagnostics)
+        var emitted = KIRLoweringEmitContext()
+        let arguments = pass.lambdaCaptureArguments(
+            for: callable, symbol: symbol, aliases: [expressionCapture: expressionValue, symbolCapture: symbolValue],
+            arena: arena, ctx: ctx, into: &emitted
+        )
+        #expect(arguments == [expressionValue])
+        #expect(emitted.instructions.isEmpty)
+
+        pass.recordClonedLambdaCaptures(
+            source: callable, cloned: cloned, value: .symbolRef(symbol),
+            aliases: [expressionCapture: expressionValue, symbolCapture: symbolValue], arena: arena
+        )
+        #expect(pass.lambdaCaptureArgsByExpr[cloned] == [expressionValue])
+        let clonedInfo = try #require(arena.callableValueInfo(for: cloned))
+        #expect(clonedInfo.captureArguments == [expressionValue])
+        #expect(arena.lambdaCaptureArgsBySymbol[symbol] == [symbolCapture])
     }
 
     @Test(arguments: [false, true])
