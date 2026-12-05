@@ -2081,6 +2081,33 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ArtifactGenerationPruningInput: Equatable {
+    let modificationTimeBits: [UInt64]
+    let currentIndex: UInt64
+    let maxGenerations: UInt64
+    let nowBits: UInt64
+    let minimumAgeBits: UInt64
+}
+struct ArtifactGenerationPruningResult: Equatable {
+    let indices: [UInt64]
+}
+extension ArtifactGenerationPruningInput: LeanScanRequest {
+    static let key: UInt64 = 15223117835632841355
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(modificationTimeBits.count)]
+        words.append(contentsOf: self.modificationTimeBits)
+        words.append(UInt64(self.currentIndex))
+        words.append(UInt64(self.maxGenerations))
+        words.append(UInt64(self.nowBits))
+        words.append(UInt64(self.minimumAgeBits))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ArtifactGenerationPruningResult {
+        ArtifactGenerationPruningResult(indices: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
