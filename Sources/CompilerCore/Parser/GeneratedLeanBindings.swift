@@ -1833,6 +1833,44 @@ extension EntryPointSelectionInput: LeanScanRequest {
         EntryPointSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct EntryPointArgumentShapeInput: Equatable {
+    let parameterCount: UInt64
+    let hasSignature: Bool
+    let hasReceiver: Bool
+    let hasContextReceivers: Bool
+    let hasTypeParameters: Bool
+    let isSuspend: Bool
+    let parameterIsKotlinArray: Bool
+    let arrayIsNonNull: Bool
+    let arrayArgumentCount: UInt64
+    let arrayProjection: UInt64
+    let arrayElementIsString: Bool
+}
+struct EntryPointArgumentShapeResult: Equatable {
+    let accepted: Bool
+    let takesArguments: Bool
+}
+extension EntryPointArgumentShapeInput: LeanWordRequest {
+    static let key: UInt64 = 6256349098087236865
+    static let inputWidth = 11
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.parameterCount)
+        words[start + 1] = self.hasSignature ? 1 : 0
+        words[start + 2] = self.hasReceiver ? 1 : 0
+        words[start + 3] = self.hasContextReceivers ? 1 : 0
+        words[start + 4] = self.hasTypeParameters ? 1 : 0
+        words[start + 5] = self.isSuspend ? 1 : 0
+        words[start + 6] = self.parameterIsKotlinArray ? 1 : 0
+        words[start + 7] = self.arrayIsNonNull ? 1 : 0
+        words[start + 8] = UInt64(self.arrayArgumentCount)
+        words[start + 9] = UInt64(self.arrayProjection)
+        words[start + 10] = self.arrayElementIsString ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> EntryPointArgumentShapeResult {
+        EntryPointArgumentShapeResult(accepted: words[start + 0] == 1, takesArguments: words[start + 1] == 1)
+    }
+}
 struct IntroducedAtVersionInput: Equatable {
     let bytes: [UInt8]
     let leftLength: UInt64
