@@ -230,5 +230,35 @@ struct WhenDataFlowExhaustivenessTests {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 5, "Got: \(ctx.diagnostics.diagnostics)")
     }
+
+    @Test func testCoverageInputSelectionRespectsAliasesAndGuards() throws {
+        let source = """
+        enum class Color { RED, BLUE }
+        typealias ColorAlias = Color
+        sealed interface Shape
+        class Circle : Shape
+        class Square : Shape
+        typealias CircleAlias = Circle
+        sealed interface Node
+        interface Tag
+        class Leaf : Node, Tag
+        object End : Node
+        fun test(color: Color?, shape: Shape, node: Node, flag: Boolean, guard: Boolean) {
+            val byEnum = when (color) { ColorAlias.RED -> 1; ColorAlias.BLUE -> 2; null -> 0 }
+            val byType = when (shape) { is CircleAlias -> 1; is Square -> 2 }
+            val byNegatedType = when (node) { !is Tag -> 1; is Tag -> 2 }
+            val byGuardedType = when (node) { is Tag if guard -> 1; End -> 2 }
+            val byGuard = when (flag) { true if guard -> 1; false -> 0 }
+        }
+        """
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0004"
+        }.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0071"
+        }.contains { $0.message.contains("Missing branches: Leaf.") }, "Got: \(ctx.diagnostics.diagnostics)")
+    }
 }
 #endif
