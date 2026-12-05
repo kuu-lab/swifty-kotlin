@@ -36,6 +36,7 @@ import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
 import ParserProofs.Runtime.DefaultMaskLayout
+import ParserProofs.Runtime.JVMDelegateCallRouting
 import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
@@ -623,6 +624,29 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 13230967139816652916 =>
+    if (size.toNat - 1) % 11 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 11
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.JVMDelegateCallRouting.run {
+        propertyInterface := (readWord ctx (1 + i * 11 + 0).toUInt64)
+        operation := (readWord ctx (1 + i * 11 + 1).toUInt64)
+        mapAccessorsFacade := (readWord ctx (1 + i * 11 + 2).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 11 + 3).toUInt64)
+        foreignAvailable := (readWord ctx (1 + i * 11 + 4).toUInt64)
+        foreignExtension := (readWord ctx (1 + i * 11 + 5).toUInt64)
+        foreignParameterCount := (readWord ctx (1 + i * 11 + 6).toUInt64)
+        foreignResultIsUnit := (readWord ctx (1 + i * 11 + 7).toUInt64)
+        referenceAvailable := (readWord ctx (1 + i * 11 + 8).toUInt64)
+        referenceParameterCount := (readWord ctx (1 + i * 11 + 9).toUInt64)
+        referenceResultIsUnit := (readWord ctx (1 + i * 11 + 10).toUInt64)
+      }
+      writeWord ctx (i * 5 + 0).toUInt64 result.route
+      writeWord ctx (i * 5 + 1).toUInt64 result.prependDelegate
+      writeWord ctx (i * 5 + 2).toUInt64 result.exactArity
+      writeWord ctx (i * 5 + 3).toUInt64 result.abiArgumentCount
+      writeWord ctx (i * 5 + 4).toUInt64 result.result
+    return (count * 5).toUInt64
   | 14382438247092984508 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4

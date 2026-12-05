@@ -1112,6 +1112,47 @@ extension DefaultMaskLayoutInput: LeanScanRequest {
         DefaultMaskLayoutResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMDelegateCallRoutingInput: Equatable {
+    let propertyInterface: UInt64
+    let operation: UInt64
+    let mapAccessorsFacade: UInt64
+    let argumentCount: UInt64
+    let foreignAvailable: UInt64
+    let foreignExtension: UInt64
+    let foreignParameterCount: UInt64
+    let foreignResultIsUnit: UInt64
+    let referenceAvailable: UInt64
+    let referenceParameterCount: UInt64
+    let referenceResultIsUnit: UInt64
+}
+struct JVMDelegateCallRoutingResult: Equatable {
+    let route: UInt64
+    let prependDelegate: UInt64
+    let exactArity: UInt64
+    let abiArgumentCount: UInt64
+    let result: UInt64
+}
+extension JVMDelegateCallRoutingInput: LeanWordRequest {
+    static let key: UInt64 = 13230967139816652916
+    static let inputWidth = 11
+    static let outputWidth = 5
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.propertyInterface)
+        words[start + 1] = UInt64(self.operation)
+        words[start + 2] = UInt64(self.mapAccessorsFacade)
+        words[start + 3] = UInt64(self.argumentCount)
+        words[start + 4] = UInt64(self.foreignAvailable)
+        words[start + 5] = UInt64(self.foreignExtension)
+        words[start + 6] = UInt64(self.foreignParameterCount)
+        words[start + 7] = UInt64(self.foreignResultIsUnit)
+        words[start + 8] = UInt64(self.referenceAvailable)
+        words[start + 9] = UInt64(self.referenceParameterCount)
+        words[start + 10] = UInt64(self.referenceResultIsUnit)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMDelegateCallRoutingResult {
+        JVMDelegateCallRoutingResult(route: words[start + 0], prependDelegate: words[start + 1], exactArity: words[start + 2], abiArgumentCount: words[start + 3], result: words[start + 4])
+    }
+}
 struct VerificationTypeTagInput: Equatable {
     let isHandlerSlot: UInt8
     let uninitializedCell: UInt64
