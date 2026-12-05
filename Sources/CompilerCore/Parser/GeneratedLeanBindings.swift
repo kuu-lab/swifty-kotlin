@@ -1986,6 +1986,51 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotationFactoryStagesInput: Equatable {
+    let names: [UInt8]
+    let argumentCount: UInt64
+    let phase: UInt8
+    let factoryAlreadyExists: UInt8
+    let annotationClassExists: UInt8
+    let constructionTokensExist: UInt8
+    let availableConstructorExists: UInt8
+    let typeCheckSucceeded: UInt8
+    let runtimeRetention: UInt8
+}
+struct AnnotationFactoryStagesResult: Equatable {
+    let words: [UInt64]
+}
+extension AnnotationFactoryStagesInput: LeanScanRequest {
+    static let key: UInt64 = 15889999488051236858
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(names.count)]
+        var index = 0
+        while index < names.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < names.count, shift < 64 {
+                word |= UInt64(names[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.argumentCount))
+        words.append(UInt64(self.phase))
+        words.append(UInt64(self.factoryAlreadyExists))
+        words.append(UInt64(self.annotationClassExists))
+        words.append(UInt64(self.constructionTokensExist))
+        words.append(UInt64(self.availableConstructorExists))
+        words.append(UInt64(self.typeCheckSucceeded))
+        words.append(UInt64(self.runtimeRetention))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationFactoryStagesResult {
+        AnnotationFactoryStagesResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
