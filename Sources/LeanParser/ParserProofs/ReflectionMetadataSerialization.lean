@@ -1,4 +1,5 @@
 import Init.Omega
+import Std.Data.HashMap.Lemmas
 
 set_option warningAsError true
 
@@ -124,13 +125,15 @@ private def rmFindIndex (needle : List UInt8) : List (List UInt8) → Nat → Op
       else rmFindIndex needle rest (index + 1)
 
 structure RMInternState where
-  strings : List (List UInt8)
-  deriving Repr, DecidableEq
+  indices : Std.HashMap (List UInt8) Nat := {}
+  strings : Array (List UInt8) := #[]
 
 def rmIntern (bytes : List UInt8) (state : RMInternState) : Nat × RMInternState :=
-  match rmFindIndex bytes state.strings 0 with
+  match state.indices[bytes]? with
   | some index => (index, state)
-  | none => (state.strings.length, ⟨state.strings ++ [bytes]⟩)
+  | none =>
+      let index := state.strings.size
+      (index, ⟨state.indices.insert bytes index, state.strings.push bytes⟩)
 
 structure RMInternedRecord where
   kind : Nat
@@ -204,8 +207,8 @@ def rmSerializeInterned (records : List RMInternedRecord) (strings : List (List 
   rmHeaderBytes records.length ++ records.flatMap rmEncodeRecord ++ rmStringTableBytes strings
 
 def rmSerialize (records : List RMInputRecord) : List UInt8 :=
-  let (interned, state) := rmInternRecords records ⟨[]⟩ []
-  rmSerializeInterned interned state.strings
+  let (interned, state) := rmInternRecords records {} []
+  rmSerializeInterned interned state.strings.toList
 
 theorem rmFindIndex_some_bounds (needle : List UInt8) :
     ∀ (strings : List (List UInt8)) (start index : Nat),
@@ -228,25 +231,59 @@ theorem rmFindIndex_some_bounds (needle : List UInt8) :
         have lengthEq : (candidate :: rest).length = rest.length + 1 := rfl
         omega
 
-theorem rmIntern_result_in_table (bytes : List UInt8) (state : RMInternState) :
-    (rmIntern bytes state).1 < (rmIntern bytes state).2.strings.length := by
-  cases found : rmFindIndex bytes state.strings 0 with
-  | some index =>
-      have bounds := rmFindIndex_some_bounds bytes state.strings 0 index found
-      simpa [rmIntern, found] using bounds.2
+private theorem rmFindIndex_append (needle bytes : List UInt8) (strings : List (List UInt8))
+    (start : Nat) :
+    rmFindIndex needle (strings ++ [bytes]) start =
+      (rmFindIndex needle strings start).or
+        (if bytes == needle then some (start + strings.length) else none) := by
+  induction strings generalizing start with
+  | nil => simp [rmFindIndex]
+  | cons candidate rest ih =>
+      simp only [List.cons_append, rmFindIndex]
+      split
+      · rfl
+      · rw [ih]
+        simp [Nat.add_assoc, Nat.add_comm 1 rest.length]
+
+def RMInternState.Valid (state : RMInternState) : Prop :=
+  ∀ bytes, state.indices[bytes]? = rmFindIndex bytes state.strings.toList 0
+
+theorem rmIntern_empty_valid : RMInternState.Valid {} := by
+  intro bytes
+  simp [rmFindIndex]
+
+theorem rmIntern_valid (bytes : List UInt8) (state : RMInternState)
+    (valid : state.Valid) : (rmIntern bytes state).2.Valid := by
+  cases found : state.indices[bytes]? with
+  | some index => simpa [rmIntern, found] using valid
   | none =>
-      simp [rmIntern, found, List.length_append]
+      intro needle
+      simp only [rmIntern, found, Std.HashMap.getElem?_insert, Array.push_toList, rmFindIndex_append,
+        ← valid needle, Nat.zero_add, Array.length_toList]
+      by_cases equal : bytes = needle
+      · subst needle
+        simp [found]
+      · simp [equal]
+
+theorem rmIntern_result_in_table (bytes : List UInt8) (state : RMInternState)
+    (valid : state.Valid) : (rmIntern bytes state).1 < (rmIntern bytes state).2.strings.size := by
+  cases found : state.indices[bytes]? with
+  | some index =>
+      have bounds := rmFindIndex_some_bounds bytes state.strings.toList 0 index
+        ((valid bytes).symm.trans found)
+      simpa [rmIntern, found] using bounds.2
+  | none => simp [rmIntern, found]
 
 theorem rmIntern_reuses_existing (bytes : List UInt8) (state : RMInternState) (index : Nat)
-    (found : rmFindIndex bytes state.strings 0 = some index) :
+    (valid : state.Valid) (found : rmFindIndex bytes state.strings.toList 0 = some index) :
     (rmIntern bytes state).1 = index ∧ (rmIntern bytes state).2 = state := by
-  simp [rmIntern, found]
+  simp [rmIntern, valid bytes, found]
 
 theorem rmIntern_new_is_first_append_order (bytes : List UInt8) (state : RMInternState)
-    (missing : rmFindIndex bytes state.strings 0 = none) :
-    (rmIntern bytes state).1 = state.strings.length ∧
-      (rmIntern bytes state).2.strings = state.strings ++ [bytes] := by
-  simp [rmIntern, missing]
+    (valid : state.Valid) (missing : rmFindIndex bytes state.strings.toList 0 = none) :
+    (rmIntern bytes state).1 = state.strings.size ∧
+      (rmIntern bytes state).2.strings.toList = state.strings.toList ++ [bytes] := by
+  simp [rmIntern, valid bytes, missing]
 
 theorem rmSaturate_negative (magnitude maximum : Nat) :
     rmSaturate true magnitude maximum = 0 := rfl
