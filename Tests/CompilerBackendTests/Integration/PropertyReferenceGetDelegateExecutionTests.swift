@@ -40,7 +40,8 @@ struct PropertyReferenceGetDelegateExecutionTests {
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "PropertyReferenceGetDelegateExecution",
             allowDefaultStdlibLibrary: false,
-            stdlibProfile: .minimal
+            stdlibProfile: .minimal,
+            frontendFlags: ["jobs=8", "sema-parallel", "codegen-parallel"]
         )
     }
 }

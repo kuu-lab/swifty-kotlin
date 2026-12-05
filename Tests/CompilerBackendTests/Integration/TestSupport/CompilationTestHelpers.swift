@@ -24,7 +24,8 @@ func makeTestOptions(
     emit: EmitMode,
     allowDefaultStdlibLibrary: Bool = true,
     optLevel: OptimizationLevel = .O0,
-    stdlibProfile: StdlibProfile = .full
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) -> CompilerOptions {
     CompilerOptions(
         moduleName: moduleName,
@@ -33,6 +34,7 @@ func makeTestOptions(
         emit: emit,
         target: allowDefaultStdlibLibrary ? defaultTargetTriple() : .hostDefault(),
         optLevel: optLevel,
+        frontendFlags: frontendFlags,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         stdlibProfile: stdlibProfile
     )
@@ -125,14 +127,16 @@ func compileAndRunKotlin(
     optLevel: OptimizationLevel = .O0,
     expectedStderr: String? = nil,
     requireNoCompilerDiagnostics: Bool = false,
-    stdlibProfile: StdlibProfile = .full
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) throws {
     try compileAndRunKotlinSources(
         [source], expectedOutput: expectedOutput, expectedErrorOutput: expectedErrorOutput, moduleName: moduleName,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         optLevel: optLevel, expectedStderr: expectedStderr,
         requireNoCompilerDiagnostics: requireNoCompilerDiagnostics,
-        stdlibProfile: stdlibProfile
+        stdlibProfile: stdlibProfile,
+        frontendFlags: frontendFlags
     )
 }
 
@@ -145,7 +149,8 @@ func compileAndRunKotlinSources(
     optLevel: OptimizationLevel = .O0,
     expectedStderr: String? = nil,
     requireNoCompilerDiagnostics: Bool = false,
-    stdlibProfile: StdlibProfile = .full
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) throws {
     try withTemporaryFiles(contents: sources) { paths in
         let fm = FileManager.default
@@ -160,7 +165,8 @@ func compileAndRunKotlinSources(
             emit: .executable,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
             optLevel: optLevel,
-            stdlibProfile: stdlibProfile
+            stdlibProfile: stdlibProfile,
+            frontendFlags: frontendFlags
         )
         if allowDefaultStdlibLibrary {
             guard let library = options.stdlibLibraryPath,
