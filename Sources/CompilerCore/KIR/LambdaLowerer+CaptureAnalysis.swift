@@ -173,50 +173,14 @@ extension LambdaLowerer {
     }
 
     private func collectReifiedTypeParameterSymbols(
-        in type: TypeID,
+        in types: [TypeID],
         sema: SemaModule,
         referenced: inout [SymbolID],
         seen: inout Set<SymbolID>
     ) {
-        switch sema.types.kind(of: sema.types.makeNonNullable(type)) {
-        case let .typeParam(typeParameter):
-            guard let symbol = sema.symbols.symbol(typeParameter.symbol),
-                  symbol.flags.contains(.reifiedTypeParameter),
-                  seen.insert(typeParameter.symbol).inserted else { return }
-            referenced.append(typeParameter.symbol)
-
-        case let .classType(classType):
-            for argument in classType.args {
-                switch argument {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    collectReifiedTypeParameterSymbols(in: inner, sema: sema, referenced: &referenced, seen: &seen)
-                case .star:
-                    continue
-                }
-            }
-
-        case let .functionType(functionType):
-            for receiver in functionType.contextReceivers {
-                collectReifiedTypeParameterSymbols(in: receiver, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            if let receiver = functionType.receiver {
-                collectReifiedTypeParameterSymbols(in: receiver, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            for parameter in functionType.params {
-                collectReifiedTypeParameterSymbols(in: parameter, sema: sema, referenced: &referenced, seen: &seen)
-            }
-            collectReifiedTypeParameterSymbols(in: functionType.returnType, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .kClassType(kClassType):
-            collectReifiedTypeParameterSymbols(in: kClassType.argument, sema: sema, referenced: &referenced, seen: &seen)
-
-        case let .intersection(members):
-            for member in members {
-                collectReifiedTypeParameterSymbols(in: member, sema: sema, referenced: &referenced, seen: &seen)
-            }
-
-        default:
-            return
+        for symbol in LeanReifiedTypeTokenCapture.symbols(in: types, sema: sema) {
+            guard seen.insert(symbol).inserted else { continue }
+            referenced.append(symbol)
         }
     }
 
@@ -270,16 +234,16 @@ extension LambdaLowerer {
         }
         for binding in [sema.bindings.callBindings[exprID], sema.bindings.extensionPropertyGetterCalls[exprID], sema.bindings.callableReferenceBinding(for: exprID)].compactMap({ $0 }) {
             guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee) else { continue }
-            for index in signature.reifiedTypeParameterIndices.sorted()
-                where index < binding.substitutedTypeArguments.count
-            {
-                collectReifiedTypeParameterSymbols(
-                    in: binding.substitutedTypeArguments[index],
-                    sema: sema,
-                    referenced: &referenced,
-                    seen: &seen
-                )
+            let reifiedArgumentTypes = signature.reifiedTypeParameterIndices.sorted().compactMap { index in
+                binding.substitutedTypeArguments.indices.contains(index)
+                    ? binding.substitutedTypeArguments[index] : nil
             }
+            collectReifiedTypeParameterSymbols(
+                in: reifiedArgumentTypes,
+                sema: sema,
+                referenced: &referenced,
+                seen: &seen
+            )
             // Implicit context arguments resolved during overload resolution
             // are used by the call even though nothing in the expression
             // names them — enclosing receivers recorded on the binding must
@@ -351,7 +315,7 @@ extension LambdaLowerer {
            ) != nil
         {
             collectReifiedTypeParameterSymbols(
-                in: resultType,
+                in: [resultType],
                 sema: sema,
                 referenced: &referenced,
                 seen: &seen
