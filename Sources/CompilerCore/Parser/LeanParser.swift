@@ -592,16 +592,6 @@ enum LeanParser {
         return nil
     }()
 
-    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
-        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
-            widthCode: width,
-            opCode: operation,
-            lhs: UInt64(bitPattern: lhs),
-            rhs: UInt64(bitPattern: rhs)
-        )])?.first, result.valid != 0 else { return nil }
-        return Int64(bitPattern: result.value)
-    }
-
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
         guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,
               output != UInt64.max else {
