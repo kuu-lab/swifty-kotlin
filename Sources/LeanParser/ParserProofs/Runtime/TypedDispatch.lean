@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.AnnotatedFunctionType
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 18354687734943029057 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.AnnotatedFunctionType.run {
+        hasExtension := ((readWord ctx (1 + i * 6 + 0).toUInt64) == 1)
+        contextKind := (readWord ctx (1 + i * 6 + 1).toUInt64).toUInt8
+        contextCount := (readWord ctx (1 + i * 6 + 2).toUInt64)
+        classifierKind := (readWord ctx (1 + i * 6 + 3).toUInt64).toUInt8
+        arity := (readWord ctx (1 + i * 6 + 4).toUInt64)
+        argumentCount := (readWord ctx (1 + i * 6 + 5).toUInt64)
+      }
+      writeWord ctx (i * 6 + 0).toUInt64 result.outcome.toUInt64
+      writeWord ctx (i * 6 + 1).toUInt64 result.contextEnd
+      writeWord ctx (i * 6 + 2).toUInt64 result.receiverIndex
+      writeWord ctx (i * 6 + 3).toUInt64 result.parameterStart
+      writeWord ctx (i * 6 + 4).toUInt64 result.returnIndex
+      writeWord ctx (i * 6 + 5).toUInt64 (if result.isContextDiagnostic then 1 else 0)
+    return (count * 6).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
