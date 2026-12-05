@@ -39,6 +39,11 @@ uint64_t kswiftk_scalar_73464cb425e5a7cf(uint8_t isFirstBlock, uint8_t hasTransi
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_73464cb425e5a7cf_compute(isFirstBlock, hasTransition, hasThrownResultSlot, isMutexAcquisition, hasOverrideSlot, hasPlanSlot);
 }
+extern uint32_t kswiftk_scalar_04ca1aef85822db7_compute(uint8_t hasSymbol, uint8_t symbolIsSynthetic, uint8_t symbolIsSourceBacked, uint8_t linkNameIsSourceBacked, uint8_t calleeTag, uint8_t argumentCount, uint8_t hasIntegerRuntimeTag, uint8_t runtimeTag);
+uint32_t kswiftk_scalar_04ca1aef85822db7(uint8_t hasSymbol, uint8_t symbolIsSynthetic, uint8_t symbolIsSourceBacked, uint8_t linkNameIsSourceBacked, uint8_t calleeTag, uint8_t argumentCount, uint8_t hasIntegerRuntimeTag, uint8_t runtimeTag) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_04ca1aef85822db7_compute(hasSymbol, symbolIsSynthetic, symbolIsSourceBacked, linkNameIsSourceBacked, calleeTag, argumentCount, hasIntegerRuntimeTag, runtimeTag);
+}
 extern uint32_t kswiftk_scalar_4ec81eaaca971c84_compute(uint8_t probeCannotBeNull, uint8_t hasMessage, uint8_t hasPrimitiveUnbox, uint8_t hasValueClassUnbox);
 uint32_t kswiftk_scalar_4ec81eaaca971c84(uint8_t probeCannotBeNull, uint8_t hasMessage, uint8_t hasPrimitiveUnbox, uint8_t hasValueClassUnbox) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
