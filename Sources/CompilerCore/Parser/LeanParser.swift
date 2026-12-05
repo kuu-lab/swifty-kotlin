@@ -99,7 +99,6 @@ enum LeanParser {
         }
     }
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
@@ -164,7 +163,6 @@ enum LeanParser {
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let methodDescriptor: MethodDescriptor
         let signatureClassRefs: ComputeSignatureClassRefs
-        let inlineLabels: InlineLabels
         let lambdaParameterRanges: ScanLambdaParameterRanges
     }
 
@@ -448,7 +446,6 @@ enum LeanParser {
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let signatureClassRefs = dlsym(handle, "kswiftk_lean_parser_signature_class_refs"),
-                  let inlineLabels = dlsym(handle, "kswiftk_lean_parser_inline_labels"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
@@ -489,7 +486,6 @@ enum LeanParser {
                 },
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 signatureClassRefs: unsafeBitCast(signatureClassRefs, to: ComputeSignatureClassRefs.self),
-                inlineLabels: unsafeBitCast(inlineLabels, to: InlineLabels.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
         }
@@ -1219,19 +1215,17 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     static func inlineLabelPlan(sources: Set<Int32>, first: Int32) -> InlineLabelPlan? {
-        guard let bindings else { return nil }
         // Bias source IDs so Lean's Nat ordering matches Swift's Int32 ordering.
         let signBit: UInt32 = 0x8000_0000
         var input = [UInt64(first), UInt64(Int32.max)]
         input.append(contentsOf: sources.lazy.map { UInt64(UInt32(bitPattern: $0) ^ signBit) })
-        var output = Array(repeating: UInt64.max, count: 1 + 2 * sources.count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.inlineLabels(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 0 { return .overflow }
-        guard written == UInt64(output.count),
+        guard let scanResult = runScan(
+            InlineLabelRelocationInput(words: input),
+            capacityBoost: 1 + 2 * sources.count + 4
+        ) else { return nil }
+        if scanResult.valid == 0 { return .overflow }
+        let output = scanResult.output
+        guard output.count == 1 + 2 * sources.count,
               let nextLabel = Int32(exactly: output[0]), nextLabel >= first
         else { return nil }
         var mapping = Dictionary<Int32, Int32>(minimumCapacity: sources.count)

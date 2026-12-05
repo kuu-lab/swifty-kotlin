@@ -40,8 +40,6 @@ extern lean_object *initialize_ParserProofs_Runtime_TailrecPlanFFI(uint8_t built
 extern lean_object *kswiftk_lean_tailrec_compute(size_t context, uint64_t input_count, lean_object *world);
 
 static uint64_t unpack_scan_result(lean_object *result);
-extern lean_object *initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_inline_labels_compute(size_t context, uint64_t input_count, lean_object *world);
 
 
 extern lean_object *initialize_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin, lean_object *world);
@@ -302,9 +300,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *inline_labels_result = initialize_ParserProofs_Runtime_InlineLabelRelocationFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(inline_labels_result);
-    lean_dec_ref(inline_labels_result);
     if (!ok) {
         return 0;
     }
@@ -644,48 +639,6 @@ uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_c
 
 
 
-typedef struct {
-    const uint64_t *input;
-    size_t input_count;
-    uint64_t *output;
-    size_t capacity;
-    size_t written;
-    bool invalid;
-} inline_labels_io;
-
-uint64_t kswiftk_lean_inline_labels_read_input(size_t context, uint64_t index) {
-    inline_labels_io *io = (inline_labels_io *)context;
-    if (index >= io->input_count) {
-        io->invalid = true;
-        return 0;
-    }
-    return io->input[index];
-}
-
-lean_object *kswiftk_lean_inline_labels_write_output(size_t context, uint64_t index, uint64_t value,
-                                                    lean_object *world) {
-    (void)world;
-    inline_labels_io *io = (inline_labels_io *)context;
-    if (index != io->written || index >= io->capacity) {
-        io->invalid = true;
-        return lean_io_result_mk_ok(lean_box(0));
-    }
-    io->output[io->written++] = value;
-    return lean_io_result_mk_ok(lean_box(0));
-}
-
-uint64_t kswiftk_lean_parser_inline_labels(const uint64_t *input, size_t input_count,
-                                         uint64_t *output, size_t capacity) {
-    if (input_count < 2 || !prepare_thread()) {
-        return UINT64_MAX;
-    }
-    inline_labels_io io = {
-        .input = input, .input_count = input_count, .output = output, .capacity = capacity,
-    };
-    uint64_t written = unpack_scan_result(kswiftk_lean_inline_labels_compute(
-        (size_t)&io, input_count, lean_io_mk_world()));
-    return !io.invalid && written == io.written ? written : UINT64_MAX;
-}
 
 
 
