@@ -128,6 +128,8 @@ import ParserProofs.Runtime.InlineRecursiveCallees
 import ParserProofs.Runtime.InlineMandatoryExpansion
 import ParserProofs.Runtime.DeclarationReferenceEdges
 import ParserProofs.Runtime.ConstraintBoundInsert
+import ParserProofs.Runtime.StdlibPackageInclusion
+import ParserProofs.Runtime.AndroidSDKVersion
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -2080,6 +2082,36 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 1832968487685592976 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.StdlibPackageInclusion.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 1858352299269785161 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AndroidSDKVersion.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    writeWord ctx (1 : UInt64) result.result
+    return (2 : UInt64)
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

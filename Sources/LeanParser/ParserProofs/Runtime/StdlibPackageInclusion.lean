@@ -1,22 +1,21 @@
+/-
+Record-shaped stdlib package inclusion for the generated scan binding.
+Input is `[profile, exactCount, exacts..., prefixCount, prefixes..., packageCount, packages...]`
+with length-prefixed byte strings; the trailing array reproduces the original
+`[decisionCount, include0, ...]` encoding. Malformed input reports valid = 0.
+-/
 import ParserProofs.StdlibPackageInclusion
 
-/-!
-FFI wrapper for minimal-profile stdlib package inclusion.
-
-Input words:
-`[profile, exactCount, exact strings..., prefixCount, prefix strings..., packageCount, package strings...]`
-where every string is `[byteCount, byte0, ...]`.
-Output words: `[decisionCount, include0, include1, ...]`.
--/
-namespace ParserProofs.Runtime.StdlibPackageInclusionFFI
+namespace ParserProofs.Runtime.StdlibPackageInclusion
 
 open ParserProofs.StdlibPackageInclusion
 
-@[extern "kswiftk_lean_stdlib_package_inclusion_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_stdlib_package_inclusion_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
+structure Result where
+  valid : UInt64
+  output : Array UInt64
 
 private def parseStringBytes (words : List UInt64) : Option (SPBytes × List UInt64) :=
   match words with
@@ -69,19 +68,11 @@ private def parseCountedInput (words : List UInt64) : Option SPInput :=
                 none
   | _ => none
 
-@[export kswiftk_lean_stdlib_package_inclusion_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let mut words : Array UInt64 := #[]
-  for i in [0:inputCount.toNat] do
-    words := words.push (readWord context (UInt64.ofNat i))
-  match parseCountedInput words.toList with
-  | none => return failure
-  | some input =>
-    let decisions := spDecisions input
-    writeWord context (UInt64.ofNat decisions.length)
-    for decision in decisions do
-      writeWord context (if decision then 1 else 0)
-    return UInt64.ofNat (decisions.length + 1)
+def run (input : Input) : Result :=
+  match parseCountedInput input.words.toList with
+  | none => ⟨0, #[]⟩
+  | some spInput =>
+    let decisions := spDecisions spInput
+    ⟨1, ((UInt64.ofNat decisions.length :: decisions.map fun decision => if decision then 1 else 0) : List UInt64).toArray⟩
 
-end ParserProofs.Runtime.StdlibPackageInclusionFFI
+end ParserProofs.Runtime.StdlibPackageInclusion

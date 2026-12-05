@@ -3303,6 +3303,46 @@ extension ConstraintBoundInsertInput: LeanScanRequest {
         ConstraintBoundInsertResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct StdlibPackageInclusionInput: Equatable {
+    let words: [UInt64]
+}
+struct StdlibPackageInclusionResult: Equatable {
+    let valid: UInt64
+    let output: [UInt64]
+}
+extension StdlibPackageInclusionInput: LeanScanRequest {
+    static let key: UInt64 = 1832968487685592976
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StdlibPackageInclusionResult {
+        StdlibPackageInclusionResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct AndroidSDKVersionInput: Equatable {
+    let words: [UInt64]
+}
+struct AndroidSDKVersionResult: Equatable {
+    let valid: UInt64
+    let result: UInt64
+}
+extension AndroidSDKVersionInput: LeanScanRequest {
+    static let key: UInt64 = 1858352299269785161
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AndroidSDKVersionResult {
+        AndroidSDKVersionResult(valid: words[start + 0], result: words[start + 1])
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64
