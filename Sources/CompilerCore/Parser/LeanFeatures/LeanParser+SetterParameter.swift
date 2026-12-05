@@ -22,7 +22,7 @@ extension LeanParser {
     }
 
     static func setterParameterScan(_ tokens: [Token]) -> SetterParameterResult? {
-        let input = SetterParameterScanInput(tokens: tokens.map { SetterParameterToken($0.kind).rawValue })
+        let input = SetterParameterInput(tokens: tokens.map { SetterParameterToken($0.kind).rawValue })
         guard let result = runScan(input),
               result.name <= UInt64(tokens.count),
               result.missingType <= UInt64(tokens.count),
