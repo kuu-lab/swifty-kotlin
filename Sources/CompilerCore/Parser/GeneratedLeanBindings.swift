@@ -1243,6 +1243,26 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct FlowOwnershipPlanInput: Equatable {
+    let values: [UInt64]
+}
+struct FlowOwnershipPlanResult: Equatable {
+    let valid: UInt8
+    let eligibleRoots: [UInt64]
+}
+extension FlowOwnershipPlanInput: LeanScanRequest {
+    static let key: UInt64 = 6538844912862087081
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FlowOwnershipPlanResult {
+        FlowOwnershipPlanResult(valid: UInt8(words[start + 0]), eligibleRoots: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }
