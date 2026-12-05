@@ -877,6 +877,24 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct JVMVarargElementSelectionInput: Equatable {
+    let hasBinding: UInt8
+    let hasSignature: UInt8
+    let varargIndexInBounds: UInt8
+    let isVararg: UInt8
+    let parameterTypeInBounds: UInt8
+    let substitutionState: UInt8
+}
+struct JVMVarargElementSelectionResult: Equatable {
+    let action: UInt8
+}
+struct JVMVarargSpreadPlanInput: Equatable {
+    let spread: UInt8
+    let componentIsReference: UInt8
+}
+struct JVMVarargSpreadPlanResult: Equatable {
+    let copyArray: UInt8
+}
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
     let base: UInt8
@@ -2380,6 +2398,32 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMVarargElementSelectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_878db6aa5abfbb08") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMVarargElementSelectionInput) -> JVMVarargElementSelectionResult? {
+        let raw = entry(row.hasBinding, row.hasSignature, row.varargIndexInBounds, row.isVararg, row.parameterTypeInBounds, row.substitutionState)
+        guard raw != .max else { return nil }
+        return JVMVarargElementSelectionResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMVarargSpreadPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_fa8cf99a3da7f41d") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMVarargSpreadPlanInput) -> JVMVarargSpreadPlanResult? {
+        let raw = entry(row.spread, row.componentIsReference)
+        guard raw != .max else { return nil }
+        return JVMVarargSpreadPlanResult(copyArray: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct OverrideVisibilityScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2522,6 +2566,8 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMVarargElementSelection: JVMVarargElementSelectionScalar
+    let jVMVarargSpreadPlan: JVMVarargSpreadPlanScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2578,6 +2624,10 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMVarargElementSelection = JVMVarargElementSelectionScalar(resolve: resolve) else { return nil }
+        self.jVMVarargElementSelection = jVMVarargElementSelection
+        guard let jVMVarargSpreadPlan = JVMVarargSpreadPlanScalar(resolve: resolve) else { return nil }
+        self.jVMVarargSpreadPlan = jVMVarargSpreadPlan
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }

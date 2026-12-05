@@ -7,6 +7,8 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.JVMVarargSpreadPlan
+import ParserProofs.Runtime.JVMVarargElementSelection
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
@@ -260,6 +262,26 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.JVMVarargElementSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMVarargElementSelection.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_878db6aa5abfbb08_compute]
+def scalar (hasBinding : UInt8) (hasSignature : UInt8) (varargIndexInBounds : UInt8) (isVararg : UInt8) (parameterTypeInBounds : UInt8) (substitutionState : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMVarargElementSelection.run { hasBinding := hasBinding, hasSignature := hasSignature, varargIndexInBounds := varargIndexInBounds, isVararg := isVararg, parameterTypeInBounds := parameterTypeInBounds, substitutionState := substitutionState })} from by
+    unfold ParserProofs.Runtime.JVMVarargElementSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMVarargElementSelection
+namespace ParserProofs.Runtime.JVMVarargSpreadPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMVarargSpreadPlan.Result) : UInt16 :=
+  result.copyArray.toUInt16
+@[export kswiftk_scalar_fa8cf99a3da7f41d_compute]
+def scalar (spread : UInt8) (componentIsReference : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := spread, componentIsReference := componentIsReference })} from by
+    unfold ParserProofs.Runtime.JVMVarargSpreadPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMVarargSpreadPlan
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
   result.comparison.toUInt16

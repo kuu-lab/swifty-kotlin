@@ -19,21 +19,54 @@ extension JVMFunctionBuilder {
     /// passes the specialized array — String[] for T=String — which the
     /// implementing class's erased-override bridge checkcasts back down.
     func specializedVarargElement(at index: Int, erased: JVMValueType, binding: CallBinding?) throws -> JVMValueType {
-        guard let binding,
-              let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee),
-              signature.valueParameterIsVararg.indices.contains(index), signature.valueParameterIsVararg[index],
-              signature.parameterTypes.indices.contains(index)
-        else { return try arrayComponent(erased) }
-        let declared = signature.parameterTypes[index]
-        let typeVarBySymbol = program.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (symbol, argument) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
-            guard let variable = typeVarBySymbol[symbol] else { continue }
-            substitution[variable] = argument
+        let signature = binding.flatMap { program.sema.symbols.functionSignature(for: $0.chosenCallee) }
+        let varargIndexInBounds = signature?.valueParameterIsVararg.indices.contains(index) == true
+        let isVararg = varargIndexInBounds && signature?.valueParameterIsVararg[index] == true
+        let parameterTypeInBounds = signature?.parameterTypes.indices.contains(index) == true
+        func bit(_ value: Bool) -> UInt8 { value ? 1 : 0 }
+        func input(substitutionState: UInt8) -> JVMVarargElementSelectionInput {
+            JVMVarargElementSelectionInput(
+                hasBinding: bit(binding != nil),
+                hasSignature: bit(signature != nil),
+                varargIndexInBounds: bit(varargIndexInBounds),
+                isVararg: bit(isVararg),
+                parameterTypeInBounds: bit(parameterTypeInBounds),
+                substitutionState: substitutionState
+            )
         }
-        let substituted = program.sema.types.substituteTypeParameters(in: declared, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
-        guard substituted != declared else { return try arrayComponent(erased) }
-        return try JVMClasspathIndex.argumentType(.invariant(substituted), sema: program.sema, ctx: program.context)
+        func substitutedTypes() -> (declared: TypeID, substituted: TypeID)? {
+            guard let binding, let signature, parameterTypeInBounds else { return nil }
+            let declared = signature.parameterTypes[index]
+            let typeVarBySymbol = program.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            var substitution: [TypeVarID: TypeID] = [:]
+            for (symbol, argument) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
+                guard let variable = typeVarBySymbol[symbol] else { continue }
+                substitution[variable] = argument
+            }
+            let substituted = program.sema.types.substituteTypeParameters(in: declared, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
+            return (declared, substituted)
+        }
+        var action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: UInt8.max)))
+        var substituted: TypeID?
+        if action == .needsSubstitution {
+            guard let types = substitutedTypes() else {
+                preconditionFailure("Lean requested a JVM vararg substitution with incomplete signature facts.")
+            }
+            substituted = types.substituted
+            let substitutionState: UInt8 = types.substituted == types.declared ? 0 : 1
+            action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: substitutionState)))
+        }
+        switch action {
+        case .erased:
+            return try arrayComponent(erased)
+        case .specialized:
+            guard let substituted else {
+                preconditionFailure("Lean selected a missing specialized JVM vararg component.")
+            }
+            return try JVMClasspathIndex.argumentType(.invariant(substituted), sema: program.sema, ctx: program.context)
+        case .needsSubstitution:
+            preconditionFailure("Lean repeatedly requested the same JVM vararg substitution.")
+        }
     }
 
     /// Evaluate explicit arguments in source order, then arrange parameter slots.
@@ -130,7 +163,7 @@ extension JVMFunctionBuilder {
             if index == varargIndex {
                 guard let element = varargElement else { throw fail("Missing JVM vararg component type.", id) }
                 let spread = arg.isSpread || arg.label != nil && source.type.referenceName?.hasPrefix("[") == true
-                if spread && element.referenceName != nil {
+                if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
                     let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
                     let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
                     source = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased, arguments: [source, textLength(source)], resolved: array)!
