@@ -1993,6 +1993,12 @@ public final class SymbolTable {
         return parentSymbols[child]
     }
 
+    func registeredChildren(of parent: SymbolID) -> Set<SymbolID> {
+        lock.lock()
+        defer { lock.unlock() }
+        return childrenByParent[parent] ?? []
+    }
+
     /// Returns direct children owned by this exact symbol in declaration order.
     /// FQName-only lookup may combine members from source and imported
     /// declarations that share a name.

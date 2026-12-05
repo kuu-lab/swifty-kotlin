@@ -1,0 +1,89 @@
+import Std.Data.HashSet
+
+namespace ParserProofs.ObjectLiteralOuterReceivers
+
+structure SymbolFacts where
+  isClass : Bool
+  isInner : Bool
+  isProperty : Bool
+  isMutable : Bool
+
+structure ReadGraph (m : Type → Type) where
+  facts : UInt32 → m SymbolFacts
+  parent : UInt32 → m (Option UInt32)
+  supertypes : UInt32 → m (List UInt32)
+  registeredChildren : UInt32 → m (List UInt32)
+
+inductive CaptureKind where
+  | outerClass
+  | immutableProperty
+  | mutableProperty
+
+private def outerParent [Monad m] (graph : ReadGraph m) (child : UInt32) : m (Option UInt32) := do
+  if !(← graph.facts child).isInner then
+    return none
+  let some parent ← graph.parent child | return none
+  return if (← graph.facts parent).isClass then some parent else none
+
+@[specialize] private def outerChain [Monad m] (graph : ReadGraph m)
+    (emit : CaptureKind → UInt32 → m Unit) (fuel : Nat) (current : UInt32)
+    (visited : Std.HashSet UInt32) (roots : List UInt32) : m (List UInt32) := do
+  match fuel with
+  | 0 => pure roots
+  | remaining + 1 =>
+    let some parent ← outerParent graph current | return roots
+    if visited.contains parent then
+      return roots
+    emit .outerClass parent
+    outerChain graph emit remaining parent (visited.insert parent) (parent :: roots)
+
+@[specialize] private def reachableOwners [Monad m] (graph : ReadGraph m) (fuel : Nat)
+    (pending : List UInt32) (visited : Std.HashSet UInt32) (owners : List UInt32) :
+    m (List UInt32) := do
+  match fuel, pending with
+  | 0, _ | _, [] => pure owners
+  | remaining + 1, owner :: rest =>
+    if visited.contains owner then
+      reachableOwners graph (remaining + 1) rest visited owners
+    else
+      let supers ← graph.supertypes owner
+      reachableOwners graph remaining (supers.reverseAux rest) (visited.insert owner) (owner :: owners)
+termination_by (fuel, pending.length)
+decreasing_by
+  · apply Prod.Lex.right
+    simp
+  · exact Prod.Lex.left _ _ (by omega)
+
+def propertyCapture (facts : SymbolFacts) : Option CaptureKind :=
+  if facts.isProperty then
+    some (if facts.isMutable then .mutableProperty else .immutableProperty)
+  else
+    none
+
+theorem mutablePropertyCapture (facts : SymbolFacts) :
+    propertyCapture facts = some .mutableProperty ↔
+      facts.isProperty = true ∧ facts.isMutable = true := by
+  cases facts
+  simp [propertyCapture]
+
+theorem immutablePropertyCapture (facts : SymbolFacts) :
+    propertyCapture facts = some .immutableProperty ↔
+      facts.isProperty = true ∧ facts.isMutable = false := by
+  cases facts
+  simp [propertyCapture]
+
+@[specialize] def plan [Monad m] (graph : ReadGraph m) (emit : CaptureKind → UInt32 → m Unit)
+    (enclosing implicit : Option UInt32) : m Unit := do
+  let roots ← match enclosing with
+    | some owner => do
+      let outerOwners ← outerChain graph emit UInt32.size owner (({} : Std.HashSet UInt32).insert owner) []
+      pure (owner :: outerOwners)
+    | none => pure implicit.toList
+  let owners ← reachableOwners graph (UInt32.size + 1) roots {} []
+  for owner in owners do
+    if (← graph.facts owner).isClass then
+      for child in ← graph.registeredChildren owner do
+        if let some kind := propertyCapture (← graph.facts child) then
+          emit kind child
+
+end ParserProofs.ObjectLiteralOuterReceivers
