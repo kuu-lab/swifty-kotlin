@@ -1736,6 +1736,33 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct DelegateHandleStoragePlanInput: Equatable {
+    let ownerKind: UInt64
+    let isObjectLiteralProperty: Bool
+    let hasFieldOffset: Bool
+    let hasDispatchReceiver: Bool
+    let hasImplicitReceiver: Bool
+    let hasEnumStorageName: Bool
+}
+struct DelegateHandleStoragePlanResult: Equatable {
+    let plan: UInt64
+}
+extension DelegateHandleStoragePlanInput: LeanWordRequest {
+    static let key: UInt64 = 8458786751483423015
+    static let inputWidth = 6
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.ownerKind)
+        words[start + 1] = self.isObjectLiteralProperty ? 1 : 0
+        words[start + 2] = self.hasFieldOffset ? 1 : 0
+        words[start + 3] = self.hasDispatchReceiver ? 1 : 0
+        words[start + 4] = self.hasImplicitReceiver ? 1 : 0
+        words[start + 5] = self.hasEnumStorageName ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DelegateHandleStoragePlanResult {
+        DelegateHandleStoragePlanResult(plan: words[start + 0])
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
