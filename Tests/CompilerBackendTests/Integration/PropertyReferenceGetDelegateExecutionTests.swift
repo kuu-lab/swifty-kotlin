@@ -38,7 +38,8 @@ struct PropertyReferenceGetDelegateExecutionTests {
         try compileAndRunKotlin(
             source,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\n",
-            moduleName: "PropertyReferenceGetDelegateExecution"
+            moduleName: "PropertyReferenceGetDelegateExecution",
+            allowDefaultStdlibLibrary: false
         )
     }
 }
