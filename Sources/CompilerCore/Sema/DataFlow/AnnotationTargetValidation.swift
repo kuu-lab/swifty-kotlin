@@ -278,27 +278,7 @@ extension DataFlowSemaPhase {
     private func concatenatedExpressionAnnotationArguments(_ annotation: AnnotationNode) -> Set<Int> {
         guard let tokens = annotation.constructionTokens,
               let opening = AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: annotation.name) else { return [] }
-        var concatenated: Set<Int> = []
-        var argument = 0
-        var paren = 1
-        var bracket = 0
-        var brace = 0
-        for token in tokens.dropFirst(opening + 1) {
-            switch token.kind {
-            case .symbol(.comma) where paren == 1 && bracket == 0 && brace == 0:
-                argument += 1
-            case .symbol(.plus): concatenated.insert(argument)
-            case .symbol(.lParen): paren += 1
-            case .symbol(.rParen): paren -= 1
-            case .symbol(.lBracket): bracket += 1
-            case .symbol(.rBracket): bracket -= 1
-            case .symbol(.lBrace): brace += 1
-            case .symbol(.rBrace): brace -= 1
-            default: break
-            }
-            if paren == 0 { break }
-        }
-        return concatenated
+        return LeanParser.expressionAnnotationConcatenatedArguments(tokens.dropFirst(opening + 1))
     }
 
     private func validateBodyEmbeddedTypeAnnotations(
