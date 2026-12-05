@@ -2075,6 +2075,41 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JVMMetadataAnnotationClassIDInput: Equatable {
+    let bytes: [UInt8]
+    let descriptorSize: UInt64
+    let use: UInt8
+}
+struct JVMMetadataAnnotationClassIDResult: Equatable {
+    let status: UInt8
+    let dimensions: UInt64
+    let name: [UInt64]
+}
+extension JVMMetadataAnnotationClassIDInput: LeanScanRequest {
+    static let key: UInt64 = 13126119159686093718
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.descriptorSize))
+        words.append(UInt64(self.use))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMMetadataAnnotationClassIDResult {
+        JVMMetadataAnnotationClassIDResult(status: UInt8(words[start + 0]), dimensions: words[start + 1], name: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
