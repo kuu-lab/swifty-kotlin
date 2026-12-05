@@ -3523,6 +3523,26 @@ extension MavenRequestsInput: LeanScanRequest {
         MavenRequestsResult(valid: words[start + 0], position: words[start + 1])
     }
 }
+struct VirtualCallPlanInput: Equatable {
+    let words: [UInt64]
+}
+struct VirtualCallPlanResult: Equatable {
+    let valid: UInt64
+    let output: [UInt64]
+}
+extension VirtualCallPlanInput: LeanScanRequest {
+    static let key: UInt64 = 7754305492109232277
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> VirtualCallPlanResult {
+        VirtualCallPlanResult(valid: words[start + 0], output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootFramePlanInput: Equatable {
     let words: [UInt64]
     let parameterCount: UInt64

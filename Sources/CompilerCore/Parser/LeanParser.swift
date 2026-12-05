@@ -55,7 +55,6 @@ enum LeanParser {
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
@@ -161,7 +160,6 @@ enum LeanParser {
         let kirReadPlan: WordPlan
         let computeTailrecPlan: ComputeTailrecPlan
         let scalars: LeanScalarBindings
-        let virtualCallPlan: ComputeVirtualCallPlan
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
@@ -449,7 +447,6 @@ enum LeanParser {
                   let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
-                  let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
@@ -490,7 +487,6 @@ enum LeanParser {
                 kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 scalars: scalars,
-                virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
@@ -938,15 +934,12 @@ enum LeanParser {
     }
 
     static func virtualCallPlan(_ input: [UInt64], argumentCount: Int) -> [UInt64]? {
-        guard let bindings, input.count == 5 else { return nil }
-        var output = Array(repeating: UInt64.max, count: argumentCount + 5)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.virtualCallPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count > 0, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard input.count == 5 else { return nil }
+        guard let result = runScan(
+            VirtualCallPlanInput(words: input),
+            capacityBoost: argumentCount + 9
+        ), result.valid != 0, !result.output.isEmpty else { return nil }
+        return result.output
     }
 
     static func interfaceMethodSelection(_ input: [UInt64], keyCount: Int) -> [UInt64]? {
