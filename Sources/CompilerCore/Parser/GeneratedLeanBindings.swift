@@ -1263,6 +1263,26 @@ extension GCRootClearanceScanInput: LeanScanRequest {
         GCRootClearanceScanResult(valid: UInt8(words[start + 0]), plan: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct NativeSourceLocationPlanScanInput: Equatable {
+    let words: [UInt64]
+}
+struct NativeSourceLocationPlanScanResult: Equatable {
+    let valid: UInt8
+    let plan: [UInt64]
+}
+extension NativeSourceLocationPlanScanInput: LeanScanRequest {
+    static let key: UInt64 = 9523497090259670244
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> NativeSourceLocationPlanScanResult {
+        NativeSourceLocationPlanScanResult(valid: UInt8(words[start + 0]), plan: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct ConstantIntegerArithmeticInput: Equatable {
     let widthCode: UInt8
     let opCode: UInt8

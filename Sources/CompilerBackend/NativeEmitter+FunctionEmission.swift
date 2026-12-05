@@ -153,7 +153,9 @@ extension NativeEmitter.FunctionEmissionContext {
         {
             var funcLine: UInt32 = 0
             var funcCol: UInt32 = 0
-            if let sourceRange = function.sourceRange, let sm = sourceManager {
+            if let sourceRange = sourceRange(for: sourceLocationPlan.functionPosition),
+               let sm = sourceManager
+            {
                 let lc = sm.lineColumn(of: sourceRange.start)
                 funcLine = UInt32(lc.line)
                 funcCol = UInt32(lc.column)
@@ -210,15 +212,19 @@ extension NativeEmitter.FunctionEmissionContext {
            bindings.debugLocationAvailable
         {
             var funcLine: UInt32 = 0
-            if let sourceRange = function.sourceRange, let sm = sourceManager {
+            if let sourceRange = sourceRange(for: sourceLocationPlan.functionPosition),
+               let sm = sourceManager
+            {
                 funcLine = UInt32(sm.lineColumn(of: sourceRange.start).line)
             }
-            let funcDIFile: LLVMCAPIBindings.LLVMMetadataRef? = {
-                if let sourceRange = function.sourceRange {
-                    return diContext.diFiles[sourceRange.start.file] ?? diContext.file
-                }
-                return diContext.file
-            }()
+            let funcDIFile: LLVMCAPIBindings.LLVMMetadataRef? = switch sourceLocationPlan.functionFile {
+            case .defaultFile:
+                diContext.file
+            case .function:
+                function.sourceRange.flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
+            case .instruction:
+                diContext.file
+            }
             let emptyExpr = bindings.diBuilderCreateExpression(diContext.diBuilder)
             for (index, parameter) in function.params.enumerated() {
                 guard let paramValue = parameterValues[parameter.symbol] else {
@@ -402,10 +408,11 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
             }
 
-            if function.instructionLocations.count == function.body.count,
-               instructionIndex < function.instructionLocations.count,
-               let instructionRange = function.instructionLocations[instructionIndex],
-               let sourceManager
+            let instructionPlan = sourceLocationPlan.instructions[instructionIndex]
+            if let instructionRange = sourceRange(
+                for: instructionPlan.runtimeStackTracePosition,
+                instructionIndex: instructionIndex
+            ), let sourceManager
             {
                 let location = sourceManager.lineColumn(of: instructionRange.start)
                 if location.line > 0 {
@@ -425,16 +432,11 @@ extension NativeEmitter.FunctionEmissionContext {
             {
                 var instrLine: UInt32 = 0
                 var instrCol: UInt32 = 0
-                if function.instructionLocations.count == function.body.count,
-                   instructionIndex < function.instructionLocations.count,
-                   let instrRange = function.instructionLocations[instructionIndex],
-                   let sm = sourceManager
-                {
-                    let lc = sm.lineColumn(of: instrRange.start)
-                    instrLine = UInt32(lc.line)
-                    instrCol = UInt32(lc.column)
-                } else if let sourceRange = function.sourceRange, let sm = sourceManager {
-                    let lc = sm.lineColumn(of: sourceRange.start)
+                if let debugRange = sourceRange(
+                    for: instructionPlan.debugPosition,
+                    instructionIndex: instructionIndex
+                ), let sm = sourceManager {
+                    let lc = sm.lineColumn(of: debugRange.start)
                     instrLine = UInt32(lc.line)
                     instrCol = UInt32(lc.column)
                 }
@@ -524,24 +526,23 @@ extension NativeEmitter.FunctionEmissionContext {
                 {
                     let varName = nameCounter.nextName("local_")
                     var varLine: UInt32 = 0
-                    if function.instructionLocations.count == function.body.count,
-                       instructionIndex < function.instructionLocations.count,
-                       let instrRange = function.instructionLocations[instructionIndex],
-                       let srcMgr = sourceManager
-                    {
-                        varLine = UInt32(srcMgr.lineColumn(of: instrRange.start).line)
-                    } else if let sourceRange = function.sourceRange, let srcMgr = sourceManager {
-                        varLine = UInt32(srcMgr.lineColumn(of: sourceRange.start).line)
+                    if let localRange = sourceRange(
+                        for: instructionPlan.localVariablePosition,
+                        instructionIndex: instructionIndex
+                    ), let srcMgr = sourceManager {
+                        varLine = UInt32(srcMgr.lineColumn(of: localRange.start).line)
                     }
-                    let varDIFile: LLVMCAPIBindings.LLVMMetadataRef? = {
-                        if function.instructionLocations.count == function.body.count,
-                           instructionIndex < function.instructionLocations.count,
-                           let instrRange = function.instructionLocations[instructionIndex]
-                        {
-                            return diContext.diFiles[instrRange.start.file] ?? diContext.file
-                        }
-                        return diContext.file
-                    }()
+                    let varDIFile: LLVMCAPIBindings.LLVMMetadataRef? = switch instructionPlan.localVariableFile {
+                    case .defaultFile:
+                        diContext.file
+                    case .function:
+                        function.sourceRange.flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
+                    case .instruction:
+                        sourceRange(
+                            for: .instruction,
+                            instructionIndex: instructionIndex
+                        ).flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
+                    }
                     if let diVar = bindings.diBuilderCreateAutoVariable(
                         diContext.diBuilder,
                         scope: subprogram,
