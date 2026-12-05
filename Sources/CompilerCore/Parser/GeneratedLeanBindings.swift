@@ -548,6 +548,17 @@ extension LabeledLambdaBindingInput: LeanScanRequest {
         LabeledLambdaBindingResult(binds: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct QualifiedThisBindingInput: Equatable {
+    let receiverParameter: UInt64
+    let extensionReceiver: UInt64
+    let objectSingleton: UInt64
+    let localReceiver: UInt64
+}
+struct QualifiedThisBindingResult: Equatable {
+    let symbol: UInt32
+    let hasSymbol: UInt8
+    let useLocalType: UInt8
+}
 struct TypeAliasCyclesInput: Equatable {
     let words: [UInt64]
 }
@@ -2328,6 +2339,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct QualifiedThisBindingScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ada4173bd6f73c1c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: QualifiedThisBindingInput) -> QualifiedThisBindingResult? {
+        let raw = entry(row.receiverParameter, row.extensionReceiver, row.objectSingleton, row.localReceiver)
+        guard raw != .max else { return nil }
+        return QualifiedThisBindingResult(symbol: UInt32(truncatingIfNeeded: raw), hasSymbol: UInt8(truncatingIfNeeded: raw >> 32), useLocalType: UInt8(truncatingIfNeeded: raw >> 40))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2518,6 +2542,7 @@ struct LeanScalarBindings: Sendable {
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
+    let qualifiedThisBinding: QualifiedThisBindingScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
@@ -2570,6 +2595,8 @@ struct LeanScalarBindings: Sendable {
         self.externalCalleeNames = externalCalleeNames
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let qualifiedThisBinding = QualifiedThisBindingScalar(resolve: resolve) else { return nil }
+        self.qualifiedThisBinding = qualifiedThisBinding
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }

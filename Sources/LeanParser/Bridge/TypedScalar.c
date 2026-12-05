@@ -94,6 +94,11 @@ uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, u
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_02719ffed554c847_compute(occupied, existing, tag);
 }
+extern uint64_t kswiftk_scalar_ada4173bd6f73c1c_compute(uint64_t receiverParameter, uint64_t extensionReceiver, uint64_t objectSingleton, uint64_t localReceiver);
+uint64_t kswiftk_scalar_ada4173bd6f73c1c(uint64_t receiverParameter, uint64_t extensionReceiver, uint64_t objectSingleton, uint64_t localReceiver) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_ada4173bd6f73c1c_compute(receiverParameter, extensionReceiver, objectSingleton, localReceiver);
+}
 extern uint16_t kswiftk_scalar_a6de0589930470a3_compute(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull);
 uint16_t kswiftk_scalar_a6de0589930470a3(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
