@@ -235,27 +235,30 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner
     ) {
-        for entry in enumDecl.superTypeEntries {
-            guard let resolved = resolveTypeRef(
-                entry.typeRef,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                relativeOwnerFQName: ownerPath,
-                currentPackageFQName: file.packageFQName,
-                imports: file.imports
-            ),
-                case .classType(let classType) = types.kind(of: resolved),
-                let superSymbol = symbols.symbol(classType.classSymbol),
-                superSymbol.kind == .class || superSymbol.kind == .enumClass
-            else {
-                continue
-            }
+        let candidates = resolvedSupertypeCandidates(
+            enumDecl.superTypeEntries,
+            fallbackRange: enumDecl.range,
+            ownerPath: ownerPath,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        if emitSupertypeDiagnosticPlan(
+            declarationKind: .enumClass,
+            candidates: candidates,
+            diagnostics: diagnostics
+        ) {
+            return
+        }
+        for candidate in candidates where candidate.resolvedSymbolKind == .class
+            || candidate.resolvedSymbolKind == .enumClass
+        {
             diagnostics?.error(
                 "KSWIFTK-SEMA-0405",
                 "enum classes cannot extend classes.",
-                range: enumDecl.range
+                range: candidate.range
             )
         }
     }
@@ -270,9 +273,49 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner
     ) {
-        for superTypeRefID in interfaceDecl.superTypes {
-            guard let resolved = resolveTypeRef(
-                superTypeRefID,
+        let candidates = resolvedSupertypeCandidates(
+            interfaceDecl.superTypeEntries,
+            fallbackRange: interfaceDecl.range,
+            ownerPath: ownerPath,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        if emitSupertypeDiagnosticPlan(
+            declarationKind: .interface,
+            candidates: candidates,
+            diagnostics: diagnostics
+        ) {
+            return
+        }
+        for candidate in candidates where candidate.resolvedSymbolKind == .class
+            || candidate.resolvedSymbolKind == .enumClass
+            || candidate.resolvedSymbolKind == .object
+        {
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0438",
+                "an interface cannot extend a class.",
+                range: candidate.range
+            )
+        }
+    }
+
+    private func resolvedSupertypeCandidates(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange,
+        ownerPath: [InternedString],
+        file: ASTFile,
+        ast: ASTModule,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> [ResolvedSupertypeValidationCandidate] {
+        entries.map { entry in
+            let symbolKind: SymbolKind?
+            if let resolved = resolveTypeRef(
+                entry.typeRef,
                 ast: ast,
                 symbols: symbols,
                 types: types,
@@ -282,20 +325,96 @@ extension DataFlowSemaPhase {
                 imports: file.imports
             ),
                 case .classType(let classType) = types.kind(of: resolved),
-                let superSymbol = symbols.symbol(classType.classSymbol)
+                let symbol = symbols.symbol(classType.classSymbol)
+            {
+                symbolKind = symbol.kind
+            } else {
+                symbolKind = nil
+            }
+            return ResolvedSupertypeValidationCandidate(
+                encodedSymbolKind: encodedSupertypeKind(symbolKind),
+                resolvedSymbolKind: symbolKind,
+                range: entry.range ?? fallbackRange
+            )
+        }
+    }
+
+    private func encodedSupertypeKind(_ kind: SymbolKind?) -> UInt8 {
+        guard let kind else { return 4 }
+        return switch kind {
+        case .class: 0
+        case .interface: 1
+        case .object: 2
+        case .enumClass: 3
+        default: 4
+        }
+    }
+
+    private func emitSupertypeDiagnosticPlan(
+        declarationKind: SupertypeValidationDeclarationKind,
+        candidates: [ResolvedSupertypeValidationCandidate],
+        diagnostics: DiagnosticEngine?
+    ) -> Bool {
+        guard let bytes = encodeSupertypeCandidates(candidates),
+              let plan = LeanParser.resolvedSupertypeDiagnostics(
+                  declarationKind: declarationKind.rawValue,
+                  bytes: bytes,
+                  candidateCount: candidates.count
+              )
+        else {
+            return false
+        }
+
+        for event in plan {
+            guard candidates.indices.contains(event.candidateIndex) else { return false }
+            let candidate = candidates[event.candidateIndex]
+            let expectedKind: UInt8 = declarationKind == .enumClass ? 1 : 2
+            guard event.diagnosticKind == expectedKind,
+                  candidate.range.start.file == candidate.range.end.file,
+                  event.rangeStart == candidate.range.start.offset,
+                  event.rangeEnd == candidate.range.end.offset
             else {
-                continue
+                return false
             }
-            switch superSymbol.kind {
-            case .class, .enumClass, .object:
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0438",
-                    "an interface cannot extend a class.",
-                    range: interfaceDecl.range
-                )
-            default:
-                continue
+        }
+
+        let diagnostic: (code: String, message: String) = switch declarationKind {
+        case .enumClass: ("KSWIFTK-SEMA-0405", "enum classes cannot extend classes.")
+        case .interface: ("KSWIFTK-SEMA-0438", "an interface cannot extend a class.")
+        }
+        for event in plan {
+            let candidate = candidates[event.candidateIndex]
+            let range = SourceRange(
+                start: SourceLocation(file: candidate.range.start.file, offset: event.rangeStart),
+                end: SourceLocation(file: candidate.range.end.file, offset: event.rangeEnd)
+            )
+            diagnostics?.error(diagnostic.code, diagnostic.message, range: range)
+        }
+        return true
+    }
+
+    private func encodeSupertypeCandidates(_ candidates: [ResolvedSupertypeValidationCandidate]) -> [UInt8]? {
+        guard candidates.count <= 4_096 else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(candidates.count * 17)
+        for candidate in candidates {
+            guard candidate.range.start.file == candidate.range.end.file,
+                  let start = UInt64(exactly: candidate.range.start.offset),
+                  let end = UInt64(exactly: candidate.range.end.offset),
+                  start <= end
+            else {
+                return nil
             }
+            bytes.append(candidate.encodedSymbolKind)
+            appendSupertypeWord(start, to: &bytes)
+            appendSupertypeWord(end, to: &bytes)
+        }
+        return bytes
+    }
+
+    private func appendSupertypeWord(_ value: UInt64, to bytes: inout [UInt8]) {
+        for byteIndex in 0 ..< 8 {
+            bytes.append(UInt8(truncatingIfNeeded: value >> (byteIndex * 8)))
         }
     }
 
@@ -556,4 +675,15 @@ extension DataFlowSemaPhase {
             }
         }
     }
+}
+
+private enum SupertypeValidationDeclarationKind: UInt8 {
+    case enumClass = 0
+    case interface = 1
+}
+
+private struct ResolvedSupertypeValidationCandidate {
+    let encodedSymbolKind: UInt8
+    let resolvedSymbolKind: SymbolKind?
+    let range: SourceRange
 }

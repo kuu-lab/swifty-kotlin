@@ -1767,6 +1767,41 @@ extension OptInFirstDiagnosticsInput: LeanScanRequest {
         OptInFirstDiagnosticsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ResolvedSupertypeDiagnosticsInput: Equatable {
+    let bytes: [UInt8]
+    let declarationKind: UInt64
+    let candidateCount: UInt64
+}
+struct ResolvedSupertypeDiagnosticsResult: Equatable {
+    let valid: Bool
+    let diagnosticCount: UInt64
+    let words: [UInt64]
+}
+extension ResolvedSupertypeDiagnosticsInput: LeanScanRequest {
+    static let key: UInt64 = 6083844383895201078
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.declarationKind))
+        words.append(UInt64(self.candidateCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ResolvedSupertypeDiagnosticsResult {
+        ResolvedSupertypeDiagnosticsResult(valid: words[start + 0] == 1, diagnosticCount: words[start + 1], words: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct InterpreterGraphInput: Equatable {
     let bytes: [UInt8]
     let functionCount: UInt64
