@@ -44,29 +44,34 @@ struct ImportedObjectDispatchReceiverTests {
         #expect(Set(importedCalls) == names)
     }
 
-    @Test(arguments: [
-        ("import java.lang.StrictMath.multiplyHigh", "multiplyHigh"),
-        ("import java.lang.StrictMath.multiplyHigh as highProduct", "highProduct"),
-        ("import java.lang.StrictMath.*", "multiplyHigh"),
-    ])
-    func ordinaryJavaStaticCallsBindTheImportedCompanion(directive: String, name: String) throws {
-        let ctx = makeContextFromSource("""
-        \(directive)
-        fun probe(): Long = \(name)(7L, 11L)
-        """, emit: .jvmJar)
-        try JVMPreparationPhase().run(ctx)
-        try runSema(ctx)
-        assertExpectedDiagnostics([], in: ctx)
-        let sema = try #require(ctx.sema)
-        let owner = try #require(sema.symbols.lookupNominal(
-            fqName: ["java", "lang", "StrictMath"].map(ctx.interner.intern)
-        ))
-        let companion = try #require(sema.symbols.companionObjectSymbolIfKnown(for: owner))
-        let call = try #require(sema.bindings.callBindings.values.first {
-            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("multiplyHigh")
-        })
-        #expect(sema.symbols.isJVMJavaMethod(call.chosenCallee))
-        #expect(call.dispatchReceiverSymbol == companion)
+    @Test
+    func ordinaryJavaStaticCallsBindTheImportedCompanion() throws {
+        let sources = [
+            "import java.lang.StrictMath.multiplyHigh\nfun named(): Long = multiplyHigh(7L, 11L)",
+            "import java.lang.StrictMath.multiplyHigh as highProduct\nfun aliased(): Long = highProduct(7L, 11L)",
+            "import java.lang.StrictMath.*\nfun wildcard(): Long = multiplyHigh(7L, 11L)",
+        ]
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, emit: .jvmJar, includeStdlib: false)
+            try LoadSourcesPhase().run(ctx)
+            try JVMPreparationPhase().run(ctx)
+            try runSema(ctx)
+            assertExpectedDiagnostics([], in: ctx)
+            let sema = try #require(ctx.sema)
+            let owner = try #require(sema.symbols.lookupNominal(
+                fqName: ["java", "lang", "StrictMath"].map(ctx.interner.intern)
+            ))
+            let companion = try #require(sema.symbols.companionObjectSymbolIfKnown(for: owner))
+            let method = ctx.interner.intern("multiplyHigh")
+            let calls = sema.bindings.callBindings.values.filter {
+                sema.symbols.symbol($0.chosenCallee)?.name == method
+            }
+            #expect(calls.count == sources.count)
+            for call in calls {
+                #expect(sema.symbols.isJVMJavaMethod(call.chosenCallee))
+                #expect(call.dispatchReceiverSymbol == companion)
+            }
+        }
     }
 
     @Test
