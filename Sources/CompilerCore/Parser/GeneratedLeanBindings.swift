@@ -2081,6 +2081,22 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct KlibPropertyLinkInput: Equatable {
+    let ownerKind: UInt8
+    let hasOwner: UInt8
+    let hasBackingField: UInt8
+    let hasGetter: UInt8
+    let hasSetter: UInt8
+    let isExtension: UInt8
+}
+struct KlibPropertyLinkResult: Equatable {
+    let linkBackingField: UInt8
+    let setBackingFieldOwner: UInt8
+    let registerGetter: UInt8
+    let registerSetter: UInt8
+    let mapGetter: UInt8
+    let mapSetter: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2513,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct KlibPropertyLinkScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_e6dfbec4f38ad21c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: KlibPropertyLinkInput) -> KlibPropertyLinkResult? {
+        let raw = entry(row.ownerKind, row.hasOwner, row.hasBackingField, row.hasGetter, row.hasSetter, row.isExtension)
+        guard raw != .max else { return nil }
+        return KlibPropertyLinkResult(linkBackingField: UInt8(truncatingIfNeeded: raw), setBackingFieldOwner: UInt8(truncatingIfNeeded: raw >> 8), registerGetter: UInt8(truncatingIfNeeded: raw >> 16), registerSetter: UInt8(truncatingIfNeeded: raw >> 24), mapGetter: UInt8(truncatingIfNeeded: raw >> 32), mapSetter: UInt8(truncatingIfNeeded: raw >> 40))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2560,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let klibPropertyLink: KlibPropertyLinkScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2626,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let klibPropertyLink = KlibPropertyLinkScalar(resolve: resolve) else { return nil }
+        self.klibPropertyLink = klibPropertyLink
     }
 }
