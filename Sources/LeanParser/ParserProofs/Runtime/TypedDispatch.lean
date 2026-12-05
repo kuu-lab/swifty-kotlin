@@ -3,6 +3,7 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.CollectionMemberRewrite
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
@@ -150,6 +151,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       }
       writeWord ctx (i * 2 + 0).toUInt64 (if result.unbox then 1 else 0)
       writeWord ctx (i * 2 + 1).toUInt64 (if result.boxForCopy then 1 else 0)
+    return (count * 2).toUInt64
+  | 407680952847494238 =>
+    if (size.toNat - 1) % 8 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 8
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CollectionMemberRewrite.run {
+        operation := (readWord ctx (1 + i * 8 + 0).toUInt64).toNat
+        argumentCount := (readWord ctx (1 + i * 8 + 1).toUInt64).toNat
+        list := ((readWord ctx (1 + i * 8 + 2).toUInt64) == 1)
+        map := ((readWord ctx (1 + i * 8 + 3).toUInt64) == 1)
+        set := ((readWord ctx (1 + i * 8 + 4).toUInt64) == 1)
+        array := ((readWord ctx (1 + i * 8 + 5).toUInt64) == 1)
+        range := ((readWord ctx (1 + i * 8 + 6).toUInt64) == 1)
+        ulongRange := ((readWord ctx (1 + i * 8 + 7).toUInt64) == 1)
+      }
+      if result.target >= 2^64 then return 0xffffffffffffffff
+      writeWord ctx (i * 2 + 0).toUInt64 result.target.toUInt64
+      writeWord ctx (i * 2 + 1).toUInt64 (if result.preserveThrownResult then 1 else 0)
     return (count * 2).toUInt64
   | 345967369388628441 =>
     let byteCount := (readWord ctx 1).toNat
