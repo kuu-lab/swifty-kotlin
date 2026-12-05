@@ -84,6 +84,7 @@ import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
 import ParserProofs.Runtime.ObjectAccessorScan
+import ParserProofs.Runtime.ObjectLiteralPropertyRouting
 import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
@@ -220,6 +221,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.NamedTypeScan.run
 #describe word ParserProofs.Runtime.InlineAccessorScan.run
 #describe word ParserProofs.Runtime.ObjectAccessorScan.run
+#describe word ParserProofs.Runtime.ObjectLiteralPropertyRouting.run
 #describe word ParserProofs.Runtime.InlineBodyScan.run
 #describe word ParserProofs.Runtime.ContextParamsScan.run
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run

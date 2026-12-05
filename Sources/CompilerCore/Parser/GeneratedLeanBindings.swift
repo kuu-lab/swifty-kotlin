@@ -1473,6 +1473,27 @@ extension ObjectAccessorScanInput: LeanScanRequest {
         ObjectAccessorScanResult(position: words[start + 0])
     }
 }
+struct ObjectLiteralPropertyRoutingInput: Equatable {
+    let tokens: [UInt64]
+}
+struct ObjectLiteralPropertyRoutingResult: Equatable {
+    let declarationPosition: UInt64
+    let useDeclarationBuilder: Bool
+    let suffixCandidates: [UInt64]
+}
+extension ObjectLiteralPropertyRoutingInput: LeanScanRequest {
+    static let key: UInt64 = 5464954840560519989
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ObjectLiteralPropertyRoutingResult {
+        ObjectLiteralPropertyRoutingResult(declarationPosition: words[start + 0], useDeclarationBuilder: words[start + 1] == 1, suffixCandidates: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct InlineBodyScanInput: Equatable {
     let words: [UInt64]
     let flags: UInt64
