@@ -159,7 +159,6 @@ uint16_t kswiftk_scalar_2cd2d87fffe4c5cf(uint8_t field, uint8_t nullability, uin
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_2cd2d87fffe4c5cf_compute(field, nullability, literal, bits);
 }
-
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
