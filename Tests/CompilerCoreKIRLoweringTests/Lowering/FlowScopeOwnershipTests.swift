@@ -20,6 +20,14 @@ struct FlowScopeOwnershipTests {
         #expect(execution.releases == (symbolBacked ? 4 : 1))
     }
 
+    @Test
+    func cleansUpAliasCopiesAcrossLoopBranches() throws {
+        let execution = try execute(iterations: 3, alias: true, branchCopyDepth: 2)
+        #expect(execution.collections == 3)
+        #expect(execution.owners.isEmpty)
+        #expect(execution.releases == 1)
+    }
+
     @Test(arguments: [false, true])
     func cleansUpOnlyInitializedBranchLocalHandles(define: Bool) throws {
         let execution = try execute(iterations: 0, branchDefinition: define)
@@ -143,6 +151,123 @@ struct FlowScopeOwnershipTests {
         #expect(cleaned.instructions.count == body.instructions.count)
     }
 
+    @Test
+    func asyncCallableCaptureKeepsFlowOwnershipOutOfCleanup() {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let root = arena.appendTemporary()
+        let firstAlias = arena.appendTemporary()
+        let capturedAlias = arena.appendTemporary()
+        let closure = arena.appendTemporary()
+        let result = arena.appendTemporary()
+        let zero = arena.appendExpr(.intLiteral(0))
+        let closureSymbol = SymbolID(rawValue: 900)
+        arena.callableValueInfoByExprID[closure] = KIRCallableValueInfo(
+            symbol: closureSymbol,
+            callee: interner.intern("asyncBlock"),
+            captureArguments: [capturedAlias],
+            hasClosureParam: false
+        )
+        var body = KIRLoweringEmitContext()
+        body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [zero], result: root, canThrow: false))
+        body.append(.copy(from: root, to: firstAlias))
+        body.append(.copy(from: firstAlias, to: capturedAlias))
+        body.append(.constValue(result: closure, value: .null))
+        body.append(.call(callee: interner.intern("async"), arguments: [closure], result: result, canThrow: false))
+        body.append(.returnUnit)
+        let module = KIRModule(files: [], arena: arena)
+
+        let cleaned = CoroutineLoweringPass().cleanUpOwnedFlows(
+            body, module: module, ctx: makeKIRContext(interner: interner), freshFunctions: []
+        )
+
+        #expect(cleaned.instructions.count == body.instructions.count)
+        #expect(!cleaned.instructions.contains { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return interner.resolve(callee) == "__kk_flow_release"
+        })
+    }
+
+    @Test
+    func liveCopyAliasPreventsCleanupAtFreshCallSite() {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let root = arena.appendTemporary()
+        let alias = arena.appendTemporary()
+        let callback = arena.appendExpr(.intLiteral(0))
+        var body = KIRLoweringEmitContext()
+        body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false))
+        body.append(.copy(from: root, to: alias))
+        body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false))
+        body.append(.call(callee: interner.intern("collect"), arguments: [alias], result: nil, canThrow: false))
+        body.append(.returnUnit)
+        let module = KIRModule(files: [], arena: arena)
+
+        let cleaned = CoroutineLoweringPass().cleanUpOwnedFlows(
+            body, module: module, ctx: makeKIRContext(interner: interner), freshFunctions: []
+        )
+
+        #expect(!cleaned.instructions.contains { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return interner.resolve(callee) == "__kk_flow_release"
+        })
+    }
+
+    @Test
+    func releaseFollowsLastAliasConsumeAndClearsItsGuardSlot() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let root = arena.appendTemporary()
+        let alias = arena.appendTemporary()
+        let lastAlias = arena.appendTemporary()
+        let callback = arena.appendExpr(.intLiteral(0))
+        var body = KIRLoweringEmitContext()
+        body.append(.call(callee: interner.intern("kk_flow_create"), arguments: [callback], result: root, canThrow: false))
+        body.append(.copy(from: root, to: alias))
+        body.append(.copy(from: alias, to: lastAlias))
+        body.append(.call(callee: interner.intern("collect"), arguments: [lastAlias], result: nil, canThrow: false))
+        body.append(.returnUnit)
+        let module = KIRModule(files: [], arena: arena)
+
+        let cleaned = CoroutineLoweringPass().cleanUpOwnedFlows(
+            body, module: module, ctx: makeKIRContext(interner: interner), freshFunctions: []
+        )
+        let instructions = cleaned.instructions
+        let collectIndex = try #require(instructions.firstIndex { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return interner.resolve(callee) == "collect"
+        })
+        let returnIndex = try #require(instructions.firstIndex(of: .returnUnit))
+        let null = try #require(instructions.compactMap { instruction -> KIRExprID? in
+            guard case let .constValue(result, .null) = instruction else { return nil }
+            return result
+        }.first)
+        let releaseIndices = instructions.enumerated().compactMap { index, instruction -> Int? in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
+                  interner.resolve(callee) == "__kk_flow_release"
+            else { return nil }
+            return index
+        }
+        #expect(releaseIndices.contains { $0 > collectIndex && $0 < returnIndex })
+        #expect(!releaseIndices.isEmpty)
+        for index in releaseIndices {
+            guard index > 0, instructions.indices.contains(index + 1),
+                  case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
+                  let slot = arguments.first
+            else {
+                Issue.record("Flow release must have a guard slot")
+                continue
+            }
+            guard case let .jumpIfEqual(lhs, rhs, _) = instructions[index - 1],
+                  lhs == slot, rhs == null,
+                  instructions[index + 1] == .copy(from: null, to: slot)
+            else {
+                Issue.record("Flow release must be guarded and clear its slot")
+                continue
+            }
+        }
+    }
+
     enum Escape: CaseIterable { case returned, nonLocalReturned, global, captured, unknownCall }
     private enum Exit { case normal, exceptional }
     private struct Execution {
@@ -157,6 +282,7 @@ struct FlowScopeOwnershipTests {
         symbolBacked: Bool = false,
         branchDefinition: Bool? = nil,
         createInLoop: Bool = false,
+        branchCopyDepth: Int = 0,
         finalConsume: Bool = false,
         earlyExit: Exit? = nil,
         implicitFailure: Bool = false,
@@ -173,12 +299,14 @@ struct FlowScopeOwnershipTests {
         let counter = arena.appendTemporary()
         let thrown = arena.appendTemporary()
         let use = alias ? arena.appendTemporary() : handle
+        let branchCopies = (0 ..< branchCopyDepth).map { _ in arena.appendTemporary() }
+        let collectionExpr = branchCopies.last ?? use
         var body: [KIRInstruction] = [.copy(from: zero, to: counter)]
         if symbolBacked {
             body.append(.constValue(result: use, value: .symbolRef(SymbolID(rawValue: 99))))
         }
         let create = KIRInstruction.call(callee: interner.intern("flow"), arguments: [callback], result: handle, canThrow: false)
-        let collect = KIRInstruction.call(callee: interner.intern("collect"), arguments: [use, callback], result: nil, canThrow: true, thrownResult: collectorFailure ? nil : thrown)
+        let collect = KIRInstruction.call(callee: interner.intern("collect"), arguments: [collectionExpr, callback], result: nil, canThrow: true, thrownResult: collectorFailure ? nil : thrown)
         func appendCreate() {
             body.append(create)
             if alias { body.append(.copy(from: handle, to: use)) }
@@ -190,6 +318,19 @@ struct FlowScopeOwnershipTests {
         if !createInLoop { appendCreate() }
         body += [.label(10), .jumpIfEqual(lhs: counter, rhs: limit, target: 40)]
         if createInLoop { appendCreate() }
+        if let firstCopy = branchCopies.first {
+            body.append(.jumpIfEqual(lhs: counter, rhs: zero, target: 20))
+            body.append(.copy(from: use, to: firstCopy))
+            body.append(.jump(30))
+            body.append(.label(20))
+            body.append(.copy(from: use, to: firstCopy))
+            body.append(.label(30))
+            if branchCopies.count > 1 {
+                for index in 1 ..< branchCopies.count {
+                    body.append(.copy(from: branchCopies[index - 1], to: branchCopies[index]))
+                }
+            }
+        }
         body.append(collect)
         if implicitFailure {
             body.append(.call(callee: interner.intern("fail"), arguments: [], result: nil, canThrow: true))
