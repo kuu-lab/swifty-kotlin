@@ -90,24 +90,21 @@ extension BuildASTPhase {
                     from: entryNodeID, in: arena, interner: interner, astArena: astArena,
                     enumEntrySite: true
                 )
+                let owner = ObjectDeclarationOwner(kind: .enumEntry)
                 for declID in members.nestedObjects {
                     guard case let .objectDecl(objectDecl) = astArena.decl(declID) else {
                         continue
                     }
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0429",
-                        "named object '\(interner.resolve(objectDecl.name))' cannot be local. Try to use an anonymous object instead.",
-                        range: objectDecl.range
+                    owner.diagnoseNamedObject(
+                        interner.resolve(objectDecl.name), range: objectDecl.range, diagnostics: diagnostics
                     )
                 }
                 for declID in [members.companionObject, members.companionBlockObject].compactMap({ $0 }) {
                     guard case let .objectDecl(companionDecl) = astArena.decl(declID) else {
                         continue
                     }
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier 'companion' is not applicable inside 'enum entry'.",
-                        range: companionDecl.range
+                    owner.diagnoseCompanion(
+                        inside: "enum entry", range: companionDecl.range, diagnostics: diagnostics
                     )
                 }
                 entries.append(EnumEntryDecl(
@@ -850,21 +847,23 @@ extension BuildASTPhase {
         case .objectDecl:
             let objectDecl = makeObjectDecl(from: childID, in: arena, interner: interner, astArena: astArena)
             let declID = astArena.appendDecl(.objectDecl(objectDecl))
+            let isCompanion = objectDecl.modifiers.contains(.companion)
             if enumEntrySite {
-                if objectDecl.modifiers.contains(.companion) {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier 'companion' is not applicable inside 'enum entry'.",
-                        range: objectDecl.range
+                let owner = ObjectDeclarationOwner(kind: .enumEntry)
+                let rejected = if isCompanion {
+                    owner.diagnoseCompanion(
+                        inside: "enum entry", range: objectDecl.range, diagnostics: diagnostics
                     )
                 } else {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0429",
-                        "named object '\(interner.resolve(objectDecl.name))' cannot be local. Try to use an anonymous object instead.",
-                        range: objectDecl.range
+                    owner.diagnoseNamedObject(
+                        interner.resolve(objectDecl.name), range: objectDecl.range, diagnostics: diagnostics
                     )
                 }
-            } else if objectDecl.modifiers.contains(.companion) {
+                if rejected {
+                    return
+                }
+            }
+            if isCompanion {
                 if companionObject == nil {
                     companionObject = declID
                 } else {

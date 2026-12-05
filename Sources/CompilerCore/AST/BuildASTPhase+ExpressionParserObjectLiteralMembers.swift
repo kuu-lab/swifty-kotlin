@@ -39,12 +39,11 @@ extension BuildASTPhase.ExpressionParser {
             // object literal's declaration. kotlinc reports it like any other
             // local context: "modifier 'companion' is not applicable inside
             // 'local class'".
-            if let companionRange = objectLiteralCompanionModifierRange(in: group) {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0401",
-                    "modifier 'companion' is not applicable inside 'local class'.",
-                    range: companionRange
-                )
+            if let companionRange = objectLiteralCompanionModifierRange(in: group),
+               ObjectDeclarationOwner(kind: .object, isLocal: true).diagnoseCompanion(
+                   inside: "local class", range: companionRange, diagnostics: diagnostics
+               )
+            {
                 continue
             }
             if let nestedDecl = parseObjectLiteralNestedDecl(from: group) {

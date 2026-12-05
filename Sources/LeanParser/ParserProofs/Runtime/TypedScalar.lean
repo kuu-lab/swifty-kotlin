@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ObjectOwnerPosition
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ObjectOwnerPosition
+@[inline] private def packScalar (result : ParserProofs.Runtime.ObjectOwnerPosition.Result) : UInt16 :=
+  result.rejected.toUInt16
+@[export kswiftk_scalar_54ab7e25edf4e6f0_compute]
+def scalar (ownerKind : UInt8) (isLocalOwner : UInt8) (isCompanion : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ObjectOwnerPosition.run { ownerKind := ownerKind, isLocalOwner := isLocalOwner, isCompanion := isCompanion })} from by
+    unfold ParserProofs.Runtime.ObjectOwnerPosition.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ObjectOwnerPosition
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
