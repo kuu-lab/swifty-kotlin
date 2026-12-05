@@ -2081,6 +2081,58 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct FoldAccumulatorInput: Equatable {
+    let kinds: [UInt8]
+    let expectedStart: UInt64
+    let expectedHasTypeParameter: Bool
+}
+struct FoldAccumulatorResult: Equatable {
+    let retryWithExpected: Bool
+}
+extension FoldAccumulatorInput: LeanScanRequest {
+    static let key: UInt64 = 8103121247315417887
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(kinds.count)]
+        var index = 0
+        while index < kinds.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < kinds.count, shift < 64 {
+                word |= UInt64(kinds[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.expectedStart))
+        words.append(self.expectedHasTypeParameter ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FoldAccumulatorResult {
+        FoldAccumulatorResult(retryWithExpected: words[start + 0] == 1)
+    }
+}
+struct FoldContextualInitialInput: Equatable {
+    let hasError: Bool
+    let isSubtype: Bool
+}
+struct FoldContextualInitialResult: Equatable {
+    let acceptContextual: Bool
+}
+extension FoldContextualInitialInput: LeanWordRequest {
+    static let key: UInt64 = 5739734220917885401
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasError ? 1 : 0
+        words[start + 1] = self.isSubtype ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FoldContextualInitialResult {
+        FoldContextualInitialResult(acceptContextual: words[start + 0] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

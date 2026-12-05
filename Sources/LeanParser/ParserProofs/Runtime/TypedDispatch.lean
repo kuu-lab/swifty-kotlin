@@ -73,6 +73,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.FoldAccumulator
+import ParserProofs.Runtime.FoldContextualInitial
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1187,30 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 8103121247315417887 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.FoldAccumulator.run {
+      kinds := byteArray
+      expectedStart := (readWord ctx (2 + packedWords + 0).toUInt64)
+      expectedHasTypeParameter := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) (if result.retryWithExpected then 1 else 0)
+    return (1 : UInt64)
+  | 5739734220917885401 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.FoldContextualInitial.run {
+        hasError := ((readWord ctx (1 + i * 2 + 0).toUInt64) == 1)
+        isSubtype := ((readWord ctx (1 + i * 2 + 1).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 (if result.acceptContextual then 1 else 0)
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
