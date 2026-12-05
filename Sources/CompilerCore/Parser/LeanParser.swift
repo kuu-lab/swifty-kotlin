@@ -2397,7 +2397,9 @@ enum LeanParser {
         case packageHeader = 0, importHeader = 1, declaration = 2, statement = 3, eof = 4
     }
 
-    static func isPropertyAccessorStart(_ parser: KotlinParser, allowsBodyless: Bool) -> Bool {
+    static func isPropertyAccessorStart(
+        _ parser: KotlinParser, allowsBodyless: Bool, offset: Int = 0
+    ) -> Bool {
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
@@ -2406,7 +2408,7 @@ enum LeanParser {
         let result = withExtendedLifetime(parser) {
             bindings.propertyAccessor(
                 state, readToken, recordGenuineCache, reportBudget, parser.stream.tokens.count,
-                parser.stream.index, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
+                parser.stream.index + offset, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
             )
         }
         if result == UInt64.max { parser.reportUnavailableLeanParser() }
