@@ -45,10 +45,6 @@ enum DiffLoadedLibraries {
     }
 
     static func linuxMappedPaths(_ maps: String) -> [String] {
-        maps.split(separator: "\n").compactMap { line in
-            let fields = line.split(maxSplits: 5, whereSeparator: { $0 == " " || $0 == "\t" })
-            guard fields.count == 6, fields[1].contains("x"), fields[5].hasPrefix("/") else { return nil }
-            return String(fields[5])
-        }
+        requireLeanResult(linuxMappedPathsWithLean(maps))
     }
 }
