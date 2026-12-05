@@ -63,6 +63,7 @@ import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
 import ParserProofs.Runtime.DeclarationVisibilityPlan
 import ParserProofs.Runtime.AccessorVisibility
+import ParserProofs.Runtime.MemberSiteModifiers
 import ParserProofs.Runtime.ComposeMaskPlan
 import ParserProofs.Runtime.LEB128Unsigned
 import ParserProofs.Runtime.LEB128Signed
@@ -199,6 +200,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.IndexedAccessControl.run
 #describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
 #describe scalar ParserProofs.Runtime.AccessorVisibility.run
+#describe scalar ParserProofs.Runtime.MemberSiteModifiers.run
 #describe word ParserProofs.Runtime.ComposeMaskPlan.run
 #describe word ParserProofs.Runtime.LEB128Unsigned.run
 #describe word ParserProofs.Runtime.LEB128Signed.run

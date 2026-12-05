@@ -1014,6 +1014,16 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct MemberSiteModifiersInput: Equatable {
+    let owner: UInt8
+    let member: UInt8
+    let modifiers: UInt32
+    let covered: UInt32
+    let hasOverrideKeyword: UInt8
+}
+struct MemberSiteModifiersResult: Equatable {
+    let diagnostics: UInt16
+}
 struct ComposeMaskPlanInput: Equatable {
     let paramCount: UInt64
     let hasDefault: UInt8
@@ -2484,6 +2494,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct MemberSiteModifiersScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt32, UInt32, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_ad7b67ca18ec84b3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: MemberSiteModifiersInput) -> MemberSiteModifiersResult? {
+        let raw = entry(row.owner, row.member, row.modifiers, row.covered, row.hasOverrideKeyword)
+        guard raw != .max else { return nil }
+        return MemberSiteModifiersResult(diagnostics: UInt16(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let memberSiteModifiers: MemberSiteModifiersScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2618,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let memberSiteModifiers = MemberSiteModifiersScalar(resolve: resolve) else { return nil }
+        self.memberSiteModifiers = memberSiteModifiers
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

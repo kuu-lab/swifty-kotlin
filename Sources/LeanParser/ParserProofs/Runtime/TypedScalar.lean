@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.MemberSiteModifiers
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.MemberSiteModifiers
+@[inline] private def packScalar (result : ParserProofs.Runtime.MemberSiteModifiers.Result) : UInt32 :=
+  result.diagnostics.toUInt32
+@[export kswiftk_scalar_ad7b67ca18ec84b3_compute]
+def scalar (owner : UInt8) (member : UInt8) (modifiers : UInt32) (covered : UInt32) (hasOverrideKeyword : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.MemberSiteModifiers.run { owner := owner, member := member, modifiers := modifiers, covered := covered, hasOverrideKeyword := hasOverrideKeyword })} from by
+    unfold ParserProofs.Runtime.MemberSiteModifiers.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.MemberSiteModifiers
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
