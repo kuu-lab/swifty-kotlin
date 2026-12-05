@@ -157,7 +157,6 @@ enum LeanParser {
         let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
         let decodeModifiedUTF8: DecodeModifiedUTF8
-        let kirReadPlan: WordPlan
         let computeTailrecPlan: ComputeTailrecPlan
         let scalars: LeanScalarBindings
         let propagateConstraintBounds: PropagateConstraintBounds
@@ -444,7 +443,6 @@ enum LeanParser {
                   let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
-                  let kirReadPlan = dlsym(handle, "kswiftk_lean_parser_kir_read_plan"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
@@ -484,7 +482,6 @@ enum LeanParser {
                 finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
-                kirReadPlan: unsafeBitCast(kirReadPlan, to: WordPlan.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 scalars: scalars,
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
@@ -823,16 +820,12 @@ enum LeanParser {
     }
 
     static func kirReadPlan(_ input: [UInt64]) throws -> [UInt64] {
-        guard let bindings else { throw LeanKIRReadPlan.Failure.runtimeUnavailable }
         guard !input.isEmpty, input.count <= Int.max / 2 else { throw LeanKIRReadPlan.Failure.invalidTable }
-        var output = Array(repeating: UInt64.max, count: input.count * 2)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.kirReadPlan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count > 0, count <= UInt64(output.count) else { throw LeanKIRReadPlan.Failure.invalidTable }
-        return Array(output.prefix(Int(count)))
+        guard let result = runScan(
+            KIRReadInputInput(words: input),
+            capacityBoost: input.count * 2 + 4
+        ), result.valid != 0, !result.output.isEmpty else { throw LeanKIRReadPlan.Failure.invalidTable }
+        return result.output
     }
 
     static func blockNormalizationPlan(kinds: [UInt8]) -> [Int]? {

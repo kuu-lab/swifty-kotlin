@@ -90,9 +90,6 @@ extern uint64_t kswiftk_lean_identifier_recognition_from_bytes(size_t source, si
 static uint64_t unpack_scan_result(lean_object *result);
 
 
-extern lean_object *initialize_ParserProofs_Runtime_KIRReadInputFFI(uint8_t builtin, lean_object *world);
-extern lean_object *kswiftk_lean_kir_read_plan_compute(size_t context, uint64_t input_count,
-                                                       lean_object *world);
 
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
@@ -298,9 +295,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *kir_read_result = initialize_ParserProofs_Runtime_KIRReadInputFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(kir_read_result);
-    lean_dec_ref(kir_read_result);
     if (!ok) {
         return 0;
     }
@@ -645,10 +639,6 @@ uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_c
 }
 
 
-uint64_t kswiftk_lean_parser_kir_read_plan(const uint64_t *input, size_t input_count,
-                                          uint64_t *output, size_t capacity) {
-    return run_word_plan(input, input_count, output, capacity, kswiftk_lean_kir_read_plan_compute);
-}
 
 
 

@@ -1,16 +1,21 @@
+/-
+Record-shaped KIR read-input planning for the generated scan binding. The
+input is the serialized row tables decoded by the original reader monad; the
+trailing array reproduces the original plan encoding. Malformed input reports
+valid = 0.
+-/
 import ParserProofs.KIRReadInput
 
-set_option warningAsError true
-
-namespace ParserProofs.Runtime.KIRReadInputFFI
+namespace ParserProofs.Runtime.KIRReadInput
 
 open ParserProofs.KIRReadInput
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
+structure Result where
+  valid : UInt64
+  output : Array UInt64
 
 private def missing : UInt64 := 0xffffffffffffffff
 
@@ -125,7 +130,7 @@ private def instruction : Reader Instruction := do
 
 -- Version, declaration, symbol, name, result type, flags, source range, and counted
 -- parameter, expression, and instruction tables. Each instruction ends with its own range.
-private def input : Reader Input := do
+private def input : Reader ParserProofs.KIRReadInput.Input := do
   guard ((← word) == 1)
   let declaration ← indexWord
   let symbol ← idWord
@@ -139,7 +144,7 @@ private def input : Reader Input := do
   let instructions ← rows instruction
   return ⟨declaration, symbol, name, returnType, flags, range, parameters, expressions, instructions⟩
 
-def decode (words : Array UInt64) : Option Input := do
+def decode (words : Array UInt64) : Option ParserProofs.KIRReadInput.Input := do
   let (parsed, cursor) ← (input.run words).run 0
   guard (cursor == words.size)
   return parsed
@@ -151,7 +156,7 @@ private def rangeWords : Option SourceRange → Array UInt64
   | none => #[missing]
   | some range => #[range.startFile, range.startOffset, range.endFile, range.endOffset]
 
-def encodeInput (input : Input) : Array UInt64 := Id.run do
+def encodeInput (input : ParserProofs.KIRReadInput.Input) : Array UInt64 := Id.run do
   let mut words := #[1, UInt64.ofNat input.declaration, input.symbol, input.name, input.returnType, input.flags]
   words := (words ++ rangeWords input.sourceRange).push (UInt64.ofNat input.parameters.size)
   for parameter in input.parameters do
@@ -178,15 +183,9 @@ def encodePlan (plan : Plan) : Array UInt64 := Id.run do
       words := words.push (index operand)
   return words
 
-@[export kswiftk_lean_kir_read_plan_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let mut values := #[]
-  for i in [0:inputCount.toNat] do
-    values := values.push (readInput context (UInt64.ofNat i))
-  let some result := (decode values).bind plan | return missing
-  let words := encodePlan result
-  for i in [0:words.size] do
-    writeOutput context (UInt64.ofNat i) words[i]!
-  return UInt64.ofNat words.size
+def run (input : Input) : Result :=
+  match (decode input.words).bind plan with
+  | none => ⟨0, #[]⟩
+  | some result => ⟨1, encodePlan result⟩
 
-end ParserProofs.Runtime.KIRReadInputFFI
+end ParserProofs.Runtime.KIRReadInput
