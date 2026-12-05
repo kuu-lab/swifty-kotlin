@@ -57,5 +57,41 @@ struct CodegenBackendStringRegexAndFormattingTests {
                 + "\n"
         )
     }
+
+    @Test
+    func testBuiltinConstructorRuntimeCalleeSelectionsExecute() throws {
+        let source = """
+        fun Regex(seed: Int): String = "user:$seed"
+
+        fun main() {
+            println(IntArray(2).size)
+            println(Regex("a").matches("a"))
+            println(Regex("a", RegexOption.IGNORE_CASE).matches("A"))
+            println(Regex("a", setOf(RegexOption.IGNORE_CASE)).matches("A"))
+
+            val sequence: CharSequence = "sequence"
+            println(StringBuilder("string").append("!").toString())
+            println(StringBuilder(sequence).append("!").toString())
+            println(StringBuilder(2).append("capacity").toString())
+            println(Regex(7))
+        }
+        """
+        try assertKotlinOutput(
+            source,
+            moduleName: "BuiltinConstructorRuntimeCalleeSelections",
+            expected:
+                """
+                2
+                true
+                true
+                true
+                string!
+                sequence!
+                capacity
+                user:7
+                """
+                + "\n"
+        )
+    }
 }
 #endif
