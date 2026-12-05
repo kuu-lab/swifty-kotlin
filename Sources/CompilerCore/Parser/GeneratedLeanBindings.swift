@@ -2081,6 +2081,17 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct InlineExpansionTargetInput: Equatable {
+    let hasExplicitSymbol: UInt8
+    let hasExplicitBody: UInt8
+    let hasExplicitDescriptor: UInt8
+    let nameCandidateCount: UInt64
+    let hasNamedBody: UInt8
+    let hasNamedDescriptor: UInt8
+}
+struct InlineExpansionTargetResult: Equatable {
+    let decision: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2508,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct InlineExpansionTargetScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt64, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_f0fa69eff657ffed") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InlineExpansionTargetInput) -> InlineExpansionTargetResult? {
+        let raw = entry(row.hasExplicitSymbol, row.hasExplicitBody, row.hasExplicitDescriptor, row.nameCandidateCount, row.hasNamedBody, row.hasNamedDescriptor)
+        guard raw != .max else { return nil }
+        return InlineExpansionTargetResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let inlineExpansionTarget: InlineExpansionTargetScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2621,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let inlineExpansionTarget = InlineExpansionTargetScalar(resolve: resolve) else { return nil }
+        self.inlineExpansionTarget = inlineExpansionTarget
     }
 }
