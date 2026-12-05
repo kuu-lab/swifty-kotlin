@@ -9,14 +9,17 @@ extension JVMBackendTests {
         func named(_ name: String, nullable: Bool = false) -> JVMKotlinType {
             .named("kotlin/" + name, [], nullable: nullable)
         }
-        func method(_ name: String, arity: Int, callback: JVMKotlinType, result: JVMValueType) -> JVMFunction {
+        func method(
+            _ name: String, arity: Int, callback: JVMKotlinType,
+            result: JVMValueType, sourceResult: JVMKotlinType? = nil
+        ) -> JVMFunction {
             JVMFunction(
                 reference: JVMFunctionReference(name: name, parameters: [
                     .reference("kotlin/jvm/functions/Function\(arity)", nullable: false)
                 ], result: result),
                 isPrivate: false, locals: [], parameterCount: 1, instructions: [],
                 parameterNames: ["callback"], isInternal: false, access: 0x0401,
-                isAbstract: true, kotlinParameters: [callback]
+                isAbstract: true, kotlinParameters: [callback], kotlinResult: sourceResult
             )
         }
 
@@ -29,7 +32,11 @@ extension JVMBackendTests {
             name: "dependency/Shapes", superclass: "java/lang/Object", interfaces: [], access: 0x0601,
             functions: [
                 method("plain", arity: 0, callback: .function([], named("String"), receiver: nil, nullable: false), result: .string),
-                method("contextual", arity: 6, callback: contextual, result: .reference("java/lang/Character", nullable: true))
+                method(
+                    "contextual", arity: 6, callback: contextual,
+                    result: .reference("java/lang/Character", nullable: true),
+                    sourceResult: named("Char", nullable: true)
+                )
             ], properties: [], kotlinSupertypes: [named("Any")]
         )
         let program = JVMProgram(
