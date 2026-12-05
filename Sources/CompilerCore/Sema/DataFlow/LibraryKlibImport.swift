@@ -185,42 +185,18 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// the search path. Module-init order follows this ordering, so a
-    /// dependency's top-level initializers and singleton allocations run
-    /// before the dependent's.
     func resolveKlibDependencies(
         _ klibs: [KlibModule],
         stdlibPresent: Bool,
         diagnostics: DiagnosticEngine
     ) -> [KlibModule] {
-        var byName: [String: KlibModule] = [:]
-        for klib in klibs where byName[klib.uniqueName] == nil {
-            byName[klib.uniqueName] = klib
-        }
-        var state: [String: Int] = [:]
-        var ordered: [KlibModule] = []
-        func visit(_ klib: KlibModule) {
-            let name = klib.uniqueName
-            guard state[name] == nil else { return }
-            state[name] = 1
-            for dependency in klib.manifest.depends where !dependency.isEmpty {
-                if let dependencyModule = byName[dependency] {
-                    visit(dependencyModule)
-                } else if dependency != "stdlib" || !stdlibPresent {
-                    diagnostics.warning(
-                        "KSWIFTK-LIB-0030",
-                        "klib '\(name)' depends on '\(dependency)' which was not found on the library search path",
-                        range: nil
-                    )
-                }
-            }
-            state[name] = 2
-            ordered.append(klib)
-        }
-        for klib in klibs {
-            visit(klib)
-        }
-        return ordered
+        requireLeanResult(LeanParser.klibDependencyOrder(klibs, stdlibPresent: stdlibPresent) { name, dependency in
+            diagnostics.warning(
+                "KSWIFTK-LIB-0030",
+                "klib '\(name)' depends on '\(dependency)' which was not found on the library search path",
+                range: nil
+            )
+        })
     }
 
     private func linkKlibPropertyDecls(
