@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.InlineLambdaCapturePlan
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -92,6 +93,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 0).toUInt64 result.slotCount
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
+    return (count * 3).toUInt64
+  | 13634165189953190454 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.InlineLambdaCapturePlan.run {
+        hasExpressionCaptureMap := ((readWord ctx (1 + i * 5 + 0).toUInt64) == 1)
+        expressionCaptureCount := (readWord ctx (1 + i * 5 + 1).toUInt64)
+        hasSymbolCaptureMap := ((readWord ctx (1 + i * 5 + 2).toUInt64) == 1)
+        symbolCaptureCount := (readWord ctx (1 + i * 5 + 3).toUInt64)
+        hasClosureParameter := ((readWord ctx (1 + i * 5 + 4).toUInt64) == 1)
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 result.captureSource.toUInt64
+      writeWord ctx (i * 3 + 1).toUInt64 result.captureCount
+      writeWord ctx (i * 3 + 2).toUInt64 (if result.packEnvironment then 1 else 0)
     return (count * 3).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
