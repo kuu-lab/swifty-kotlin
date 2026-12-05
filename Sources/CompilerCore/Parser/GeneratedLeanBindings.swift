@@ -871,6 +871,16 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMNullableFloatingEqualityInput: Equatable {
+    let operatorCode: UInt8
+    let leftShape: UInt8
+    let rightShape: UInt8
+}
+struct JVMNullableFloatingEqualityResult: Equatable {
+    let route: UInt8
+    let floatingTag: UInt8
+    let inverted: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2367,6 +2377,19 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMNullableFloatingEqualityScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8b6b3ddce14afaf3") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMNullableFloatingEqualityInput) -> JVMNullableFloatingEqualityResult? {
+        let raw = entry(row.operatorCode, row.leftShape, row.rightShape)
+        guard raw != .max else { return nil }
+        return JVMNullableFloatingEqualityResult(route: UInt8(truncatingIfNeeded: raw), floatingTag: UInt8(truncatingIfNeeded: raw >> 8), inverted: UInt8(truncatingIfNeeded: raw >> 16))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2521,6 +2544,7 @@ struct LeanScalarBindings: Sendable {
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMNullableFloatingEquality: JVMNullableFloatingEqualityScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2576,6 +2600,8 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMNullableFloatingEquality = JVMNullableFloatingEqualityScalar(resolve: resolve) else { return nil }
+        self.jVMNullableFloatingEquality = jVMNullableFloatingEquality
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
