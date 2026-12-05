@@ -39,7 +39,8 @@ struct PropertyReferenceGetDelegateExecutionTests {
             source,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "PropertyReferenceGetDelegateExecution",
-            allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: false,
+            stdlibProfile: .minimal
         )
     }
 }
