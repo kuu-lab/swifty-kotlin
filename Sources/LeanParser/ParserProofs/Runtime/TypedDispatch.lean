@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.CoroutineStartRuntime
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -93,6 +94,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
     return (count * 3).toUInt64
+  | 5316420101785780215 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.CoroutineStartRuntime.run {
+      entry := byteArray
+      isAsync := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.pairTag.toUInt64
+    return (1 : UInt64)
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

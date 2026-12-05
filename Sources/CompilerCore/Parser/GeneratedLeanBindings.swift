@@ -92,6 +92,37 @@ struct CoroutineResumePlanResult: Equatable {
     let skipCancellationCheck: UInt8
     let slotSource: UInt8
 }
+struct CoroutineStartRuntimeInput: Equatable {
+    let entry: [UInt8]
+    let isAsync: Bool
+}
+struct CoroutineStartRuntimeResult: Equatable {
+    let pairTag: UInt8
+}
+extension CoroutineStartRuntimeInput: LeanScanRequest {
+    static let key: UInt64 = 5316420101785780215
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(entry.count)]
+        var index = 0
+        while index < entry.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < entry.count, shift < 64 {
+                word |= UInt64(entry[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isAsync ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CoroutineStartRuntimeResult {
+        CoroutineStartRuntimeResult(pairTag: UInt8(words[start + 0]))
+    }
+}
 struct NullAssertPlanInput: Equatable {
     let probeCannotBeNull: UInt8
     let hasMessage: UInt8
