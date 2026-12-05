@@ -1800,6 +1800,53 @@ extension InterpreterGraphInput: LeanScanRequest {
         InterpreterGraphResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InterpreterCalleeInput: Equatable {
+    let bytes: [UInt8]
+    let linkNameLength: UInt64
+    let namePartCount: UInt64
+    let hasBody: UInt64
+    let hasSignature: UInt64
+    let hasReceiver: UInt64
+    let contextReceiverCount: UInt64
+    let parameterCount: UInt64
+    let firstParameterType: UInt64
+    let stringType: UInt64
+}
+struct InterpreterCalleeResult: Equatable {
+    let kind: UInt64
+}
+extension InterpreterCalleeInput: LeanScanRequest {
+    static let key: UInt64 = 7864536714056779565
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.linkNameLength))
+        words.append(UInt64(self.namePartCount))
+        words.append(UInt64(self.hasBody))
+        words.append(UInt64(self.hasSignature))
+        words.append(UInt64(self.hasReceiver))
+        words.append(UInt64(self.contextReceiverCount))
+        words.append(UInt64(self.parameterCount))
+        words.append(UInt64(self.firstParameterType))
+        words.append(UInt64(self.stringType))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> InterpreterCalleeResult {
+        InterpreterCalleeResult(kind: words[start + 0])
+    }
+}
 struct EntryPointSelectionInput: Equatable {
     let bytes: [UInt8]
     let hasExplicit: UInt64
