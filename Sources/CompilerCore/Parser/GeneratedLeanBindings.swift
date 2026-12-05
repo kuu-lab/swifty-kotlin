@@ -1014,6 +1014,27 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct ConstPropertyHeaderInput: Equatable {
+    let isVar: UInt8
+    let hasGetter: UInt8
+    let hasInitializer: UInt8
+    let annotation: UInt8
+    let isNonNull: UInt8
+}
+struct ConstPropertyHeaderResult: Equatable {
+    let mutableProperty: UInt8
+    let customGetter: UInt8
+    let missingInitializer: UInt8
+    let invalidType: UInt8
+}
+struct ConstPropertyPositionInput: Equatable {
+    let site: UInt8
+    let isVar: UInt8
+}
+struct ConstPropertyPositionResult: Equatable {
+    let invalidPosition: UInt8
+    let mutableProperty: UInt8
+}
 struct ComposeMaskPlanInput: Equatable {
     let paramCount: UInt64
     let hasDefault: UInt8
@@ -2484,6 +2505,32 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ConstPropertyHeaderScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_65b6586feea20c29") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ConstPropertyHeaderInput) -> ConstPropertyHeaderResult? {
+        let raw = entry(row.isVar, row.hasGetter, row.hasInitializer, row.annotation, row.isNonNull)
+        guard raw != .max else { return nil }
+        return ConstPropertyHeaderResult(mutableProperty: UInt8(truncatingIfNeeded: raw), customGetter: UInt8(truncatingIfNeeded: raw >> 8), missingInitializer: UInt8(truncatingIfNeeded: raw >> 16), invalidType: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
+struct ConstPropertyPositionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_7c06cdedbae1badc") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ConstPropertyPositionInput) -> ConstPropertyPositionResult? {
+        let raw = entry(row.site, row.isVar)
+        guard raw != .max else { return nil }
+        return ConstPropertyPositionResult(invalidPosition: UInt8(truncatingIfNeeded: raw), mutableProperty: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2577,8 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let constPropertyHeader: ConstPropertyHeaderScalar
+    let constPropertyPosition: ConstPropertyPositionScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2643,10 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let constPropertyHeader = ConstPropertyHeaderScalar(resolve: resolve) else { return nil }
+        self.constPropertyHeader = constPropertyHeader
+        guard let constPropertyPosition = ConstPropertyPositionScalar(resolve: resolve) else { return nil }
+        self.constPropertyPosition = constPropertyPosition
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
