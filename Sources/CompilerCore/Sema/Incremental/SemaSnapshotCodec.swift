@@ -232,44 +232,82 @@ final class SemaSnapshotCodec {
     }
 
     private func computeTypeRef(_ id: TypeID) -> SnapshotType? {
+        var fields = SnapshotTypeFields<SnapshotSymbol, SnapshotType, SnapshotTypeArg>()
+        let kind: SnapshotTypeDiscriminator
+        var captured = false
         switch types.kind(of: id) {
+        case .error: kind = .error
+        case .unit: kind = .unit
+        case .nullableUnit: kind = .nullableUnit
+        case .platformUnit: kind = .platformUnit
+        case let .nothing(nullability):
+            kind = .nothing
+            fields.nullability = nullability
+        case let .any(nullability):
+            kind = .any
+            fields.nullability = nullability
+        case let .stringStruct(nullability):
+            kind = .stringStruct
+            fields.nullability = nullability
+        case let .primitive(primitive, nullability):
+            kind = .primitive
+            fields.nullability = nullability
+            fields.primitive = primitive
+        case let .classType(type):
+            kind = .classType
+            fields.nullability = type.nullability
+            fields.resolve(\.symbol) { encode(symbol: type.classSymbol) }
+            fields.resolve(\.arguments) { encodeAll(type.args) }
+            fields.resolve(\.enclosingArguments) { encodeAll(type.enclosingTypeArgs) }
+        case let .typeParam(type):
+            kind = .typeParam
+            fields.nullability = type.nullability
+            captured = type.capture != nil
+            fields.symbol = encode(symbol: type.symbol)
+        case let .functionType(type):
+            kind = .function
+            fields.nullability = type.nullability
+            fields.functionFlags = (type.isSuspend, type.isCallableReference)
+            fields.resolve(\.contextReceivers) { encodeAll(type.contextReceivers) }
+            fields.resolve(\.parameters) { encodeAll(type.params) }
+            fields.resolve(\.returnType) { encode(type: type.returnType) }
+            fields.resolve(\.throwsTypes) { encodeAll(type.throws) }
+            fields.resolve(\.receiver) {
+                guard let receiver = type.receiver else { return .some(nil) }
+                return encode(type: receiver).map(Optional.some)
+            }
+        case let .intersection(parts):
+            kind = .intersection
+            fields.parts = encodeAll(parts)
+        case let .kClassType(type):
+            kind = .kClass
+            fields.nullability = type.nullability
+            fields.argument = encode(type: type.argument)
+        }
+        guard let discriminator = fields.discriminator(for: kind, captured: captured) else { return nil }
+        switch discriminator {
         case .error: return .error
         case .unit: return .unit
         case .nullableUnit: return .nullableUnit
         case .platformUnit: return .platformUnit
-        case let .nothing(nullability): return .nothing(nullability)
-        case let .any(nullability): return .any(nullability)
-        case let .stringStruct(nullability): return .stringStruct(nullability)
-        case let .primitive(primitive, nullability): return .primitive(primitive, nullability)
-        case let .classType(classType):
-            guard let symbol = encode(symbol: classType.classSymbol),
-                  let args = encodeAll(classType.args),
-                  let enclosing = encodeAll(classType.enclosingTypeArgs)
-            else { return nil }
-            return .classType(symbol, args: args, enclosingArgs: enclosing, classType.nullability)
-        case let .typeParam(typeParam):
-            guard typeParam.capture == nil, let symbol = encode(symbol: typeParam.symbol) else { return nil }
-            return .typeParam(symbol, typeParam.nullability)
-        case let .functionType(functionType):
-            guard let context = encodeAll(functionType.contextReceivers),
-                  let params = encodeAll(functionType.params),
-                  let returnType = encode(type: functionType.returnType),
-                  let thrown = encodeAll(functionType.throws)
-            else { return nil }
-            var receiver: SnapshotType?
-            if let receiverType = functionType.receiver {
-                guard let encoded = encode(type: receiverType) else { return nil }
-                receiver = encoded
-            }
-            return .function(
-                contextReceivers: context, receiver: receiver, params: params, returnType: returnType,
-                isSuspend: functionType.isSuspend, isCallableReference: functionType.isCallableReference,
-                nullability: functionType.nullability, throwsTypes: thrown
+        case .nothing: return .nothing(fields.nullability!)
+        case .any: return .any(fields.nullability!)
+        case .stringStruct: return .stringStruct(fields.nullability!)
+        case .primitive: return .primitive(fields.primitive!, fields.nullability!)
+        case .classType:
+            return .classType(
+                fields.symbol!, args: fields.arguments!, enclosingArgs: fields.enclosingArguments!, fields.nullability!
             )
-        case let .intersection(parts):
-            return encodeAll(parts).map(SnapshotType.intersection)
-        case let .kClassType(kClassType):
-            return encode(type: kClassType.argument).map { .kClass($0, kClassType.nullability) }
+        case .typeParam: return .typeParam(fields.symbol!, fields.nullability!)
+        case .function:
+            let flags = fields.functionFlags!
+            return .function(
+                contextReceivers: fields.contextReceivers!, receiver: fields.receiver!, params: fields.parameters!,
+                returnType: fields.returnType!, isSuspend: flags.isSuspend, isCallableReference: flags.isCallableReference,
+                nullability: fields.nullability!, throwsTypes: fields.throwsTypes!
+            )
+        case .intersection: return .intersection(fields.parts!)
+        case .kClass: return .kClass(fields.argument!, fields.nullability!)
         }
     }
 
@@ -306,46 +344,81 @@ final class SemaSnapshotCodec {
     }
 
     private func decodeKind(_ ref: SnapshotType) -> TypeKind? {
+        var fields = SnapshotTypeFields<SymbolID, TypeID, TypeArg>()
+        let kind: SnapshotTypeDiscriminator
         switch ref {
+        case .error: kind = .error
+        case .unit: kind = .unit
+        case .nullableUnit: kind = .nullableUnit
+        case .platformUnit: kind = .platformUnit
+        case let .nothing(nullability):
+            kind = .nothing
+            fields.nullability = nullability
+        case let .any(nullability):
+            kind = .any
+            fields.nullability = nullability
+        case let .stringStruct(nullability):
+            kind = .stringStruct
+            fields.nullability = nullability
+        case let .primitive(primitive, nullability):
+            kind = .primitive
+            fields.nullability = nullability
+            fields.primitive = primitive
+        case let .classType(symbol, args, enclosing, nullability):
+            kind = .classType
+            fields.nullability = nullability
+            fields.resolve(\.symbol) { decode(symbol: symbol) }
+            fields.resolve(\.arguments) { decodeAll(args) }
+            fields.resolve(\.enclosingArguments) { decodeAll(enclosing) }
+        case let .typeParam(symbol, nullability):
+            kind = .typeParam
+            fields.nullability = nullability
+            fields.symbol = decode(symbol: symbol)
+        case let .function(context, receiver, params, result, isSuspend, isCallableReference, nullability, thrown):
+            kind = .function
+            fields.nullability = nullability
+            fields.functionFlags = (isSuspend, isCallableReference)
+            fields.resolve(\.contextReceivers) { decodeAll(context) }
+            fields.resolve(\.parameters) { decodeAll(params) }
+            fields.resolve(\.returnType) { decode(type: result) }
+            fields.resolve(\.throwsTypes) { decodeAll(thrown) }
+            fields.resolve(\.receiver) {
+                guard let receiver else { return .some(nil) }
+                return decode(type: receiver).map(Optional.some)
+            }
+        case let .intersection(parts):
+            kind = .intersection
+            fields.parts = decodeAll(parts)
+        case let .kClass(argument, nullability):
+            kind = .kClass
+            fields.nullability = nullability
+            fields.argument = decode(type: argument)
+        }
+        guard let discriminator = fields.discriminator(for: kind) else { return nil }
+        switch discriminator {
         case .error: return .error
         case .unit: return .unit
         case .nullableUnit: return .nullableUnit
         case .platformUnit: return .platformUnit
-        case let .nothing(nullability): return .nothing(nullability)
-        case let .any(nullability): return .any(nullability)
-        case let .stringStruct(nullability): return .stringStruct(nullability)
-        case let .primitive(primitive, nullability): return .primitive(primitive, nullability)
-        case let .classType(symbolRef, args, enclosing, nullability):
-            guard let symbol = decode(symbol: symbolRef),
-                  let decodedArgs = decodeAll(args),
-                  let decodedEnclosing = decodeAll(enclosing)
-            else { return nil }
+        case .nothing: return .nothing(fields.nullability!)
+        case .any: return .any(fields.nullability!)
+        case .stringStruct: return .stringStruct(fields.nullability!)
+        case .primitive: return .primitive(fields.primitive!, fields.nullability!)
+        case .classType:
             return .classType(ClassType(
-                classSymbol: symbol, args: decodedArgs, enclosingTypeArgs: decodedEnclosing, nullability: nullability
+                classSymbol: fields.symbol!, args: fields.arguments!, enclosingTypeArgs: fields.enclosingArguments!,
+                nullability: fields.nullability!
             ))
-        case let .typeParam(symbolRef, nullability):
-            guard let symbol = decode(symbol: symbolRef) else { return nil }
-            return .typeParam(TypeParamType(symbol: symbol, nullability: nullability))
-        case let .function(context, receiver, params, returnType, isSuspend, isCallableReference, nullability, thrown):
-            guard let decodedContext = decodeAll(context),
-                  let decodedParams = decodeAll(params),
-                  let decodedReturn = decode(type: returnType),
-                  let decodedThrown = decodeAll(thrown)
-            else { return nil }
-            var decodedReceiver: TypeID?
-            if let receiver {
-                guard let id = decode(type: receiver) else { return nil }
-                decodedReceiver = id
-            }
+        case .typeParam: return .typeParam(TypeParamType(symbol: fields.symbol!, nullability: fields.nullability!))
+        case .function:
+            let flags = fields.functionFlags!
             return .functionType(FunctionType(
-                contextReceivers: decodedContext, receiver: decodedReceiver, params: decodedParams,
-                returnType: decodedReturn, isSuspend: isSuspend, isCallableReference: isCallableReference,
-                nullability: nullability, throws: decodedThrown
+                contextReceivers: fields.contextReceivers!, receiver: fields.receiver!, params: fields.parameters!,
+                returnType: fields.returnType!, isSuspend: flags.isSuspend, isCallableReference: flags.isCallableReference,
+                nullability: fields.nullability!, throws: fields.throwsTypes!
             ))
-        case let .intersection(parts):
-            return decodeAll(parts).map(TypeKind.intersection)
-        case let .kClass(argument, nullability):
-            return decode(type: argument).map { .kClassType(KClassType(argument: $0, nullability: nullability)) }
+        case .intersection: return .intersection(fields.parts!)
+        case .kClass: return .kClassType(KClassType(argument: fields.argument!, nullability: fields.nullability!))
         }
     }
 
