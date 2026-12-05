@@ -10,6 +10,7 @@ import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.KlibTypeOp
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ExternalCalleeNames
@@ -230,6 +231,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.KlibTypeOp
+@[inline] private def packScalar (result : ParserProofs.Runtime.KlibTypeOp.Result) : UInt64 :=
+  result.action.toUInt64 ||| (result.usesSubjectType.toUInt64 <<< 8) ||| (result.negatesResult.toUInt64 <<< 16) ||| (result.runtimeCallCanThrow.toUInt64 <<< 24)
+@[export kswiftk_scalar_1f56b9fa8bcaae14_compute]
+def scalar (operation : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.KlibTypeOp.run { operation := operation })} from by
+    unfold ParserProofs.Runtime.KlibTypeOp.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.KlibTypeOp
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32

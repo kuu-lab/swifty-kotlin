@@ -857,6 +857,15 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct KlibTypeOpInput: Equatable {
+    let operation: UInt8
+}
+struct KlibTypeOpResult: Equatable {
+    let action: UInt8
+    let usesSubjectType: UInt8
+    let negatesResult: UInt8
+    let runtimeCallCanThrow: UInt8
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -2341,6 +2350,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct KlibTypeOpScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1f56b9fa8bcaae14") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: KlibTypeOpInput) -> KlibTypeOpResult? {
+        let raw = entry(row.operation)
+        guard raw != .max else { return nil }
+        return KlibTypeOpResult(action: UInt8(truncatingIfNeeded: raw), usesSubjectType: UInt8(truncatingIfNeeded: raw >> 8), negatesResult: UInt8(truncatingIfNeeded: raw >> 16), runtimeCallCanThrow: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2519,6 +2541,7 @@ struct LeanScalarBindings: Sendable {
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let klibTypeOp: KlibTypeOpScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
@@ -2572,6 +2595,8 @@ struct LeanScalarBindings: Sendable {
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let klibTypeOp = KlibTypeOpScalar(resolve: resolve) else { return nil }
+        self.klibTypeOp = klibTypeOp
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
