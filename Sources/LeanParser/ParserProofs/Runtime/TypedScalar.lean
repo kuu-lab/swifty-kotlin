@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.VirtualFunctionReference
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.VirtualFunctionReference
+@[inline] private def packScalar (result : ParserProofs.Runtime.VirtualFunctionReference.Result) : UInt16 :=
+  result.planCode.toUInt16
+@[export kswiftk_scalar_bca3ea986f69f76e_compute]
+def scalar (targetIsFunction : UInt8) (hasSignature : UInt8) (contextFree : UInt8) (hasNoExtensionReceiver : UInt8) (hasOwnerReceiverType : UInt8) (ownerKind : UInt8) (parameterCountMatches : UInt8) (ownerIsSyntheticOrImported : UInt8) (isAddMember : UInt8) (hasSingleValueParameter : UInt8) (returnsBoolean : UInt8) (runtimeBackedListMemberAvailable : UInt8) (enumDispatchHelperAvailable : UInt8) (virtualDispatchAvailable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.VirtualFunctionReference.run { targetIsFunction := targetIsFunction, hasSignature := hasSignature, contextFree := contextFree, hasNoExtensionReceiver := hasNoExtensionReceiver, hasOwnerReceiverType := hasOwnerReceiverType, ownerKind := ownerKind, parameterCountMatches := parameterCountMatches, ownerIsSyntheticOrImported := ownerIsSyntheticOrImported, isAddMember := isAddMember, hasSingleValueParameter := hasSingleValueParameter, returnsBoolean := returnsBoolean, runtimeBackedListMemberAvailable := runtimeBackedListMemberAvailable, enumDispatchHelperAvailable := enumDispatchHelperAvailable, virtualDispatchAvailable := virtualDispatchAvailable })} from by
+    unfold ParserProofs.Runtime.VirtualFunctionReference.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.VirtualFunctionReference

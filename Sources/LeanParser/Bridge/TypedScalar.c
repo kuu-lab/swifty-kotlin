@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_bca3ea986f69f76e_compute(uint8_t targetIsFunction, uint8_t hasSignature, uint8_t contextFree, uint8_t hasNoExtensionReceiver, uint8_t hasOwnerReceiverType, uint8_t ownerKind, uint8_t parameterCountMatches, uint8_t ownerIsSyntheticOrImported, uint8_t isAddMember, uint8_t hasSingleValueParameter, uint8_t returnsBoolean, uint8_t runtimeBackedListMemberAvailable, uint8_t enumDispatchHelperAvailable, uint8_t virtualDispatchAvailable);
+uint16_t kswiftk_scalar_bca3ea986f69f76e(uint8_t targetIsFunction, uint8_t hasSignature, uint8_t contextFree, uint8_t hasNoExtensionReceiver, uint8_t hasOwnerReceiverType, uint8_t ownerKind, uint8_t parameterCountMatches, uint8_t ownerIsSyntheticOrImported, uint8_t isAddMember, uint8_t hasSingleValueParameter, uint8_t returnsBoolean, uint8_t runtimeBackedListMemberAvailable, uint8_t enumDispatchHelperAvailable, uint8_t virtualDispatchAvailable) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_bca3ea986f69f76e_compute(targetIsFunction, hasSignature, contextFree, hasNoExtensionReceiver, hasOwnerReceiverType, ownerKind, parameterCountMatches, ownerIsSyntheticOrImported, isAddMember, hasSingleValueParameter, returnsBoolean, runtimeBackedListMemberAvailable, enumDispatchHelperAvailable, virtualDispatchAvailable);
+}

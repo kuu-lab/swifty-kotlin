@@ -2081,6 +2081,25 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct VirtualFunctionReferenceInput: Equatable {
+    let targetIsFunction: UInt8
+    let hasSignature: UInt8
+    let contextFree: UInt8
+    let hasNoExtensionReceiver: UInt8
+    let hasOwnerReceiverType: UInt8
+    let ownerKind: UInt8
+    let parameterCountMatches: UInt8
+    let ownerIsSyntheticOrImported: UInt8
+    let isAddMember: UInt8
+    let hasSingleValueParameter: UInt8
+    let returnsBoolean: UInt8
+    let runtimeBackedListMemberAvailable: UInt8
+    let enumDispatchHelperAvailable: UInt8
+    let virtualDispatchAvailable: UInt8
+}
+struct VirtualFunctionReferenceResult: Equatable {
+    let planCode: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2516,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct VirtualFunctionReferenceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_bca3ea986f69f76e") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: VirtualFunctionReferenceInput) -> VirtualFunctionReferenceResult? {
+        let raw = entry(row.targetIsFunction, row.hasSignature, row.contextFree, row.hasNoExtensionReceiver, row.hasOwnerReceiverType, row.ownerKind, row.parameterCountMatches, row.ownerIsSyntheticOrImported, row.isAddMember, row.hasSingleValueParameter, row.returnsBoolean, row.runtimeBackedListMemberAvailable, row.enumDispatchHelperAvailable, row.virtualDispatchAvailable)
+        guard raw != .max else { return nil }
+        return VirtualFunctionReferenceResult(planCode: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2563,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let virtualFunctionReference: VirtualFunctionReferenceScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2629,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let virtualFunctionReference = VirtualFunctionReferenceScalar(resolve: resolve) else { return nil }
+        self.virtualFunctionReference = virtualFunctionReference
     }
 }
