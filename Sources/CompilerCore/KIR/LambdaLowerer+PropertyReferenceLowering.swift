@@ -1372,15 +1372,55 @@ extension LambdaLowerer {
         let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
         var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
 
+        let parameterReceiver = params.dropFirst().first
+        let capturedReceiverOffset = captureFields.first.flatMap { fieldOffsets[$0] }
+        let delegateStorage = ensurePropertyReferenceDelegateStorage(
+            accessor: accessor,
+            sema: sema,
+            interner: interner
+        )
+        let ownerSymbol = sema.symbols.parentSymbol(for: accessor.propertySymbol)
+        let ownerSymbolKind = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
+        let ownerKind: LeanPropertyReferenceGetDelegatePlanner.OwnerKind
+        switch ownerSymbolKind {
+        case .class:
+            ownerKind = .classOwner
+        case .interface:
+            ownerKind = .interface
+        case .enumClass:
+            ownerKind = .enumClass
+        default:
+            ownerKind = .other
+        }
+        let memberFieldOffset = delegateStorage.flatMap { storage in
+            ownerSymbol.flatMap { sema.symbols.nominalLayout(for: $0)?.fieldOffsets[storage] }
+        }
+        let storageName = delegateStorage.flatMap { sema.symbols.symbol($0)?.name }
+        let plan = LeanPropertyReferenceGetDelegatePlanner.authoritativeDecision(
+            receiverArity: shape.arity,
+            hasParameterReceiver: parameterReceiver != nil,
+            hasCapturedReceiver: capturedReceiverOffset != nil,
+            hasDelegateStorage: delegateStorage != nil,
+            ownerKind: ownerKind,
+            hasMemberStorageOffset: memberFieldOffset != nil,
+            hasStorageName: storageName != nil
+        )
+
         var memberReceiverExpr: KIRExprID?
-        if shape.arity > 0, let parameter = params.dropFirst().first {
+        switch plan.receiverSource {
+        case .none:
+            break
+        case .parameter:
+            guard let parameter = parameterReceiver else {
+                preconditionFailure("Lean property-reference delegate plan requires a receiver parameter")
+            }
             let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
             body.append(.constValue(result: parameterExpr, value: .symbolRef(parameter.symbol)))
             memberReceiverExpr = parameterExpr
-        } else if shape.arity == 0,
-                  let boundField = captureFields.first,
-                  let boundOffset = fieldOffsets[boundField]
-        {
+        case .capture:
+            guard let boundOffset = capturedReceiverOffset else {
+                preconditionFailure("Lean property-reference delegate plan requires a captured receiver field")
+            }
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(boundOffset)), type: sema.types.intType)
             body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(boundOffset))))
             let boundReceiver = arena.appendTemporary(type: accessor.ownerType ?? sema.types.anyType)
@@ -1393,52 +1433,45 @@ extension LambdaLowerer {
             memberReceiverExpr = boundReceiver
         }
 
-        if let delegateStorage = ensurePropertyReferenceDelegateStorage(
-            accessor: accessor,
-            sema: sema,
-            interner: interner
-        ) {
-            let ownerSymbol = sema.symbols.parentSymbol(for: accessor.propertySymbol)
-            let ownerKind = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
-            let memberFieldOffset = (ownerKind == .class || ownerKind == .interface)
-                ? ownerSymbol.flatMap {
-                    sema.symbols.nominalLayout(for: $0)?.fieldOffsets[delegateStorage]
-                }
-                : nil
-            if let memberFieldOffset, let memberReceiverExpr {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(memberFieldOffset))))
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [memberReceiverExpr, offsetExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                body.append(.returnValue(result))
-            } else if ownerKind == .enumClass,
-                      let ownerSymbol,
-                      let memberReceiverExpr,
-                      let storageName = sema.symbols.symbol(delegateStorage)?.name
-            {
-                let helperName = EnumPropertyHelperNames.placeholder(
-                    prefix: EnumPropertyHelperNames.getterPrefix,
-                    ownerSymbol: ownerSymbol,
-                    propertyName: storageName,
-                    interner: interner
-                )
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.call(callee: helperName, arguments: [memberReceiverExpr], result: result, canThrow: false))
-                body.append(.returnValue(result))
-            } else {
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.loadGlobal(result: result, symbol: delegateStorage))
-                body.append(.returnValue(result))
-            }
-        } else {
+        switch plan.delegateSource {
+        case .null:
             let nullExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
             body.append(.constValue(result: nullExpr, value: .null))
             body.append(.returnValue(nullExpr))
+        case .memberField:
+            guard let memberFieldOffset, let memberReceiverExpr else {
+                preconditionFailure("Lean property-reference delegate plan requires member storage and receiver")
+            }
+            let offsetExpr = arena.appendExpr(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType)
+            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(memberFieldOffset))))
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.call(
+                callee: interner.intern("kk_array_get_inbounds"),
+                arguments: [memberReceiverExpr, offsetExpr],
+                result: result,
+                canThrow: false
+            ))
+            body.append(.returnValue(result))
+        case .enumAccessor:
+            guard let ownerSymbol, let memberReceiverExpr, let storageName else {
+                preconditionFailure("Lean property-reference delegate plan requires enum accessor metadata")
+            }
+            let helperName = EnumPropertyHelperNames.placeholder(
+                prefix: EnumPropertyHelperNames.getterPrefix,
+                ownerSymbol: ownerSymbol,
+                propertyName: storageName,
+                interner: interner
+            )
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.call(callee: helperName, arguments: [memberReceiverExpr], result: result, canThrow: false))
+            body.append(.returnValue(result))
+        case .globalStorage:
+            guard let delegateStorage else {
+                preconditionFailure("Lean property-reference delegate plan requires delegate storage")
+            }
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.loadGlobal(result: result, symbol: delegateStorage))
+            body.append(.returnValue(result))
         }
         body.append(.endBlock)
         driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
