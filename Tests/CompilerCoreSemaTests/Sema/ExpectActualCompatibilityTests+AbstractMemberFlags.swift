@@ -1,22 +1,24 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 extension ExpectActualCompatibilityTests {
     @Test
     func leanAbstractMemberFlagsSelectsBodylessOverload() throws {
-        let ctx = try semaContext(from: [
-            """
-            package sample
-            expect abstract class Platform {
-                fun read(value: Int): Int
-                fun read(value: String): Int
-                fun read(value: Long): Int
-                fun read(value: Boolean): Int
-            }
-            """,
-            """
+        let ctx = makeContextFromSource("""
+        package sample
+        expect abstract class Platform {
+            fun read(value: Int): Int
+            fun read(value: String): Int
+            fun read(value: Long): Int
+            fun read(value: Boolean): Int
+        }
+        """, includeStdlib: false)
+        _ = ctx.sourceManager.addFile(
+            path: "__bundled_actual_platform.kt",
+            contents: Data("""
             package sample
             actual abstract class Platform {
                 actual external fun read(value: Long): Int
@@ -25,8 +27,11 @@ extension ExpectActualCompatibilityTests {
                 actual fun read(value: Boolean): Int
                 actual fun read(value: Int): Int
             }
-            """,
-        ], includeStdlib: false)
+            """.utf8),
+            origin: .bundledStdlib
+        )
+        try runSema(ctx)
+        assertExpectedDiagnostics([], in: ctx)
         let sema = try #require(ctx.sema)
         let name = ["sample", "Platform", "read"].map { ctx.interner.intern($0) }
         let overloads = sema.symbols.lookupAll(fqName: name).compactMap { sema.symbols.symbol($0) }
