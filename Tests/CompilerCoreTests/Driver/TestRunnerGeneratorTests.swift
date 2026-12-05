@@ -79,6 +79,8 @@ struct TestRunnerGeneratorTests {
         "@kotlin.test.Test suspend fun invalid() {}",
         "@kotlin.test.Test fun <T> invalid() {}",
         "@kotlin.test.Test fun String.invalid() {}",
+        "@kotlin.test.Test\ncontext(prefix: String)\nfun invalid() {}",
+        "@kotlin.test.Test fun invalid(): Unit? = null",
         "@kotlin.test.Ignore @kotlin.test.Test fun invalid(value: Int) {}",
         "class Invalid private constructor() { @kotlin.test.Test fun test() {} }",
         "class Invalid(val value: Int) { @kotlin.test.Test fun test() {} }",
@@ -89,6 +91,54 @@ struct TestRunnerGeneratorTests {
         let (context, result) = try discover(source)
         #expect(result == nil)
         #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TEST-0001" && $0.primaryRange != nil })
+    }
+
+    @Test
+    func validatesSuiteVisibilityAndConstructorInDiagnosticOrder() throws {
+        let (context, result) = try discover("""
+        import kotlin.test.Test
+        class Invalid<T> private constructor() {
+            constructor(required: Int) : this()
+            @Test fun test() {}
+        }
+        class Owner {
+            private object Hidden { @Test fun test() {} }
+            inner class Nested(val required: Int) { @Test fun test() {} }
+        }
+        """)
+        #expect(result == nil)
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-TEST-0001", severity: .error)
+        let suite = "A test suite must be accessible from its file and must not be generic or inner."
+        let constructor = "A test class requires an accessible constructor callable without arguments."
+        #expect(diagnostics.map(\.message) == [suite, constructor, suite, suite, constructor])
+        #expect(diagnostics.map(\.primaryRange).allSatisfy { $0 != nil })
+    }
+
+    @Test
+    func generatesCallsForOmittableParametersAndSkipsSealedBase() throws {
+        let (_, generated) = try discover("""
+        import kotlin.test.Test
+        class Omitted(val value: Int = 1, vararg values: String) {
+            @Test fun test() {}
+        }
+        class Overloaded {
+            constructor(required: String) {}
+            constructor(defaulted: Int = 1) {}
+            @Test fun test() {}
+        }
+        sealed class Base(val required: Int) { @Test fun test() {} }
+        class Derived : Base(1)
+        object Singleton { @Test fun test() {} }
+        """)
+        let result = try #require(generated)
+        let overlays = result.sources.values.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
+        for suite in ["Omitted", "Overloaded", "Derived"] {
+            #expect(overlays.contains("= `\(suite)`()"))
+            #expect(overlays.contains(".pass(\"\(suite).test\")"))
+        }
+        #expect(overlays.contains("= `Singleton`\n"))
+        #expect(overlays.contains(".pass(\"Singleton.test\")"))
+        #expect(!overlays.contains("Base.test"))
     }
 
     @Test

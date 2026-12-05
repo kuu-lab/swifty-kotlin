@@ -73,6 +73,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.TestRunnerMethodValidation
+import ParserProofs.Runtime.TestRunnerSuiteValidation
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1184,6 +1186,39 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.words.size
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 10475906954947377325 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.TestRunnerMethodValidation.run {
+        hasParameters := ((readWord ctx (1 + i * 6 + 0).toUInt64) == 1)
+        hasExtensionReceiver := ((readWord ctx (1 + i * 6 + 1).toUInt64) == 1)
+        hasContextReceivers := ((readWord ctx (1 + i * 6 + 2).toUInt64) == 1)
+        isGeneric := ((readWord ctx (1 + i * 6 + 3).toUInt64) == 1)
+        isSuspend := ((readWord ctx (1 + i * 6 + 4).toUInt64) == 1)
+        returnsUnit := ((readWord ctx (1 + i * 6 + 5).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 (if result.reject then 1 else 0)
+    return (count * 1).toUInt64
+  | 9842957297932603560 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 4 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.TestRunnerSuiteValidation.run {
+      facts := byteArray
+      ownerCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      isObject := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      isGeneric := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      isInner := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+    }
+    let outCount := result.diagnostics.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.diagnostics.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
