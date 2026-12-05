@@ -1736,6 +1736,39 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct QualifiedClassReferenceInput: Equatable {
+    let bytes: [UInt8]
+    let lookup: UInt64
+    let shadowed: UInt64
+}
+struct QualifiedClassReferenceResult: Equatable {
+    let words: [UInt64]
+}
+extension QualifiedClassReferenceInput: LeanScanRequest {
+    static let key: UInt64 = 16516326508187521784
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.lookup))
+        words.append(UInt64(self.shadowed))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> QualifiedClassReferenceResult {
+        QualifiedClassReferenceResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
