@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ComparatorMemberInference
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ComparatorMemberInference
+@[inline] private def packScalar (result : ParserProofs.Runtime.ComparatorMemberInference.Result) : UInt16 :=
+  result.plan.toUInt16
+@[export kswiftk_scalar_8125f67ffd00aa43_compute]
+def scalar (member : UInt8) (argumentCount : UInt8) (isLambdaOrCallableRef : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ComparatorMemberInference.run { member := member, argumentCount := argumentCount, isLambdaOrCallableRef := isLambdaOrCallableRef })} from by
+    unfold ParserProofs.Runtime.ComparatorMemberInference.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ComparatorMemberInference
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
