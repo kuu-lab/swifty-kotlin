@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.ClosedRangeInterfaceDispatch
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,34 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 8416548965897360397 =>
+    if (size.toNat - 1) % 21 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 21
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ClosedRangeInterfaceDispatch.run {
+        member := (readWord ctx (1 + i * 21 + 0).toUInt64).toUInt8
+        expressionRange := ((readWord ctx (1 + i * 21 + 1).toUInt64) == 1)
+        symbolRange := ((readWord ctx (1 + i * 21 + 2).toUInt64) == 1)
+        openFloatingRange := ((readWord ctx (1 + i * 21 + 3).toUInt64) == 1)
+        nominalOpenEndRange := ((readWord ctx (1 + i * 21 + 4).toUInt64) == 1)
+        nominalElement := (readWord ctx (1 + i * 21 + 5).toUInt64)
+        expressionElement := (readWord ctx (1 + i * 21 + 6).toUInt64)
+        symbolElement := (readWord ctx (1 + i * 21 + 7).toUInt64)
+        closedElement := (readWord ctx (1 + i * 21 + 8).toUInt64)
+        nonNullClosedElement := (readWord ctx (1 + i * 21 + 9).toUInt64)
+        runtimeRange := ((readWord ctx (1 + i * 21 + 10).toUInt64) == 1)
+        hasCallee := ((readWord ctx (1 + i * 21 + 11).toUInt64) == 1)
+        openEndRangeProperty := ((readWord ctx (1 + i * 21 + 12).toUInt64) == 1)
+        nonNullParameter := (readWord ctx (1 + i * 21 + 13).toUInt64)
+        primitiveParameter := ((readWord ctx (1 + i * 21 + 14).toUInt64) == 1)
+        extensionReceiver := ((readWord ctx (1 + i * 21 + 15).toUInt64) == 1)
+        nominalMember := ((readWord ctx (1 + i * 21 + 16).toUInt64) == 1)
+        sourceBackedCallee := ((readWord ctx (1 + i * 21 + 17).toUInt64) == 1)
+        floatType := (readWord ctx (1 + i * 21 + 18).toUInt64)
+        doubleType := (readWord ctx (1 + i * 21 + 19).toUInt64)
+        ulongType := (readWord ctx (1 + i * 21 + 20).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.dispatch.toUInt64
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
