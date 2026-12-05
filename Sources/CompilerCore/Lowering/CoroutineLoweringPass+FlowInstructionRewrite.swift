@@ -68,20 +68,25 @@ extension CoroutineLoweringPass {
         func prepareFlowHandleForConsume(
             _ sourceHandle: KIRExprID
         ) -> (callArg: KIRExprID, releaseAfterCall: KIRExprID?) {
-            if isSymbolBackedFlowExpr(sourceHandle) {
+            let decision = LeanFlowHandleConsumePlanner.authoritativeDecision(
+                isSymbolBacked: isSymbolBackedFlowExpr(sourceHandle),
+                remainingConsumes: remainingConsumes[sourceHandle.rawValue],
+                isLiveAfter: liveAfterCurrentInstruction.contains(sourceHandle)
+            )
+            if let nextCount = decision.updatedRemainingConsumes {
+                remainingConsumes[sourceHandle.rawValue] = nextCount
+            }
+
+            let callArg: KIRExprID
+            if decision.retainForConsume {
                 let retained = module.arena.appendTemporary(type: ctx.sema?.types.anyType ?? TypeID.invalid
                 )
                 loweredBody.append(.call(callee: names.kkFlowRetain, arguments: [sourceHandle], result: retained, canThrow: false))
-                return (retained, retained)
+                callArg = retained
+            } else {
+                callArg = sourceHandle
             }
-
-            if let count = remainingConsumes[sourceHandle.rawValue], count > 0 {
-                let nextCount = count - 1
-                remainingConsumes[sourceHandle.rawValue] = nextCount
-                let canRelease = nextCount == 0 && !liveAfterCurrentInstruction.contains(sourceHandle)
-                return (sourceHandle, canRelease ? sourceHandle : nil)
-            }
-            return (sourceHandle, nil)
+            return (callArg, decision.releaseAfterConsume ? callArg : nil)
         }
 
         func emitFlowTransformCall(
