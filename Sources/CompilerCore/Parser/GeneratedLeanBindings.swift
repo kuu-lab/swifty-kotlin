@@ -1014,6 +1014,18 @@ struct AccessorVisibilityInput: Equatable {
 struct AccessorVisibilityResult: Equatable {
     let violations: UInt8
 }
+struct ExpectActualInferenceDeferralInput: Equatable {
+    let kind: UInt8
+    let headerType: UInt32
+    let nullableAnyType: UInt32
+    let anyType: UInt32
+    let hasDeclaration: UInt8
+    let hasExplicitType: UInt8
+    let hasExpressionBody: UInt8
+}
+struct ExpectActualInferenceDeferralResult: Equatable {
+    let shouldDefer: UInt8
+}
 struct ComposeMaskPlanInput: Equatable {
     let paramCount: UInt64
     let hasDefault: UInt8
@@ -2484,6 +2496,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ExpectActualInferenceDeferralScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt32, UInt32, UInt32, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_dc1e0257aaaa62c7") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ExpectActualInferenceDeferralInput) -> ExpectActualInferenceDeferralResult? {
+        let raw = entry(row.kind, row.headerType, row.nullableAnyType, row.anyType, row.hasDeclaration, row.hasExplicitType, row.hasExpressionBody)
+        guard raw != .max else { return nil }
+        return ExpectActualInferenceDeferralResult(shouldDefer: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2530,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let expectActualInferenceDeferral: ExpectActualInferenceDeferralScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2594,6 +2620,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let expectActualInferenceDeferral = ExpectActualInferenceDeferralScalar(resolve: resolve) else { return nil }
+        self.expectActualInferenceDeferral = expectActualInferenceDeferral
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }

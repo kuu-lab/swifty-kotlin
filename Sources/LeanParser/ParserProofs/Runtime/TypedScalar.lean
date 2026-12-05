@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ExpectActualInferenceDeferral
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -340,6 +341,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ExpectActualInferenceDeferral
+@[inline] private def packScalar (result : ParserProofs.Runtime.ExpectActualInferenceDeferral.Result) : UInt16 :=
+  result.shouldDefer.toUInt16
+@[export kswiftk_scalar_dc1e0257aaaa62c7_compute]
+def scalar (kind : UInt8) (headerType : UInt32) (nullableAnyType : UInt32) (anyType : UInt32) (hasDeclaration : UInt8) (hasExplicitType : UInt8) (hasExpressionBody : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.ExpectActualInferenceDeferral.run { kind := kind, headerType := headerType, nullableAnyType := nullableAnyType, anyType := anyType, hasDeclaration := hasDeclaration, hasExplicitType := hasExplicitType, hasExpressionBody := hasExpressionBody })} from by
+    unfold ParserProofs.Runtime.ExpectActualInferenceDeferral.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ExpectActualInferenceDeferral
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
