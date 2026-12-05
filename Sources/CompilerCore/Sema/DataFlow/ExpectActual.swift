@@ -195,60 +195,70 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) {
-        guard expectOwner.kind == .class,
-              actualOwner.kind == .class,
-              expectOwner.flags.contains(.abstractType),
-              actualOwner.flags.contains(.abstractType)
-        else {
-            return
-        }
+        var expectedFunctions: [SemanticSymbol] = []
+        var actualFunctions: [SemanticSymbol] = []
+        var expectSignature: FunctionSignature?
 
-        // Query only source functions of the matched abstract classes. Imported
-        // shells have no AST body to inspect, and querying every symbol's parent
-        // would force the entire lazy metadata library to materialize.
-        let sourceFunctions = symbols.children(ofFQName: expectOwner.fqName)
-            .compactMap { symbols.symbol($0) }
-            .filter { $0.kind == .function && $0.declSite != nil }
-        let expectedFunctions = sourceFunctions.filter {
-            symbols.parentSymbol(for: $0.id) == expectOwner.id
-        }
-        let actualFunctions = sourceFunctions.filter {
-            $0.flags.contains(.actualDeclaration)
-                && symbols.parentSymbol(for: $0.id) == actualOwner.id
-        }
-
-        for expectFunction in expectedFunctions {
-            guard let expectDeclaration = functionDeclaration(
-                for: expectFunction,
-                in: functionDeclarationsByRange
-            ), isBodylessNonRuntimeBridge(expectDeclaration),
-                let expectSignature = symbols.functionSignature(for: expectFunction.id)
-            else {
-                continue
+        func declarationFacts(for symbol: SemanticSymbol) -> UInt {
+            guard let function = functionDeclaration(for: symbol, in: functionDeclarationsByRange) else {
+                return 0
             }
+            return (function.body == .unit ? 1 : 0)
+                | (function.modifiers.contains(.external) ? 2 : 0)
+                | (hasCompilerAnnotation(.ksSymbolName, on: function.annotations) ? 4 : 0)
+        }
 
-            for actualFunction in actualFunctions where actualFunction.fqName == expectFunction.fqName {
-                guard let actualDeclaration = functionDeclaration(
-                    for: actualFunction,
-                    in: functionDeclarationsByRange
-                ), isBodylessNonRuntimeBridge(actualDeclaration),
-                    let actualSignature = symbols.functionSignature(for: actualFunction.id),
-                    expectActualFunctionSignaturesMatch(
-                        expectSig: expectSignature,
-                        expectSymbol: expectFunction,
-                        actualSig: actualSignature,
-                        actualSymbol: actualFunction,
-                        symbols: symbols,
-                        types: types
-                    )
-                else {
-                    continue
+        LeanParser.inheritAbstractActualMemberFlags(
+            expectIsClass: expectOwner.kind == .class,
+            actualIsClass: actualOwner.kind == .class,
+            expectIsAbstract: expectOwner.flags.contains(.abstractType),
+            actualIsAbstract: actualOwner.flags.contains(.abstractType)
+        ) { query, expected, actual in
+            switch query {
+            case .expectCount:
+                // Imported shells have no source body. Looking up their parents
+                // would materialize lazy metadata outside the source members.
+                let sourceFunctions = symbols.children(ofFQName: expectOwner.fqName)
+                    .compactMap { symbols.symbol($0) }
+                    .filter { $0.kind == .function && $0.declSite != nil }
+                expectedFunctions = sourceFunctions.filter {
+                    symbols.parentSymbol(for: $0.id) == expectOwner.id
                 }
-
-                // In an abstract expect class, a bodyless member is an abstract
-                // contract even when the expect source omits the modifier. The
-                // matching actual member inherits that modality in Kotlin MPP.
-                symbols.insertFlags(.abstractType, for: actualFunction.id)
+                actualFunctions = sourceFunctions.filter {
+                    $0.flags.contains(.actualDeclaration)
+                        && symbols.parentSymbol(for: $0.id) == actualOwner.id
+                }
+                return UInt(expectedFunctions.count)
+            case .actualCount:
+                return UInt(actualFunctions.count)
+            case .expectDeclaration:
+                return declarationFacts(for: expectedFunctions[expected])
+            case .actualDeclaration:
+                return declarationFacts(for: actualFunctions[actual])
+            case .expectHasSignature:
+                expectSignature = symbols.functionSignature(for: expectedFunctions[expected].id)
+                return expectSignature == nil ? 0 : 1
+            case .expectName:
+                // The children share a fully qualified prefix and each has a final component.
+                return UInt(UInt32(bitPattern: expectedFunctions[expected].fqName.last!.rawValue))
+            case .actualName:
+                return UInt(UInt32(bitPattern: actualFunctions[actual].fqName.last!.rawValue))
+            case .signaturesMatch:
+                let actualFunction = actualFunctions[actual]
+                guard let expectSignature,
+                      let actualSignature = symbols.functionSignature(for: actualFunction.id)
+                else { return 0 }
+                return expectActualFunctionSignaturesMatch(
+                    expectSig: expectSignature,
+                    expectSymbol: expectedFunctions[expected],
+                    actualSig: actualSignature,
+                    actualSymbol: actualFunction,
+                    symbols: symbols,
+                    types: types
+                ) ? 1 : 0
+            case .inheritAbstract:
+                symbols.insertFlags(.abstractType, for: actualFunctions[actual].id)
+                return 0
             }
         }
     }
@@ -259,12 +269,6 @@ extension DataFlowSemaPhase {
     ) -> FunDecl? {
         guard let declSite = symbol.declSite else { return nil }
         return declarationsByRange[declSite]?.first { $0.name == symbol.name }
-    }
-
-    private func isBodylessNonRuntimeBridge(_ function: FunDecl) -> Bool {
-        function.body == .unit
-            && !function.modifiers.contains(.external)
-            && !hasCompilerAnnotation(.ksSymbolName, on: function.annotations)
     }
 
     private func expectActualNestingDepth(of symbol: SymbolID, symbols: SymbolTable) -> Int {
