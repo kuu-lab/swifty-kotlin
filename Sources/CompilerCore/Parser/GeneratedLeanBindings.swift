@@ -2075,6 +2075,54 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnnotationArgumentListInput: Equatable {
+    let tokens: [UInt64]
+    let typeContext: Bool
+    let hasTrivia: Bool
+    let firstBatch: Bool
+    let lastBatch: Bool
+    let lookahead: UInt64
+    let angle: UInt64
+    let paren: UInt64
+    let bracket: UInt64
+    let brace: UInt64
+    let template: UInt64
+    let hasArrow: Bool
+}
+struct AnnotationArgumentListResult: Equatable {
+    let complete: Bool
+    let consumes: Bool
+    let angle: UInt64
+    let paren: UInt64
+    let bracket: UInt64
+    let brace: UInt64
+    let template: UInt64
+    let hasArrow: Bool
+}
+extension AnnotationArgumentListInput: LeanScanRequest {
+    static let key: UInt64 = 13048861255358270999
+    static let outputWidth = 8
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        words.append(self.typeContext ? 1 : 0)
+        words.append(self.hasTrivia ? 1 : 0)
+        words.append(self.firstBatch ? 1 : 0)
+        words.append(self.lastBatch ? 1 : 0)
+        words.append(UInt64(self.lookahead))
+        words.append(UInt64(self.angle))
+        words.append(UInt64(self.paren))
+        words.append(UInt64(self.bracket))
+        words.append(UInt64(self.brace))
+        words.append(UInt64(self.template))
+        words.append(self.hasArrow ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 8 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnnotationArgumentListResult {
+        AnnotationArgumentListResult(complete: words[start + 0] == 1, consumes: words[start + 1] == 1, angle: words[start + 2], paren: words[start + 3], bracket: words[start + 4], brace: words[start + 5], template: words[start + 6], hasArrow: words[start + 7] == 1)
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

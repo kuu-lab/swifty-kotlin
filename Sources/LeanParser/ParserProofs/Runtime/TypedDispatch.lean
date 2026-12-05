@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.AnnotationArgumentList
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,36 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 13048861255358270999 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 11 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AnnotationArgumentList.run {
+      tokens := byteArray
+      typeContext := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      hasTrivia := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      firstBatch := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      lastBatch := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+      lookahead := (readWord ctx (2 + packedWords + 4).toUInt64)
+      angle := (readWord ctx (2 + packedWords + 5).toUInt64)
+      paren := (readWord ctx (2 + packedWords + 6).toUInt64)
+      bracket := (readWord ctx (2 + packedWords + 7).toUInt64)
+      brace := (readWord ctx (2 + packedWords + 8).toUInt64)
+      template := (readWord ctx (2 + packedWords + 9).toUInt64)
+      hasArrow := ((readWord ctx (2 + packedWords + 10).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) (if result.complete then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.consumes then 1 else 0)
+    writeWord ctx (2 : UInt64) result.angle
+    writeWord ctx (3 : UInt64) result.paren
+    writeWord ctx (4 : UInt64) result.bracket
+    writeWord ctx (5 : UInt64) result.brace
+    writeWord ctx (6 : UInt64) result.template
+    writeWord ctx (7 : UInt64) (if result.hasArrow then 1 else 0)
+    return (8 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

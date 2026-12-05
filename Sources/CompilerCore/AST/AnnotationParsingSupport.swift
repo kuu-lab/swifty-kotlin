@@ -174,62 +174,42 @@ enum AnnotationParsingSupport {
         max(name.split(separator: ".").count * 2 - 1, 0)
     }
 
-    /// Decides whether a `(` following an annotation name opens its argument
-    /// list or the parameter list of the function type the annotation applies
-    /// to (`typealias F = @Composable (navigator: Navigator) -> Unit`).
-    /// Outside type position a `(` is always the argument list.
-    ///
-    /// kotlinc first parses `(...)` as the argument list and, only when that
-    /// ends abnormally — a `)` directly followed by `->`, or contents that
-    /// cannot be an expression such as a function type — retries the
-    /// annotation in a whitespace-significant mode. The `(` therefore opens
-    /// the function type's parameter list or a parenthesized type group only
-    /// when whitespace or a comment precedes it: `@A (x: Int) -> Unit` and
-    /// `@A (() -> Unit)?` annotate types while `@A(x: Int) -> Unit` and
-    /// `@A(() -> Unit)?` keep the parentheses as arguments and error.
-    ///
-    /// A `->` inside the parentheses marks a parenthesized type group unless
-    /// it is nested in `<>`, `{}`, `[]` or a string template, where it belongs
-    /// to a type argument or an expression: the `->` in
-    /// `@A (List<() -> Unit>)` keeps the group an argument list, matching
-    /// kotlinc.
     private static func consumesArgumentList(
         in tokens: [Token], at lParenIndex: Int, typeContext: Bool
     ) -> Bool {
-        guard typeContext else {
-            return true
+        let first = lParenIndex + 1
+        let end = typeContext ? tokens.count : first
+        let hasTrivia = !tokens[lParenIndex].leadingTrivia.isEmpty
+        var start = first
+        var continuation: AnnotationArgumentListResult?
+        repeat {
+            let batchEnd = start + min(64, end - start)
+            let result = requireLeanResult(LeanParser.runScan(AnnotationArgumentListInput(
+                tokens: tokens[start ..< batchEnd].map { annotationArgumentListToken($0.kind) },
+                typeContext: typeContext,
+                hasTrivia: hasTrivia,
+                firstBatch: continuation == nil,
+                lastBatch: batchEnd == end,
+                lookahead: batchEnd < end ? annotationArgumentListToken(tokens[batchEnd].kind) : 0,
+                angle: continuation?.angle ?? 0,
+                paren: continuation?.paren ?? 1,
+                bracket: continuation?.bracket ?? 0,
+                brace: continuation?.brace ?? 0,
+                template: continuation?.template ?? 0,
+                hasArrow: continuation?.hasArrow ?? false
+            )))
+            if result.complete { return result.consumes }
+            continuation = result
+            start = batchEnd
+        } while true
+    }
+
+    private static func annotationArgumentListToken(_ kind: TokenKind) -> UInt64 {
+        switch kind {
+        case .symbol(.arrow): return 11
+        case .keyword(.val), .keyword(.var): return 12
+        default: return classifyTypeArgumentsToken(kind)
         }
-        let innerIndex = lParenIndex + 1
-        if innerIndex < tokens.count,
-           tokens[innerIndex].kind == .keyword(.val)
-               || tokens[innerIndex].kind == .keyword(.var)
-        {
-            return false
-        }
-        var depth = BuildASTPhase.BracketDepth()
-        var hasFunctionTypeArrow = false
-        for index in lParenIndex ..< tokens.count {
-            let kind = tokens[index].kind
-            if kind == .symbol(.arrow),
-               depth.paren > 0,
-               depth.angle == 0, depth.bracket == 0,
-               depth.brace == 0, depth.template == 0
-            {
-                hasFunctionTypeArrow = true
-            }
-            depth.track(kind)
-            if kind == .symbol(.rParen), depth.paren == 0 {
-                if hasFunctionTypeArrow, !tokens[lParenIndex].leadingTrivia.isEmpty {
-                    return false
-                }
-                let next = index + 1
-                if next >= tokens.count || tokens[next].kind != .symbol(.arrow) {
-                    return true
-                }
-                return tokens[lParenIndex].leadingTrivia.isEmpty
-            }
-        }
-        return true
     }
 
     /// Keep folding token-based so empty operands and '+' inside string
