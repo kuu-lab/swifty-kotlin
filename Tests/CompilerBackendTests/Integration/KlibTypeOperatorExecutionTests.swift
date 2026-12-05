@@ -64,7 +64,7 @@ struct KlibTypeOperatorExecutionTests {
         try LinkPhase().run(ctx)
         try assertNoDiagnosticErrors(ctx)
         let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, result.stderr)
+        #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
         operand
         true
