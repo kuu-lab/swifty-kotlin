@@ -5,11 +5,11 @@ import Testing
 
 extension CodegenBackendIntegerOverflowTests {
     @Test(arguments: [
-        ("kk_op_shl", Int64(2)),
-        ("kk_op_shr", Int64(-4_611_686_018_427_387_904)),
-        ("kk_op_ushr", Int64(4_611_686_018_427_387_904)),
+        ("kk_op_shl", "shl"),
+        ("kk_op_shr", "ashr"),
+        ("kk_op_ushr", "lshr"),
     ])
-    func untypedShiftBuiltinsMaskNegativeAmounts(callee: String, expected: Int64) throws {
+    func untypedShiftBuiltinsMaskNegativeAmounts(callee: String, opcode: String) throws {
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -37,6 +37,9 @@ extension CodegenBackendIntegerOverflowTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        #expect(ir.contains("ret i64 \(expected)"))
+        let lines = ir.split(separator: "\n")
+        let shift = try #require(lines.first { $0.contains(" = \(opcode) i64 ") })
+        let shiftAmount = try #require(shift.split(separator: " ").last)
+        #expect(lines.contains { $0.hasPrefix("  \(shiftAmount) = and i64 ") && $0.hasSuffix(", 63") })
     }
 }
