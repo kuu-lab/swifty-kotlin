@@ -49,6 +49,7 @@ import ParserProofs.Runtime.WasmControlFlowIntervalsScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
 import ParserProofs.Runtime.DoWhileScan
+import ParserProofs.Runtime.ControlFlowStatementEnd
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
 import ParserProofs.Runtime.InlineAccessorScan
@@ -807,6 +808,19 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       startIndex := (readWord ctx (2 + packedWords + 0).toUInt64)
     }
     writeWord ctx (0 : UInt64) result.encoded
+    return (1 : UInt64)
+  | 4768713938545859024 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ControlFlowStatementEnd.run {
+      tokens := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.endIndex
     return (1 : UInt64)
   | 2405547649894285522 =>
     let byteCount := (readWord ctx 1).toNat

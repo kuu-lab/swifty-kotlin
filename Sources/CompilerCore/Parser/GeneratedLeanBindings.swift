@@ -1387,6 +1387,25 @@ extension DoWhileScanInput: LeanScanRequest {
         DoWhileScanResult(encoded: words[start + 0])
     }
 }
+struct ControlFlowStatementEndInput: Equatable {
+    let tokens: [UInt64]
+}
+struct ControlFlowStatementEndResult: Equatable {
+    let endIndex: UInt64
+}
+extension ControlFlowStatementEndInput: LeanScanRequest {
+    static let key: UInt64 = 4768713938545859024
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(tokens.count)]
+        words.append(contentsOf: self.tokens)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ControlFlowStatementEndResult {
+        ControlFlowStatementEndResult(endIndex: words[start + 0])
+    }
+}
 struct EnumHeaderScanInput: Equatable {
     let words: [UInt64]
 }
