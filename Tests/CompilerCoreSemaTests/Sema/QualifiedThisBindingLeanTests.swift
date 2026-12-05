@@ -32,12 +32,12 @@ struct QualifiedThisBindingLeanTests {
     @Test
     func qualifiedExtensionThisUsesTheMatchingLocalSmartCast() throws {
         let ctx = try semaContext(from: """
-            fun Any.readLength(): Int =
-                if (this@readLength is String) this@readLength.length else -1
-            """)
+            fun Any.asString(): String? =
+                if (this@asString is String) this@asString else null
+            """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let label = ctx.interner.intern("readLength")
+        let label = ctx.interner.intern("asString")
         let function = try #require(sema.symbols.lookupAll(fqName: [label]).first)
         let receiver = SyntheticSymbolScheme.receiverParameterSymbol(for: function)
         let references = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
@@ -63,7 +63,7 @@ struct QualifiedThisBindingLeanTests {
                 fun value(): String = "host"
                 class Nested : Base(this@Host.value())
             }
-            """)
+            """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let label = ctx.interner.intern("Host")
