@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.WasmVirtualCallPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.WasmVirtualCallPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.WasmVirtualCallPlan.Result) : UInt16 :=
+  result.route.toUInt16
+@[export kswiftk_scalar_8c0d3a84adfc4a50_compute]
+def scalar (dispatchKind : UInt8) (interfaceTypeID : UInt64) (lazyTypeID : UInt64) (methodSlot : UInt64) (argumentCount : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.WasmVirtualCallPlan.run { dispatchKind := dispatchKind, interfaceTypeID := interfaceTypeID, lazyTypeID := lazyTypeID, methodSlot := methodSlot, argumentCount := argumentCount })} from by
+    unfold ParserProofs.Runtime.WasmVirtualCallPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.WasmVirtualCallPlan

@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_8c0d3a84adfc4a50_compute(uint8_t dispatchKind, uint64_t interfaceTypeID, uint64_t lazyTypeID, uint64_t methodSlot, uint64_t argumentCount);
+uint16_t kswiftk_scalar_8c0d3a84adfc4a50(uint8_t dispatchKind, uint64_t interfaceTypeID, uint64_t lazyTypeID, uint64_t methodSlot, uint64_t argumentCount) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_8c0d3a84adfc4a50_compute(dispatchKind, interfaceTypeID, lazyTypeID, methodSlot, argumentCount);
+}
