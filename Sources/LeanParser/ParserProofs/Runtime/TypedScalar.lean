@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.EnumStdlibExpansion
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.EnumStdlibExpansion
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumStdlibExpansion.Result) : UInt32 :=
+  result.plan.toUInt32 ||| (result.target.toUInt32 <<< 8)
+@[export kswiftk_scalar_70ba65605741c0f9_compute]
+def scalar (stdlibKind : UInt8) (argumentCount : UInt64) (concreteEnumTypeArgument : UInt8) (hasCompanionTarget : UInt8) (companionValueOfTarget : UInt8) (enumValueOfTarget : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.EnumStdlibExpansion.run { stdlibKind := stdlibKind, argumentCount := argumentCount, concreteEnumTypeArgument := concreteEnumTypeArgument, hasCompanionTarget := hasCompanionTarget, companionValueOfTarget := companionValueOfTarget, enumValueOfTarget := enumValueOfTarget })} from by
+    unfold ParserProofs.Runtime.EnumStdlibExpansion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.EnumStdlibExpansion

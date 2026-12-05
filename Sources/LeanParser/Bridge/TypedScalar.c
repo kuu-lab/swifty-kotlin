@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint32_t kswiftk_scalar_70ba65605741c0f9_compute(uint8_t stdlibKind, uint64_t argumentCount, uint8_t concreteEnumTypeArgument, uint8_t hasCompanionTarget, uint8_t companionValueOfTarget, uint8_t enumValueOfTarget);
+uint32_t kswiftk_scalar_70ba65605741c0f9(uint8_t stdlibKind, uint64_t argumentCount, uint8_t concreteEnumTypeArgument, uint8_t hasCompanionTarget, uint8_t companionValueOfTarget, uint8_t enumValueOfTarget) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_70ba65605741c0f9_compute(stdlibKind, argumentCount, concreteEnumTypeArgument, hasCompanionTarget, companionValueOfTarget, enumValueOfTarget);
+}

@@ -30,11 +30,10 @@ extension CallLowerer {
             ))
             return result
         }
+        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues else { return nil }
         return lowerEnumEntryCollectionCallExpr(
             exprID,
             args: args,
-            kind: .enumValues,
-            runtimeCalleeName: "kk_enum_make_values_array",
             sema: sema,
             arena: arena,
             interner: interner,
@@ -50,11 +49,10 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        lowerEnumEntryCollectionCallExpr(
+        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumEntries else { return nil }
+        return lowerEnumEntryCollectionCallExpr(
             exprID,
             args: args,
-            kind: .enumEntries,
-            runtimeCalleeName: "kk_enum_make_entries_list_cached",
             sema: sema,
             arena: arena,
             interner: interner,
@@ -65,26 +63,34 @@ extension CallLowerer {
     private func lowerEnumEntryCollectionCallExpr(
         _ exprID: ExprID,
         args: [CallArgument],
-        kind: StdlibSpecialCallKind,
-        runtimeCalleeName: String,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == kind,
-              args.isEmpty,
-              let callBinding = sema.bindings.callBindings[exprID],
-              let typeArg = callBinding.substitutedTypeArguments.first,
-              case let .classType(classType) = sema.types.kind(of: typeArg),
-              let nominalSymbol = sema.symbols.symbol(classType.classSymbol),
-              nominalSymbol.kind == .enumClass
-        else {
+        let enumTypeArgument = sema.bindings.callBindings[exprID]?.substitutedTypeArguments.first
+            .flatMap { resolveConcreteEnumTypeArgument($0, sema: sema) }
+        let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
+            stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
+            argumentCount: UInt64(args.count),
+            concreteEnumTypeArgument: enumTypeArgument.map { _ in UInt8(1) } ?? 0,
+            hasCompanionTarget: 0,
+            companionValueOfTarget: 0,
+            enumValueOfTarget: 0
+        ))
+        let runtimeCalleeName: String
+        switch plan {
+        case .enumValues:
+            runtimeCalleeName = "kk_enum_make_values_array"
+        case .enumEntries:
+            runtimeCalleeName = "kk_enum_make_entries_list_cached"
+        default:
             return nil
         }
 
+        guard let enumTypeArgument else { return nil }
         return emitEnumEntryCollection(
-            classType: classType, nominalSymbol: nominalSymbol,
+            classType: enumTypeArgument.classType, nominalSymbol: enumTypeArgument.nominalSymbol,
             boundType: sema.bindings.exprTypes[exprID] ?? sema.types.anyType, runtimeCalleeName: runtimeCalleeName,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
@@ -100,36 +106,57 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValueOf,
-              args.count == 1,
-              let callBinding = sema.bindings.callBindings[exprID],
-              let typeArg = callBinding.substitutedTypeArguments.first,
-              case let .classType(classType) = sema.types.kind(of: typeArg),
-              let nominalSymbol = sema.symbols.symbol(classType.classSymbol),
-              nominalSymbol.kind == .enumClass
-        else {
-            return nil
-        }
-
+        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValueOf else { return nil }
+        let callBinding = sema.bindings.callBindings[exprID]
+        let enumTypeArgument = callBinding?.substitutedTypeArguments.first
+            .flatMap { resolveConcreteEnumTypeArgument($0, sema: sema) }
         let valueOfName = interner.intern("valueOf")
-        let companionSymbol = sema.symbols.companionObjectSymbol(for: classType.classSymbol) ?? nominalSymbol.id
-        let companionSymbolLookup = sema.symbols.symbol(companionSymbol)
-        let companionFQName = (companionSymbolLookup?.fqName ?? nominalSymbol.fqName)
-        let valueOfFQName = companionFQName + [valueOfName]
-        let valueOfSymbol = sema.symbols.lookupAll(fqName: valueOfFQName).first
-        guard let valueOfSymbol else {
-            return nil
+        let companionTargetSymbol = enumTypeArgument.flatMap {
+            sema.symbols.companionObjectSymbol(for: $0.classType.classSymbol)
+        }
+        let nominalSymbol = enumTypeArgument?.nominalSymbol
+        let companionFQName = companionTargetSymbol.flatMap { sema.symbols.symbol($0)?.fqName }
+            ?? nominalSymbol?.fqName
+        let companionValueOfSymbol = companionTargetSymbol.flatMap { _ in
+            companionFQName.flatMap { sema.symbols.lookupAll(fqName: $0 + [valueOfName]).first }
+        }
+        let enumValueOfSymbol = nominalSymbol.flatMap {
+            sema.symbols.lookupAll(fqName: $0.fqName + [valueOfName]).first
+        }
+        let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
+            stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
+            argumentCount: UInt64(args.count),
+            concreteEnumTypeArgument: enumTypeArgument.map { _ in UInt8(1) } ?? 0,
+            hasCompanionTarget: companionTargetSymbol == nil ? 0 : 1,
+            companionValueOfTarget: companionValueOfSymbol == nil ? 0 : 1,
+            enumValueOfTarget: enumValueOfSymbol == nil ? 0 : 1
+        ))
+
+        guard case let .enumValueOf(target) = plan,
+              let enumTypeArgument
+        else { return nil }
+        let targetSymbol: SymbolID
+        let valueOfSymbol: SymbolID
+        switch target {
+        case .companion:
+            guard let companionTargetSymbol, let companionValueOfSymbol else { return nil }
+            targetSymbol = companionTargetSymbol
+            valueOfSymbol = companionValueOfSymbol
+        case .enumType:
+            guard let enumValueOfSymbol else { return nil }
+            targetSymbol = enumTypeArgument.nominalSymbol.id
+            valueOfSymbol = enumValueOfSymbol
         }
 
-        let companionType = sema.types.make(.classType(ClassType(
-            classSymbol: companionSymbol,
+        let targetType = sema.types.make(.classType(ClassType(
+            classSymbol: targetSymbol,
             args: [],
             nullability: .nonNull
         )))
         let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
 
-        let companionReceiverExpr = arena.appendExpr(.symbolRef(companionSymbol), type: companionType)
-        instructions.append(.constValue(result: companionReceiverExpr, value: .symbolRef(companionSymbol)))
+        let targetReceiverExpr = arena.appendExpr(.symbolRef(targetSymbol), type: targetType)
+        instructions.append(.constValue(result: targetReceiverExpr, value: .symbolRef(targetSymbol)))
 
         let nameArg = driver.lowerExpr(
             args[0].expr,
@@ -145,11 +172,32 @@ extension CallLowerer {
         instructions.append(.call(
             symbol: valueOfSymbol,
             callee: valueOfName,
-            arguments: [companionReceiverExpr, nameArg],
+            arguments: [targetReceiverExpr, nameArg],
             result: result,
             canThrow: true
         ))
         return result
+    }
+}
+
+private func resolveConcreteEnumTypeArgument(
+    _ type: TypeID,
+    sema: SemaModule
+) -> (classType: ClassType, nominalSymbol: SemanticSymbol)? {
+    guard case let .classType(classType) = sema.types.kind(of: type),
+          let nominalSymbol = sema.symbols.symbol(classType.classSymbol),
+          nominalSymbol.kind == .enumClass
+    else { return nil }
+    return (classType, nominalSymbol)
+}
+
+private func enumStdlibKindCode(_ kind: StdlibSpecialCallKind?) -> UInt8 {
+    guard let kind else { return 0 }
+    switch kind {
+    case .enumValues: return 1
+    case .enumEntries: return 2
+    case .enumValueOf: return 3
+    default: return 0
     }
 }
 
