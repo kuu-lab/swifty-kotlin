@@ -41,6 +41,7 @@ import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
+import ParserProofs.Runtime.AbstractMemberDelegationTraversalScan
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
@@ -685,6 +686,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.events.size
     for j in [0:outCount] do
       writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
+    return ((2 + outCount) : Nat).toUInt64
+  | 13850901309257806621 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 2 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AbstractMemberDelegationTraversalScan.run {
+      values := byteArray
+      rootClass := (readWord ctx (2 + packedWords + 0).toUInt64)
+      symbolCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    writeWord ctx (1 : UInt64) result.pairCount
+    let outCount := result.values.size
+    for j in [0:outCount] do
+      writeWord ctx (2 + j).toUInt64 (result.values.getD j 0)
     return ((2 + outCount) : Nat).toUInt64
   | 4303118205301977077 =>
     let byteCount := (readWord ctx 1).toNat
