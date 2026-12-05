@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.DataClassArrayMemberPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1185,5 +1186,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 14772770977330502316 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.DataClassArrayMemberPlan.run {
+      candidateReceiverClassSymbols := byteArray
+      arrayClassSymbol := (readWord ctx (2 + packedWords + 0).toUInt64)
+      isArrayLike := (readWord ctx (2 + packedWords + 1).toUInt64).toUInt8
+      isAnnotationClass := (readWord ctx (2 + packedWords + 2).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.route.toUInt64
+    writeWord ctx (1 : UInt64) result.candidateIndex
+    return (2 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
