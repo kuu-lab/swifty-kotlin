@@ -1026,10 +1026,7 @@ enum LeanParser {
                 bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard let required = Int(exactly: count) else { return nil }
-        if required > output.count {
-            return signatureClassRefs(input, outputCapacity: required)
-        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
 
@@ -1280,13 +1277,20 @@ enum LeanParser {
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings else { return nil }
         var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+        func scan() -> Int? {
+            let count = input.withUnsafeBufferPointer { inputBuffer in
+                output.withUnsafeMutableBufferPointer { outputBuffer in
+                    bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+                }
             }
+            return Int(exactly: count)
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard let required = scan() else { return nil }
+        if required > output.count {
+            output = Array(repeating: UInt64.max, count: required)
+            guard scan() == required else { return nil }
+        }
+        return Array(output.prefix(required))
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {

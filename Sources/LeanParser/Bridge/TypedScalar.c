@@ -109,6 +109,16 @@ uint64_t kswiftk_scalar_058966ac12a1be76(uint8_t sourceTag, uint8_t targetTag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_058966ac12a1be76_compute(sourceTag, targetTag);
 }
+extern uint16_t kswiftk_scalar_5995b763d4448ad3_compute(uint8_t typesDiffer, uint8_t targetNullable, uint8_t sourceReference, uint8_t targetReference, uint8_t sourceNullableUnsignedArray, uint8_t targetNullableUnsignedArray);
+uint16_t kswiftk_scalar_5995b763d4448ad3(uint8_t typesDiffer, uint8_t targetNullable, uint8_t sourceReference, uint8_t targetReference, uint8_t sourceNullableUnsignedArray, uint8_t targetNullableUnsignedArray) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_5995b763d4448ad3_compute(typesDiffer, targetNullable, sourceReference, targetReference, sourceNullableUnsignedArray, targetNullableUnsignedArray);
+}
+extern uint16_t kswiftk_scalar_fd5811638002e0e9_compute(uint8_t use, uint8_t nullableUnsignedArray, uint8_t typesDiffer, uint8_t calleeSuspend, uint8_t inlineContinuation, uint8_t arrayHasUnsignedName);
+uint16_t kswiftk_scalar_fd5811638002e0e9(uint8_t use, uint8_t nullableUnsignedArray, uint8_t typesDiffer, uint8_t calleeSuspend, uint8_t inlineContinuation, uint8_t arrayHasUnsignedName) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_fd5811638002e0e9_compute(use, nullableUnsignedArray, typesDiffer, calleeSuspend, inlineContinuation, arrayHasUnsignedName);
+}
 extern uint16_t kswiftk_scalar_f420f4945be3ca8a_compute(uint8_t tag);
 uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
