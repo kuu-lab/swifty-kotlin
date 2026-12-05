@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.NativeShiftPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.NativeShiftPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.NativeShiftPlan.Result) : UInt64 :=
+  result.amountMask.toUInt64 ||| (result.opcode.toUInt64 <<< 8) ||| (result.operandExtension.toUInt64 <<< 16) ||| (result.resultExtension.toUInt64 <<< 24)
+@[export kswiftk_scalar_02b10dcb0cbaf71b_compute]
+def scalar (builtin : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.NativeShiftPlan.run { builtin := builtin })} from by
+    unfold ParserProofs.Runtime.NativeShiftPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NativeShiftPlan
