@@ -141,6 +141,7 @@ import ParserProofs.Runtime.MavenPOMExpansion
 import ParserProofs.Runtime.MavenRequests
 import ParserProofs.Runtime.VirtualCallPlan
 import ParserProofs.Runtime.KIRReadInput
+import ParserProofs.Runtime.ExternalPhysicalSignature
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -2288,6 +2289,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       arr := arr.push (readWord ctx (2 + j).toUInt64)
     let byteArray := arr
     let result := ParserProofs.Runtime.KIRReadInput.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 480397971195134358 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ExternalPhysicalSignature.run {
       words := byteArray
     }
     writeWord ctx (0 : UInt64) result.valid

@@ -174,6 +174,7 @@ import ParserProofs.Runtime.MavenPOMExpansion
 import ParserProofs.Runtime.MavenRequests
 import ParserProofs.Runtime.VirtualCallPlan
 import ParserProofs.Runtime.KIRReadInput
+import ParserProofs.Runtime.ExternalPhysicalSignature
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -389,6 +390,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MavenRequests.run
 #describe word ParserProofs.Runtime.VirtualCallPlan.run
 #describe word ParserProofs.Runtime.KIRReadInput.run
+#describe word ParserProofs.Runtime.ExternalPhysicalSignature.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run
