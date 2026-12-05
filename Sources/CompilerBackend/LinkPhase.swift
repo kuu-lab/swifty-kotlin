@@ -431,58 +431,90 @@ final class LinkPhase: CompilerPhase {
         let fileManager = FileManager.default
         let libraryRoot = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
         let manifestURL = libraryRoot.appendingPathComponent("manifest.json")
+        let manifest: LibraryManifest?
         if let safeManifestURL = containedRegularFileURL(manifestURL, under: libraryRoot, fileManager: fileManager),
            let data = try? Data(contentsOf: safeManifestURL),
-           let manifest = try? JSONDecoder().decode(LibraryManifest.self, from: data),
-           let manifestObjects = manifest.objects
+           let decoded = try? JSONDecoder().decode(LibraryManifest.self, from: data)
         {
-            if manifest.libraryKind == "stdlib",
-               manifest.stdlibManifestHash == BundledStdlib.manifestHash(),
-               manifest.prelinkedObjectIncludesRuntime == true,
-               manifest.prelinkedFormatVersion == 1,
-               manifest.prelinkedCompilerVersion == CompilerBuildInfo.version,
-               manifest.prelinkedRuntimeFingerprint.map({ !$0.isEmpty }) == true,
-               runtimeFingerprint.map({ manifest.prelinkedRuntimeFingerprint == $0 }) ?? true,
-               manifest.prelinkedLinkPlanKey.map({ !$0.isEmpty }) == true,
-               manifest.prelinkedLinkPlanKey == linkPlanKey,
-               target.map({ manifest.target == "\($0.arch)-\($0.vendor)-\($0.os)" }) ?? true,
-               let relativePath = manifest.prelinkedObject,
-               let url = containedRegularFileURL(
-                   libraryRoot.appendingPathComponent(relativePath),
-                   under: libraryRoot,
-                   fileManager: fileManager
-               )
-            {
-                return ([url.path], true)
+            manifest = decoded
+        } else {
+            manifest = nil
+        }
+
+        let manifestObjects = manifest?.objects
+        let mappedManifestObjects = (manifestObjects ?? [])
+            .filter { !$0.isEmpty }
+            .compactMap {
+                containedRegularFileURL(
+                    libraryRoot.appendingPathComponent($0),
+                    under: libraryRoot,
+                    fileManager: fileManager
+                )?.path
             }
-            let mapped = manifestObjects
-                .filter { !$0.isEmpty }
+
+        let prelinkedObjectPath: String?
+        if let relativePath = manifest?.prelinkedObject,
+           let url = containedRegularFileURL(
+               libraryRoot.appendingPathComponent(relativePath),
+               under: libraryRoot,
+               fileManager: fileManager
+           )
+        {
+            prelinkedObjectPath = url.path
+        } else {
+            prelinkedObjectPath = nil
+        }
+
+        let objectsDir = URL(fileURLWithPath: libraryDir).appendingPathComponent("objects").path
+        let directoryObjects: [String]
+        if let entries = try? fileManager.contentsOfDirectory(atPath: objectsDir) {
+            directoryObjects = entries
+                .filter { $0.hasSuffix(".o") }
+                .sorted()
                 .compactMap {
                     containedRegularFileURL(
-                        libraryRoot.appendingPathComponent($0),
+                        URL(fileURLWithPath: objectsDir).appendingPathComponent($0),
                         under: libraryRoot,
                         fileManager: fileManager
                     )?.path
                 }
-            if !mapped.isEmpty {
-                return (mapped, false)
-            }
+        } else {
+            directoryObjects = []
         }
 
-        let objectsDir = URL(fileURLWithPath: libraryDir).appendingPathComponent("objects").path
-        guard let entries = try? fileManager.contentsOfDirectory(atPath: objectsDir) else {
+        let source = LeanLinkPhaseObjectPathPlanner.select(
+            manifestObjectsPresent: manifestObjects != nil,
+            manifestFormatVersion: manifest?.formatVersion,
+            libraryKind: manifest?.libraryKind,
+            stdlibManifestHash: manifest?.stdlibManifestHash,
+            expectedStdlibManifestHash: manifest?.libraryKind == "stdlib" ? BundledStdlib.manifestHash() : "",
+            compilerVersion: manifest?.compilerVersion,
+            expectedCompilerVersion: CompilerBuildInfo.version,
+            prelinkedCompilerVersion: manifest?.prelinkedCompilerVersion,
+            prelinkedFormatVersion: manifest?.prelinkedFormatVersion,
+            prelinkedObjectIncludesRuntime: manifest?.prelinkedObjectIncludesRuntime == true,
+            prelinkedObjectIsUsable: prelinkedObjectPath != nil,
+            prelinkedRuntimeFingerprint: manifest?.prelinkedRuntimeFingerprint,
+            expectedRuntimeFingerprint: runtimeFingerprint,
+            prelinkedLinkPlanKey: manifest?.prelinkedLinkPlanKey,
+            expectedLinkPlanKey: linkPlanKey,
+            manifestTarget: manifest?.target,
+            expectedTarget: target.map { "\($0.arch)-\($0.vendor)-\($0.os)" },
+            manifestObjectCount: mappedManifestObjects.count,
+            directoryObjectCount: directoryObjects.count
+        )
+
+        switch source {
+        case .prelinkedRuntime:
+            guard let prelinkedObjectPath else { return ([], false) }
+            return ([prelinkedObjectPath], true)
+        case .manifestObjects:
+            return (mappedManifestObjects, false)
+        case .directoryObjects:
+            return (directoryObjects, false)
+        case .none:
             return ([], false)
         }
-        return (entries
-            .filter { $0.hasSuffix(".o") }
-            .sorted()
-            .compactMap {
-                containedRegularFileURL(
-                    URL(fileURLWithPath: objectsDir).appendingPathComponent($0),
-                    under: libraryRoot,
-                    fileManager: fileManager
-                )?.path
-            }, false)
     }
 
     private func containedRegularFileURL(
