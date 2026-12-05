@@ -131,6 +131,7 @@ import ParserProofs.Runtime.ConstraintBoundInsert
 import ParserProofs.Runtime.StdlibPackageInclusion
 import ParserProofs.Runtime.AndroidSDKVersion
 import ParserProofs.Runtime.DeclarationInvalidation
+import ParserProofs.Runtime.TopLevelFunctionReachability
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -2128,6 +2129,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let outCount := result.invalidated.size
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.invalidated.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
+  | 7031059537693326217 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.TopLevelFunctionReachability.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid
+    let outCount := result.omitted.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.omitted.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
   | 12995246945659156292 =>
     let byteCount := (readWord ctx 1).toNat

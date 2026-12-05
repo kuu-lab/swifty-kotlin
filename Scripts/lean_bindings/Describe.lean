@@ -164,6 +164,7 @@ import ParserProofs.Runtime.ConstraintBoundInsert
 import ParserProofs.Runtime.StdlibPackageInclusion
 import ParserProofs.Runtime.AndroidSDKVersion
 import ParserProofs.Runtime.DeclarationInvalidation
+import ParserProofs.Runtime.TopLevelFunctionReachability
 import ParserProofs.Runtime.GCRootFramePlan
 import ParserProofs.Runtime.KlibDynamicCodeLengths
 import ParserProofs.Runtime.KlibOverlapCopy
@@ -369,6 +370,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.StdlibPackageInclusion.run
 #describe word ParserProofs.Runtime.AndroidSDKVersion.run
 #describe word ParserProofs.Runtime.DeclarationInvalidation.run
+#describe word ParserProofs.Runtime.TopLevelFunctionReachability.run
 #describe word ParserProofs.Runtime.GCRootFramePlan.run
 #describe word ParserProofs.Runtime.KlibDynamicCodeLengths.run
 #describe word ParserProofs.Runtime.KlibOverlapCopy.run
