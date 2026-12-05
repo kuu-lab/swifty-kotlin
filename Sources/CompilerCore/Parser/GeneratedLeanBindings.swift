@@ -2081,6 +2081,18 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct EnumStdlibExpansionInput: Equatable {
+    let stdlibKind: UInt8
+    let argumentCount: UInt64
+    let concreteEnumTypeArgument: UInt8
+    let hasCompanionTarget: UInt8
+    let companionValueOfTarget: UInt8
+    let enumValueOfTarget: UInt8
+}
+struct EnumStdlibExpansionResult: Equatable {
+    let plan: UInt8
+    let target: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2509,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct EnumStdlibExpansionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt64, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_70ba65605741c0f9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: EnumStdlibExpansionInput) -> EnumStdlibExpansionResult? {
+        let raw = entry(row.stdlibKind, row.argumentCount, row.concreteEnumTypeArgument, row.hasCompanionTarget, row.companionValueOfTarget, row.enumValueOfTarget)
+        guard raw != .max else { return nil }
+        return EnumStdlibExpansionResult(plan: UInt8(truncatingIfNeeded: raw), target: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2556,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let enumStdlibExpansion: EnumStdlibExpansionScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2622,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let enumStdlibExpansion = EnumStdlibExpansionScalar(resolve: resolve) else { return nil }
+        self.enumStdlibExpansion = enumStdlibExpansion
     }
 }
