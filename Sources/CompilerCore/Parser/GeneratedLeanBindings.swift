@@ -2075,6 +2075,39 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct UnsignedRandomExtensionVisibilityInput: Equatable {
+    let imports: [UInt64]
+    let filePackageFirst: UInt64
+    let filePackageSecond: UInt64
+    let packageFirst: UInt64
+    let packageSecond: UInt64
+    let pathMember: UInt64
+    let declarationName: UInt64
+    let calleeName: UInt64
+}
+struct UnsignedRandomExtensionVisibilityResult: Equatable {
+    let visible: Bool
+}
+extension UnsignedRandomExtensionVisibilityInput: LeanScanRequest {
+    static let key: UInt64 = 15381952378885915635
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(imports.count)]
+        words.append(contentsOf: self.imports)
+        words.append(UInt64(self.filePackageFirst))
+        words.append(UInt64(self.filePackageSecond))
+        words.append(UInt64(self.packageFirst))
+        words.append(UInt64(self.packageSecond))
+        words.append(UInt64(self.pathMember))
+        words.append(UInt64(self.declarationName))
+        words.append(UInt64(self.calleeName))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> UnsignedRandomExtensionVisibilityResult {
+        UnsignedRandomExtensionVisibilityResult(visible: words[start + 0] == 1)
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
