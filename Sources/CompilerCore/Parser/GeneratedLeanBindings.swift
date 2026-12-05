@@ -813,6 +813,26 @@ extension ControlFlowBlocksInput: LeanScanRequest {
         ControlFlowBlocksResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct FlowArgumentClosureScanInput: Equatable {
+    let values: [UInt64]
+}
+struct FlowArgumentClosureScanResult: Equatable {
+    let valid: UInt8
+    let nodes: [UInt64]
+}
+extension FlowArgumentClosureScanInput: LeanScanRequest {
+    static let key: UInt64 = 10756001120533928498
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FlowArgumentClosureScanResult {
+        FlowArgumentClosureScanResult(valid: UInt8(words[start + 0]), nodes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct KlibIrIndexInput: Equatable {
     let words: [UInt64]
 }
