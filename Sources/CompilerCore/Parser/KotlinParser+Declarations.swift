@@ -353,6 +353,14 @@ extension KotlinParser {
             var absorbedAnyAccessorOrField = false
             var absorbedBareDefaultAccessor = false
             while true {
+                if stream.peek().kind == .symbol(.semicolon),
+                   lastConsumedToken?.kind == .symbol(.rBrace),
+                   !absorbedBareDefaultAccessor,
+                   (absorbedAnyAccessorOrField || propertyTailContainsAccessorHeader(children)),
+                   LeanParser.isPropertyAccessorStart(self, allowsBodyless: allowsBodylessAccessors, offset: 1)
+                {
+                    _ = consumeToken(into: &children, range: &range)
+                }
                 // A `;` does not separate accessor lines the way `semi` does in
                 // the rest of the grammar. Right after a property head with no
                 // accessor it is tolerated only on the same line —
