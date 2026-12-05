@@ -1,5 +1,7 @@
+import CompilerBackend
 import Foundation
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -22,8 +24,8 @@ struct InlineTypeSubstitutionExecutionTests {
         fun main() {
             val ints: Slots<*, Box<Int>> = Slots("ignored", Box(7))
             val strings = Slots(13, Box("nested"))
-            println(choose(ints, 19, true))
-            println(choose(ints, 19, false))
+            println(if (choose(ints, 19, true) == 7) "7" else "unexpected nested Int")
+            println(if (choose(ints, 19, false) == 19) "19" else "unexpected repeated Int")
             println(choose(strings, "repeated", true))
             println(choose(strings, "repeated", false))
         }
@@ -39,10 +41,9 @@ struct InlineTypeSubstitutionExecutionTests {
         try producer.write(toFile: producerPath, atomically: true, encoding: .utf8)
         try consumer.write(toFile: consumerPath, atomically: true, encoding: .utf8)
         let library = directory.appendingPathComponent("api").path
-        let stdlib = try testStdlibArtifactPath()
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "InlineSubstitutionAPI", inputs: [producerPath], outputPath: library, emit: .library,
-            target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
+            target: .hostDefault(), optLevel: level, includeStdlib: false, allowDefaultStdlibLibrary: false
         )))
         let inlineBodies = try fm.contentsOfDirectory(atPath: library + ".kklib/inline-kir")
         try #require(inlineBodies.contains { $0.hasSuffix(".kirbin") })
@@ -50,12 +51,27 @@ struct InlineTypeSubstitutionExecutionTests {
         for fromLibrary in [false, true] {
             let mode = fromLibrary ? "library" : "source"
             let output = directory.appendingPathComponent(mode).path
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+            let options = CompilerOptions(
                 moduleName: "InlineSubstitutionConsumer",
                 inputs: fromLibrary ? [consumerPath] : [producerPath, consumerPath],
                 outputPath: output, emit: .executable, searchPaths: fromLibrary ? [library + ".kklib"] : [],
-                target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
-            )), context: mode)
+                target: .hostDefault(), optLevel: level, includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            let sources = SourceManager()
+            _ = sources.addFile(path: "__inline_substitution_console.kt", contents: Data("""
+            package kotlin
+            @KsSymbolName("__kk_println_raw")
+            external fun println(value: String)
+            """.utf8), origin: .bundledStdlib)
+            let context = CompilationContext(
+                options: options, sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToLowering(context)
+            try assertNoDiagnosticErrors(context)
+            for phase in makeBackendPhases() {
+                try phase.run(context)
+                try assertNoDiagnosticErrors(context)
+            }
             let run = try CommandRunner.run(executable: output, arguments: [], timeout: 30)
             #expect(run.exitCode == 0, "\(mode): \(run.stderr)")
             #expect(run.stdout == expected, "\(mode)")
