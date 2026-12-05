@@ -2081,6 +2081,15 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IncrementDecrementInferenceInput: Equatable {
+    let receiver: UInt8
+    let operatorStatus: UInt8
+    let isMutable: UInt8
+    let returnsValue: UInt8
+}
+struct IncrementDecrementInferenceResult: Equatable {
+    let action: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2506,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct IncrementDecrementInferenceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b3c13966cabc6c36") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: IncrementDecrementInferenceInput) -> IncrementDecrementInferenceResult? {
+        let raw = entry(row.receiver, row.operatorStatus, row.isMutable, row.returnsValue)
+        guard raw != .max else { return nil }
+        return IncrementDecrementInferenceResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2553,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let incrementDecrementInference: IncrementDecrementInferenceScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2619,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let incrementDecrementInference = IncrementDecrementInferenceScalar(resolve: resolve) else { return nil }
+        self.incrementDecrementInference = incrementDecrementInference
     }
 }
