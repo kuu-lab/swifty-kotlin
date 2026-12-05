@@ -10,6 +10,7 @@ import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.SafeMemberCall
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.NullAssertPlan
+import ParserProofs.Runtime.SequenceFlatMapPlan
 import ParserProofs.Runtime.SubstituteNullability
 import ParserProofs.Runtime.SubtypeDecomposition
 import ParserProofs.Runtime.SuspendConversion
@@ -241,3 +242,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe scalar ParserProofs.Runtime.SequenceFlatMapPlan.run

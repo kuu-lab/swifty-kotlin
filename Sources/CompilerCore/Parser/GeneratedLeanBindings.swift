@@ -2081,6 +2081,17 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct SequenceFlatMapPlanInput: Equatable {
+    let operation: UInt8
+    let callbackForm: UInt8
+    let receiverIsSequence: UInt8
+    let receiverIsArray: UInt8
+    let isSequenceStdlibFunction: UInt8
+}
+struct SequenceFlatMapPlanResult: Equatable {
+    let action: UInt8
+    let resultIsSequence: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2508,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SequenceFlatMapPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_feeac2eaf38fc83a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequenceFlatMapPlanInput) -> SequenceFlatMapPlanResult? {
+        let raw = entry(row.operation, row.callbackForm, row.receiverIsSequence, row.receiverIsArray, row.isSequenceStdlibFunction)
+        guard raw != .max else { return nil }
+        return SequenceFlatMapPlanResult(action: UInt8(truncatingIfNeeded: raw), resultIsSequence: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2555,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let sequenceFlatMapPlan: SequenceFlatMapPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2621,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let sequenceFlatMapPlan = SequenceFlatMapPlanScalar(resolve: resolve) else { return nil }
+        self.sequenceFlatMapPlan = sequenceFlatMapPlan
     }
 }
