@@ -73,6 +73,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.WasmUnsignedRangeIntrinsic
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1180,6 +1181,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let byteArray := ByteArray.mk arr
     let result := ParserProofs.Runtime.LinkerArgumentTokenize.run {
       bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 4313441595691233324 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 4 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.WasmUnsignedRangeIntrinsic.run {
+      bytes := byteArray
+      memberByteCount := (readWord ctx (2 + packedWords + 0).toUInt64).toNat
+      receiverTag := (readWord ctx (2 + packedWords + 1).toUInt64).toUInt8
+      ownerComponentCount := (readWord ctx (2 + packedWords + 2).toUInt64).toNat
+      arity := (readWord ctx (2 + packedWords + 3).toUInt64).toNat
     }
     let outCount := result.words.size
     for j in [0:outCount] do

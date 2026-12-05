@@ -2075,6 +2075,43 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WasmUnsignedRangeIntrinsicInput: Equatable {
+    let bytes: [UInt8]
+    let memberByteCount: UInt64
+    let receiverTag: UInt8
+    let ownerComponentCount: UInt64
+    let arity: UInt64
+}
+struct WasmUnsignedRangeIntrinsicResult: Equatable {
+    let words: [UInt64]
+}
+extension WasmUnsignedRangeIntrinsicInput: LeanScanRequest {
+    static let key: UInt64 = 4313441595691233324
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.memberByteCount))
+        words.append(UInt64(self.receiverTag))
+        words.append(UInt64(self.ownerComponentCount))
+        words.append(UInt64(self.arity))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmUnsignedRangeIntrinsicResult {
+        WasmUnsignedRangeIntrinsicResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
