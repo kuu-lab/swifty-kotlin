@@ -472,13 +472,18 @@ struct InlineCalleeFacts {
     var bodyLabelIDs: [Int32] = []
 
     init(function: KIRFunction, sema: SemaModule?) {
+        let instructionFacts = requireLeanResult(LeanParser.inlineCalleeInstructionFacts(in: function))
+        bodyOwnsNonLocalReturn = instructionFacts.bodyOwnsNonLocalReturn
+        inlineReturnCount = instructionFacts.inlineReturnCount
+        hasReturnIfEqual = instructionFacts.hasReturnIfEqual
+        hasValueReturn = instructionFacts.hasValueReturn
+        mergeSlotExprs = instructionFacts.mergeSlotExprs
         var storageSymbols: [KIRExprID: SymbolID] = [:]
         for instruction in function.body {
             guard case let .constValue(expr, .symbolRef(symbol)) = instruction else { continue }
             storageSymbols[expr] = symbol
         }
         var rebound: Set<SymbolID> = []
-        var mergeWriteCounts: [KIRExprID: Int] = [:]
         var copyProvenance: [KIRExprID: KIRExprID] = [:]
         func ultimateCopySource(of expr: KIRExprID) -> KIRExprID {
             var current = expr
@@ -529,34 +534,7 @@ struct InlineCalleeFacts {
                 }
             }
 
-            let mergeWritten: KIRExprID? = switch instruction {
-            case let .copy(_, to): to
-            case let .call(_, _, _, result, _, _, _, _): result
-            case let .virtualCall(_, _, _, _, result, _, _, _): result
-            case let .binary(_, _, _, result): result
-            case let .unary(_, _, result): result
-            case let .constValue(result, _): result
-            case let .nullAssert(_, result): result
-            case let .loadGlobal(result, _): result
-            default: nil
-            }
-            if let mergeWritten {
-                mergeWriteCounts[mergeWritten, default: 0] += 1
-            }
-
             switch instruction {
-            case .returnUnit:
-                inlineReturnCount += 1
-            case .returnValue:
-                inlineReturnCount += 1
-                hasValueReturn = true
-            case .returnIfEqual:
-                inlineReturnCount += 1
-                hasReturnIfEqual = true
-            case let .nonLocalReturn(_, target):
-                if target == .function(function.symbol) {
-                    bodyOwnsNonLocalReturn = true
-                }
             case let .label(id):
                 bodyLabelIDs.append(id)
             default:
@@ -564,7 +542,6 @@ struct InlineCalleeFacts {
             }
         }
         reboundParamSymbols = rebound
-        mergeSlotExprs = Set(mergeWriteCounts.filter { $0.value > 1 }.keys)
 
         guard let sema else { return }
         for param in function.params {
