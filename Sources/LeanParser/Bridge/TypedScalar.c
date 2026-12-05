@@ -159,7 +159,6 @@ uint32_t kswiftk_scalar_65341abb5789d622(uint8_t origin, uint8_t target, uint8_t
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_65341abb5789d622_compute(origin, target, isMember, inCompanion, declarationPublic, getterVisibility, setterVisibility, isConst);
 }
-
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
