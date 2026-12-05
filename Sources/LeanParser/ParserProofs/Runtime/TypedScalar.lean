@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMPropertySignature
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -350,3 +351,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMPropertySignature
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMPropertySignature.Result) : UInt64 :=
+  result.fieldSource.toUInt64 ||| (result.emitAnnotationsMethod.toUInt64 <<< 8) ||| (result.emitGetter.toUInt64 <<< 16) ||| (result.emitSetter.toUInt64 <<< 24)
+@[export kswiftk_scalar_363233f52d126913_compute]
+def scalar (hasDelegateField : UInt8) (hasBackingField : UInt8) (hasRelocatedField : UInt8) (isConst : UInt8) (hasAnnotationsMethod : UInt8) (hasGetter : UInt8) (hasSetterReference : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.JVMPropertySignature.run { hasDelegateField := hasDelegateField, hasBackingField := hasBackingField, hasRelocatedField := hasRelocatedField, isConst := isConst, hasAnnotationsMethod := hasAnnotationsMethod, hasGetter := hasGetter, hasSetterReference := hasSetterReference })} from by
+    unfold ParserProofs.Runtime.JVMPropertySignature.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMPropertySignature

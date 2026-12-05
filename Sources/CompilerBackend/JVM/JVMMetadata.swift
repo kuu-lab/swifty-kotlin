@@ -160,7 +160,7 @@ enum JVMMetadata {
             if let effects = contract(function) { proto.data(32, effects) }
             proto.data(100, signature(ref.name, ref.descriptor)); return proto.bytes
         }
-        func propertyMetadata(_ property: JVMProperty, functions: [JVMFunction]) -> Data {
+        func propertyMetadata(_ property: JVMProperty, functions: [JVMFunction]) throws -> Data {
             let getter = functions.first { $0.reference.name == property.getter.name && $0.reference.descriptor == property.getter.descriptor }
             let setter = property.setter.flatMap { method in functions.first { $0.reference.name == method.name && $0.reference.descriptor == method.descriptor } }
             var proto = Proto()
@@ -173,12 +173,25 @@ enum JVMMetadata {
                 proto.int(8, functionFlags(setter) | (property.customSetter ? 64 : 0) | (property.isSetterInline ? 256 : 0))
                 proto.data(6, parameter(setter.parameterNames.first ?? "value", property.type, property.kotlinType))
             }
+            guard let plan = LeanJVMPropertySignature.plan(for: property, hasGetter: getter != nil) else {
+                throw JVMEmissionError.limit("Lean JVM property signature planner is unavailable.")
+            }
             var jvm = Proto()
-            if let field = property.delegateField ?? property.field ?? property.relocatedField { jvm.data(1, signature(field.name, field.type.descriptor)) }
-            else if property.modifiers.contains(.const) { jvm.data(1, signature(property.name, property.type.descriptor)) }
-            if let carrier = property.annotationsMethod { jvm.data(2, signature(carrier.name, carrier.descriptor)) }
-            if !property.modifiers.contains(.const), getter != nil { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
-            if let method = property.setter { jvm.data(4, signature(method.name, method.descriptor)) }
+            let field: JVMField? = switch plan.fieldSource {
+            case .none, .constant: nil
+            case .delegateField: property.delegateField
+            case .backingField: property.field
+            case .relocatedField: property.relocatedField
+            }
+            if let field { jvm.data(1, signature(field.name, field.type.descriptor)) }
+            if plan.fieldSource == .constant { jvm.data(1, signature(property.name, property.type.descriptor)) }
+            if plan.emitAnnotationsMethod, let carrier = property.annotationsMethod {
+                jvm.data(2, signature(carrier.name, carrier.descriptor))
+            }
+            if plan.emitGetter { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
+            if plan.emitSetter, let method = property.setter {
+                jvm.data(4, signature(method.name, method.descriptor))
+            }
             if property.isMovedFromInterfaceCompanion { proto.int(101, 1) }
             proto.data(100, jvm.bytes); return proto.bytes
         }
@@ -293,14 +306,14 @@ enum JVMMetadata {
                     proto.data(100, signature(member.isValueConstructor ? "constructor-impl" : "<init>", member.metadataDescriptor ?? member.reference.descriptor)); package.data(8, proto.bytes)
                 } else if !accessorNames.contains(member.reference.name + member.reference.descriptor) { package.data(9, function(member)) }
             }
-            for property in declaration.properties { package.data(10, propertyMetadata(property, functions: declaration.functions)) }
+            for property in declaration.properties { package.data(10, try propertyMetadata(property, functions: declaration.functions)) }
             package.int(101, index(program.moduleName))
             if declaration.isInterface { package.int(104, 1) }
         } else {
             for alias in program.typeAliases { package.data(5, try typeAlias(alias)) }
             let accessors = Set(program.properties.flatMap { [$0.getter.name + $0.getter.descriptor] + ($0.setter.map { [$0.name + $0.descriptor] } ?? []) })
             for member in program.functions where !member.isMetadataHidden && !member.isSynthetic && member.reference.name != "<clinit>" && !accessors.contains(member.reference.name + member.reference.descriptor) { package.data(3, function(member)) }
-            for property in program.properties { package.data(4, propertyMetadata(property, functions: program.functions)) }
+            for property in program.properties { package.data(4, try propertyMetadata(property, functions: program.functions)) }
             package.int(101, index(program.moduleName))
         }
         var record = Proto(); record.int(1, strings.count)

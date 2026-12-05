@@ -2081,6 +2081,21 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMPropertySignatureInput: Equatable {
+    let hasDelegateField: UInt8
+    let hasBackingField: UInt8
+    let hasRelocatedField: UInt8
+    let isConst: UInt8
+    let hasAnnotationsMethod: UInt8
+    let hasGetter: UInt8
+    let hasSetterReference: UInt8
+}
+struct JVMPropertySignatureResult: Equatable {
+    let fieldSource: UInt8
+    let emitAnnotationsMethod: UInt8
+    let emitGetter: UInt8
+    let emitSetter: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2497,6 +2512,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMPropertySignatureScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_363233f52d126913") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMPropertySignatureInput) -> JVMPropertySignatureResult? {
+        let raw = entry(row.hasDelegateField, row.hasBackingField, row.hasRelocatedField, row.isConst, row.hasAnnotationsMethod, row.hasGetter, row.hasSetterReference)
+        guard raw != .max else { return nil }
+        return JVMPropertySignatureResult(fieldSource: UInt8(truncatingIfNeeded: raw), emitAnnotationsMethod: UInt8(truncatingIfNeeded: raw >> 8), emitGetter: UInt8(truncatingIfNeeded: raw >> 16), emitSetter: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2531,6 +2559,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jVMPropertySignature: JVMPropertySignatureScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2596,5 +2625,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jVMPropertySignature = JVMPropertySignatureScalar(resolve: resolve) else { return nil }
+        self.jVMPropertySignature = jVMPropertySignature
     }
 }
