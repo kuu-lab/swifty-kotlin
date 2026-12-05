@@ -279,7 +279,7 @@ extension DataFlowSemaPhase {
                 hasBackingField: fieldSymbol != nil,
                 hasGetter: property.getter != nil,
                 hasSetter: property.setter != nil,
-                isExtension: symbols.extensionPropertyReceiverType(for: propertySymbol) != nil
+                isExtension: symbols.hasExtensionPropertyReceiver(propertySymbol)
             )
             if plan.linkBackingField != 0, let fieldSymbol {
                 symbols.setBackingFieldSymbol(fieldSymbol, for: propertySymbol)
@@ -297,11 +297,6 @@ extension DataFlowSemaPhase {
                 )] = getterSymbol
                 symbols.setPropertyHasCustomGetter(true, for: propertySymbol)
                 if plan.mapGetter != 0 {
-                    if let importedAccessor = symbols.extensionPropertyGetterAccessor(for: propertySymbol) {
-                        symbols.preserveKlibExtensionAccessorMetadata(
-                            from: importedAccessor, to: getterSymbol, property: propertySymbol
-                        )
-                    }
                     symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: propertySymbol)
                 }
             }
@@ -317,11 +312,6 @@ extension DataFlowSemaPhase {
                     symbols.markKlibPropertySetterBody(for: propertySymbol)
                 }
                 if plan.mapSetter != 0 {
-                    if let importedAccessor = symbols.extensionPropertySetterAccessor(for: propertySymbol) {
-                        symbols.preserveKlibExtensionAccessorMetadata(
-                            from: importedAccessor, to: setterSymbol, property: propertySymbol
-                        )
-                    }
                     symbols.setExtensionPropertySetterAccessor(setterSymbol, for: propertySymbol)
                 }
             }

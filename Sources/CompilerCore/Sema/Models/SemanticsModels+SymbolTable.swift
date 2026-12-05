@@ -2163,28 +2163,17 @@ public final class SymbolTable {
         klibPropertiesWithSetterBodies.contains(property)
     }
 
-    func preserveKlibExtensionAccessorMetadata(
-        from importedAccessor: SymbolID,
-        to accessor: SymbolID,
-        property: SymbolID
-    ) {
-        guard importedAccessor != accessor,
-              let imported = symbol(importedAccessor),
-              let signature = functionSignatureIfKnown(for: importedAccessor)
-        else { return }
+    func registerKlibExtensionAccessor(_ accessor: SymbolID, name: InternedString, fqName: [InternedString]) {
         // Call resolution and KLIB body emission must use the same accessor ID.
         klibExtensionAccessorSymbols[accessor] = SemanticSymbol(
             id: accessor,
-            kind: imported.kind,
-            name: imported.name,
-            fqName: imported.fqName,
-            declSite: imported.declSite,
-            visibility: imported.visibility,
-            flags: imported.flags
+            kind: .function,
+            name: name,
+            fqName: fqName,
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic, .importedLibrary]
         )
-        setParentSymbol(property, for: accessor)
-        setAccessorOwnerProperty(property, for: accessor)
-        setFunctionSignature(signature, for: accessor)
     }
 
     public func setAccessorOwnerProperty(_ propertySymbol: SymbolID, for accessorSymbol: SymbolID) {

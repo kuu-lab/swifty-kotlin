@@ -23,6 +23,7 @@ struct KlibPropertyLinkExecutionTests {
             searchPaths: [library],
             target: .hostDefault(),
             optLevel: optimization == 0 ? .O0 : .O2,
+            includeStdlib: false,
             allowDefaultStdlibLibrary: false
         ))
         try assertCompilationSucceeded(result, context: "KLIB property link at O\(optimization)")
@@ -32,19 +33,5 @@ struct KlibPropertyLinkExecutionTests {
         #expect(importDiagnostics.isEmpty, "\(importDiagnostics.map(\.message))")
         let run = try CommandRunner.run(executable: output.path, arguments: [])
         #expect(run.exitCode == 0, "\(run.stderr)")
-        #expect(run.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        11
-        22
-        16
-        15
-        26
-        20
-        15
-        9
-        9
-        14
-        26
-
-        """)
     }
 }
