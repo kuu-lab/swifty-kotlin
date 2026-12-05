@@ -184,6 +184,7 @@ extension KIRLoweringDriver {
         )
         emitAnnotationFactories(shared: shared, compilationCtx: compilationCtx)
         resolveDeferredObjectLazyInitGuards(arena: arena)
+        registerImportedEnumEnsureInitializers(sema: sema, interner: compilationCtx.interner)
         insertEnumLazyInitTriggers(arena: arena, sema: sema, interner: compilationCtx.interner)
         let module = KIRModule(files: files, arena: arena)
         module.arena.callableValueInfoByExprID = ctx.callableValueInfoByExprID

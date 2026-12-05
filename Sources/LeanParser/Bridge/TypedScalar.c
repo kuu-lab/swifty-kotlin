@@ -159,3 +159,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint64_t kswiftk_scalar_132124b7f3d0c566_compute(uint32_t enumEnsureInit, uint32_t companionLazyInit);
+uint64_t kswiftk_scalar_132124b7f3d0c566(uint32_t enumEnsureInit, uint32_t companionLazyInit) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_132124b7f3d0c566_compute(enumEnsureInit, companionLazyInit);
+}
