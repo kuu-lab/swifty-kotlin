@@ -1980,6 +1980,27 @@ extension EntryPointSelectionInput: LeanScanRequest {
         EntryPointSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ExplicitImportTierInput: Equatable {
+    let words: [UInt64]
+    let phase: UInt64
+}
+struct ExplicitImportTierResult: Equatable {
+    let words: [UInt64]
+}
+extension ExplicitImportTierInput: LeanScanRequest {
+    static let key: UInt64 = 4404220224883244893
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.phase))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExplicitImportTierResult {
+        ExplicitImportTierResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct IntroducedAtVersionInput: Equatable {
     let bytes: [UInt8]
     let leftLength: UInt64
