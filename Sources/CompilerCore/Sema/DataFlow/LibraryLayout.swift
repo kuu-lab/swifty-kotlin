@@ -3,53 +3,8 @@ import Foundation
 let maximumImportedNominalLayoutValue = 1_000_000
 
 func canonicalizeMangledTypeParameterIDs(_ signature: String) -> String {
-    let bytes = Array(signature.utf8)
-    if let canonicalBytes = LeanParser.canonicalizeMangledTypeParameterIDs(bytes) {
-        return String(decoding: canonicalBytes, as: UTF8.self)
-    }
-    return legacyCanonicalizeMangledTypeParameterIDs(bytes)
-}
-
-/// Compatibility fallback when the bundled Lean runtime is unavailable.
-private func legacyCanonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> String {
-    var canonicalIndices: [String: Int] = [:]
-    var output: [UInt8] = []
-    output.reserveCapacity(bytes.count)
-
-    var index = 0
-    while index < bytes.count {
-        guard bytes[index] == 0x54, index + 1 < bytes.count else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var digitStart = index + 1
-        if bytes[digitStart] == 0x2D {
-            digitStart += 1
-        }
-        guard digitStart < bytes.count, (0x30 ... 0x39).contains(bytes[digitStart]) else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var tokenEnd = digitStart + 1
-        while tokenEnd < bytes.count, (0x30 ... 0x39).contains(bytes[tokenEnd]) {
-            tokenEnd += 1
-        }
-        let rawID = String(decoding: bytes[(index + 1) ..< tokenEnd], as: UTF8.self)
-        let canonicalIndex = canonicalIndices[rawID] ?? {
-            let nextIndex = canonicalIndices.count
-            canonicalIndices[rawID] = nextIndex
-            return nextIndex
-        }()
-        output.append(0x54)
-        output.append(contentsOf: String(canonicalIndex).utf8)
-        index = tokenEnd
-    }
-
-    return String(decoding: output, as: UTF8.self)
+    let canonicalBytes = requireLeanResult(LeanParser.canonicalizeMangledTypeParameterIDs(Array(signature.utf8)))
+    return String(decoding: canonicalBytes, as: UTF8.self)
 }
 
 extension DataFlowSemaPhase {
