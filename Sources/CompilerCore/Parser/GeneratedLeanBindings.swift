@@ -936,6 +936,37 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct ProtoFixed32Input: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoFixed32Result: Equatable {
+    let success: Bool
+    let consumed: UInt8
+    let value: UInt32
+}
+extension ProtoFixed32Input: LeanScanRequest {
+    static let key: UInt64 = 6805157903309526678
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed32Result {
+        ProtoFixed32Result(success: words[start + 0] == 1, consumed: UInt8(words[start + 1]), value: UInt32(words[start + 2]))
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -949,29 +980,6 @@ struct JVMNumericConversionInput: Equatable {
 }
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
-}
-struct JVMAnnotationArgumentMappingInput: Equatable {
-    let words: [UInt64]
-    let argumentCount: UInt64
-    let valueParameterCount: UInt64
-}
-struct JVMAnnotationArgumentMappingResult: Equatable {
-    let words: [UInt64]
-}
-extension JVMAnnotationArgumentMappingInput: LeanScanRequest {
-    static let key: UInt64 = 13644268692219783509
-    static let outputWidth = 1
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(words.count)]
-        words.append(contentsOf: self.words)
-        words.append(UInt64(self.argumentCount))
-        words.append(UInt64(self.valueParameterCount))
-        return words
-    }
-    static var fixedOutputWidth: Int { 0 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMAnnotationArgumentMappingResult {
-        JVMAnnotationArgumentMappingResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
-    }
 }
 struct JVMAnnotationPrimitiveInput: Equatable {
     let sourceTag: UInt8
@@ -2250,6 +2258,29 @@ struct JVMInverseBranchInput: Equatable {
 }
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
+}
+struct JVMAnnotationArgumentMappingInput: Equatable {
+    let words: [UInt64]
+    let argumentCount: UInt64
+    let valueParameterCount: UInt64
+}
+struct JVMAnnotationArgumentMappingResult: Equatable {
+    let words: [UInt64]
+}
+extension JVMAnnotationArgumentMappingInput: LeanScanRequest {
+    static let key: UInt64 = 13644268692219783509
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.argumentCount))
+        words.append(UInt64(self.valueParameterCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMAnnotationArgumentMappingResult {
+        JVMAnnotationArgumentMappingResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
 }
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
