@@ -2153,6 +2153,32 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AndroidResourceOverlayInput: Equatable {
+    let words: [UInt64]
+    let hasAppResources: Bool
+}
+struct AndroidResourceOverlayResult: Equatable {
+    let valid: Bool
+    let inputCount: UInt64
+    let extraPackageCount: UInt64
+    let appResourceInput: UInt8
+    let generatesR: Bool
+    let selections: [UInt64]
+}
+extension AndroidResourceOverlayInput: LeanScanRequest {
+    static let key: UInt64 = 7846582070068696650
+    static let outputWidth = 6
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.hasAppResources ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AndroidResourceOverlayResult {
+        AndroidResourceOverlayResult(valid: words[start + 0] == 1, inputCount: words[start + 1], extraPackageCount: words[start + 2], appResourceInput: UInt8(words[start + 3]), generatesR: words[start + 4] == 1, selections: (0 ..< max(0, written - 5)).map { words[start + 5 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
