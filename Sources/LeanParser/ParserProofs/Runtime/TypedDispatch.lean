@@ -42,6 +42,7 @@ import ParserProofs.Runtime.VerificationTypeTag
 import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
+import ParserProofs.Runtime.AdaptedReferenceTarget
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
@@ -711,6 +712,43 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.routes.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 6433644863044118580 =>
+    if (size.toNat - 1) % 22 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 22
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.AdaptedReferenceTarget.run {
+        sourcePresent := ((readWord ctx (1 + i * 22 + 0).toUInt64) == 1)
+        sourceConstructor := ((readWord ctx (1 + i * 22 + 1).toUInt64) == 1)
+        sourceStatic := ((readWord ctx (1 + i * 22 + 2).toUInt64) == 1)
+        sourceOwnerInner := ((readWord ctx (1 + i * 22 + 3).toUInt64) == 1)
+        collectionPresent := ((readWord ctx (1 + i * 22 + 4).toUInt64) == 1)
+        collectionConstructor := ((readWord ctx (1 + i * 22 + 5).toUInt64) == 1)
+        collectionStatic := ((readWord ctx (1 + i * 22 + 6).toUInt64) == 1)
+        collectionOwnerInner := ((readWord ctx (1 + i * 22 + 7).toUInt64) == 1)
+        collectionSupported := ((readWord ctx (1 + i * 22 + 8).toUInt64) == 1)
+        foreignPresent := ((readWord ctx (1 + i * 22 + 9).toUInt64) == 1)
+        foreignConstructor := ((readWord ctx (1 + i * 22 + 10).toUInt64) == 1)
+        foreignStatic := ((readWord ctx (1 + i * 22 + 11).toUInt64) == 1)
+        foreignOwnerInner := ((readWord ctx (1 + i * 22 + 12).toUInt64) == 1)
+        textPresent := ((readWord ctx (1 + i * 22 + 13).toUInt64) == 1)
+        textConstructor := ((readWord ctx (1 + i * 22 + 14).toUInt64) == 1)
+        textStatic := ((readWord ctx (1 + i * 22 + 15).toUInt64) == 1)
+        textOwnerInner := ((readWord ctx (1 + i * 22 + 16).toUInt64) == 1)
+        hasReference := ((readWord ctx (1 + i * 22 + 17).toUInt64) == 1)
+        extensionInProgram := ((readWord ctx (1 + i * 22 + 18).toUInt64) == 1)
+        extensionInImports := ((readWord ctx (1 + i * 22 + 19).toUInt64) == 1)
+        textExtensionReceiver := ((readWord ctx (1 + i * 22 + 20).toUInt64) == 1)
+        unbound := ((readWord ctx (1 + i * 22 + 21).toUInt64) == 1)
+      }
+      writeWord ctx (i * 8 + 0).toUInt64 result.target.toUInt64
+      writeWord ctx (i * 8 + 1).toUInt64 (if result.constructor then 1 else 0)
+      writeWord ctx (i * 8 + 2).toUInt64 (if result.member then 1 else 0)
+      writeWord ctx (i * 8 + 3).toUInt64 (if result.extensionMember then 1 else 0)
+      writeWord ctx (i * 8 + 4).toUInt64 (if result.innerConstructor then 1 else 0)
+      writeWord ctx (i * 8 + 5).toUInt64 (if result.needsBound then 1 else 0)
+      writeWord ctx (i * 8 + 6).toUInt64 (if result.needsDispatch then 1 else 0)
+      writeWord ctx (i * 8 + 7).toUInt64 (if result.missingTarget then 1 else 0)
+    return (count * 8).toUInt64
   | 9190388684566313210 =>
     if size.toNat != 1 + 3 then return 0xffffffffffffffff
     let result := ParserProofs.Runtime.GCFrameExit.run {

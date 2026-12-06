@@ -1293,6 +1293,72 @@ extension AdaptedReferenceRoutingInput: LeanScanRequest {
         AdaptedReferenceRoutingResult(valid: UInt8(words[start + 0]), routes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct AdaptedReferenceTargetInput: Equatable {
+    let sourcePresent: Bool
+    let sourceConstructor: Bool
+    let sourceStatic: Bool
+    let sourceOwnerInner: Bool
+    let collectionPresent: Bool
+    let collectionConstructor: Bool
+    let collectionStatic: Bool
+    let collectionOwnerInner: Bool
+    let collectionSupported: Bool
+    let foreignPresent: Bool
+    let foreignConstructor: Bool
+    let foreignStatic: Bool
+    let foreignOwnerInner: Bool
+    let textPresent: Bool
+    let textConstructor: Bool
+    let textStatic: Bool
+    let textOwnerInner: Bool
+    let hasReference: Bool
+    let extensionInProgram: Bool
+    let extensionInImports: Bool
+    let textExtensionReceiver: Bool
+    let unbound: Bool
+}
+struct AdaptedReferenceTargetResult: Equatable {
+    let target: UInt8
+    let constructor: Bool
+    let member: Bool
+    let extensionMember: Bool
+    let innerConstructor: Bool
+    let needsBound: Bool
+    let needsDispatch: Bool
+    let missingTarget: Bool
+}
+extension AdaptedReferenceTargetInput: LeanWordRequest {
+    static let key: UInt64 = 6433644863044118580
+    static let inputWidth = 22
+    static let outputWidth = 8
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.sourcePresent ? 1 : 0
+        words[start + 1] = self.sourceConstructor ? 1 : 0
+        words[start + 2] = self.sourceStatic ? 1 : 0
+        words[start + 3] = self.sourceOwnerInner ? 1 : 0
+        words[start + 4] = self.collectionPresent ? 1 : 0
+        words[start + 5] = self.collectionConstructor ? 1 : 0
+        words[start + 6] = self.collectionStatic ? 1 : 0
+        words[start + 7] = self.collectionOwnerInner ? 1 : 0
+        words[start + 8] = self.collectionSupported ? 1 : 0
+        words[start + 9] = self.foreignPresent ? 1 : 0
+        words[start + 10] = self.foreignConstructor ? 1 : 0
+        words[start + 11] = self.foreignStatic ? 1 : 0
+        words[start + 12] = self.foreignOwnerInner ? 1 : 0
+        words[start + 13] = self.textPresent ? 1 : 0
+        words[start + 14] = self.textConstructor ? 1 : 0
+        words[start + 15] = self.textStatic ? 1 : 0
+        words[start + 16] = self.textOwnerInner ? 1 : 0
+        words[start + 17] = self.hasReference ? 1 : 0
+        words[start + 18] = self.extensionInProgram ? 1 : 0
+        words[start + 19] = self.extensionInImports ? 1 : 0
+        words[start + 20] = self.textExtensionReceiver ? 1 : 0
+        words[start + 21] = self.unbound ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> AdaptedReferenceTargetResult {
+        AdaptedReferenceTargetResult(target: UInt8(words[start + 0]), constructor: words[start + 1] == 1, member: words[start + 2] == 1, extensionMember: words[start + 3] == 1, innerConstructor: words[start + 4] == 1, needsBound: words[start + 5] == 1, needsDispatch: words[start + 6] == 1, missingTarget: words[start + 7] == 1)
+    }
+}
 struct GCFrameExitInput: Equatable {
     let rootFrameInstalled: UInt8
     let handoffReturn: UInt8
