@@ -119,6 +119,11 @@ uint64_t kswiftk_scalar_058966ac12a1be76(uint8_t sourceTag, uint8_t targetTag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_058966ac12a1be76_compute(sourceTag, targetTag);
 }
+extern uint16_t kswiftk_scalar_60764e90cf1787c0_compute(uint8_t receiverType, uint8_t isCharRangeExpr, uint8_t isUnsignedRangeExpr, uint8_t isRangeExpr, uint8_t resolvedLong, uint8_t literalType, uint8_t valueType, uint64_t valueBits);
+uint16_t kswiftk_scalar_60764e90cf1787c0(uint8_t receiverType, uint8_t isCharRangeExpr, uint8_t isUnsignedRangeExpr, uint8_t isRangeExpr, uint8_t resolvedLong, uint8_t literalType, uint8_t valueType, uint64_t valueBits) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_60764e90cf1787c0_compute(receiverType, isCharRangeExpr, isUnsignedRangeExpr, isRangeExpr, resolvedLong, literalType, valueType, valueBits);
+}
 extern uint16_t kswiftk_scalar_f420f4945be3ca8a_compute(uint8_t tag);
 uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

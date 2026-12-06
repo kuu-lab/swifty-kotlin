@@ -942,6 +942,19 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMRangeStepPlanInput: Equatable {
+    let receiverType: UInt8
+    let isCharRangeExpr: UInt8
+    let isUnsignedRangeExpr: UInt8
+    let isRangeExpr: UInt8
+    let resolvedLong: UInt8
+    let literalType: UInt8
+    let valueType: UInt8
+    let valueBits: UInt64
+}
+struct JVMRangeStepPlanResult: Equatable {
+    let planCode: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
@@ -2471,6 +2484,19 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMRangeStepPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt64) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_60764e90cf1787c0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMRangeStepPlanInput) -> JVMRangeStepPlanResult? {
+        let raw = entry(row.receiverType, row.isCharRangeExpr, row.isUnsignedRangeExpr, row.isRangeExpr, row.resolvedLong, row.literalType, row.valueType, row.valueBits)
+        guard raw != .max else { return nil }
+        return JVMRangeStepPlanResult(planCode: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2640,6 +2666,7 @@ struct LeanScalarBindings: Sendable {
     let jVMReifiedType: JVMReifiedTypeScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMRangeStepPlan: JVMRangeStepPlanScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
     let jVMMetadataMemberSignature: JVMMetadataMemberSignatureScalar
     let overrideVisibility: OverrideVisibilityScalar
@@ -2700,6 +2727,8 @@ struct LeanScalarBindings: Sendable {
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMRangeStepPlan = JVMRangeStepPlanScalar(resolve: resolve) else { return nil }
+        self.jVMRangeStepPlan = jVMRangeStepPlan
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
         guard let jVMMetadataMemberSignature = JVMMetadataMemberSignatureScalar(resolve: resolve) else { return nil }
