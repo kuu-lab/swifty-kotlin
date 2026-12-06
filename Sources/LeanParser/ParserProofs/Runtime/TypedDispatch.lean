@@ -75,6 +75,8 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.GlanceActivityActionTarget
+import ParserProofs.Runtime.GlanceActivityActionCall
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1221,5 +1223,38 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 16568372707384324699 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.GlanceActivityActionTarget.run {
+      bytes := byteArray
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 17463392074947928241 =>
+    if (size.toNat - 1) % 3 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 3
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.GlanceActivityActionCall.run {
+        hasTypeArgument := ((readWord ctx (1 + i * 3 + 0).toUInt64) == 1)
+        isConcreteClass := ((readWord ctx (1 + i * 3 + 1).toUInt64) == 1)
+        hasParametersArgument := ((readWord ctx (1 + i * 3 + 2).toUInt64) == 1)
+      }
+      writeWord ctx (i * 8 + 0).toUInt64 (if result.requiresDiagnostic then 1 else 0)
+      writeWord ctx (i * 8 + 1).toUInt64 result.route
+      writeWord ctx (i * 8 + 2).toUInt64 result.argumentCount
+      writeWord ctx (i * 8 + 3).toUInt64 result.firstArgument
+      writeWord ctx (i * 8 + 4).toUInt64 result.secondArgument
+      writeWord ctx (i * 8 + 5).toUInt64 result.thirdArgument
+      writeWord ctx (i * 8 + 6).toUInt64 result.fourthArgument
+      writeWord ctx (i * 8 + 7).toUInt64 result.mask
+    return (count * 8).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

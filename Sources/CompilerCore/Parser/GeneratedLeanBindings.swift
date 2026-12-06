@@ -2162,6 +2162,63 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct GlanceActivityActionTargetInput: Equatable {
+    let bytes: [UInt8]
+}
+struct GlanceActivityActionTargetResult: Equatable {
+    let words: [UInt64]
+}
+extension GlanceActivityActionTargetInput: LeanScanRequest {
+    static let key: UInt64 = 16568372707384324699
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> GlanceActivityActionTargetResult {
+        GlanceActivityActionTargetResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct GlanceActivityActionCallInput: Equatable {
+    let hasTypeArgument: Bool
+    let isConcreteClass: Bool
+    let hasParametersArgument: Bool
+}
+struct GlanceActivityActionCallResult: Equatable {
+    let requiresDiagnostic: Bool
+    let route: UInt64
+    let argumentCount: UInt64
+    let firstArgument: UInt64
+    let secondArgument: UInt64
+    let thirdArgument: UInt64
+    let fourthArgument: UInt64
+    let mask: UInt64
+}
+extension GlanceActivityActionCallInput: LeanWordRequest {
+    static let key: UInt64 = 17463392074947928241
+    static let inputWidth = 3
+    static let outputWidth = 8
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasTypeArgument ? 1 : 0
+        words[start + 1] = self.isConcreteClass ? 1 : 0
+        words[start + 2] = self.hasParametersArgument ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> GlanceActivityActionCallResult {
+        GlanceActivityActionCallResult(requiresDiagnostic: words[start + 0] == 1, route: words[start + 1], argumentCount: words[start + 2], firstArgument: words[start + 3], secondArgument: words[start + 4], thirdArgument: words[start + 5], fourthArgument: words[start + 6], mask: words[start + 7])
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
