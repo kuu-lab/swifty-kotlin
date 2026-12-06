@@ -40,13 +40,10 @@ struct CompilerPluginConfig {
     private(set) var values: [String: [String: [String]]] = [:]
 
     static func parse(frontendFlags: [String]) -> CompilerPluginConfig {
-        if let parsed = parseWithLean(frontendFlags: frontendFlags) {
-            return parsed
-        }
-        return parseLegacy(frontendFlags: frontendFlags)
+        parseWithLean(frontendFlags: frontendFlags)
     }
 
-    private static func parseWithLean(frontendFlags: [String]) -> CompilerPluginConfig? {
+    private static func parseWithLean(frontendFlags: [String]) -> CompilerPluginConfig {
         var input: [UInt8] = []
         appendU64(&input, UInt64(frontendFlags.count))
         for flag in frontendFlags {
@@ -54,9 +51,10 @@ struct CompilerPluginConfig {
             appendU64(&input, UInt64(bytes.count))
             input.append(contentsOf: bytes)
         }
-        guard let output = LeanParser.pluginOptionsPlan(input),
-              let entries = decodePluginOptionsOutput(output)
-        else { return nil }
+        let output = requireLeanResult(LeanParser.pluginOptionsPlan(input))
+        guard let entries = decodePluginOptionsOutput(output) else {
+            preconditionFailure("Lean plugin-options output could not be decoded")
+        }
         var config = CompilerPluginConfig()
         for entry in entries {
             config.values[entry.pluginID, default: [:]][entry.key, default: []].append(entry.value)
@@ -110,21 +108,6 @@ struct CompilerPluginConfig {
         let frame = Array(bytes[position ..< position + length])
         position += length
         return frame
-    }
-
-    private static func parseLegacy(frontendFlags: [String]) -> CompilerPluginConfig {
-        var config = CompilerPluginConfig()
-        for flag in frontendFlags where flag.hasPrefix("plugin:") {
-            let rest = flag.dropFirst("plugin:".count)
-            guard let idEnd = rest.firstIndex(of: ":") else { continue }
-            let id = String(rest[..<idEnd])
-            let optionPart = rest[rest.index(after: idEnd)...]
-            guard let eq = optionPart.firstIndex(of: "=") else { continue }
-            let key = String(optionPart[..<eq])
-            let value = String(optionPart[optionPart.index(after: eq)...])
-            config.values[id, default: [:]][key, default: []].append(value)
-        }
-        return config
     }
 
     func optionValues(for pluginID: String, key: String) -> [String] {
