@@ -1854,6 +1854,21 @@ extension ComparableCharComponentsInput: LeanScanRequest {
         ComparableCharComponentsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ComparableCharCompareToInput: Equatable {
+    let singleArgument: UInt8
+    let compareToName: UInt8
+    let knownComparableCallee: UInt8
+    let receiverShape: UInt8
+    let receiverNonEscaping: UInt8
+    let safeCall: UInt8
+    let receiverNullable: UInt8
+}
+struct ComparableCharCompareToResult: Equatable {
+    let route: UInt8
+    let unwrapReceiver: UInt8
+    let nullableResult: UInt8
+    let deferArgument: UInt8
+}
 struct DeprecationSeverityInput: Equatable {
     let apiVersion: UInt64
     let explicitLevel: UInt64
@@ -2696,6 +2711,19 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ComparableCharCompareToScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_c8e177f279a91fd1") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ComparableCharCompareToInput) -> ComparableCharCompareToResult? {
+        let raw = entry(row.singleArgument, row.compareToName, row.knownComparableCallee, row.receiverShape, row.receiverNonEscaping, row.safeCall, row.receiverNullable)
+        guard raw != .max else { return nil }
+        return ComparableCharCompareToResult(route: UInt8(truncatingIfNeeded: raw), unwrapReceiver: UInt8(truncatingIfNeeded: raw >> 8), nullableResult: UInt8(truncatingIfNeeded: raw >> 16), deferArgument: UInt8(truncatingIfNeeded: raw >> 24))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2747,6 +2775,7 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let comparableCharCompareTo: ComparableCharCompareToScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2821,6 +2850,8 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let comparableCharCompareTo = ComparableCharCompareToScalar(resolve: resolve) else { return nil }
+        self.comparableCharCompareTo = comparableCharCompareTo
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
