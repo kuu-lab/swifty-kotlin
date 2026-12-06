@@ -2228,6 +2228,28 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct SuspensionContextsInput: Equatable {
+    let values: [UInt64]
+    let functionIsSuspend: Bool
+}
+struct SuspensionContextsResult: Equatable {
+    let valid: Bool
+    let allowed: Bool
+}
+extension SuspensionContextsInput: LeanScanRequest {
+    static let key: UInt64 = 5647634330258592271
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        words.append(self.functionIsSuspend ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuspensionContextsResult {
+        SuspensionContextsResult(valid: words[start + 0] == 1, allowed: words[start + 1] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
