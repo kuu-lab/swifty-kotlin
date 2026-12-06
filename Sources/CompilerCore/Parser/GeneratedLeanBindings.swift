@@ -2133,6 +2133,27 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct PrimitiveFloorDivOverrideInput: Equatable {
+    let candidates: [UInt64]
+    let receiverIsPrimitive: Bool
+}
+struct PrimitiveFloorDivOverrideResult: Equatable {
+    let hasUserExtension: Bool
+}
+extension PrimitiveFloorDivOverrideInput: LeanScanRequest {
+    static let key: UInt64 = 6056488063925009733
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(candidates.count)]
+        words.append(contentsOf: self.candidates)
+        words.append(self.receiverIsPrimitive ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PrimitiveFloorDivOverrideResult {
+        PrimitiveFloorDivOverrideResult(hasUserExtension: words[start + 0] == 1)
+    }
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
