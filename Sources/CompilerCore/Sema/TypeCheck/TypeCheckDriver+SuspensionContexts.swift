@@ -46,15 +46,17 @@ extension TypeCheckDriver {
         }
 
         func allowsSuspension(in context: SuspensionContext) -> Bool {
-            var allowed = context.function.flatMap { sema.symbols.functionSignature(for: $0) }?.isSuspend == true
-            for lambda in context.lambdas {
-                if functionType(lambda)?.isSuspend == true || suspendLambdaArguments.contains(lambda) {
-                    allowed = true
-                } else if !inlineLambdaArguments.contains(lambda) {
-                    allowed = false
-                }
+            let functionIsSuspend = context.function.flatMap { sema.symbols.functionSignature(for: $0) }?.isSuspend == true
+            let lambdaFlags = context.lambdas.map { lambda in
+                LeanParser.suspensionContextLambdaFlags(
+                    suppliesSuspension: functionType(lambda)?.isSuspend == true || suspendLambdaArguments.contains(lambda),
+                    inheritsInline: inlineLambdaArguments.contains(lambda)
+                )
             }
-            return allowed
+            return requireLeanResult(LeanParser.suspensionContextAllowsSuspension(
+                functionIsSuspend: functionIsSuspend,
+                lambdaFlags: lambdaFlags
+            ))
         }
 
         for id in callSuspensionContexts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
