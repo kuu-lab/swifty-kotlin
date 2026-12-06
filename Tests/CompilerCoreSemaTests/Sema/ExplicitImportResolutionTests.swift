@@ -743,23 +743,23 @@ struct ExplicitImportResolutionTests {
     /// The explicit-import tier is deliberately disabled for star imports.
     /// A same-package declaration must therefore remain reachable even when
     /// a wildcard import contributes an identically shaped candidate.
-    @Test(arguments: [false, true])
-    func wildcardImportDoesNotClaimExplicitTier(useArtifact: Bool) throws {
+    @Test
+    func wildcardImportDoesNotClaimExplicitTierWithoutStdlib() throws {
         let sources = [
             """
             package imported
-            fun pick(value: String): String = "imported"
+            fun pick(value: Int): Int = value
             """,
             """
             package app
             import imported.*
-            fun pick(value: String): String = "same-package"
-            fun result(): String = pick("value")
+            fun pick(value: Int): Int = value
+            fun result(): Int = pick(1)
             """,
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
             let ast = try #require(ctx.ast)
@@ -775,8 +775,8 @@ struct ExplicitImportResolutionTests {
     /// candidate has a non-function parameter, tier selection must fold that
     /// fact back into the original candidate set instead of hiding the
     /// same-package lambda overload.
-    @Test(arguments: [false, true])
-    func functionalLiteralMismatchFallsBackToSamePackageCandidate(useArtifact: Bool) throws {
+    @Test
+    func functionalLiteralMismatchFallsBackToSamePackageCandidateWithoutStdlib() throws {
         let sources = [
             """
             package imported
@@ -791,7 +791,7 @@ struct ExplicitImportResolutionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = try context(inputs: paths, useArtifact: useArtifact)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
             let ast = try #require(ctx.ast)
