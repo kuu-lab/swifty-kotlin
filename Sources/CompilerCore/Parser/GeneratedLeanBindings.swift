@@ -1003,6 +1003,107 @@ struct BinaryRightAssociativeInput: Equatable {
 struct BinaryRightAssociativeResult: Equatable {
     let rightAssociative: UInt8
 }
+struct HiltViewModelMethodIdentityInput: Equatable {
+    let bytes: [UInt8]
+}
+struct HiltViewModelMethodIdentityResult: Equatable {
+    let wellFormed: UInt8
+    let version: UInt64
+}
+extension HiltViewModelMethodIdentityInput: LeanScanRequest {
+    static let key: UInt64 = 9501710582860541980
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> HiltViewModelMethodIdentityResult {
+        HiltViewModelMethodIdentityResult(wellFormed: UInt8(words[start + 0]), version: words[start + 1])
+    }
+}
+struct HiltViewModelClasspathInput: Equatable {
+    let bytes: [UInt8]
+}
+struct HiltViewModelClasspathResult: Equatable {
+    let wellFormed: UInt8
+    let compatible: UInt8
+    let version: UInt64
+    let rejection: UInt64
+    let reifiedPlusOne: UInt64
+    let ownerPlusOne: UInt64
+    let factoryPlusOne: UInt64
+    let modelPlusOne: UInt64
+    let observations: UInt64
+}
+extension HiltViewModelClasspathInput: LeanScanRequest {
+    static let key: UInt64 = 9498788695431355454
+    static let outputWidth = 9
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 9 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> HiltViewModelClasspathResult {
+        HiltViewModelClasspathResult(wellFormed: UInt8(words[start + 0]), compatible: UInt8(words[start + 1]), version: words[start + 2], rejection: words[start + 3], reifiedPlusOne: words[start + 4], ownerPlusOne: words[start + 5], factoryPlusOne: words[start + 6], modelPlusOne: words[start + 7], observations: words[start + 8])
+    }
+}
+struct HiltViewModelCallPlanInput: Equatable {
+    let hasExplicitOwner: UInt8
+    let hasComposer: UInt8
+    let hasReifiedType: UInt8
+    let parameterCount: UInt64
+    let defaultIndex: UInt64
+    let maskBitWidth: UInt64
+}
+struct HiltViewModelCallPlanResult: Equatable {
+    let apply: UInt8
+    let error: UInt64
+    let ownerSource: UInt64
+    let useLocalNullCheck: UInt8
+    let keyIsNull: UInt8
+    let extrasAreNull: UInt8
+    let defaultMask: UInt64
+    let defaultMaskWord: UInt64
+}
+extension HiltViewModelCallPlanInput: LeanWordRequest {
+    static let key: UInt64 = 4274677650933638887
+    static let inputWidth = 6
+    static let outputWidth = 8
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.hasExplicitOwner)
+        words[start + 1] = UInt64(self.hasComposer)
+        words[start + 2] = UInt64(self.hasReifiedType)
+        words[start + 3] = UInt64(self.parameterCount)
+        words[start + 4] = UInt64(self.defaultIndex)
+        words[start + 5] = UInt64(self.maskBitWidth)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> HiltViewModelCallPlanResult {
+        HiltViewModelCallPlanResult(apply: UInt8(words[start + 0]), error: words[start + 1], ownerSource: words[start + 2], useLocalNullCheck: UInt8(words[start + 3]), keyIsNull: UInt8(words[start + 4]), extrasAreNull: UInt8(words[start + 5]), defaultMask: words[start + 6], defaultMaskWord: words[start + 7])
+    }
+}
 struct JVMBranchPatchInput: Equatable {
     let codeSize: UInt64
     let opcodePC: UInt64
