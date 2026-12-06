@@ -1814,6 +1814,34 @@ extension DeprecationSeverityInput: LeanScanRequest {
         DeprecationSeverityResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ComposableContextInput: Equatable {
+    let lambdaFacts: [UInt64]
+    let hasFunction: Bool
+    let isComposable: Bool
+    let isReadOnly: Bool
+    let isSuppressed: Bool
+}
+struct ComposableContextResult: Equatable {
+    let allowed: Bool
+    let isReadOnly: Bool
+}
+extension ComposableContextInput: LeanScanRequest {
+    static let key: UInt64 = 17004728466964546403
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(lambdaFacts.count)]
+        words.append(contentsOf: self.lambdaFacts)
+        words.append(self.hasFunction ? 1 : 0)
+        words.append(self.isComposable ? 1 : 0)
+        words.append(self.isReadOnly ? 1 : 0)
+        words.append(self.isSuppressed ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ComposableContextResult {
+        ComposableContextResult(allowed: words[start + 0] == 1, isReadOnly: words[start + 1] == 1)
+    }
+}
 struct OptInFirstDiagnosticsInput: Equatable {
     let bytes: [UInt8]
     let requirementCount: UInt64
