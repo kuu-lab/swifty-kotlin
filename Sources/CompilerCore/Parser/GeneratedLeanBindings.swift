@@ -2168,6 +2168,27 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IndependentScalarExpressionsInput: Equatable {
+    let words: [UInt64]
+}
+struct IndependentScalarExpressionsResult: Equatable {
+    let valid: UInt8
+    let eligible: UInt8
+    let expressions: [UInt64]
+}
+extension IndependentScalarExpressionsInput: LeanScanRequest {
+    static let key: UInt64 = 3566341760504977860
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IndependentScalarExpressionsResult {
+        IndependentScalarExpressionsResult(valid: UInt8(words[start + 0]), eligible: UInt8(words[start + 1]), expressions: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
