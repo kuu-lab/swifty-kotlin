@@ -2228,6 +2228,40 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMSequenceBuilderResolutionInput: Equatable {
+    let words: [UInt64]
+    let requiresResolvedLibraryCalls: Bool
+    let hasName: Bool
+    let localShadowed: Bool
+    let kotlin: UInt64
+    let sequences: UInt64
+    let sequenceName: UInt64
+    let iteratorName: UInt64
+}
+struct JVMSequenceBuilderResolutionResult: Equatable {
+    let status: UInt64
+    let name: UInt64
+}
+extension JVMSequenceBuilderResolutionInput: LeanScanRequest {
+    static let key: UInt64 = 3706821360707757208
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.requiresResolvedLibraryCalls ? 1 : 0)
+        words.append(self.hasName ? 1 : 0)
+        words.append(self.localShadowed ? 1 : 0)
+        words.append(UInt64(self.kotlin))
+        words.append(UInt64(self.sequences))
+        words.append(UInt64(self.sequenceName))
+        words.append(UInt64(self.iteratorName))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMSequenceBuilderResolutionResult {
+        JVMSequenceBuilderResolutionResult(status: words[start + 0], name: words[start + 1])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
