@@ -101,7 +101,7 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         fun f(b: Buf) {
             val x = b[0]
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let access = try #require(firstExprID(in: ast) { _, expr in
@@ -125,7 +125,7 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         fun f(g: Grid) {
             val x = g[0, 1]
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let access = try #require(firstExprID(in: ast) { _, expr in
@@ -149,7 +149,7 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         fun f(b: Box) {
             b[0] = 7
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let assignment = try #require(firstExprID(in: ast) { _, expr in
@@ -175,7 +175,7 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         fun f(p: Pair) {
             val x = p[0]
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let access = try #require(firstExprID(in: ast) { _, expr in
@@ -196,12 +196,14 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
     @Test("Production Sema: literal written through an unchecked Array view keeps the source element type")
     func semaUncheckedCastViewAssignment() throws {
         let ctx = try semaContext(from: """
+        package kotlin
+
         fun assign(bytes: Array<Byte>, longs: Array<Long>, doubles: Array<Double>) {
             (bytes as Array<Any?>)[0] = 7
             (longs as Array<Any?>)[0] = 7
             (doubles as Array<Any?>)[0] = 7
         }
-        """)
+        """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         var assignments: [(String, ExprID)] = []
