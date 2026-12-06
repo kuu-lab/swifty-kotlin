@@ -2228,6 +2228,25 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMInlineArgumentPlanInput: Equatable {
+    let values: [UInt64]
+}
+struct JVMInlineArgumentPlanResult: Equatable {
+    let words: [UInt64]
+}
+extension JVMInlineArgumentPlanInput: LeanScanRequest {
+    static let key: UInt64 = 17198334567665558801
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(values.count)]
+        words.append(contentsOf: self.values)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMInlineArgumentPlanResult {
+        JVMInlineArgumentPlanResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
