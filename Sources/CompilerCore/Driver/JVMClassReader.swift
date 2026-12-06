@@ -199,17 +199,17 @@ struct JVMClassReader {
                 attributes.codeRange = (offset, Int(size))
                 try skip(Int(size))
             } else if parseAnnotations, attributeName == "AnnotationDefault" {
-                attributes.annotationDefault = try readAnnotationValue(tag: u1())
+                attributes.annotationDefault = try readAnnotationValue(limit: end)
             } else if parseAnnotations, attributeName == "RuntimeVisibleAnnotations" {
-                attributes.annotations += try readAnnotations(visible: true)
+                attributes.annotations += try readAnnotations(visible: true, limit: end)
             } else if parseAnnotations, attributeName == "RuntimeInvisibleAnnotations" {
-                attributes.annotations += try readAnnotations(visible: false)
+                attributes.annotations += try readAnnotations(visible: false, limit: end)
             } else if parseParameters,
                       attributeName == "RuntimeVisibleParameterAnnotations" || attributeName == "RuntimeInvisibleParameterAnnotations" {
                 let parameterCount = Int(try u1())
                 let visible = attributeName == "RuntimeVisibleParameterAnnotations"
                 for index in 0..<parameterCount {
-                    let annotations = try readAnnotations(visible: visible)
+                    let annotations = try readAnnotations(visible: visible, limit: end)
                     if index == attributes.parameterAnnotations.count { attributes.parameterAnnotations.append(annotations) }
                     else { attributes.parameterAnnotations[index] += annotations }
                 }
@@ -292,7 +292,7 @@ struct JVMClassReader {
             if descriptor != "Lkotlin/Metadata;" {
                 for _ in 0..<elementCount {
                     try skip(2)
-                    try skipAnnotationValue(tag: u1())
+                    try skipAnnotationValue(at: offset)
                 }
                 continue
             }
@@ -317,7 +317,7 @@ struct JVMClassReader {
                     }
                     if name == "d1" { metadata.data1 = values } else { metadata.data2 = values }
                 default:
-                    try skipAnnotationValue(tag: tag)
+                    try skipAnnotationValue(at: offset - 1)
                 }
             }
             return metadata
@@ -330,97 +330,79 @@ struct JVMClassReader {
         return value
     }
 
-    private mutating func skipAnnotationValue(tag: UInt8, depth: Int = 0) throws {
-        guard depth < 64 else { throw Invalid() }
-        switch tag {
-        case 66, 67, 68, 70, 73, 74, 83, 90, 99, 115: // Primitive, class and string.
-            try skip(2)
-        case 101: // Enum.
-            try skip(4)
-        case 64: // Annotation.
-            try skip(2)
-            let count = try u2()
-            for _ in 0..<count {
-                try skip(2)
-                try skipAnnotationValue(tag: u1(), depth: depth + 1)
-            }
-        case 91: // Array.
-            let count = try u2()
-            for _ in 0..<count { try skipAnnotationValue(tag: u1(), depth: depth + 1) }
-        default:
-            throw Invalid()
-        }
+    private mutating func skipAnnotationValue(at start: Int) throws {
+        guard let scan = LeanParser.scanJVMAnnotationValue(bytes[start...], skip: true) else { throw Invalid() }
+        offset = start + scan.consumed
     }
 
-    mutating func readAnnotations(visible: Bool = true) throws -> [JVMAnnotation] {
+    mutating func readAnnotations(visible: Bool = true, limit: Int? = nil) throws -> [JVMAnnotation] {
         let count = Int(try u2())
         return try (0..<count).map { _ in
-            var annotation = try readAnnotation()
-            annotation.visible = visible
-            return annotation
+            let descriptor = try text(Int(u2()))
+            let pairCount = Int(try u2())
+            let values = try (0..<pairCount).map { _ in
+                let name = try text(Int(u2()))
+                return (name, try readAnnotationValue(limit: limit ?? bytes.count))
+            }
+            return JVMAnnotation(descriptor: descriptor, values: values, visible: visible)
         }
     }
 
-    private mutating func readAnnotation(depth: Int = 0) throws -> JVMAnnotation {
-        guard depth < 64 else { throw Invalid() }
-        let descriptor = try text(Int(try u2()))
-        let pairCount = Int(try u2())
-        var values: [(String, JVMAnnotationValue)] = []
-        for _ in 0..<pairCount {
-            let name = try text(Int(try u2()))
-            values.append((name, try readAnnotationValue(tag: u1(), depth: depth)))
-        }
-        return JVMAnnotation(descriptor: descriptor, values: values)
+    private mutating func readAnnotationValue(limit: Int) throws -> JVMAnnotationValue {
+        let end = min(limit, bytes.count)
+        guard offset < end,
+              let scan = LeanParser.scanJVMAnnotationValue(bytes[offset..<end], skip: false) else { throw Invalid() }
+        var entries = scan.entries.makeIterator()
+        let value = try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
+        offset += scan.consumed
+        return value
     }
 
-    private mutating func readAnnotationValue(tag: UInt8, depth: Int = 0) throws -> JVMAnnotationValue {
-        guard depth < 64 else { throw Invalid() }
-        switch tag {
-        case 66, 67, 83: // byte, char, short
-            let index = Int(try u2())
-            guard case let .int(value)? = constants[index] else { throw Invalid() }
-            return .integral(value, tag)
-        case 73: // int
-            return try primitiveAnnotationConstant()
-        case 74: // long
-            return try primitiveAnnotationConstant()
-        case 70: // float
-            return try primitiveAnnotationConstant()
-        case 68: // double
-            return try primitiveAnnotationConstant()
-        case 90: // boolean
-            let index = Int(try u2())
-            guard case let .int(value)? = constants[index] else { throw Invalid() }
+    private func resolveAnnotationValue(
+        _ entry: LeanParser.JVMAnnotationEntry, entries: inout IndexingIterator<[LeanParser.JVMAnnotationEntry]>
+    ) throws -> JVMAnnotationValue {
+        switch entry.kind {
+        case .constant:
+            guard let value = constants[entry.first] else { throw Invalid() }
+            switch value {
+            case let .int(number): return .constant(.int(number))
+            case let .long(number): return .constant(.long(number))
+            case let .float(number): return .constant(.float(number))
+            case let .double(number): return .constant(.double(number))
+            case let .string(string): return .constant(.string(string))
+            }
+        case .byte, .char, .short:
+            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
+            return .integral(value, entry.kind.rawValue)
+        case .boolean:
+            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
             return .constant(.boolean(value != 0))
-        case 115: // String
-            let index = Int(try u2())
-            if let string = strings[index] { return .constant(.string(string)) }
-            guard case let .string(string)? = constants[index] else { throw Invalid() }
+        case .string:
+            if let string = strings[entry.first] { return .constant(.string(string)) }
+            guard case let .string(string)? = constants[entry.first] else { throw Invalid() }
             return .constant(.string(string))
-        case 101: // enum
-            return .enumEntry(try text(Int(try u2())), try text(Int(try u2())))
-        case 99: // class
-            return .classType(try text(Int(try u2())))
-        case 64: // annotation
-            return .annotation(try readAnnotation(depth: depth + 1))
-        case 91: // array
-            let count = Int(try u2())
-            return .array(try (0..<count).map { _ in try readAnnotationValue(tag: u1(), depth: depth + 1) })
-        default:
-            throw Invalid()
+        case .enumEntry:
+            return .enumEntry(try text(entry.first), try text(entry.second))
+        case .classType:
+            return .classType(try text(entry.first))
+        case .annotation:
+            let descriptor = try text(entry.first)
+            let values = try (0..<entry.second).map { _ in
+                let member = requireLeanResult(entries.next())
+                return (try text(member.name), try resolveAnnotationValue(member, entries: &entries))
+            }
+            return .annotation(JVMAnnotation(descriptor: descriptor, values: values))
+        case .array:
+            return .array(try (0..<entry.first).map { _ in
+                try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
+            })
         }
     }
 
-    private mutating func primitiveAnnotationConstant() throws -> JVMAnnotationValue {
-        let index = Int(try u2())
-        guard let value = constants[index] else { throw Invalid() }
-        switch value {
-        case let .int(number): return .constant(.int(number))
-        case let .long(number): return .constant(.long(number))
-        case let .float(number): return .constant(.float(number))
-        case let .double(number): return .constant(.double(number))
-        case let .string(string): return .constant(.string(string))
-        }
+    private mutating func readNumericConstant(wide: Bool) throws -> UInt64 {
+        let start = offset
+        try skip(wide ? 8 : 4)
+        return LeanParser.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
     }
 
     static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
@@ -552,18 +534,16 @@ struct JVMClassReader {
                 }
             case 7: classes[index] = Int(try u2())
             case 3:
-                constants[index] = .int(Int32(bitPattern: try u4()))
+                constants[index] = .int(Int32(bitPattern: UInt32(try readNumericConstant(wide: false))))
             case 4:
-                constants[index] = .float(Float(bitPattern: try u4()))
+                constants[index] = .float(Float(bitPattern: UInt32(try readNumericConstant(wide: false))))
             case 5:
                 guard index + 1 < count else { throw Invalid() }
-                let high = try u4(), low = try u4()
-                constants[index] = .long(Int64(bitPattern: (UInt64(high) << 32) | UInt64(low)))
+                constants[index] = .long(Int64(bitPattern: try readNumericConstant(wide: true)))
                 index += 1
             case 6:
                 guard index + 1 < count else { throw Invalid() }
-                let high = try u4(), low = try u4()
-                constants[index] = .double(Double(bitPattern: (UInt64(high) << 32) | UInt64(low)))
+                constants[index] = .double(Double(bitPattern: try readNumericConstant(wide: true)))
                 index += 1
             case 8:
                 pendingStringRefs[index] = Int(try u2())
