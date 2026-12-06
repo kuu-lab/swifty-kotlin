@@ -18,6 +18,7 @@ import ParserProofs.Runtime.FlatStringArgument
 import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
+import ParserProofs.Runtime.KTypeEnclosingArgumentOrder
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.LambdaBodyPlanStatement
@@ -376,6 +377,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.failures.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 5707235366013087251 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.KTypeEnclosingArgumentOrder.run {
+      ownerArities := byteArray
+      enclosingArgumentCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.order.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.order.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 4512014057383992475 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

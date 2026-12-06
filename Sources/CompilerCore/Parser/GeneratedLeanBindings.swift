@@ -622,6 +622,27 @@ extension KIRLabelVerificationInput: LeanScanRequest {
         KIRLabelVerificationResult(valid: UInt8(words[start + 0]), failures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct KTypeEnclosingArgumentOrderInput: Equatable {
+    let ownerArities: [UInt64]
+    let enclosingArgumentCount: UInt64
+}
+struct KTypeEnclosingArgumentOrderResult: Equatable {
+    let order: [UInt64]
+}
+extension KTypeEnclosingArgumentOrderInput: LeanScanRequest {
+    static let key: UInt64 = 5707235366013087251
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(ownerArities.count)]
+        words.append(contentsOf: self.ownerArities)
+        words.append(UInt64(self.enclosingArgumentCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KTypeEnclosingArgumentOrderResult {
+        KTypeEnclosingArgumentOrderResult(order: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct ProtoVarintInput: Equatable {
     let bytes: [UInt8]
 }
