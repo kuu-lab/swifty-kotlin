@@ -2222,6 +2222,83 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct DefinitelyNullReceiverNullnessGateInput: Equatable {
+    let safeCall: Bool
+    let lookupReceiverIsNullableNothing: Bool
+}
+struct DefinitelyNullReceiverNullnessGateResult: Equatable {
+    let action: UInt64
+}
+extension DefinitelyNullReceiverNullnessGateInput: LeanWordRequest {
+    static let key: UInt64 = 6335713220105851973
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.safeCall ? 1 : 0
+        words[start + 1] = self.lookupReceiverIsNullableNothing ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DefinitelyNullReceiverNullnessGateResult {
+        DefinitelyNullReceiverNullnessGateResult(action: words[start + 0])
+    }
+}
+struct DefinitelyNullReceiverPreLookupInput: Equatable {
+    let hasDeclaredType: Bool
+}
+struct DefinitelyNullReceiverPreLookupResult: Equatable {
+    let action: UInt64
+}
+extension DefinitelyNullReceiverPreLookupInput: LeanWordRequest {
+    static let key: UInt64 = 16666685502421349662
+    static let inputWidth = 1
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasDeclaredType ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DefinitelyNullReceiverPreLookupResult {
+        DefinitelyNullReceiverPreLookupResult(action: words[start + 0])
+    }
+}
+struct DefinitelyNullReceiverCandidateSelectionInput: Equatable {
+    let words: [UInt64]
+}
+struct DefinitelyNullReceiverCandidateSelectionResult: Equatable {
+    let valid: Bool
+    let action: UInt64
+    let inaccessiblePrivateIndexPlusOne: UInt64
+    let accessibleIndexes: [UInt64]
+}
+extension DefinitelyNullReceiverCandidateSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 16576893984761259569
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> DefinitelyNullReceiverCandidateSelectionResult {
+        DefinitelyNullReceiverCandidateSelectionResult(valid: words[start + 0] == 1, action: words[start + 1], inaccessiblePrivateIndexPlusOne: words[start + 2], accessibleIndexes: (0 ..< max(0, written - 3)).map { words[start + 3 + $0] })
+    }
+}
+struct DefinitelyNullReceiverResolverOutcomeInput: Equatable {
+    let chosenCallee: Bool
+    let ambiguousOverloadDiagnostic: Bool
+}
+struct DefinitelyNullReceiverResolverOutcomeResult: Equatable {
+    let outcome: UInt64
+}
+extension DefinitelyNullReceiverResolverOutcomeInput: LeanWordRequest {
+    static let key: UInt64 = 4315875655795213401
+    static let inputWidth = 2
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.chosenCallee ? 1 : 0
+        words[start + 1] = self.ambiguousOverloadDiagnostic ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DefinitelyNullReceiverResolverOutcomeResult {
+        DefinitelyNullReceiverResolverOutcomeResult(outcome: words[start + 0])
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

@@ -77,6 +77,10 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.DefinitelyNullReceiverNullnessGate
+import ParserProofs.Runtime.DefinitelyNullReceiverPreLookup
+import ParserProofs.Runtime.DefinitelyNullReceiverCandidateSelection
+import ParserProofs.Runtime.DefinitelyNullReceiverResolverOutcome
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1260,52 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 6335713220105851973 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DefinitelyNullReceiverNullnessGate.run {
+        safeCall := ((readWord ctx (1 + i * 2 + 0).toUInt64) == 1)
+        lookupReceiverIsNullableNothing := ((readWord ctx (1 + i * 2 + 1).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action
+    return (count * 1).toUInt64
+  | 16666685502421349662 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DefinitelyNullReceiverPreLookup.run {
+        hasDeclaredType := ((readWord ctx (1 + i * 1 + 0).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action
+    return (count * 1).toUInt64
+  | 16576893984761259569 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.DefinitelyNullReceiverCandidateSelection.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    writeWord ctx (1 : UInt64) result.action
+    writeWord ctx (2 : UInt64) result.inaccessiblePrivateIndexPlusOne
+    let outCount := result.accessibleIndexes.size
+    for j in [0:outCount] do
+      writeWord ctx (3 + j).toUInt64 (result.accessibleIndexes.getD j 0)
+    return ((3 + outCount) : Nat).toUInt64
+  | 4315875655795213401 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DefinitelyNullReceiverResolverOutcome.run {
+        chosenCallee := ((readWord ctx (1 + i * 2 + 0).toUInt64) == 1)
+        ambiguousOverloadDiagnostic := ((readWord ctx (1 + i * 2 + 1).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.outcome
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
