@@ -11,6 +11,13 @@ struct SignatureClassRefsPlannerTests {
         #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: signature) == [outer, "B", "B$C"])
     }
 
+    @Test
+    func retriesWhenNestedNamesExpandBeyondTheInputCapacity() {
+        let outer = String(repeating: "A", count: 100)
+        let signature = "L\(outer)<TT;>.C;"
+        #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: signature) == [outer, "\(outer)$C"])
+    }
+
     @Test("lean and fallback agree across realistic signatures")
     func parityOnRealisticSignatures() {
         let inputs = [
