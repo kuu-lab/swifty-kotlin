@@ -2228,6 +2228,16 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct CallableInvokeABIInput: Equatable {
+    let contextReceiverCount: UInt64
+    let valueParameterCount: UInt64
+    let hasExtensionReceiver: UInt8
+    let isSuspend: UInt8
+}
+struct CallableInvokeABIResult: Equatable {
+    let family: UInt8
+    let arity: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2709,6 +2719,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct CallableInvokeABIScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_98cb83bb5084cc1c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: CallableInvokeABIInput) -> CallableInvokeABIResult? {
+        let raw = entry(row.contextReceiverCount, row.valueParameterCount, row.hasExtensionReceiver, row.isSuspend)
+        guard raw != .max else { return nil }
+        return CallableInvokeABIResult(family: UInt8(truncatingIfNeeded: raw), arity: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2748,6 +2771,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let callableInvokeABI: CallableInvokeABIScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2823,5 +2847,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let callableInvokeABI = CallableInvokeABIScalar(resolve: resolve) else { return nil }
+        self.callableInvokeABI = callableInvokeABI
     }
 }
