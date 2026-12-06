@@ -2228,6 +2228,35 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct DestinationHOFBoundInput: Equatable {
+    let callee: UInt8
+    let isMapReceiver: Bool
+    let argumentCount: UInt64
+    let projection0: UInt8
+    let projection1: UInt8
+}
+struct DestinationHOFBoundResult: Equatable {
+    let bound: UInt8
+    let arity: UInt64
+    let argument0: UInt8
+    let argument1: UInt8
+    let valid: Bool
+}
+extension DestinationHOFBoundInput: LeanWordRequest {
+    static let key: UInt64 = 7977906966001050853
+    static let inputWidth = 5
+    static let outputWidth = 5
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.callee)
+        words[start + 1] = self.isMapReceiver ? 1 : 0
+        words[start + 2] = UInt64(self.argumentCount)
+        words[start + 3] = UInt64(self.projection0)
+        words[start + 4] = UInt64(self.projection1)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> DestinationHOFBoundResult {
+        DestinationHOFBoundResult(bound: UInt8(words[start + 0]), arity: words[start + 1], argument0: UInt8(words[start + 2]), argument1: UInt8(words[start + 3]), valid: words[start + 4] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -77,6 +77,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.DestinationHOFBound
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1257,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 7977906966001050853 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.DestinationHOFBound.run {
+        callee := (readWord ctx (1 + i * 5 + 0).toUInt64).toUInt8
+        isMapReceiver := ((readWord ctx (1 + i * 5 + 1).toUInt64) == 1)
+        argumentCount := (readWord ctx (1 + i * 5 + 2).toUInt64)
+        projection0 := (readWord ctx (1 + i * 5 + 3).toUInt64).toUInt8
+        projection1 := (readWord ctx (1 + i * 5 + 4).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 5 + 0).toUInt64 result.bound.toUInt64
+      writeWord ctx (i * 5 + 1).toUInt64 result.arity
+      writeWord ctx (i * 5 + 2).toUInt64 result.argument0.toUInt64
+      writeWord ctx (i * 5 + 3).toUInt64 result.argument1.toUInt64
+      writeWord ctx (i * 5 + 4).toUInt64 (if result.valid then 1 else 0)
+    return (count * 5).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
