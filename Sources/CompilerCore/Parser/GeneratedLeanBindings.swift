@@ -2153,6 +2153,43 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct RangeSourceMemberResolutionInput: Equatable {
+    let hasClassType: Bool
+    let nominalKind: UInt8
+    let isRangeExpr: Bool
+    let allowSyntacticRangeExpression: Bool
+    let isFloatingPointRangeExpr: Bool
+    let isCharRangeExpr: Bool
+    let isULongRangeExpr: Bool
+    let isUIntRangeExpr: Bool
+    let primitiveType: UInt8
+    let isDownTo: Bool
+}
+struct RangeSourceMemberResolutionResult: Equatable {
+    let markerKind: UInt8
+    let receiverKind: UInt8
+    let lookupTypeKind: UInt8
+}
+extension RangeSourceMemberResolutionInput: LeanWordRequest {
+    static let key: UInt64 = 18056264010484421953
+    static let inputWidth = 10
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasClassType ? 1 : 0
+        words[start + 1] = UInt64(self.nominalKind)
+        words[start + 2] = self.isRangeExpr ? 1 : 0
+        words[start + 3] = self.allowSyntacticRangeExpression ? 1 : 0
+        words[start + 4] = self.isFloatingPointRangeExpr ? 1 : 0
+        words[start + 5] = self.isCharRangeExpr ? 1 : 0
+        words[start + 6] = self.isULongRangeExpr ? 1 : 0
+        words[start + 7] = self.isUIntRangeExpr ? 1 : 0
+        words[start + 8] = UInt64(self.primitiveType)
+        words[start + 9] = self.isDownTo ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> RangeSourceMemberResolutionResult {
+        RangeSourceMemberResolutionResult(markerKind: UInt8(words[start + 0]), receiverKind: UInt8(words[start + 1]), lookupTypeKind: UInt8(words[start + 2]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
