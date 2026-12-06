@@ -4,6 +4,7 @@ import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.MethodTypeParameterBounds
 import ParserProofs.Runtime.SuppressionRange
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.ClosureWritesPreserve
@@ -27,6 +28,7 @@ import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
@@ -147,6 +149,39 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       let byteArray := ByteArray.mk arr
       let result := ParserProofs.Runtime.MetroQualifierKey.run {
         bytes := byteArray
+      writeWord ctx (i * 2 + 0).toUInt64 (if result.unbox then 1 else 0)
+      writeWord ctx (i * 2 + 1).toUInt64 (if result.boxForCopy then 1 else 0)
+    return (count * 2).toUInt64
+  | 345967369388628441 =>
+    let packedWords := byteCount
+    let mut arr : Array UInt64 := #[]
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.MethodUpperBoundSets.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.matched.toUInt64
+    writeWord ctx (1 : UInt64) result.valid.toUInt64
+    return (2 : UInt64)
+  | 8762642886675331088 =>
+    if size.toNat != 2 + packedWords + 3 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.MethodTypeParameterBounds.run {
+      binderCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      classBinderCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      defaultBound := (readWord ctx (2 + packedWords + 2).toUInt64)
+    writeWord ctx (0 : UInt64) (if result.valid then 1 else 0)
+    let outCount := result.bounds.size
+      writeWord ctx (1 + j).toUInt64 (result.bounds.getD j 0)
+  | 17052541033665175041 =>
+    let result := ParserProofs.Runtime.SuppressionRange.run {
+    writeWord ctx (0 : UInt64) result.suppressed.toUInt64
+  | 5849262259798153089 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.LocalSlotAllocation.run {
+        nextSlot := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        width := (readWord ctx (1 + i * 2 + 1).toUInt64)
       }
       let outCount := result.words.size
       for j in [0:outCount] do
@@ -180,6 +215,42 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       let result := ParserProofs.Runtime.ReflectionMetadataSerialization.run {
         bytes := byteArray
         recordCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      writeWord ctx (i * 1 + 0).toUInt64 result.action.toUInt64
+    return (count * 1).toUInt64
+  | 6116241429627070565 =>
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.LambdaBodyRanges.run {
+      words := byteArray
+    }
+    let outCount := result.output.size
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+  | 3503495807558582278 =>
+    let result := ParserProofs.Runtime.LambdaDestructuringClose.run {
+  | 18197023041187162046 =>
+    let result := ParserProofs.Runtime.LambdaDestructuring.run {
+  | 3418057007006831410 =>
+    let result := ParserProofs.Runtime.LambdaParamSegment.run {
+  | 12643035627050710322 =>
+    let result := ParserProofs.Runtime.ControlFlowBlocks.run {
+  | 8072820372479788234 =>
+    let result := ParserProofs.Runtime.KlibIrIndex.run {
+  | 4059520099265529508 =>
+    let result := ParserProofs.Runtime.KlibUVarint.run {
+    writeWord ctx (0 : UInt64) result.outcome.toUInt64
+    writeWord ctx (1 : UInt64) result.consumed
+    writeWord ctx (2 : UInt64) result.value.toUInt64
+    return (3 : UInt64)
+  | 6046108913638086756 =>
+    if (size.toNat - 1) % 2 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 2
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.KlibBinaryEncoding.run {
+        code := (readWord ctx (1 + i * 2 + 0).toUInt64)
+        usesZigZag := (readWord ctx (1 + i * 2 + 1).toUInt64).toUInt8
       }
       let outCount := result.words.size
       for j in [0:outCount] do
