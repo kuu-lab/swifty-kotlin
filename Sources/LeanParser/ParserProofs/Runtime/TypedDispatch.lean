@@ -74,6 +74,7 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
+import ParserProofs.Runtime.AnonymousExposure
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
@@ -1210,6 +1211,28 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 14100952561920888937 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 7 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.AnonymousExposure.run {
+      supertypes := byteArray
+      ownerIsPrivate := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      isRoot := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      nodeIsClass := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      symbolIsClass := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+      symbolIsSynthetic := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+      symbolIsObjectLiteralSynthetic := ((readWord ctx (2 + packedWords + 5).toUInt64) == 1)
+      nullability := (readWord ctx (2 + packedWords + 6).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.action.toUInt64
+    writeWord ctx (1 : UInt64) result.selectedIndex
+    writeWord ctx (2 : UInt64) result.nullability.toUInt64
+    return (3 : UInt64)
   | 644319983633374454 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
