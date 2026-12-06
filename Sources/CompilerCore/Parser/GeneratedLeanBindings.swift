@@ -2228,6 +2228,19 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMValueSemanticsInput: Equatable {
+    let method: UInt8
+    let existingNonSynthetic: UInt8
+    let carrier: UInt8
+    let unsignedArray: UInt8
+}
+struct JVMValueSemanticsResult: Equatable {
+    let generate: UInt8
+    let order: UInt8
+    let signature: UInt8
+    let policy: UInt8
+    let access: UInt16
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2709,6 +2722,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMValueSemanticsScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_3884353080cf8666") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMValueSemanticsInput) -> JVMValueSemanticsResult? {
+        let raw = entry(row.method, row.existingNonSynthetic, row.carrier, row.unsignedArray)
+        guard raw != .max else { return nil }
+        return JVMValueSemanticsResult(generate: UInt8(truncatingIfNeeded: raw), order: UInt8(truncatingIfNeeded: raw >> 8), signature: UInt8(truncatingIfNeeded: raw >> 16), policy: UInt8(truncatingIfNeeded: raw >> 24), access: UInt16(truncatingIfNeeded: raw >> 32))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2748,6 +2774,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jVMValueSemantics: JVMValueSemanticsScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2823,5 +2850,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jVMValueSemantics = JVMValueSemanticsScalar(resolve: resolve) else { return nil }
+        self.jVMValueSemantics = jVMValueSemantics
     }
 }
