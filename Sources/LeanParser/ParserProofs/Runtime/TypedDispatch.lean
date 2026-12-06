@@ -77,6 +77,9 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.AndroidXContextServiceMethodIdentity
+import ParserProofs.Runtime.AndroidXContextServiceClasspath
+import ParserProofs.Runtime.AndroidXContextServiceCallPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1259,56 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 1439821712182259070 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.AndroidXContextServiceMethodIdentity.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.wellFormed.toUInt64
+    writeWord ctx (1 : UInt64) result.entryShape.toUInt64
+    writeWord ctx (2 : UInt64) result.staticEntry.toUInt64
+    return (3 : UInt64)
+  | 13648148762667062234 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.AndroidXContextServiceClasspath.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.wellFormed.toUInt64
+    writeWord ctx (1 : UInt64) result.compatible.toUInt64
+    writeWord ctx (2 : UInt64) result.rejection
+    writeWord ctx (3 : UInt64) result.entryPlusOne
+    writeWord ctx (4 : UInt64) result.methodPlusOne
+    writeWord ctx (5 : UInt64) result.observations
+    return (6 : UInt64)
+  | 851534681853457643 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.AndroidXContextServiceCallPlan.run {
+        hasProvidedValue := (readWord ctx (1 + i * 4 + 0).toUInt64).toUInt8
+        hasReceiverExpression := (readWord ctx (1 + i * 4 + 1).toUInt64).toUInt8
+        hasImplicitExtension := (readWord ctx (1 + i * 4 + 2).toUInt64).toUInt8
+        hasReifiedType := (readWord ctx (1 + i * 4 + 3).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 7 + 0).toUInt64 result.apply.toUInt64
+      writeWord ctx (i * 7 + 1).toUInt64 result.error
+      writeWord ctx (i * 7 + 2).toUInt64 result.receiverSource
+      writeWord ctx (i * 7 + 3).toUInt64 result.argumentCount
+      writeWord ctx (i * 7 + 4).toUInt64 result.receiverFirst.toUInt64
+      writeWord ctx (i * 7 + 5).toUInt64 result.classTokenSecond.toUInt64
+      writeWord ctx (i * 7 + 6).toUInt64 result.usesExpressionType.toUInt64
+    return (count * 7).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch

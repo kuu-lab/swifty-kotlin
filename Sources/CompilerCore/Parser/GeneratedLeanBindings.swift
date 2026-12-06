@@ -2228,6 +2228,100 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct AndroidXContextServiceMethodIdentityInput: Equatable {
+    let bytes: [UInt8]
+}
+struct AndroidXContextServiceMethodIdentityResult: Equatable {
+    let wellFormed: UInt8
+    let entryShape: UInt8
+    let staticEntry: UInt8
+}
+extension AndroidXContextServiceMethodIdentityInput: LeanScanRequest {
+    static let key: UInt64 = 1439821712182259070
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AndroidXContextServiceMethodIdentityResult {
+        AndroidXContextServiceMethodIdentityResult(wellFormed: UInt8(words[start + 0]), entryShape: UInt8(words[start + 1]), staticEntry: UInt8(words[start + 2]))
+    }
+}
+struct AndroidXContextServiceClasspathInput: Equatable {
+    let bytes: [UInt8]
+}
+struct AndroidXContextServiceClasspathResult: Equatable {
+    let wellFormed: UInt8
+    let compatible: UInt8
+    let rejection: UInt64
+    let entryPlusOne: UInt64
+    let methodPlusOne: UInt64
+    let observations: UInt64
+}
+extension AndroidXContextServiceClasspathInput: LeanScanRequest {
+    static let key: UInt64 = 13648148762667062234
+    static let outputWidth = 6
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 6 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AndroidXContextServiceClasspathResult {
+        AndroidXContextServiceClasspathResult(wellFormed: UInt8(words[start + 0]), compatible: UInt8(words[start + 1]), rejection: words[start + 2], entryPlusOne: words[start + 3], methodPlusOne: words[start + 4], observations: words[start + 5])
+    }
+}
+struct AndroidXContextServiceCallPlanInput: Equatable {
+    let hasProvidedValue: UInt8
+    let hasReceiverExpression: UInt8
+    let hasImplicitExtension: UInt8
+    let hasReifiedType: UInt8
+}
+struct AndroidXContextServiceCallPlanResult: Equatable {
+    let apply: UInt8
+    let error: UInt64
+    let receiverSource: UInt64
+    let argumentCount: UInt64
+    let receiverFirst: UInt8
+    let classTokenSecond: UInt8
+    let usesExpressionType: UInt8
+}
+extension AndroidXContextServiceCallPlanInput: LeanWordRequest {
+    static let key: UInt64 = 851534681853457643
+    static let inputWidth = 4
+    static let outputWidth = 7
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.hasProvidedValue)
+        words[start + 1] = UInt64(self.hasReceiverExpression)
+        words[start + 2] = UInt64(self.hasImplicitExtension)
+        words[start + 3] = UInt64(self.hasReifiedType)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> AndroidXContextServiceCallPlanResult {
+        AndroidXContextServiceCallPlanResult(apply: UInt8(words[start + 0]), error: words[start + 1], receiverSource: words[start + 2], argumentCount: words[start + 3], receiverFirst: UInt8(words[start + 4]), classTokenSecond: UInt8(words[start + 5]), usesExpressionType: UInt8(words[start + 6]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
