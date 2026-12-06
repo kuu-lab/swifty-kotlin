@@ -78,6 +78,18 @@ struct StaticMethodTierLeanMigrationTests {
     }
 
     @Test
+    func signExtendedSymbolWordsPreserveIdentityAcrossTheBridge() throws {
+        let negativeWord = UInt64(bitPattern: Int64(-17))
+        #expect(LeanParser.staticMethodSymbolWord(SymbolID(rawValue: -17)) == negativeWord)
+        let plan = try #require(LeanParser.staticMethodCandidatePlan(
+            tier: .qualified,
+            owner: negativeWord,
+            candidates: [candidate(parent: negativeWord)]
+        ))
+        #expect(plan == .candidates([0]))
+    }
+
+    @Test
     func noStdlibEnumValuesBindsThroughProductionSema() throws {
         let source = """
         enum class Direction { NORTH, SOUTH }
