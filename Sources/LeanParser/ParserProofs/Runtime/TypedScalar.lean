@@ -7,8 +7,8 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
-import ParserProofs.Runtime.NativeSymbolRefResolution
 import ParserProofs.Runtime.JVMMetadataMemberSignature
+import ParserProofs.Runtime.NativeSymbolRefResolution
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
@@ -301,6 +301,8 @@ namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 def scalar (flags : UInt32) (hasReceiver : UInt8) : UInt16 :=
   (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMMetadataMemberSignature.run { flags := flags, hasReceiver := hasReceiver })} from by
     unfold ParserProofs.Runtime.JVMMetadataMemberSignature.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMMetadataMemberSignature
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=

@@ -129,7 +129,6 @@ uint32_t kswiftk_scalar_076645b0bcbfc77c(uint8_t hasParameter, uint8_t hasIntern
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_076645b0bcbfc77c_compute(hasParameter, hasInternalFunction, hasGlobal, hasExternalFunction);
 }
-
 extern uint16_t kswiftk_scalar_fead6aa751eadcd5_compute(uint32_t flags, uint8_t hasReceiver);
 uint16_t kswiftk_scalar_fead6aa751eadcd5(uint32_t flags, uint8_t hasReceiver) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
