@@ -1,4 +1,6 @@
 @testable import CompilerCore
+@testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -63,8 +65,6 @@ struct CompilerPluginPowerAssertExecutionTests {
         let wrappedSource = """
         package com.example
 
-        var rhsEvaluated = false
-
         fun markRhs(): Boolean {
             rhsEvaluated = true
             return true
@@ -72,12 +72,30 @@ struct CompilerPluginPowerAssertExecutionTests {
 
         fun main() {
             val lhs = false
-            try {
-                require(lhs && markRhs())
-            } catch (e: Throwable) {
-                println(e.message)
-            }
-            println("rhsEvaluated=${rhsEvaluated}")
+            require(lhs && markRhs())
+            kotlin.printRhsEvaluated(rhsEvaluated)
+        }
+        """
+
+        let runtimeShim = """
+        package kotlin
+
+        @KsSymbolName("__kk_println_raw")
+        external fun powerAssertPrintln(message: String)
+
+        var rhsEvaluated = false
+
+        fun require(value: Boolean) {
+            if (!value) powerAssertPrintln("Failed requirement.")
+        }
+
+        fun require(value: Boolean, lazyMessage: () -> String) {
+            if (!value) powerAssertPrintln(lazyMessage())
+        }
+
+        fun printRhsEvaluated(evaluated: Boolean) {
+            if (evaluated) powerAssertPrintln("rhsEvaluated=true")
+            else powerAssertPrintln("rhsEvaluated=false")
         }
         """
 
@@ -85,19 +103,33 @@ struct CompilerPluginPowerAssertExecutionTests {
         let outputPath = directory.appendingPathComponent("power_assert_short_circuit_out").path
         try wrappedSource.write(toFile: inputPath, atomically: true, encoding: .utf8)
 
+        let sourceManager = SourceManager()
+        _ = sourceManager.addFile(
+            path: "__bundled_power_assert_runtime.kt",
+            contents: Data(runtimeShim.utf8),
+            origin: .bundledStdlib
+        )
         let options = CompilerOptions(
             moduleName: "PowerAssertShortCircuit",
             inputs: [inputPath],
             outputPath: outputPath,
             emit: .executable,
-            target: defaultTargetTriple(),
+            target: CompilerTestSupport.defaultTargetTriple(),
             optLevel: .O0,
             frontendFlags: ["plugin:org.jetbrains.kotlin.powerassert:function=kotlin.require"],
             includeStdlib: false,
-            stdlibLibraryPath: try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
+        let context = CompilationContext(
+            options: options,
+            sourceManager: sourceManager,
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        try runToLowering(context)
+        try assertNoDiagnosticErrors(context)
+        try CodegenPhase().run(context)
+        try LinkPhase().run(context)
 
         let result = try CommandRunner.run(executable: outputPath, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
