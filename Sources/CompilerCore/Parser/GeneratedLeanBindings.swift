@@ -1017,6 +1017,29 @@ extension JVMBranchPatchInput: LeanWordRequest {
         JVMBranchPatchResult(operand: words[start + 0])
     }
 }
+struct JVMAnnotationAttributePlanInput: Equatable {
+    let annotations: [UInt64]
+    let hasMetadata: UInt64
+}
+struct JVMAnnotationAttributePlanResult: Equatable {
+    let visibleCount: UInt64
+    let invisibleCount: UInt64
+    let entries: [UInt64]
+}
+extension JVMAnnotationAttributePlanInput: LeanScanRequest {
+    static let key: UInt64 = 7439389353577186079
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(annotations.count)]
+        words.append(contentsOf: self.annotations)
+        words.append(UInt64(self.hasMetadata))
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMAnnotationAttributePlanResult {
+        JVMAnnotationAttributePlanResult(visibleCount: words[start + 0], invisibleCount: words[start + 1], entries: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct ThrownChannelPlanInput: Equatable {
     let hasSlot: UInt8
     let hasResult: UInt8
