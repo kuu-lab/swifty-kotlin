@@ -2153,6 +2153,77 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct EnumConstructorPropertyParseInput: Equatable {
+    let bytes: [UInt8]
+    let argumentCount: UInt64
+    let symbolIsNil: Bool
+}
+struct EnumConstructorPropertyParseResult: Equatable {
+    let valid: Bool
+    let access: UInt8
+    let classIDBits: UInt32
+    let propertyByteCount: UInt64
+    let helperByteCount: UInt64
+    let packedBytes: [UInt64]
+}
+extension EnumConstructorPropertyParseInput: LeanScanRequest {
+    static let key: UInt64 = 6644428622614748953
+    static let outputWidth = 6
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.argumentCount))
+        words.append(self.symbolIsNil ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 5 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> EnumConstructorPropertyParseResult {
+        EnumConstructorPropertyParseResult(valid: words[start + 0] == 1, access: UInt8(words[start + 1]), classIDBits: UInt32(words[start + 2]), propertyByteCount: words[start + 3], helperByteCount: words[start + 4], packedBytes: (0 ..< max(0, written - 5)).map { words[start + 5 + $0] })
+    }
+}
+struct EnumConstructorPropertyPlanInput: Equatable {
+    let access: UInt8
+    let classIsEnum: Bool
+    let helperFound: Bool
+    let resultExists: Bool
+    let propertyTypeAvailable: Bool
+    let propertyType: UInt32
+    let anyType: UInt32
+    let unitType: UInt32
+}
+struct EnumConstructorPropertyPlanResult: Equatable {
+    let rewrite: Bool
+    let useExistingResult: Bool
+    let resultType: UInt32
+}
+extension EnumConstructorPropertyPlanInput: LeanWordRequest {
+    static let key: UInt64 = 6076579264677250100
+    static let inputWidth = 8
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.access)
+        words[start + 1] = self.classIsEnum ? 1 : 0
+        words[start + 2] = self.helperFound ? 1 : 0
+        words[start + 3] = self.resultExists ? 1 : 0
+        words[start + 4] = self.propertyTypeAvailable ? 1 : 0
+        words[start + 5] = UInt64(self.propertyType)
+        words[start + 6] = UInt64(self.anyType)
+        words[start + 7] = UInt64(self.unitType)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> EnumConstructorPropertyPlanResult {
+        EnumConstructorPropertyPlanResult(rewrite: words[start + 0] == 1, useExistingResult: words[start + 1] == 1, resultType: UInt32(words[start + 2]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
