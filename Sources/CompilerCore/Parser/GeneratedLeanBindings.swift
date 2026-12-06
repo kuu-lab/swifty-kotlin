@@ -2228,6 +2228,41 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ContextualIndexLiteralInput: Equatable {
+    let rows: [UInt64]
+    let parameterIndex: UInt64
+    let isLiteral: Bool
+}
+struct ContextualIndexLiteralResult: Equatable {
+    let expected: UInt8
+}
+extension ContextualIndexLiteralInput: LeanScanRequest {
+    static let key: UInt64 = 6878182024858302751
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(rows.count)]
+        words.append(contentsOf: self.rows)
+        words.append(UInt64(self.parameterIndex))
+        words.append(self.isLiteral ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ContextualIndexLiteralResult {
+        ContextualIndexLiteralResult(expected: UInt8(words[start + 0]))
+    }
+}
+struct UncheckedArrayViewLiteralInput: Equatable {
+    let valueIsLiteral: UInt8
+    let receiverIsUnsafeCast: UInt8
+    let castOperandHasType: UInt8
+    let sourceIsKotlinArray: UInt8
+    let sourcePrimitiveTag: UInt8
+    let viewIsKotlinArray: UInt8
+    let viewElementIsNonNullAny: UInt8
+}
+struct UncheckedArrayViewLiteralResult: Equatable {
+    let expected: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2709,6 +2744,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct UncheckedArrayViewLiteralScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a1b92e9c13a98f61") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: UncheckedArrayViewLiteralInput) -> UncheckedArrayViewLiteralResult? {
+        let raw = entry(row.valueIsLiteral, row.receiverIsUnsafeCast, row.castOperandHasType, row.sourceIsKotlinArray, row.sourcePrimitiveTag, row.viewIsKotlinArray, row.viewElementIsNonNullAny)
+        guard raw != .max else { return nil }
+        return UncheckedArrayViewLiteralResult(expected: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2748,6 +2796,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let uncheckedArrayViewLiteral: UncheckedArrayViewLiteralScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2823,5 +2872,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let uncheckedArrayViewLiteral = UncheckedArrayViewLiteralScalar(resolve: resolve) else { return nil }
+        self.uncheckedArrayViewLiteral = uncheckedArrayViewLiteral
     }
 }

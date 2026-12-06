@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.UncheckedArrayViewLiteral
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -405,3 +406,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.UncheckedArrayViewLiteral
+@[inline] private def packScalar (result : ParserProofs.Runtime.UncheckedArrayViewLiteral.ViewResult) : UInt16 :=
+  result.expected.toUInt16
+@[export kswiftk_scalar_a1b92e9c13a98f61_compute]
+def scalar (valueIsLiteral : UInt8) (receiverIsUnsafeCast : UInt8) (castOperandHasType : UInt8) (sourceIsKotlinArray : UInt8) (sourcePrimitiveTag : UInt8) (viewIsKotlinArray : UInt8) (viewElementIsNonNullAny : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.UncheckedArrayViewLiteral.run { valueIsLiteral := valueIsLiteral, receiverIsUnsafeCast := receiverIsUnsafeCast, castOperandHasType := castOperandHasType, sourceIsKotlinArray := sourceIsKotlinArray, sourcePrimitiveTag := sourcePrimitiveTag, viewIsKotlinArray := viewIsKotlinArray, viewElementIsNonNullAny := viewElementIsNonNullAny })} from by
+    unfold ParserProofs.Runtime.UncheckedArrayViewLiteral.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.UncheckedArrayViewLiteral
