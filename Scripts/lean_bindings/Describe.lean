@@ -19,6 +19,7 @@ import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
+import ParserProofs.Runtime.EnumEntriesRewrite
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -52,6 +53,7 @@ import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
+import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.OverrideVisibility
@@ -81,9 +83,10 @@ import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
-import ParserProofs.Runtime.WasmDispatcherBlocksScan
+import ParserProofs.Runtime.WasmTypeImportFunctionScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.JVMClassSignatureScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
@@ -112,6 +115,7 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.WasmDispatcherBlocksScan
 
 open Lean Meta Elab Command
 
@@ -160,6 +164,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
+#describe scalar ParserProofs.Runtime.EnumEntriesRewrite.run
 #describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
@@ -196,6 +201,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
+#describe scalar ParserProofs.Runtime.JVMAnnotationPrimitive.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
@@ -224,8 +230,10 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run
 #describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
+#describe word ParserProofs.Runtime.WasmTypeImportFunctionScan.run
 #describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
 #describe word ParserProofs.Runtime.StackMapFramesScan.run
+#describe word ParserProofs.Runtime.JVMClassSignatureScan.run
 #describe word ParserProofs.Runtime.DoWhileScan.run
 #describe word ParserProofs.Runtime.EnumHeaderScan.run
 #describe word ParserProofs.Runtime.NamedTypeScan.run
@@ -251,5 +259,5 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
-#describe word ParserProofs.Runtime.WasmDispatcherBlocksScan.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.WasmDispatcherBlocksScan.run

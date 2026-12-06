@@ -48,8 +48,10 @@ import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
 import ParserProofs.Runtime.WasmControlFlowIntervalsScan
+import ParserProofs.Runtime.WasmTypeImportFunctionScan
 import ParserProofs.Runtime.PropertyAccessorSlotsScan
 import ParserProofs.Runtime.StackMapFramesScan
+import ParserProofs.Runtime.JVMClassSignatureScan
 import ParserProofs.Runtime.DoWhileScan
 import ParserProofs.Runtime.EnumHeaderScan
 import ParserProofs.Runtime.NamedTypeScan
@@ -800,6 +802,23 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.output.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 3932378943695951840 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.WasmTypeImportFunctionScan.run {
+      words := byteArray
+      sectionID := (readWord ctx (2 + packedWords + 0).toUInt64).toUInt8
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.bytes.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.bytes.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 11832405168233213330 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
@@ -831,6 +850,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17940427228140854148 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.JVMClassSignatureScan.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.spans.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.spans.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 8159048640086741376 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
