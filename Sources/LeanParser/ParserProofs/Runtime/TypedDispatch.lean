@@ -43,6 +43,7 @@ import ParserProofs.Runtime.ValueClassCarrier
 import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
+import ParserProofs.Runtime.JVMSequenceAggregatePlan
 import ParserProofs.Runtime.CoroutineReachabilityScan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
@@ -722,6 +723,17 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (2 + j).toUInt64 (result.events.getD j 0)
     return ((2 + outCount) : Nat).toUInt64
+  | 4651983632015295635 =>
+    if size.toNat != 1 + 3 then return 0xffffffffffffffff
+    let result := ParserProofs.Runtime.JVMSequenceAggregatePlan.run {
+      operation := (readWord ctx (1 + 0).toUInt64)
+      projection := (readWord ctx (1 + 1).toUInt64)
+      elementType := (readWord ctx (1 + 2).toUInt64)
+    }
+    let outCount := result.output.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.output.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
   | 4303118205301977077 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

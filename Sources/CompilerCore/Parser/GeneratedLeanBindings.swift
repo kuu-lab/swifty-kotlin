@@ -1310,6 +1310,29 @@ extension GCFrameExitInput: LeanScanRequest {
         GCFrameExitResult(exitCount: words[start + 0], handoffPending: UInt8(words[start + 1]), events: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
     }
 }
+struct JVMSequenceAggregatePlanInput: Equatable {
+    let operation: UInt64
+    let projection: UInt64
+    let elementType: UInt64
+}
+struct JVMSequenceAggregatePlanResult: Equatable {
+    let output: [UInt64]
+}
+extension JVMSequenceAggregatePlanInput: LeanScanRequest {
+    static let key: UInt64 = 4651983632015295635
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = []
+        words.append(UInt64(self.operation))
+        words.append(UInt64(self.projection))
+        words.append(UInt64(self.elementType))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMSequenceAggregatePlanResult {
+        JVMSequenceAggregatePlanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct CoroutineReachabilityScanInput: Equatable {
     let values: [UInt64]
 }
