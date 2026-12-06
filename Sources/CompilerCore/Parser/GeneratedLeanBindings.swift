@@ -698,6 +698,29 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct ReifiedEnumValuesLoweringInput: Equatable {
+    let words: [UInt64]
+    let isInline: Bool
+}
+struct ReifiedEnumValuesLoweringResult: Equatable {
+    let valid: Bool
+    let diagnostics: UInt64
+    let rows: [UInt64]
+}
+extension ReifiedEnumValuesLoweringInput: LeanScanRequest {
+    static let key: UInt64 = 12246366238507936023
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(self.isInline ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ReifiedEnumValuesLoweringResult {
+        ReifiedEnumValuesLoweringResult(valid: words[start + 0] == 1, diagnostics: words[start + 1], rows: (0 ..< max(0, written - 2)).map { words[start + 2 + $0] })
+    }
+}
 struct JVMReifiedTypeInput: Equatable {
     let shape: UInt8
 }
