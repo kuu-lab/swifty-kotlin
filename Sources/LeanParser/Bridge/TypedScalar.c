@@ -184,3 +184,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint64_t kswiftk_scalar_8f36eb51a94062d1_compute(uint8_t operation, uint8_t typeOwner, uint8_t expressionOwner, uint8_t argumentCount, uint8_t firstArgumentIsSpread, uint8_t isExtension, uint8_t projection, uint8_t elementType, uint8_t elementNullability, uint8_t primitiveNullability, uint8_t callbackShape);
+uint64_t kswiftk_scalar_8f36eb51a94062d1(uint8_t operation, uint8_t typeOwner, uint8_t expressionOwner, uint8_t argumentCount, uint8_t firstArgumentIsSpread, uint8_t isExtension, uint8_t projection, uint8_t elementType, uint8_t elementNullability, uint8_t primitiveNullability, uint8_t callbackShape) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_8f36eb51a94062d1_compute(operation, typeOwner, expressionOwner, argumentCount, firstArgumentIsSpread, isExtension, projection, elementType, elementNullability, primitiveNullability, callbackShape);
+}

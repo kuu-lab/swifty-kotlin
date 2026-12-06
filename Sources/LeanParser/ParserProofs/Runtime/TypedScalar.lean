@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMCollectionAggregatePlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -405,3 +406,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMCollectionAggregatePlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMCollectionAggregatePlan.Result) : UInt64 :=
+  result.selection.toUInt64 ||| (result.elementType.toUInt64 <<< 8) ||| (result.accumulatorType.toUInt64 <<< 16) ||| (result.usesCounter.toUInt64 <<< 24) ||| (result.emptyAverageIsNaN.toUInt64 <<< 32) ||| (result.rejection.toUInt64 <<< 40) ||| (result.callbackRejected.toUInt64 <<< 48)
+@[export kswiftk_scalar_8f36eb51a94062d1_compute]
+def scalar (operation : UInt8) (typeOwner : UInt8) (expressionOwner : UInt8) (argumentCount : UInt8) (firstArgumentIsSpread : UInt8) (isExtension : UInt8) (projection : UInt8) (elementType : UInt8) (elementNullability : UInt8) (primitiveNullability : UInt8) (callbackShape : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.JVMCollectionAggregatePlan.run { operation := operation, typeOwner := typeOwner, expressionOwner := expressionOwner, argumentCount := argumentCount, firstArgumentIsSpread := firstArgumentIsSpread, isExtension := isExtension, projection := projection, elementType := elementType, elementNullability := elementNullability, primitiveNullability := primitiveNullability, callbackShape := callbackShape })} from by
+    unfold ParserProofs.Runtime.JVMCollectionAggregatePlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMCollectionAggregatePlan
