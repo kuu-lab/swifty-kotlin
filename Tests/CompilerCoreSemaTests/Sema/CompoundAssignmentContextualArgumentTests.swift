@@ -1,9 +1,45 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct CompoundAssignContextualArgumentTests {
+    private func makeContextFromMinimalCollectionSource(_ source: String) -> CompilationContext {
+        let sources = ["""
+        package kotlin
+
+        class Pair<A, B> {}
+        infix fun <A, B> A.to(other: B): Pair<A, B> { return Pair<A, B>() }
+        """, """
+        package kotlin.collections
+        import kotlin.to
+
+        class MutableMap<K, V> {}
+        class Map<K, V> {}
+        class ArrayDeque<E> {
+            operator fun plusAssign(value: E) {}
+        }
+        fun <K, V> mutableMapOf(): MutableMap<K, V> { return MutableMap<K, V>() }
+        fun <K, V> mutableMapOf(entry: kotlin.Pair<K, V>): MutableMap<K, V> { return MutableMap<K, V>() }
+        fun <K, V> emptyMap(): Map<K, V> { return Map<K, V>() }
+        \(source)
+        """]
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let paths = sources.indices.map { index in
+            tempDir.appendingPathComponent("input\(index).kt").path
+        }
+        let ctx = makeCompilationContext(
+            inputs: paths,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        for (path, source) in zip(paths, sources) {
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        }
+        return ctx
+    }
+
     private func userAssignments(in ctx: CompilationContext) throws -> [ExprID] {
         let ast = try #require(ctx.ast)
         return ast.arena.exprs.indices.compactMap { index in
@@ -20,7 +56,7 @@ struct CompoundAssignContextualArgumentTests {
 
     @Test
     func emptyMapUsesReceiverElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = makeContextFromMinimalCollectionSource("""
         class Holder {
             val scopes = ArrayDeque<MutableMap<String, Boolean>>()
             fun addScope() { scopes += mutableMapOf() }
@@ -83,7 +119,7 @@ struct CompoundAssignContextualArgumentTests {
             }
             """
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource("""
+        let ctx = makeContextFromMinimalCollectionSource("""
         class Holder { val scopes = ArrayDeque<MutableMap<String, Boolean>>() }
         \(functions)
         """)
@@ -103,8 +139,39 @@ struct CompoundAssignContextualArgumentTests {
     }
 
     @Test
+    func incompatibleConcreteMapKeepsItsTypeAndIsDiagnosed() throws {
+        let ctx = makeContextFromMinimalCollectionSource("""
+        fun test() {
+            val scopes = ArrayDeque<MutableMap<String, Boolean>>()
+            scopes += mutableMapOf(1 to true)
+        }
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let assignment = try #require(userAssignments(in: ctx).first)
+        let range = try #require(ast.arena.exprRange(assignment))
+        #expect(ctx.diagnostics.diagnostics.contains { diagnostic in
+            diagnostic.severity == .error
+                && (diagnostic.code == "KSWIFTK-TYPE-0001" || diagnostic.code == "KSWIFTK-SEMA-0002")
+                && diagnostic.primaryRange.map { range.contains($0) } == true
+        })
+        guard case let .compoundAssign(_, _, value, _) = ast.arena.expr(assignment) else {
+            Issue.record("Expected a local compound assignment")
+            return
+        }
+        let valueType = try #require(sema.bindings.exprType(for: value))
+        guard case let .classType(map) = sema.types.kind(of: valueType) else {
+            Issue.record("Expected the incompatible concrete map type")
+            return
+        }
+        #expect(map.args == [.invariant(sema.types.intType), .invariant(sema.types.booleanType)])
+    }
+
+    @Test
     func concreteArgumentsRetainOverloadSelection() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = makeContextFromMinimalCollectionSource("""
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: Int) {}
@@ -122,7 +189,7 @@ struct CompoundAssignContextualArgumentTests {
 
     @Test
     func conflictingExpectedTypesAreNotChosenArbitrarily() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = makeContextFromMinimalCollectionSource("""
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: MutableMap<Int, Boolean>) {}
@@ -131,5 +198,24 @@ struct CompoundAssignContextualArgumentTests {
         """)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let assignment = try #require(userAssignments(in: ctx).first)
+        let range = try #require(ast.arena.exprRange(assignment))
+        #expect(ctx.diagnostics.diagnostics.contains { diagnostic in
+            diagnostic.severity == .error && diagnostic.code == "KSWIFTK-SEMA-0002"
+                && diagnostic.primaryRange.map { range.contains($0) } == true
+        })
+        #expect(sema.bindings.exprType(for: assignment) == sema.types.errorType)
+        guard case let .compoundAssign(_, _, value, _) = ast.arena.expr(assignment) else {
+            Issue.record("Expected a local compound assignment")
+            return
+        }
+        let valueType = try #require(sema.bindings.exprType(for: value))
+        guard case let .classType(map) = sema.types.kind(of: valueType) else {
+            Issue.record("Expected the ambiguous value to keep its original MutableMap type")
+            return
+        }
+        #expect(map.args == [.invariant(sema.types.nothingType), .invariant(sema.types.nothingType)])
     }
 }
