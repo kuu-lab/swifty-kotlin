@@ -3,6 +3,7 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.BoxingDecision
+import ParserProofs.Runtime.JVMRepeatableAnnotations
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.MethodTypeParameterBounds
 import ParserProofs.Runtime.SuppressionRange
@@ -153,6 +154,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 2 + 0).toUInt64 (if result.unbox then 1 else 0)
       writeWord ctx (i * 2 + 1).toUInt64 (if result.boxForCopy then 1 else 0)
     return (count * 2).toUInt64
+  | 892827387257381338 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMRepeatableAnnotations.run {
+      values := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    writeWord ctx (1 : UInt64) result.error.toUInt64
+    writeWord ctx (2 : UInt64) result.errorDescriptor
+    let outCount := result.items.size
+    for j in [0:outCount] do
+      writeWord ctx (3 + j).toUInt64 (result.items.getD j 0)
+    return ((3 + outCount) : Nat).toUInt64
   | 345967369388628441 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount
