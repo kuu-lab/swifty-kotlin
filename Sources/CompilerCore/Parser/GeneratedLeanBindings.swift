@@ -712,6 +712,32 @@ struct JVMReifiedTypeInput: Equatable {
 struct JVMReifiedTypeResult: Equatable {
     let step: UInt8
 }
+struct JVMCastSelectionInput: Equatable {
+    let safe: UInt8
+    let hasSemanticTarget: UInt8
+    let runtimeTokenAvailable: UInt8
+    let inlineReifiedAvailable: UInt8
+    let mutableCollection: UInt8
+    let targetNullable: UInt8
+    let objectNullable: UInt8
+    let referenceTargetSupported: UInt8
+}
+struct JVMCastSelectionResult: Equatable {
+    let route: UInt8
+    let inlineOperation: UInt8
+}
+struct JVMInstanceCheckSelectionInput: Equatable {
+    let runtimeTokenAvailable: UInt8
+    let inlineReifiedAvailable: UInt8
+    let mutableCollection: UInt8
+    let referenceFactsKnown: UInt8
+    let referenceTargetSupported: UInt8
+    let nullableTarget: UInt8
+}
+struct JVMInstanceCheckSelectionResult: Equatable {
+    let route: UInt8
+    let nullIsInstance: UInt8
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2505,6 +2531,32 @@ struct JVMReifiedTypeScalar: Sendable {
         return JVMReifiedTypeResult(step: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMCastSelectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_5567946fcc83d4aa") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMCastSelectionInput) -> JVMCastSelectionResult? {
+        let raw = entry(row.safe, row.hasSemanticTarget, row.runtimeTokenAvailable, row.inlineReifiedAvailable, row.mutableCollection, row.targetNullable, row.objectNullable, row.referenceTargetSupported)
+        guard raw != .max else { return nil }
+        return JVMCastSelectionResult(route: UInt8(truncatingIfNeeded: raw), inlineOperation: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
+struct JVMInstanceCheckSelectionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8ca9d530f8ecedb9") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMInstanceCheckSelectionInput) -> JVMInstanceCheckSelectionResult? {
+        let raw = entry(row.runtimeTokenAvailable, row.inlineReifiedAvailable, row.mutableCollection, row.referenceFactsKnown, row.referenceTargetSupported, row.nullableTarget)
+        guard raw != .max else { return nil }
+        return JVMInstanceCheckSelectionResult(route: UInt8(truncatingIfNeeded: raw), nullIsInstance: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2712,6 +2764,8 @@ struct LeanScalarBindings: Sendable {
     let diagnosticOverflow: DiagnosticOverflowScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
     let jVMReifiedType: JVMReifiedTypeScalar
+    let jVMCastSelection: JVMCastSelectionScalar
+    let jVMInstanceCheckSelection: JVMInstanceCheckSelectionScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMAnnotationPrimitive: JVMAnnotationPrimitiveScalar
@@ -2773,6 +2827,10 @@ struct LeanScalarBindings: Sendable {
         self.reifiedPatchPlan = reifiedPatchPlan
         guard let jVMReifiedType = JVMReifiedTypeScalar(resolve: resolve) else { return nil }
         self.jVMReifiedType = jVMReifiedType
+        guard let jVMCastSelection = JVMCastSelectionScalar(resolve: resolve) else { return nil }
+        self.jVMCastSelection = jVMCastSelection
+        guard let jVMInstanceCheckSelection = JVMInstanceCheckSelectionScalar(resolve: resolve) else { return nil }
+        self.jVMInstanceCheckSelection = jVMInstanceCheckSelection
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }

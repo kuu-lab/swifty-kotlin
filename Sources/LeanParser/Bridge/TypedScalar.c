@@ -114,6 +114,16 @@ uint16_t kswiftk_scalar_9c02b17ea4dbc018(uint8_t shape) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_9c02b17ea4dbc018_compute(shape);
 }
+extern uint32_t kswiftk_scalar_5567946fcc83d4aa_compute(uint8_t safe, uint8_t hasSemanticTarget, uint8_t runtimeTokenAvailable, uint8_t inlineReifiedAvailable, uint8_t mutableCollection, uint8_t targetNullable, uint8_t objectNullable, uint8_t referenceTargetSupported);
+uint32_t kswiftk_scalar_5567946fcc83d4aa(uint8_t safe, uint8_t hasSemanticTarget, uint8_t runtimeTokenAvailable, uint8_t inlineReifiedAvailable, uint8_t mutableCollection, uint8_t targetNullable, uint8_t objectNullable, uint8_t referenceTargetSupported) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_5567946fcc83d4aa_compute(safe, hasSemanticTarget, runtimeTokenAvailable, inlineReifiedAvailable, mutableCollection, targetNullable, objectNullable, referenceTargetSupported);
+}
+extern uint32_t kswiftk_scalar_8ca9d530f8ecedb9_compute(uint8_t runtimeTokenAvailable, uint8_t inlineReifiedAvailable, uint8_t mutableCollection, uint8_t referenceFactsKnown, uint8_t referenceTargetSupported, uint8_t nullableTarget);
+uint32_t kswiftk_scalar_8ca9d530f8ecedb9(uint8_t runtimeTokenAvailable, uint8_t inlineReifiedAvailable, uint8_t mutableCollection, uint8_t referenceFactsKnown, uint8_t referenceTargetSupported, uint8_t nullableTarget) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
+    return kswiftk_scalar_8ca9d530f8ecedb9_compute(runtimeTokenAvailable, inlineReifiedAvailable, mutableCollection, referenceFactsKnown, referenceTargetSupported, nullableTarget);
+}
 extern uint32_t kswiftk_scalar_0d8662100e79fff0_compute(uint8_t operation, uint8_t resultKind);
 uint32_t kswiftk_scalar_0d8662100e79fff0(uint8_t operation, uint8_t resultKind) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;

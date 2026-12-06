@@ -12,6 +12,8 @@ import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.JVMInstanceCheckSelection
+import ParserProofs.Runtime.JVMCastSelection
 import ParserProofs.Runtime.JVMReifiedType
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.DiagnosticOverflow
@@ -265,6 +267,26 @@ def scalar (shape : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMReifiedType
+namespace ParserProofs.Runtime.JVMCastSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMCastSelection.DecisionResult) : UInt32 :=
+  result.route.toUInt32 ||| (result.inlineOperation.toUInt32 <<< 8)
+@[export kswiftk_scalar_5567946fcc83d4aa_compute]
+def scalar (safe : UInt8) (hasSemanticTarget : UInt8) (runtimeTokenAvailable : UInt8) (inlineReifiedAvailable : UInt8) (mutableCollection : UInt8) (targetNullable : UInt8) (objectNullable : UInt8) (referenceTargetSupported : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMCastSelection.run { safe := safe, hasSemanticTarget := hasSemanticTarget, runtimeTokenAvailable := runtimeTokenAvailable, inlineReifiedAvailable := inlineReifiedAvailable, mutableCollection := mutableCollection, targetNullable := targetNullable, objectNullable := objectNullable, referenceTargetSupported := referenceTargetSupported })} from by
+    unfold ParserProofs.Runtime.JVMCastSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMCastSelection
+namespace ParserProofs.Runtime.JVMInstanceCheckSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMInstanceCheckSelection.DecisionResult) : UInt32 :=
+  result.route.toUInt32 ||| (result.nullIsInstance.toUInt32 <<< 8)
+@[export kswiftk_scalar_8ca9d530f8ecedb9_compute]
+def scalar (runtimeTokenAvailable : UInt8) (inlineReifiedAvailable : UInt8) (mutableCollection : UInt8) (referenceFactsKnown : UInt8) (referenceTargetSupported : UInt8) (nullableTarget : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.JVMInstanceCheckSelection.run { runtimeTokenAvailable := runtimeTokenAvailable, inlineReifiedAvailable := inlineReifiedAvailable, mutableCollection := mutableCollection, referenceFactsKnown := referenceFactsKnown, referenceTargetSupported := referenceTargetSupported, nullableTarget := nullableTarget })} from by
+    unfold ParserProofs.Runtime.JVMInstanceCheckSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMInstanceCheckSelection
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32
