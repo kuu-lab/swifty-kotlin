@@ -75,6 +75,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.RangeSourceMemberResolution
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1221,5 +1222,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 18056264010484421953 =>
+    if (size.toNat - 1) % 10 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 10
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.RangeSourceMemberResolution.run {
+        hasClassType := ((readWord ctx (1 + i * 10 + 0).toUInt64) == 1)
+        nominalKind := (readWord ctx (1 + i * 10 + 1).toUInt64).toUInt8
+        isRangeExpr := ((readWord ctx (1 + i * 10 + 2).toUInt64) == 1)
+        allowSyntacticRangeExpression := ((readWord ctx (1 + i * 10 + 3).toUInt64) == 1)
+        isFloatingPointRangeExpr := ((readWord ctx (1 + i * 10 + 4).toUInt64) == 1)
+        isCharRangeExpr := ((readWord ctx (1 + i * 10 + 5).toUInt64) == 1)
+        isULongRangeExpr := ((readWord ctx (1 + i * 10 + 6).toUInt64) == 1)
+        isUIntRangeExpr := ((readWord ctx (1 + i * 10 + 7).toUInt64) == 1)
+        primitiveType := (readWord ctx (1 + i * 10 + 8).toUInt64).toUInt8
+        isDownTo := ((readWord ctx (1 + i * 10 + 9).toUInt64) == 1)
+      }
+      writeWord ctx (i * 3 + 0).toUInt64 result.markerKind.toUInt64
+      writeWord ctx (i * 3 + 1).toUInt64 result.receiverKind.toUInt64
+      writeWord ctx (i * 3 + 2).toUInt64 result.lookupTypeKind.toUInt64
+    return (count * 3).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
