@@ -74,6 +74,8 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
+import ParserProofs.Runtime.ExtensionCallTypeArguments
+import ParserProofs.Runtime.ExtensionCallArgumentApplicability
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
@@ -1210,6 +1212,51 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 13276242209067823187 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ExtensionCallTypeArguments.run {
+        hasExplicitTypeArgs := ((readWord ctx (1 + i * 5 + 0).toUInt64) == 1)
+        isConstructor := ((readWord ctx (1 + i * 5 + 1).toUInt64) == 1)
+        typeParameterCount := (readWord ctx (1 + i * 5 + 2).toUInt64)
+        classTypeParameterCount := (readWord ctx (1 + i * 5 + 3).toUInt64)
+        explicitTypeArgCount := (readWord ctx (1 + i * 5 + 4).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 (if result.accepted then 1 else 0)
+    return (count * 1).toUInt64
+  | 4458737205263966839 =>
+    if (size.toNat - 1) % 24 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 24
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ExtensionCallArgumentApplicability.run {
+        stage := (readWord ctx (1 + i * 24 + 0).toUInt64).toUInt8
+        shape := (readWord ctx (1 + i * 24 + 1).toUInt64).toUInt8
+        mappingFound := ((readWord ctx (1 + i * 24 + 2).toUInt64) == 1)
+        rawTypeFound := ((readWord ctx (1 + i * 24 + 3).toUInt64) == 1)
+        lambdaParametersEmpty := ((readWord ctx (1 + i * 24 + 4).toUInt64) == 1)
+        lambdaParameterCount := (readWord ctx (1 + i * 24 + 5).toUInt64)
+        expectedIsFunctionType := ((readWord ctx (1 + i * 24 + 6).toUInt64) == 1)
+        expectedFunctionParamCount := (readWord ctx (1 + i * 24 + 7).toUInt64)
+        expectedSAMFunctionFound := ((readWord ctx (1 + i * 24 + 8).toUInt64) == 1)
+        expectedSAMFunctionParamCount := (readWord ctx (1 + i * 24 + 9).toUInt64)
+        expectedIsAny := ((readWord ctx (1 + i * 24 + 10).toUInt64) == 1)
+        expectedIsError := ((readWord ctx (1 + i * 24 + 11).toUInt64) == 1)
+        expectedContainsAnyTypeParam := ((readWord ctx (1 + i * 24 + 12).toUInt64) == 1)
+        hasActualType := ((readWord ctx (1 + i * 24 + 13).toUInt64) == 1)
+        actualIsError := ((readWord ctx (1 + i * 24 + 14).toUInt64) == 1)
+        actualIsAny := ((readWord ctx (1 + i * 24 + 15).toUInt64) == 1)
+        actualContainsAnyTypeParam := ((readWord ctx (1 + i * 24 + 16).toUInt64) == 1)
+        parameterContainsAnyTypeParam := ((readWord ctx (1 + i * 24 + 17).toUInt64) == 1)
+        isSpread := ((readWord ctx (1 + i * 24 + 18).toUInt64) == 1)
+        subtypeMatch := ((readWord ctx (1 + i * 24 + 19).toUInt64) == 1)
+        conversionAvailable := ((readWord ctx (1 + i * 24 + 20).toUInt64) == 1)
+        integerLiteralFits := ((readWord ctx (1 + i * 24 + 21).toUInt64) == 1)
+        actualIsFunctionType := ((readWord ctx (1 + i * 24 + 22).toUInt64) == 1)
+        parameterSAMFunctionFound := ((readWord ctx (1 + i * 24 + 23).toUInt64) == 1)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action.toUInt64
+    return (count * 1).toUInt64
   | 644319983633374454 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
