@@ -1749,6 +1749,30 @@ extension MetroQualifierKeyInput: LeanScanRequest {
         MetroQualifierKeyResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct InferredFunctionReturnStartInput: Equatable {
+    let isRegistered: UInt8
+    let isChecked: UInt8
+    let isChecking: UInt8
+    let isDeferred: UInt8
+}
+struct InferredFunctionReturnStartResult: Equatable {
+    let action: UInt8
+}
+struct InferredFunctionReturnProbeInput: Equatable {
+    let hasError: UInt8
+    let hasRecursiveError: UInt8
+}
+struct InferredFunctionReturnProbeResult: Equatable {
+    let action: UInt8
+}
+struct InferredFunctionReturnRecursionInput: Equatable {
+    let isRegistered: UInt8
+    let isChecking: UInt8
+    let hasDuplicateDiagnostic: UInt8
+}
+struct InferredFunctionReturnRecursionResult: Equatable {
+    let action: UInt8
+}
 struct ErasedBridgeChecksInput: Equatable {
     let bytes: [UInt8]
     let nodeCount: UInt64
@@ -2696,6 +2720,45 @@ struct AccessorVisibilityScalar: Sendable {
         return AccessorVisibilityResult(violations: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct InferredFunctionReturnStartScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_492d6c7325d3032a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InferredFunctionReturnStartInput) -> InferredFunctionReturnStartResult? {
+        let raw = entry(row.isRegistered, row.isChecked, row.isChecking, row.isDeferred)
+        guard raw != .max else { return nil }
+        return InferredFunctionReturnStartResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct InferredFunctionReturnProbeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_b864c47f4c287f41") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InferredFunctionReturnProbeInput) -> InferredFunctionReturnProbeResult? {
+        let raw = entry(row.hasError, row.hasRecursiveError)
+        guard raw != .max else { return nil }
+        return InferredFunctionReturnProbeResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct InferredFunctionReturnRecursionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_83a2688c18ad562d") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: InferredFunctionReturnRecursionInput) -> InferredFunctionReturnRecursionResult? {
+        let raw = entry(row.isRegistered, row.isChecking, row.hasDuplicateDiagnostic)
+        guard raw != .max else { return nil }
+        return InferredFunctionReturnRecursionResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMInverseBranchScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2747,6 +2810,9 @@ struct LeanScalarBindings: Sendable {
     let binaryRightAssociative: BinaryRightAssociativeScalar
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
+    let inferredFunctionReturnStart: InferredFunctionReturnStartScalar
+    let inferredFunctionReturnProbe: InferredFunctionReturnProbeScalar
+    let inferredFunctionReturnRecursion: InferredFunctionReturnRecursionScalar
     let jVMInverseBranch: JVMInverseBranchScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
@@ -2821,6 +2887,12 @@ struct LeanScalarBindings: Sendable {
         self.thrownChannelPlan = thrownChannelPlan
         guard let accessorVisibility = AccessorVisibilityScalar(resolve: resolve) else { return nil }
         self.accessorVisibility = accessorVisibility
+        guard let inferredFunctionReturnStart = InferredFunctionReturnStartScalar(resolve: resolve) else { return nil }
+        self.inferredFunctionReturnStart = inferredFunctionReturnStart
+        guard let inferredFunctionReturnProbe = InferredFunctionReturnProbeScalar(resolve: resolve) else { return nil }
+        self.inferredFunctionReturnProbe = inferredFunctionReturnProbe
+        guard let inferredFunctionReturnRecursion = InferredFunctionReturnRecursionScalar(resolve: resolve) else { return nil }
+        self.inferredFunctionReturnRecursion = inferredFunctionReturnRecursion
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
     }
