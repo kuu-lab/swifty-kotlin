@@ -8,6 +8,7 @@ import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NominalAlignment
 import ParserProofs.Runtime.ClosureCapturePlan
 import ParserProofs.Runtime.SafeMemberCall
+import ParserProofs.Runtime.CoroutineLauncherLambda
 import ParserProofs.Runtime.CoroutineResumePlan
 import ParserProofs.Runtime.NullAssertPlan
 import ParserProofs.Runtime.SubstituteNullability
@@ -149,6 +150,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.NominalAlignment.run
 #describe scalar ParserProofs.Runtime.SafeMemberCall.run
 #describe word ParserProofs.Runtime.ClosureCapturePlan.run
+#describe word ParserProofs.Runtime.CoroutineLauncherLambda.run
 #describe scalar ParserProofs.Runtime.CoroutineResumePlan.run
 #describe scalar ParserProofs.Runtime.NullAssertPlan.run
 #describe scalar ParserProofs.Runtime.SubstituteNullability.run

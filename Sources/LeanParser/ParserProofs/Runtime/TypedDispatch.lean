@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.CoroutineLauncherLambda
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -95,6 +96,38 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
     return (count * 3).toUInt64
+  | 17600559537066732152 =>
+    if (size.toNat - 1) % 23 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 23
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CoroutineLauncherLambda.run {
+        symbolName := (readWord ctx (1 + i * 23 + 0).toUInt64)
+        kindIsFunction := ((readWord ctx (1 + i * 23 + 1).toUInt64) == 1)
+        sourceBacked := ((readWord ctx (1 + i * 23 + 2).toUInt64) == 1)
+        hasFile := ((readWord ctx (1 + i * 23 + 3).toUInt64) == 1)
+        fileBundledStdlib := ((readWord ctx (1 + i * 23 + 4).toUInt64) == 1)
+        importedStdlib := ((readWord ctx (1 + i * 23 + 5).toUInt64) == 1)
+        externalLink := (readWord ctx (1 + i * 23 + 6).toUInt64)
+        fqLength := (readWord ctx (1 + i * 23 + 7).toUInt64)
+        fq0 := (readWord ctx (1 + i * 23 + 8).toUInt64)
+        fq1 := (readWord ctx (1 + i * 23 + 9).toUInt64)
+        fq2 := (readWord ctx (1 + i * 23 + 10).toUInt64)
+        fq3 := (readWord ctx (1 + i * 23 + 11).toUInt64)
+        kotlinX := (readWord ctx (1 + i * 23 + 12).toUInt64)
+        coroutines := (readWord ctx (1 + i * 23 + 13).toUInt64)
+        flowPackage := (readWord ctx (1 + i * 23 + 14).toUInt64)
+        channelsPackage := (readWord ctx (1 + i * 23 + 15).toUInt64)
+        testPackage := (readWord ctx (1 + i * 23 + 16).toUInt64)
+        channelFlowName := (readWord ctx (1 + i * 23 + 17).toUInt64)
+        callbackFlowName := (readWord ctx (1 + i * 23 + 18).toUInt64)
+        produceName := (readWord ctx (1 + i * 23 + 19).toUInt64)
+        actorName := (readWord ctx (1 + i * 23 + 20).toUInt64)
+        runTestName := (readWord ctx (1 + i * 23 + 21).toUInt64)
+        argIsLambdaLiteral := ((readWord ctx (1 + i * 23 + 22).toUInt64) == 1)
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 (if result.builderEligible then 1 else 0)
+      writeWord ctx (i * 2 + 1).toUInt64 (if result.mark then 1 else 0)
+    return (count * 2).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
