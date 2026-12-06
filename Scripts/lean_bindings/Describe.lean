@@ -115,6 +115,7 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.SignatureVariance
 
 open Lean Meta Elab Command
 
@@ -145,6 +146,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   IO.println schema.compress
 
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.SignatureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
 #describe scalar ParserProofs.Runtime.NullabilitySubtype.run

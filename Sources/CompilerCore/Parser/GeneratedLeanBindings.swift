@@ -5,6 +5,17 @@ struct CaptureVarianceInput: Equatable {
 struct CaptureVarianceResult: Equatable {
     let tag: UInt8
 }
+struct SignatureVarianceInput: Equatable {
+    let kind: UInt8
+    let declVariance: UInt8
+    let parameterPosition: UInt8
+    let suppressed: UInt8
+    let argumentFinal: UInt8
+    let forcedWildcard: UInt8
+}
+struct SignatureVarianceResult: Equatable {
+    let tag: UInt8
+}
 struct GlbDecisionInput: Equatable {
     let isEmpty: UInt8
     let allEqual: UInt8
@@ -2241,6 +2252,19 @@ struct CaptureVarianceScalar: Sendable {
         return CaptureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SignatureVarianceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4008a5649fbd143b") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SignatureVarianceInput) -> SignatureVarianceResult? {
+        let raw = entry(row.kind, row.declVariance, row.parameterPosition, row.suppressed, row.argumentFinal, row.forcedWildcard)
+        guard raw != .max else { return nil }
+        return SignatureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct GlbDecisionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2712,6 +2736,7 @@ struct JVMInverseBranchScalar: Sendable {
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
+    let signatureVariance: SignatureVarianceScalar
     let glbDecision: GlbDecisionScalar
     let lubNullability: LubNullabilityScalar
     let nullabilitySubtype: NullabilitySubtypeScalar
@@ -2751,6 +2776,8 @@ struct LeanScalarBindings: Sendable {
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
+        guard let signatureVariance = SignatureVarianceScalar(resolve: resolve) else { return nil }
+        self.signatureVariance = signatureVariance
         guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
         self.glbDecision = glbDecision
         guard let lubNullability = LubNullabilityScalar(resolve: resolve) else { return nil }
