@@ -64,6 +64,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
+import ParserProofs.Runtime.ComposableContext
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
@@ -1046,6 +1047,24 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 17004728466964546403 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 4 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.ComposableContext.run {
+      lambdaFacts := byteArray
+      hasFunction := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      isComposable := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      isReadOnly := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      isSuppressed := ((readWord ctx (2 + packedWords + 3).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) (if result.allowed then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.isReadOnly then 1 else 0)
+    return (2 : UInt64)
   | 7533346091423418855 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
