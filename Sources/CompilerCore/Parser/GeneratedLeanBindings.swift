@@ -2133,6 +2133,41 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct AnonymousExposureInput: Equatable {
+    let supertypes: [UInt64]
+    let ownerIsPrivate: Bool
+    let isRoot: Bool
+    let nodeIsClass: Bool
+    let symbolIsClass: Bool
+    let symbolIsSynthetic: Bool
+    let symbolIsObjectLiteralSynthetic: Bool
+    let nullability: UInt8
+}
+struct AnonymousExposureResult: Equatable {
+    let action: UInt8
+    let selectedIndex: UInt64
+    let nullability: UInt8
+}
+extension AnonymousExposureInput: LeanScanRequest {
+    static let key: UInt64 = 14100952561920888937
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(supertypes.count)]
+        words.append(contentsOf: self.supertypes)
+        words.append(self.ownerIsPrivate ? 1 : 0)
+        words.append(self.isRoot ? 1 : 0)
+        words.append(self.nodeIsClass ? 1 : 0)
+        words.append(self.symbolIsClass ? 1 : 0)
+        words.append(self.symbolIsSynthetic ? 1 : 0)
+        words.append(self.symbolIsObjectLiteralSynthetic ? 1 : 0)
+        words.append(UInt64(self.nullability))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> AnonymousExposureResult {
+        AnonymousExposureResult(action: UInt8(words[start + 0]), selectedIndex: words[start + 1], nullability: UInt8(words[start + 2]))
+    }
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
