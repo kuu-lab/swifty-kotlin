@@ -2,56 +2,67 @@ import Foundation
 
 extension JVMFunctionBuilder {
     func collectionAggregateMember(_ receiverID: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
-        if name == "runningReduce" {
-            guard args.count == 1, !args[0].isSpread,
-                  let receiverType = program.sema.bindings.exprType(for: receiverID),
-                  let owner = try program.type(receiverType).referenceName,
-                  ["java/lang/Iterable", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/ArrayList"].contains(owner),
-                  !collectionCallIsExtension(id) else { return nil }
-            return try iterableRunningReduce(receiverID, callback: args[0].expr, id: id)
-        }
-        guard ["sum", "average"].contains(name), args.isEmpty else { return nil }
-        guard let receiverType = program.sema.bindings.exprType(for: receiverID),
-              let owner = try program.expressionType(receiverID).referenceName else { return nil }
-        let isIntRangeOwner = ["kotlin/ranges/IntRange", "kotlin/ranges/IntProgression"].contains(owner)
-        guard ["java/lang/Iterable", "java/util/Collection", "java/util/List", "java/util/Set", "java/util/ArrayList"].contains(owner)
-            || name == "average" && isIntRangeOwner else { return nil }
+        let operation = JVMCollectionAggregateOperation(member: name)
+        var facts = JVMCollectionAggregateFacts(operation: operation)
+        facts.argumentCount = args.count
+        facts.firstArgumentIsSpread = args.first?.isSpread ?? false
+        facts.isExtension = collectionCallIsExtension(id)
 
-        let element: TypeID
-        if isIntRangeOwner {
-            element = program.sema.types.intType
-        } else {
-            guard case let .classType(receiverClass) = program.sema.types.kind(of: receiverType) else { return nil }
-            guard let argument = receiverClass.args.first else { return nil }
-            switch argument {
-            case let .invariant(type), let .out(type): element = type
-            case .in, .star: return nil
-            }
+        if operation == .runningReduce, args.count == 1, !args[0].isSpread,
+           let receiverType = program.sema.bindings.exprType(for: receiverID),
+           let owner = try program.type(receiverType).referenceName {
+            facts.typeOwner = JVMCollectionAggregateOwner(referenceName: owner)
         }
-        guard program.sema.types.nullability(of: element) == .nonNull,
-              case .primitive(_, .nonNull) = program.sema.types.kind(of: element) else { return nil }
+        if (operation == .sum || operation == .average), args.isEmpty,
+           let receiverType = program.sema.bindings.exprType(for: receiverID) {
+            facts.expressionOwner = JVMCollectionAggregateOwner(
+                referenceName: try program.expressionType(receiverID).referenceName
+            )
+            let elementFacts = LeanJVMCollectionAggregatePlanner.elementFacts(
+                receiverType: receiverType,
+                types: program.sema.types
+            )
+            facts.projection = elementFacts.projection
+            facts.elementType = elementFacts.elementType
+            facts.elementNullability = elementFacts.elementNullability
+            facts.primitiveNullability = elementFacts.primitiveNullability
+        }
+        if operation == .runningReduce, args.count == 1 {
+            facts.callbackShape = JVMCollectionAggregateCallbackShape(functionType(args[0].expr))
+        }
 
-        let elementType = try program.type(element)
-        let average = name == "average"
-        let accumulatorType: JVMValueType
-        if average {
-            guard [.byte, .short, .int, .long, .float, .double].contains(elementType) else { return nil }
-            accumulatorType = .double
-        } else {
-            switch elementType {
-            case .byte, .short, .int: accumulatorType = .int
-            case .long, .float, .double, .ulong, .uint: accumulatorType = elementType
-            case .ubyte, .ushort: accumulatorType = .uint
-            default: return nil
+        guard let plan = LeanJVMCollectionAggregatePlanner.plan(facts) else { return nil }
+        switch plan.selection {
+        case .none:
+            return nil
+        case .runningReduce:
+            if plan.callbackRejected {
+                throw fail("JVM Iterable runningReduce requires a two-argument callback.", id)
             }
+            guard let signature = functionType(args[0].expr), signature.params.count == 2 else {
+                throw fail("JVM Iterable runningReduce requires a two-argument callback.", id)
+            }
+            return try iterableRunningReduce(receiverID, callback: args[0].expr, signature: signature, id: id)
+        case .numericAggregate:
+            return try numericCollectionAggregate(receiverID, plan: plan, id: id)
         }
+    }
+
+    private func numericCollectionAggregate(
+        _ receiverID: ExprID,
+        plan: JVMCollectionAggregatePlan,
+        id: ExprID
+    ) throws -> JVMIntrinsicResult? {
+        guard let elementType = plan.elementType?.jvmValueType,
+              let accumulatorType = plan.accumulatorType?.jvmValueType
+        else { return nil }
 
         let collection = try convert(requireValue(receiverID), to: .reference("java/lang/Iterable", nullable: false))
         let iteratorType: JVMValueType = .reference("java/util/Iterator", nullable: false)
         guard let iterator = try jdkCall("java/lang/Iterable", "iterator", [], iteratorType, receiver: collection, interface: true) else { return nil }
         let accumulator = try value(accumulatorType)
-        instructions.append(.constant(average ? .double(0) : zeroConstant(for: accumulatorType), accumulator))
-        let count = average ? try constant(.int(0), .int) : nil
+        instructions.append(.constant(zeroConstant(for: accumulatorType), accumulator))
+        let count = plan.usesCounter ? try constant(.int(0), .int) : nil
         let loop = label(), end = label()
         mark(loop)
         guard let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true) else { return nil }
@@ -75,27 +86,29 @@ extension JVMFunctionBuilder {
 
         if let count {
             let result = try value(.double)
-            let isEmpty = try value(.boolean)
-            instructions.append(.binary(.equal, count, try constant(.int(0), .int), isEmpty))
-            let divide = label(), done = label()
-            instructions.append(.jumpIfFalse(isEmpty, divide))
-            instructions.append(.constant(.double(.nan), result))
-            jump(done)
-            mark(divide)
-            let divisor = try convert(count, to: .double)
-            let average = try value(.double)
-            instructions.append(.binary(.divide, accumulator, divisor, average))
-            instructions.append(.copy(average, result))
-            mark(done)
+            if plan.emptyAverageIsNaN {
+                let isEmpty = try value(.boolean)
+                instructions.append(.binary(.equal, count, try constant(.int(0), .int), isEmpty))
+                let divide = label(), done = label()
+                instructions.append(.jumpIfFalse(isEmpty, divide))
+                instructions.append(.constant(.double(.nan), result))
+                jump(done)
+                mark(divide)
+                let divisor = try convert(count, to: .double)
+                let average = try value(.double)
+                instructions.append(.binary(.divide, accumulator, divisor, average))
+                instructions.append(.copy(average, result))
+                mark(done)
+            } else {
+                let divisor = try convert(count, to: .double)
+                instructions.append(.binary(.divide, accumulator, divisor, result))
+            }
             return JVMIntrinsicResult(value: try convert(result, to: program.expressionType(id)))
         }
         return JVMIntrinsicResult(value: try convert(accumulator, to: program.expressionType(id)))
     }
 
-    private func iterableRunningReduce(_ receiverID: ExprID, callback: ExprID, id: ExprID) throws -> JVMIntrinsicResult {
-        guard let signature = functionType(callback), signature.params.count == 2 else {
-            throw fail("JVM Iterable runningReduce requires a two-argument callback.", id)
-        }
+    private func iterableRunningReduce(_ receiverID: ExprID, callback: ExprID, signature: FunctionType, id: ExprID) throws -> JVMIntrinsicResult {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let iterableType = JVMValueType.reference("java/lang/Iterable", nullable: false)
         let iterable = try convert(requireValue(receiverID), to: iterableType)

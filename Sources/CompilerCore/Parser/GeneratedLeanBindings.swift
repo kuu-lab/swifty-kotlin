@@ -2159,6 +2159,28 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMCollectionAggregatePlanInput: Equatable {
+    let operation: UInt8
+    let typeOwner: UInt8
+    let expressionOwner: UInt8
+    let argumentCount: UInt8
+    let firstArgumentIsSpread: UInt8
+    let isExtension: UInt8
+    let projection: UInt8
+    let elementType: UInt8
+    let elementNullability: UInt8
+    let primitiveNullability: UInt8
+    let callbackShape: UInt8
+}
+struct JVMCollectionAggregatePlanResult: Equatable {
+    let selection: UInt8
+    let elementType: UInt8
+    let accumulatorType: UInt8
+    let usesCounter: UInt8
+    let emptyAverageIsNaN: UInt8
+    let rejection: UInt8
+    let callbackRejected: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2614,6 +2636,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMCollectionAggregatePlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_8f36eb51a94062d1") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMCollectionAggregatePlanInput) -> JVMCollectionAggregatePlanResult? {
+        let raw = entry(row.operation, row.typeOwner, row.expressionOwner, row.argumentCount, row.firstArgumentIsSpread, row.isExtension, row.projection, row.elementType, row.elementNullability, row.primitiveNullability, row.callbackShape)
+        guard raw != .max else { return nil }
+        return JVMCollectionAggregatePlanResult(selection: UInt8(truncatingIfNeeded: raw), elementType: UInt8(truncatingIfNeeded: raw >> 8), accumulatorType: UInt8(truncatingIfNeeded: raw >> 16), usesCounter: UInt8(truncatingIfNeeded: raw >> 24), emptyAverageIsNaN: UInt8(truncatingIfNeeded: raw >> 32), rejection: UInt8(truncatingIfNeeded: raw >> 40), callbackRejected: UInt8(truncatingIfNeeded: raw >> 48))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2651,6 +2686,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let jVMCollectionAggregatePlan: JVMCollectionAggregatePlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2722,5 +2758,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let jVMCollectionAggregatePlan = JVMCollectionAggregatePlanScalar(resolve: resolve) else { return nil }
+        self.jVMCollectionAggregatePlan = jVMCollectionAggregatePlan
     }
 }
