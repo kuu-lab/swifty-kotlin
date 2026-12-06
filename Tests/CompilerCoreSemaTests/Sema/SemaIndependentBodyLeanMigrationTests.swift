@@ -42,14 +42,27 @@ struct SemaIndependentBodyLeanMigrationTests {
         }.sorted()
     }
 
+    private func node(
+        form: UInt64,
+        id: UInt64,
+        name: UInt64 = 0,
+        binaryOp: UInt64 = 0,
+        localFlags: UInt64 = 0,
+        returnFlags: UInt64 = 0,
+        children: [UInt64] = []
+    ) -> [UInt64] {
+        [form, id, name, binaryOp, localFlags, returnFlags, UInt64(children.count)] + children
+    }
+
     private func bridgeWords(
         bodyKind: UInt64 = 2,
         functionMask: UInt64 = 77,
         signatureMask: UInt64 = 31,
-        nodes: [UInt64]
+        roots: [UInt64] = [0, 4],
+        nodes: [[UInt64]]
     ) -> [UInt64] {
-        [
-            1,
+        var words: [UInt64] = [
+            2,
             functionMask,
             signatureMask,
             bodyKind,
@@ -59,18 +72,24 @@ struct SemaIndependentBodyLeanMigrationTests {
             1, 1,
             1, 0,
             1, 0,
-            UInt64(nodes.count / 6),
-        ] + nodes
+            UInt64(roots.count),
+        ]
+        words.append(contentsOf: roots)
+        words.append(UInt64(nodes.count))
+        for node in nodes {
+            words.append(contentsOf: node)
+        }
+        return words
     }
 
-    private func supportedNodeRecords(binaryOp: UInt64 = 0, localFlags: UInt64 = 4, referenceName: UInt64 = 20) -> [UInt64] {
+    private func supportedNodeRecords(binaryOp: UInt64 = 0, localFlags: UInt64 = 4, referenceName: UInt64 = 20) -> [[UInt64]] {
         [
-            10, 100, 20, 0, localFlags, 0,
-            9, 101, 10, 0, 0, 0,
-            15, 102, 0, binaryOp, 0, 0,
-            0, 103, 0, 0, 0, 0,
-            12, 104, 0, 0, 0, 2,
-            9, 105, referenceName, 0, 0, 0,
+            node(form: 10, id: 100, name: 20, localFlags: localFlags, children: [1]),
+            node(form: 9, id: 101, name: 10),
+            node(form: 15, id: 102, binaryOp: binaryOp, children: [3, 5]),
+            node(form: 0, id: 103),
+            node(form: 12, id: 104, returnFlags: 2, children: [2]),
+            node(form: 9, id: 105, name: referenceName),
         ]
     }
 
@@ -79,8 +98,10 @@ struct SemaIndependentBodyLeanMigrationTests {
     }
 
     @Test
-    func generatedScanSelectsClosedScalarBodyAndReturnsNodeIDs() throws {
-        let result = try #require(scan(bridgeWords(nodes: supportedNodeRecords())))
+    func generatedScanTraversesGraphSelectsClosedScalarBodyAndReturnsNodeIDs() throws {
+        var nodes = supportedNodeRecords()
+        nodes.append(node(form: 17, id: 199))
+        let result = try #require(scan(bridgeWords(nodes: nodes)))
         #expect(result.valid == 1)
         #expect(result.eligible == 1)
         #expect(result.expressions == [100, 101, 102, 103, 104, 105])
@@ -102,18 +123,25 @@ struct SemaIndependentBodyLeanMigrationTests {
         for nodes in [
             supportedNodeRecords(referenceName: 99),
             supportedNodeRecords(localFlags: 0),
-            [17, 100, 0, 0, 0, 0],
         ] {
             let result = try #require(scan(bridgeWords(nodes: nodes)))
             #expect(result.valid == 1)
             #expect(result.eligible == 0)
             #expect(result.expressions.isEmpty)
         }
+
+        let unsupported = try #require(scan(bridgeWords(
+            roots: [0],
+            nodes: [node(form: 17, id: 100)]
+        )))
+        #expect(unsupported.valid == 1)
+        #expect(unsupported.eligible == 0)
+        #expect(unsupported.expressions.isEmpty)
     }
 
     @Test
     func generatedScanRejectsUnitBodiesAndMalformedWords() throws {
-        let unit = try #require(scan(bridgeWords(bodyKind: 0, nodes: [])))
+        let unit = try #require(scan(bridgeWords(bodyKind: 0, roots: [], nodes: [])))
         #expect(unit.valid == 1)
         #expect(unit.eligible == 0)
 

@@ -39,6 +39,7 @@ structure ExpressionNode where
   hasInitializer : Bool
   hasReturnLabel : Bool
   hasReturnValue : Bool
+  children : List Nat
   deriving Repr, DecidableEq
 
 structure FunctionFacts where
@@ -65,6 +66,7 @@ structure FunctionFacts where
 structure Candidate where
   function : FunctionFacts
   body : BodyKind
+  rootIndexes : List Nat
   nodes : List ExpressionNode
   deriving Repr
 
@@ -100,6 +102,42 @@ def validNode (node : ExpressionNode) : Bool :=
   | .binary => decide (node.binaryOp < 15)
   | .unsupported => false
 
+def totalChildCount (nodes : List ExpressionNode) : Nat :=
+  (nodes.map fun node => node.children.length).sum
+
+def traversalFuel (nodes : List ExpressionNode) (roots : List Nat) : Nat :=
+  roots.length + totalChildCount nodes + 1
+
+-- Depth-first graph traversal with explicit duplicate suppression. The fuel
+-- bounds every initial root or child edge that can ever be pushed onto the
+-- worklist, so cyclic serialized graphs cannot make the scan diverge.
+def traverse (nodes : List ExpressionNode) :
+    Nat → List Nat → List Nat → List Nat
+  | 0, _, visited => visited.reverse
+  | _ + 1, [], visited => visited.reverse
+  | fuel + 1, index :: rest, visited =>
+    if visited.contains index then
+      traverse nodes fuel rest visited
+    else
+      match nodes[index]? with
+      | none => traverse nodes fuel rest visited
+      | some node => traverse nodes fuel (node.children ++ rest) (index :: visited)
+
+def rawReachableIndexes (nodes : List ExpressionNode) (roots : List Nat) : List Nat :=
+  traverse nodes (traversalFuel nodes roots) roots []
+
+-- Report nodes in serialization order while using only the Lean-computed
+-- traversal result to decide membership.
+def reachableIndexes (nodes : List ExpressionNode) (roots : List Nat) : List Nat :=
+  let reached := rawReachableIndexes nodes roots
+  (List.range nodes.length).filter fun index => reached.contains index
+
+def reachableNodes (nodes : List ExpressionNode) (roots : List Nat) : List ExpressionNode :=
+  (reachableIndexes nodes roots).filterMap (fun index => nodes[index]?)
+
+def bodyNodes (candidate : Candidate) : List ExpressionNode :=
+  reachableNodes candidate.nodes candidate.rootIndexes
+
 def referenceName? (node : ExpressionNode) : Option Nat :=
   match node.form with
   | .nameRef | .localAssign => some node.name
@@ -128,18 +166,18 @@ def isReferenceNode (node : ExpressionNode) : Prop :=
 def eligible (candidate : Candidate) : Bool :=
   functionShape candidate.function &&
   bodyPresent candidate.body &&
-  candidate.nodes.all validNode &&
-  referenceClosure candidate.function.parameterNames candidate.nodes
+  (bodyNodes candidate).all validNode &&
+  referenceClosure candidate.function.parameterNames (bodyNodes candidate)
 
 def selectedExpressions (candidate : Candidate) : List Nat :=
-  if eligible candidate then candidate.nodes.map (·.id) else []
+  if eligible candidate then (bodyNodes candidate).map (·.id) else []
 
 structure SelectionSpec (candidate : Candidate) : Prop where
   functionShape : ParserProofs.IndependentScalarExpressions.functionShape candidate.function = true
   bodyPresent : ParserProofs.IndependentScalarExpressions.bodyPresent candidate.body = true
-  nodesSupported : ∀ node ∈ candidate.nodes, validNode node = true
-  referencesClosed : ∀ name ∈ referencedNames candidate.nodes,
-    name ∈ closedNames candidate.function.parameterNames candidate.nodes
+  nodesSupported : ∀ node ∈ bodyNodes candidate, validNode node = true
+  referencesClosed : ∀ name ∈ referencedNames (bodyNodes candidate),
+    name ∈ closedNames candidate.function.parameterNames (bodyNodes candidate)
 
 theorem eligible_iff_spec (candidate : Candidate) :
     eligible candidate = true ↔ SelectionSpec candidate := by
@@ -149,17 +187,17 @@ theorem eligible_iff_spec (candidate : Candidate) :
     obtain ⟨⟨⟨hShape, hBody⟩, hNodes⟩, hClosure⟩ := h
     refine ⟨hShape, hBody, hNodes, ?_⟩
     · intro name present
-      have allReferences : (referencedNames candidate.nodes).all
-          (fun referenced => (closedNames candidate.function.parameterNames candidate.nodes).contains referenced) = true := by
+      have allReferences : (referencedNames (bodyNodes candidate)).all
+          (fun referenced => (closedNames candidate.function.parameterNames (bodyNodes candidate)).contains referenced) = true := by
         simpa [referenceClosure] using hClosure
       have contained := List.all_eq_true.mp allReferences name present
       rw [List.contains_eq_mem] at contained
       exact of_decide_eq_true contained
   · intro spec
-    have nodesSupported : candidate.nodes.all validNode = true := by
+    have nodesSupported : (bodyNodes candidate).all validNode = true := by
       apply List.all_eq_true.mpr
       exact spec.nodesSupported
-    have closure : referenceClosure candidate.function.parameterNames candidate.nodes = true := by
+    have closure : referenceClosure candidate.function.parameterNames (bodyNodes candidate) = true := by
       unfold referenceClosure
       apply List.all_eq_true.mpr
       intro name present
@@ -179,16 +217,16 @@ theorem reference_node_mem_referencedNames
 
 theorem eligible_reference_nodes_are_closed
     (candidate : Candidate) (node : ExpressionNode)
-    (selected : eligible candidate = true) (present : node ∈ candidate.nodes)
+    (selected : eligible candidate = true) (present : node ∈ bodyNodes candidate)
     (reference : isReferenceNode node) :
-    node.name ∈ closedNames candidate.function.parameterNames candidate.nodes := by
+    node.name ∈ closedNames candidate.function.parameterNames (bodyNodes candidate) := by
   have spec := (eligible_iff_spec candidate).mp selected
   exact spec.referencesClosed node.name
-    (reference_node_mem_referencedNames candidate.nodes node present reference)
+    (reference_node_mem_referencedNames (bodyNodes candidate) node present reference)
 
-theorem selected_expressions_are_node_ids
+theorem selected_expressions_are_reachable_node_ids
     (candidate : Candidate) (selected : eligible candidate = true) :
-    selectedExpressions candidate = candidate.nodes.map (·.id) := by
+    selectedExpressions candidate = (bodyNodes candidate).map (·.id) := by
   simp [selectedExpressions, selected]
 
 theorem ineligible_candidate_selects_no_expressions
@@ -196,9 +234,9 @@ theorem ineligible_candidate_selects_no_expressions
     selectedExpressions candidate = [] := by
   simp [selectedExpressions, rejected]
 
-theorem unsupported_node_rejects_candidate
+theorem unsupported_reachable_node_rejects_candidate
     (candidate : Candidate) (node : ExpressionNode)
-    (present : node ∈ candidate.nodes) (unsupported : node.form = .unsupported) :
+    (present : node ∈ bodyNodes candidate) (unsupported : node.form = .unsupported) :
     eligible candidate = false := by
   by_cases selected : eligible candidate = true
   · have spec := (eligible_iff_spec candidate).mp selected
@@ -206,16 +244,29 @@ theorem unsupported_node_rejects_candidate
     simp [validNode, unsupported] at valid
   · exact Bool.eq_false_iff.mpr selected
 
+private def traversalProbeNodes : List ExpressionNode := [
+  ⟨.intLiteral, 10, 0, 0, false, false, false, false, false, [1, 2]⟩,
+  ⟨.intLiteral, 11, 0, 0, false, false, false, false, false, [2]⟩,
+  ⟨.intLiteral, 12, 0, 0, false, false, false, false, false, []⟩
+]
+
+theorem traversal_closure_instances :
+    rawReachableIndexes traversalProbeNodes [0] = [0, 1, 2] ∧
+    rawReachableIndexes traversalProbeNodes [1] = [1, 2] ∧
+    rawReachableIndexes traversalProbeNodes [2] = [2] ∧
+    reachableIndexes traversalProbeNodes [0] = [0, 1, 2] := by
+  native_decide
+
 theorem binary_operator_boundary_instances :
-    validNode ⟨.binary, 0, 0, 14, false, false, false, false, false⟩ = true ∧
-    validNode ⟨.binary, 0, 0, 15, false, false, false, false, false⟩ = false := by
+    validNode ⟨.binary, 0, 0, 14, false, false, false, false, false, []⟩ = true ∧
+    validNode ⟨.binary, 0, 0, 15, false, false, false, false, false, []⟩ = false := by
   native_decide
 
 theorem local_decl_boundary_instances :
-    validNode ⟨.localDecl, 0, 0, 0, false, false, true, false, false⟩ = true ∧
-    validNode ⟨.localDecl, 0, 0, 0, true, false, true, false, false⟩ = false ∧
-    validNode ⟨.localDecl, 0, 0, 0, false, true, true, false, false⟩ = false ∧
-    validNode ⟨.localDecl, 0, 0, 0, false, false, false, false, false⟩ = false := by
+    validNode ⟨.localDecl, 0, 0, 0, false, false, true, false, false, []⟩ = true ∧
+    validNode ⟨.localDecl, 0, 0, 0, true, false, true, false, false, []⟩ = false ∧
+    validNode ⟨.localDecl, 0, 0, 0, false, true, true, false, false, []⟩ = false ∧
+    validNode ⟨.localDecl, 0, 0, 0, false, false, false, false, false, []⟩ = false := by
   native_decide
 
 end ParserProofs.IndependentScalarExpressions

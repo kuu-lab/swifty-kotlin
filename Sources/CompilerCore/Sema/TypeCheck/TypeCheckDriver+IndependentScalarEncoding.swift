@@ -1,9 +1,22 @@
+private struct SerializedIndependentScalarNode {
+    let expression: ExprID
+    let encodedID: UInt64
+    let form: UInt64
+    let name: UInt64
+    let binaryOp: UInt64
+    let localFlags: UInt64
+    let returnFlags: UInt64
+    let children: [ExprID]
+}
+
 extension TypeCheckDriver {
     // Word layout contract for ParserProofs.Runtime.IndependentScalarExpressions:
     // version, function mask, signature mask, body kind, parameter counts,
     // parameter names, scalar-parameter flags, vararg flags, default-value flags,
-    // then fixed-width expression records (form, id, name, operator, local flags,
-    // return flags). The Lean module owns all eligibility decisions.
+    // root node indexes, then variable-width expression records (form, id, name,
+    // operator, local flags, return flags, child count, child indexes). Swift owns
+    // serialization only; Lean owns traversal, eligibility, selection, and the
+    // local-reference closure.
     func encodeIndependentScalarExpressions(_ function: FunDecl, symbol: SymbolID) -> [UInt64]? {
         func word(_ value: Int32) -> UInt64? {
             guard value >= 0 else { return nil }
@@ -35,21 +48,21 @@ extension TypeCheckDriver {
         }
 
         let bodyKind: UInt64
-        var pending: [ExprID]
+        let rootExpressions: [ExprID]
         switch function.body {
         case let .expr(root, _):
             bodyKind = 1
-            pending = [root]
+            rootExpressions = [root]
         case let .block(statements, _):
             bodyKind = 2
-            pending = statements
+            rootExpressions = statements
         case .unit:
             bodyKind = 0
-            pending = []
+            rootExpressions = []
         }
 
         var words: [UInt64] = [
-            1,
+            2,
             functionMask,
             signatureMask,
             bodyKind,
@@ -67,18 +80,21 @@ extension TypeCheckDriver {
         appendTable(signature?.valueParameterIsVararg.map(boolWord) ?? [], to: &words)
         appendTable(signature?.valueParameterHasDefaultValues.map(boolWord) ?? [], to: &words)
 
-        let nodeCountIndex = words.count
-        words.append(0)
-        var nodeCount = 0
-        var visited: Set<ExprID> = []
+        // Enumerate the object graph only so that it can be serialized. These
+        // visited markers are not selection state: the emitted child edges are
+        // the authoritative graph, and Lean recomputes the reached ExprIDs.
+        var pending = rootExpressions
+        var serializedIDs: Set<ExprID> = []
+        var nodes: [SerializedIndependentScalarNode] = []
         while let expression = pending.popLast() {
-            guard visited.insert(expression).inserted else { continue }
+            guard serializedIDs.insert(expression).inserted else { continue }
             guard let node = ast.arena.expr(expression), let id = word(expression.rawValue) else { return nil }
             var form: UInt64 = 17
             var name: UInt64 = 0
             var binaryOp: UInt64 = 0
             var localFlags: UInt64 = 0
             var returnFlags: UInt64 = 0
+            var children: [ExprID] = []
             switch node {
             case .intLiteral: form = 0
             case .longLiteral: form = 1
@@ -101,26 +117,30 @@ extension TypeCheckDriver {
                 if lateinit { localFlags |= 2 }
                 if let initializer {
                     localFlags |= 4
+                    children = [initializer]
                     pending.append(initializer)
                 }
             case let .localAssign(localName, value, _):
                 form = 11
                 guard let encodedName = word(localName.rawValue) else { return nil }
                 name = encodedName
+                children = [value]
                 pending.append(value)
             case let .returnExpr(value, label, _):
                 form = 12
                 if label != nil { returnFlags |= 1 }
                 if let value {
                     returnFlags |= 2
+                    children = [value]
                     pending.append(value)
                 }
             case let .blockExpr(statements, trailing, _):
                 form = 13
-                pending += statements
-                if let trailing { pending.append(trailing) }
+                children = statements + (trailing.map { [$0] } ?? [])
+                pending += children
             case let .unaryExpr(_, operand, _):
                 form = 14
+                children = [operand]
                 pending.append(operand)
             case let .binary(op, lhs, rhs, _):
                 form = 15
@@ -152,18 +172,59 @@ extension TypeCheckDriver {
                 case .shr: 24
                 case .ushr: 25
                 }
-                pending += [lhs, rhs]
+                children = [lhs, rhs]
+                pending += children
             case let .ifExpr(condition, thenExpr, elseExpr, _):
                 form = 16
-                pending += [condition, thenExpr]
-                if let elseExpr { pending.append(elseExpr) }
+                children = [condition, thenExpr] + (elseExpr.map { [$0] } ?? [])
+                pending += children
             default:
                 break
             }
-            words.append(contentsOf: [form, id, name, binaryOp, localFlags, returnFlags])
-            nodeCount += 1
+            nodes.append(SerializedIndependentScalarNode(
+                expression: expression,
+                encodedID: id,
+                form: form,
+                name: name,
+                binaryOp: binaryOp,
+                localFlags: localFlags,
+                returnFlags: returnFlags,
+                children: children
+            ))
         }
-        words[nodeCountIndex] = UInt64(nodeCount)
+
+        var nodeIndexes: [ExprID: Int] = [:]
+        nodeIndexes.reserveCapacity(nodes.count)
+        for (index, node) in nodes.enumerated() {
+            nodeIndexes[node.expression] = index
+        }
+
+        var encodedRoots: [UInt64] = []
+        encodedRoots.reserveCapacity(rootExpressions.count)
+        for root in rootExpressions {
+            guard let index = nodeIndexes[root] else { return nil }
+            encodedRoots.append(UInt64(index))
+        }
+        appendTable(encodedRoots, to: &words)
+        words.append(UInt64(nodes.count))
+        for node in nodes {
+            var encodedChildren: [UInt64] = []
+            encodedChildren.reserveCapacity(node.children.count)
+            for child in node.children {
+                guard let index = nodeIndexes[child] else { return nil }
+                encodedChildren.append(UInt64(index))
+            }
+            words.append(contentsOf: [
+                node.form,
+                node.encodedID,
+                node.name,
+                node.binaryOp,
+                node.localFlags,
+                node.returnFlags,
+                UInt64(encodedChildren.count),
+            ])
+            words.append(contentsOf: encodedChildren)
+        }
         return words
     }
 }

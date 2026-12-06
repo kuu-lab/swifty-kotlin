@@ -1,8 +1,9 @@
 /-
-Record-shaped independent scalar body selection for the generated word binding.
+Graph-shaped independent scalar body selection for the generated word binding.
 The word layout is versioned and exact: fixed function and signature masks,
-parameter/name/flag tables, then fixed-width expression-node records. The Swift
-encoder owns AST traversal; this module owns candidate selection.
+parameter/name/flag tables, root indexes, then variable-width expression-node
+records containing child indexes. Swift owns only serialization; this module
+owns graph traversal, candidate selection, and the local-reference closure.
 -/
 import ParserProofs.IndependentScalarExpressions
 
@@ -75,15 +76,17 @@ private def expressionForm? (word : UInt64) : Option ExpressionForm :=
   | 17 => some .unsupported
   | _ => none
 
-private def nodeWidth : Nat := 6
+private def nodeHeaderWidth : Nat := 7
 
-private def decodeNode (words : Array UInt64) (offset : Nat) : Option ExpressionNode := do
-  if offset + nodeWidth > words.size then none
+private def decodeNode (words : Array UInt64) (offset : Nat) : Option (ExpressionNode × Nat) := do
+  if offset + nodeHeaderWidth > words.size then none
   let some form := expressionForm? (wordAt words offset) | none
   let localFlags := wordAt words (offset + 4)
   let returnFlags := wordAt words (offset + 5)
   if localFlags >= 8 || returnFlags >= 4 then none
-  some {
+  let childCount := natAt words (offset + 6)
+  let some (children, afterChildren) := takeNatList words (offset + nodeHeaderWidth) childCount | none
+  some ({
     form := form
     id := natAt words (offset + 1)
     name := natAt words (offset + 2)
@@ -93,11 +96,12 @@ private def decodeNode (words : Array UInt64) (offset : Nat) : Option Expression
     hasInitializer := bit localFlags 4
     hasReturnLabel := bit returnFlags 1
     hasReturnValue := bit returnFlags 2
-  }
+    children := children
+  }, afterChildren)
 
 private def decode (words : Array UInt64) : Option Candidate := do
   if words.size < 7 then none
-  if wordAt words 0 != 1 then none
+  if wordAt words 0 != 2 then none
   let functionMask := wordAt words 1
   let signatureMask := wordAt words 2
   if functionMask >= 128 || signatureMask >= 32 then none
@@ -130,13 +134,23 @@ private def decode (words : Array UInt64) : Option Candidate := do
   cursor := afterDefaults
 
   if cursor >= words.size then none
+  let rootCount := natAt words cursor
+  cursor := cursor + 1
+  let some (rootIndexes, afterRoots) := takeNatList words cursor rootCount | none
+  cursor := afterRoots
+
+  if cursor >= words.size then none
   let nodeCount := natAt words cursor
   cursor := cursor + 1
-  if cursor + nodeCount * nodeWidth != words.size then none
   let mut nodes : Array ExpressionNode := #[]
-  for index in [:nodeCount] do
-    let some node := decodeNode words (cursor + index * nodeWidth) | none
+  for _ in [:nodeCount] do
+    let some (node, afterNode) := decodeNode words cursor | none
     nodes := nodes.push node
+    cursor := afterNode
+  if cursor != words.size then none
+  if rootIndexes.any (fun index => index >= nodeCount) then none
+  let nodeList := nodes.toList
+  if nodeList.any (fun node => node.children.any fun child => child >= nodeCount) then none
 
   some {
     function := {
@@ -160,7 +174,8 @@ private def decode (words : Array UInt64) : Option Candidate := do
       parameterNames := parameterNames
     }
     body := body
-    nodes := nodes.toList
+    rootIndexes := rootIndexes
+    nodes := nodeList
   }
 
 def run (input : ScanInput) : ScanResult :=
