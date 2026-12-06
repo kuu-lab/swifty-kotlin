@@ -23,7 +23,9 @@ import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
 import ParserProofs.Runtime.MethodUpperBoundSets
+import ParserProofs.Runtime.MethodTypeParameterBounds
 import ParserProofs.Runtime.SuppressionRange
+import ParserProofs.Runtime.DiagnosticOverflow
 import ParserProofs.Runtime.LocalSlotAllocation
 import ParserProofs.Runtime.NativeSymbolRefResolution
 import ParserProofs.Runtime.ClosureWritesPreserve
@@ -47,10 +49,12 @@ import ParserProofs.Runtime.LambdaDestructuring
 import ParserProofs.Runtime.LambdaParamSegment
 import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
+import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.BinaryOperator
@@ -90,6 +94,7 @@ import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.JVMReifiedType
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
@@ -160,7 +165,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
 #describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe word ParserProofs.Runtime.MethodTypeParameterBounds.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
+#describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
 #describe word ParserProofs.Runtime.LocalSlotAllocation.run
 #describe word ParserProofs.Runtime.ClosureWritesPreserve.run
 #describe word ParserProofs.Runtime.FunctionSubtype.run
@@ -176,6 +183,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ProtoVarint.run
 #describe word ParserProofs.Runtime.IntegerLiteral.run
 #describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
+#describe scalar ParserProofs.Runtime.JVMReifiedType.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
 #describe word ParserProofs.Runtime.LambdaBodyRanges.run
@@ -184,11 +192,13 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.LambdaParamSegment.run
 #describe word ParserProofs.Runtime.ControlFlowBlocks.run
 #describe word ParserProofs.Runtime.KlibIrIndex.run
+#describe word ParserProofs.Runtime.KlibUVarint.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
 #describe scalar ParserProofs.Runtime.NativeSymbolRefResolution.run
+#describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
 #describe scalar ParserProofs.Runtime.OverrideVisibility.run
 #describe scalar ParserProofs.Runtime.ExpressionStart.run
 #describe scalar ParserProofs.Runtime.BinaryOperator.run
