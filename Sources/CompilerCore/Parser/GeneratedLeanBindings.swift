@@ -936,6 +936,37 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct ProtoFixed32Input: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoFixed32Result: Equatable {
+    let success: Bool
+    let consumed: UInt8
+    let value: UInt32
+}
+extension ProtoFixed32Input: LeanScanRequest {
+    static let key: UInt64 = 6805157903309526678
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed32Result {
+        ProtoFixed32Result(success: words[start + 0] == 1, consumed: UInt8(words[start + 1]), value: UInt32(words[start + 2]))
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -949,49 +980,6 @@ struct JVMNumericConversionInput: Equatable {
 }
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
-}
-struct JVMCoroutineMemberPlanInput: Equatable {
-    let memberName: [UInt8]
-    let argumentCount: UInt64
-    let hasSuspendFunctionType: Bool
-    let suspendFunctionHasReceiver: Bool
-    let createCoroutineCalleeValid: Bool
-    let isContinuationReceiver: Bool
-    let isResultReceiver: Bool
-}
-struct JVMCoroutineMemberPlanResult: Equatable {
-    let lowering: UInt8
-    let evaluateReceiver: Bool
-    let argumentEvaluation: UInt8
-}
-extension JVMCoroutineMemberPlanInput: LeanScanRequest {
-    static let key: UInt64 = 7047847614100292165
-    static let outputWidth = 3
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(memberName.count)]
-        var index = 0
-        while index < memberName.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < memberName.count, shift < 64 {
-                word |= UInt64(memberName[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        words.append(UInt64(self.argumentCount))
-        words.append(self.hasSuspendFunctionType ? 1 : 0)
-        words.append(self.suspendFunctionHasReceiver ? 1 : 0)
-        words.append(self.createCoroutineCalleeValid ? 1 : 0)
-        words.append(self.isContinuationReceiver ? 1 : 0)
-        words.append(self.isResultReceiver ? 1 : 0)
-        return words
-    }
-    static var fixedOutputWidth: Int { 3 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMCoroutineMemberPlanResult {
-        JVMCoroutineMemberPlanResult(lowering: UInt8(words[start + 0]), evaluateReceiver: words[start + 1] == 1, argumentEvaluation: UInt8(words[start + 2]))
-    }
 }
 struct JVMAnnotationPrimitiveInput: Equatable {
     let sourceTag: UInt8
@@ -2270,6 +2258,49 @@ struct JVMInverseBranchInput: Equatable {
 }
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
+}
+struct JVMCoroutineMemberPlanInput: Equatable {
+    let memberName: [UInt8]
+    let argumentCount: UInt64
+    let hasSuspendFunctionType: Bool
+    let suspendFunctionHasReceiver: Bool
+    let createCoroutineCalleeValid: Bool
+    let isContinuationReceiver: Bool
+    let isResultReceiver: Bool
+}
+struct JVMCoroutineMemberPlanResult: Equatable {
+    let lowering: UInt8
+    let evaluateReceiver: Bool
+    let argumentEvaluation: UInt8
+}
+extension JVMCoroutineMemberPlanInput: LeanScanRequest {
+    static let key: UInt64 = 7047847614100292165
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(memberName.count)]
+        var index = 0
+        while index < memberName.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < memberName.count, shift < 64 {
+                word |= UInt64(memberName[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.argumentCount))
+        words.append(self.hasSuspendFunctionType ? 1 : 0)
+        words.append(self.suspendFunctionHasReceiver ? 1 : 0)
+        words.append(self.createCoroutineCalleeValid ? 1 : 0)
+        words.append(self.isContinuationReceiver ? 1 : 0)
+        words.append(self.isResultReceiver ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMCoroutineMemberPlanResult {
+        JVMCoroutineMemberPlanResult(lowering: UInt8(words[start + 0]), evaluateReceiver: words[start + 1] == 1, argumentEvaluation: UInt8(words[start + 2]))
+    }
 }
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
