@@ -351,6 +351,32 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
         MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct MethodTypeParameterBoundsInput: Equatable {
+    let words: [UInt64]
+    let binderCount: UInt64
+    let classBinderCount: UInt64
+    let defaultBound: UInt64
+}
+struct MethodTypeParameterBoundsResult: Equatable {
+    let valid: Bool
+    let bounds: [UInt64]
+}
+extension MethodTypeParameterBoundsInput: LeanScanRequest {
+    static let key: UInt64 = 8762642886675331088
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.binderCount))
+        words.append(UInt64(self.classBinderCount))
+        words.append(UInt64(self.defaultBound))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MethodTypeParameterBoundsResult {
+        MethodTypeParameterBoundsResult(valid: words[start + 0] == 1, bounds: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct SuppressionRangeInput: Equatable {
     let words: [UInt64]
 }
@@ -686,6 +712,12 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct JVMReifiedTypeInput: Equatable {
+    let shape: UInt8
+}
+struct JVMReifiedTypeResult: Equatable {
+    let step: UInt8
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
@@ -898,6 +930,13 @@ struct JVMNarrowingOpcodeInput: Equatable {
 }
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
+}
+struct JVMMetadataMemberSignatureInput: Equatable {
+    let flags: UInt32
+    let hasReceiver: UInt8
+}
+struct JVMMetadataMemberSignatureResult: Equatable {
+    let eligibility: UInt8
 }
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
@@ -2363,6 +2402,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct JVMReifiedTypeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9c02b17ea4dbc018") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMReifiedTypeInput) -> JVMReifiedTypeResult? {
+        let raw = entry(row.shape)
+        guard raw != .max else { return nil }
+        return JVMReifiedTypeResult(step: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct IntegerNarrowingScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt32
     private let entry: Entry
@@ -2400,6 +2452,19 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         let raw = entry(row.tag)
         guard raw != .max else { return nil }
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMMetadataMemberSignatureScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_fead6aa751eadcd5") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataMemberSignatureInput) -> JVMMetadataMemberSignatureResult? {
+        let raw = entry(row.flags, row.hasReceiver)
+        guard raw != .max else { return nil }
+        return JVMMetadataMemberSignatureResult(eligibility: UInt8(truncatingIfNeeded: raw))
     }
 }
 struct OverrideVisibilityScalar: Sendable {
@@ -2541,9 +2606,11 @@ struct LeanScalarBindings: Sendable {
     let externalCalleeNames: ExternalCalleeNamesScalar
     let poolPlacement: PoolPlacementScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let jVMReifiedType: JVMReifiedTypeScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMMetadataMemberSignature: JVMMetadataMemberSignatureScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2594,12 +2661,16 @@ struct LeanScalarBindings: Sendable {
         self.poolPlacement = poolPlacement
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let jVMReifiedType = JVMReifiedTypeScalar(resolve: resolve) else { return nil }
+        self.jVMReifiedType = jVMReifiedType
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMMetadataMemberSignature = JVMMetadataMemberSignatureScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataMemberSignature = jVMMetadataMemberSignature
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }
