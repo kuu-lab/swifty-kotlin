@@ -225,7 +225,7 @@ package enum Inflater {
             }
         }
 
-        fileprivate func decode(reader: inout BitReader) throws -> Int {
+        func decode(reader: inout BitReader) throws -> Int {
             if !prefixes.isEmpty, let bits = try reader.peek(prefixLength) {
                 let entry = prefixes[bits]
                 let width = entry & 15
@@ -234,26 +234,33 @@ package enum Inflater {
                     return entry >> 4
                 }
             }
-            // An all-zero-length table is legal in DEFLATE (a block that never
-            // uses back-references may carry an empty distance table); it must
-            // error here rather than form an invalid `1 ... 0` range.
-            guard maxLength > 0 else {
-                throw KlibFormatError.corruptDeflateStream("empty Huffman table")
+            // The probe may prefetch past the decoded code. Commit only the bits the scan used.
+            var lookahead = reader
+            _ = try lookahead.peek(maxLength)
+            guard let scan = LeanParser.decodeDeflateHuffman(
+                counts: counts,
+                word: lookahead.bitBuffer,
+                available: min(maxLength, lookahead.bitCount),
+                maxLength: maxLength
+            ) else {
+                throw KlibFormatError.unavailableDeflateTable
             }
-            var code = 0
-            var first = 0
-            var index = 0
-            for length in 1 ... maxLength {
-                code |= try reader.bits(1)
-                let count = counts[length]
-                if code >= first && code - first < count {
-                    return symbols[index + code - first]
+            switch scan {
+            case let .symbol(index, width):
+                guard symbols.indices.contains(index) else {
+                    throw KlibFormatError.unavailableDeflateTable
                 }
-                index += count
-                first = (first + count) << 1
-                code <<= 1
+                _ = try reader.bits(width)
+                return symbols[index]
+            case .empty:
+                throw KlibFormatError.corruptDeflateStream("empty Huffman table")
+            case let .noMatch(width):
+                _ = try reader.bits(width)
+                throw KlibFormatError.corruptDeflateStream("no matching Huffman code")
+            case let .truncated(width):
+                _ = try reader.bits(width)
+                throw KlibFormatError.corruptDeflateStream("unexpected end of input")
             }
-            throw KlibFormatError.corruptDeflateStream("no matching Huffman code")
         }
     }
 
