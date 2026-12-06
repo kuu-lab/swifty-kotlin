@@ -2222,6 +2222,29 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ImplicitMemberProbeInput: Equatable {
+    let expressionKind: UInt64
+    let binaryOperator: UInt64
+    let unaryOperator: UInt64
+    let unaryOperandKind: UInt64
+}
+struct ImplicitMemberProbeResult: Equatable {
+    let acquisitionMethod: UInt64
+}
+extension ImplicitMemberProbeInput: LeanWordRequest {
+    static let key: UInt64 = 16342545529332429471
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.expressionKind)
+        words[start + 1] = UInt64(self.binaryOperator)
+        words[start + 2] = UInt64(self.unaryOperator)
+        words[start + 3] = UInt64(self.unaryOperandKind)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ImplicitMemberProbeResult {
+        ImplicitMemberProbeResult(acquisitionMethod: words[start + 0])
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
