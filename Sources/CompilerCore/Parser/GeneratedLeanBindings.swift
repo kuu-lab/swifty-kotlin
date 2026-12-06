@@ -704,6 +704,26 @@ struct JVMReifiedTypeInput: Equatable {
 struct JVMReifiedTypeResult: Equatable {
     let step: UInt8
 }
+struct JVMNominalCaptureStorageInput: Equatable {
+    let words: [UInt64]
+}
+struct JVMNominalCaptureStorageResult: Equatable {
+    let valid: UInt8
+    let rows: [UInt64]
+}
+extension JVMNominalCaptureStorageInput: LeanScanRequest {
+    static let key: UInt64 = 17024889843143397556
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMNominalCaptureStorageResult {
+        JVMNominalCaptureStorageResult(valid: UInt8(words[start + 0]), rows: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
