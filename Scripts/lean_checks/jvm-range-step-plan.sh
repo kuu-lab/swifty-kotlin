@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.Driver\.JVMRangeStepPlanLeanMigrationTests/' "$@"
+run_lean_check '^CompilerCoreTests\.JVMRangeStepPlanLeanMigrationTests/' "$@"
