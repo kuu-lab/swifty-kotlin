@@ -7,6 +7,7 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.JVMValueCoroutineReturnPlan
 import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
@@ -283,6 +284,16 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.JVMValueCoroutineReturnPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMValueCoroutineReturnPlan.Result) : UInt16 :=
+  result.plan.toUInt16
+@[export kswiftk_scalar_05594aa8c4cee65d_compute]
+def scalar (isAbstract : UInt8) (hasInitialBox : UInt8) (boxIsNullable : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMValueCoroutineReturnPlan.run { isAbstract := isAbstract, hasInitialBox := hasInitialBox, boxIsNullable := boxIsNullable })} from by
+    unfold ParserProofs.Runtime.JVMValueCoroutineReturnPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMValueCoroutineReturnPlan
 namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataMemberSignature.Result) : UInt16 :=
   result.eligibility.toUInt16
@@ -290,8 +301,6 @@ namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 def scalar (flags : UInt32) (hasReceiver : UInt8) : UInt16 :=
   (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMMetadataMemberSignature.run { flags := flags, hasReceiver := hasReceiver })} from by
     unfold ParserProofs.Runtime.JVMMetadataMemberSignature.run
-    try dsimp only
-    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMMetadataMemberSignature
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
