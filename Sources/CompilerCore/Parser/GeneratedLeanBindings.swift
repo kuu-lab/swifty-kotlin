@@ -872,6 +872,25 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct LocalKClassCastNameInput: Equatable {
+    let words: [UInt64]
+}
+struct LocalKClassCastNameResult: Equatable {
+    let output: [UInt64]
+}
+extension LocalKClassCastNameInput: LeanScanRequest {
+    static let key: UInt64 = 11841336320997427736
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LocalKClassCastNameResult {
+        LocalKClassCastNameResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct KlibUVarintInput: Equatable {
     let bytes: [UInt8]
 }
