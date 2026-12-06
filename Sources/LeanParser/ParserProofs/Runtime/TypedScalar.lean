@@ -34,6 +34,7 @@ import ParserProofs.Runtime.ProjectionSubtype
 import ParserProofs.Runtime.NullabilitySubtype
 import ParserProofs.Runtime.LubNullability
 import ParserProofs.Runtime.GlbDecision
+import ParserProofs.Runtime.SignatureVariance
 import ParserProofs.Runtime.CaptureVariance
 namespace ParserProofs.Runtime.CaptureVariance
 @[inline] private def packScalar (result : ParserProofs.Runtime.CaptureVariance.ComposeResult) : UInt16 :=
@@ -45,6 +46,16 @@ def scalar (outer : UInt8) (inner : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.CaptureVariance
+namespace ParserProofs.Runtime.SignatureVariance
+@[inline] private def packScalar (result : ParserProofs.Runtime.SignatureVariance.SignatureVarianceResult) : UInt16 :=
+  result.tag.toUInt16
+@[export kswiftk_scalar_4008a5649fbd143b_compute]
+def scalar (kind : UInt8) (declVariance : UInt8) (parameterPosition : UInt8) (suppressed : UInt8) (argumentFinal : UInt8) (forcedWildcard : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SignatureVariance.run { kind := kind, declVariance := declVariance, parameterPosition := parameterPosition, suppressed := suppressed, argumentFinal := argumentFinal, forcedWildcard := forcedWildcard })} from by
+    unfold ParserProofs.Runtime.SignatureVariance.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SignatureVariance
 namespace ParserProofs.Runtime.GlbDecision
 @[inline] private def packScalar (result : ParserProofs.Runtime.GlbDecision.DecisionResult) : UInt16 :=
   result.tag.toUInt16
