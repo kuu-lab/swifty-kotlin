@@ -74,6 +74,8 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.AnnotationMemberType
+import ParserProofs.Runtime.ImplicitReceiverNullabilityCompatibility
+import ParserProofs.Runtime.UnsafeNullableImplicitReceiverCall
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
@@ -1210,6 +1212,37 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 14233944366545604709 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.ImplicitReceiverNullabilityCompatibility.run {
+        stage := (readWord ctx (1 + i * 6 + 0).toUInt64).toUInt8
+        callSiteNullability := (readWord ctx (1 + i * 6 + 1).toUInt64).toUInt8
+        subtypeMatch := ((readWord ctx (1 + i * 6 + 2).toUInt64) == 1)
+        declaredIsTypeParam := ((readWord ctx (1 + i * 6 + 3).toUInt64) == 1)
+        boundsExhausted := ((readWord ctx (1 + i * 6 + 4).toUInt64) == 1)
+        boundNullability := (readWord ctx (1 + i * 6 + 5).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action.toUInt64
+    return (count * 1).toUInt64
+  | 661876906338042943 =>
+    if (size.toNat - 1) % 9 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 9
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.UnsafeNullableImplicitReceiverCall.run {
+        stage := (readWord ctx (1 + i * 9 + 0).toUInt64).toUInt8
+        supplyingNullability := (readWord ctx (1 + i * 9 + 1).toUInt64).toUInt8
+        hasSignature := ((readWord ctx (1 + i * 9 + 2).toUInt64) == 1)
+        hasDeclaredReceiver := ((readWord ctx (1 + i * 9 + 3).toUInt64) == 1)
+        compatible := ((readWord ctx (1 + i * 9 + 4).toUInt64) == 1)
+        isMemberExtension := ((readWord ctx (1 + i * 9 + 5).toUInt64) == 1)
+        hasName := ((readWord ctx (1 + i * 9 + 6).toUInt64) == 1)
+        nameClass := (readWord ctx (1 + i * 9 + 7).toUInt64).toUInt8
+        argCount := (readWord ctx (1 + i * 9 + 8).toUInt64)
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.action.toUInt64
+    return (count * 1).toUInt64
   | 644319983633374454 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
