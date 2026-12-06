@@ -9,11 +9,12 @@ open ParserProofs
 
 structure Input where
   bytes : ByteArray
+  checksum : UInt32
 
 structure Result where
   checksum : UInt64
 
 def run (input : Input) : Result :=
-  ⟨(crc32 input.bytes.toList).toUInt64⟩
+  ⟨(crc32Resume input.checksum input.bytes.toList).toUInt64⟩
 
 end ParserProofs.Runtime.CRC32
