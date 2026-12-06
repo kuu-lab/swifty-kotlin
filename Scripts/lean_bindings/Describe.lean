@@ -105,6 +105,7 @@ import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
 import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
+import ParserProofs.Runtime.ExplicitImportTier
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
 import ParserProofs.Runtime.DeprecationSeverity
@@ -250,6 +251,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.OptInFirstDiagnostics.run
 #describe word ParserProofs.Runtime.InterpreterGraph.run
 #describe word ParserProofs.Runtime.EntryPointSelection.run
+#describe word ParserProofs.Runtime.ExplicitImportTier.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
 #describe word ParserProofs.Runtime.PluginOptions.run
 #describe word ParserProofs.Runtime.LombokPropertySelection.run
