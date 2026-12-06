@@ -36,14 +36,13 @@ public enum ExecutableEntryPointSelector {
         bytes.append(contentsOf: explicitBytes)
         var candidateSymbols: [SymbolID?] = []
 
-        func appendLengthPrefixed(_ value: [UInt8]) -> Bool {
+        func appendLengthPrefixed(_ value: [UInt8]) {
             guard value.count < 65536 else {
                 preconditionFailure("Entry-point candidate name is too large for the Lean encoding")
             }
             bytes.append(UInt8(value.count & 0xff))
             bytes.append(UInt8((value.count >> 8) & 0xff))
             bytes.append(contentsOf: value)
-            return true
         }
 
         for file in ast.sortedFiles {
@@ -60,8 +59,8 @@ public enum ExecutableEntryPointSelector {
                 let fqNameBytes = symbol.flatMap {
                     symbols?.symbol($0).map { Array($0.fqName.map(interner.resolve).joined(separator: ".").utf8) }
                 } ?? []
-                _ = appendLengthPrefixed(nameBytes)
-                _ = appendLengthPrefixed(fqNameBytes)
+                appendLengthPrefixed(nameBytes)
+                appendLengthPrefixed(fqNameBytes)
                 candidateSymbols.append(symbol)
             }
         }
