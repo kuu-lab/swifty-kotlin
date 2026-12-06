@@ -2033,6 +2033,29 @@ extension FingerprintIDNormalizationInput: LeanScanRequest {
         FingerprintIDNormalizationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct FNV1a64Input: Equatable {
+    let words: [UInt64]
+    let byteCount: UInt64
+    let state: UInt64
+}
+struct FNV1a64Result: Equatable {
+    let state: UInt64
+}
+extension FNV1a64Input: LeanScanRequest {
+    static let key: UInt64 = 7302348407023322615
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.byteCount))
+        words.append(UInt64(self.state))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FNV1a64Result {
+        FNV1a64Result(state: words[start + 0])
+    }
+}
 struct AnnotationMemberTypeInput: Equatable {
     let bytes: [UInt8]
     let nodeCount: UInt64
