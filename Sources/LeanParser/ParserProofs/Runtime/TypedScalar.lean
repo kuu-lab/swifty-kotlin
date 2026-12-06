@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.CallableInvokeABI
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -405,3 +406,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.CallableInvokeABI
+@[inline] private def packScalar (result : ParserProofs.Runtime.CallableInvokeABI.InvokeResult) : UInt32 :=
+  result.family.toUInt32 ||| (result.arity.toUInt32 <<< 8)
+@[export kswiftk_scalar_98cb83bb5084cc1c_compute]
+def scalar (contextReceiverCount : UInt64) (valueParameterCount : UInt64) (hasExtensionReceiver : UInt8) (isSuspend : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.CallableInvokeABI.run { contextReceiverCount := contextReceiverCount, valueParameterCount := valueParameterCount, hasExtensionReceiver := hasExtensionReceiver, isSuspend := isSuspend })} from by
+    unfold ParserProofs.Runtime.CallableInvokeABI.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.CallableInvokeABI
