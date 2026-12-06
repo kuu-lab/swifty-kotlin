@@ -1017,6 +1017,29 @@ extension JVMBranchPatchInput: LeanWordRequest {
         JVMBranchPatchResult(operand: words[start + 0])
     }
 }
+struct JVMClassfileScalarInput: Equatable {
+    let width: UInt64
+    let value: UInt64
+}
+struct JVMClassfileScalarResult: Equatable {
+    let count: UInt64
+    let b0: UInt64
+    let b1: UInt64
+    let b2: UInt64
+    let b3: UInt64
+}
+extension JVMClassfileScalarInput: LeanWordRequest {
+    static let key: UInt64 = 240061976021511614
+    static let inputWidth = 2
+    static let outputWidth = 5
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.width)
+        words[start + 1] = UInt64(self.value)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JVMClassfileScalarResult {
+        JVMClassfileScalarResult(count: words[start + 0], b0: words[start + 1], b1: words[start + 2], b2: words[start + 3], b3: words[start + 4])
+    }
+}
 struct ThrownChannelPlanInput: Equatable {
     let hasSlot: UInt8
     let hasResult: UInt8
