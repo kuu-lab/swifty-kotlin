@@ -78,6 +78,68 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct CoroutineLauncherLambdaInput: Equatable {
+    let symbolName: UInt64
+    let kindIsFunction: Bool
+    let sourceBacked: Bool
+    let hasFile: Bool
+    let fileBundledStdlib: Bool
+    let importedStdlib: Bool
+    let externalLink: UInt64
+    let fqLength: UInt64
+    let fq0: UInt64
+    let fq1: UInt64
+    let fq2: UInt64
+    let fq3: UInt64
+    let kotlinX: UInt64
+    let coroutines: UInt64
+    let flowPackage: UInt64
+    let channelsPackage: UInt64
+    let testPackage: UInt64
+    let channelFlowName: UInt64
+    let callbackFlowName: UInt64
+    let produceName: UInt64
+    let actorName: UInt64
+    let runTestName: UInt64
+    let argIsLambdaLiteral: Bool
+}
+struct CoroutineLauncherLambdaResult: Equatable {
+    let builderEligible: Bool
+    let mark: Bool
+}
+extension CoroutineLauncherLambdaInput: LeanWordRequest {
+    static let key: UInt64 = 17600559537066732152
+    static let inputWidth = 23
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.symbolName)
+        words[start + 1] = self.kindIsFunction ? 1 : 0
+        words[start + 2] = self.sourceBacked ? 1 : 0
+        words[start + 3] = self.hasFile ? 1 : 0
+        words[start + 4] = self.fileBundledStdlib ? 1 : 0
+        words[start + 5] = self.importedStdlib ? 1 : 0
+        words[start + 6] = UInt64(self.externalLink)
+        words[start + 7] = UInt64(self.fqLength)
+        words[start + 8] = UInt64(self.fq0)
+        words[start + 9] = UInt64(self.fq1)
+        words[start + 10] = UInt64(self.fq2)
+        words[start + 11] = UInt64(self.fq3)
+        words[start + 12] = UInt64(self.kotlinX)
+        words[start + 13] = UInt64(self.coroutines)
+        words[start + 14] = UInt64(self.flowPackage)
+        words[start + 15] = UInt64(self.channelsPackage)
+        words[start + 16] = UInt64(self.testPackage)
+        words[start + 17] = UInt64(self.channelFlowName)
+        words[start + 18] = UInt64(self.callbackFlowName)
+        words[start + 19] = UInt64(self.produceName)
+        words[start + 20] = UInt64(self.actorName)
+        words[start + 21] = UInt64(self.runTestName)
+        words[start + 22] = self.argIsLambdaLiteral ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CoroutineLauncherLambdaResult {
+        CoroutineLauncherLambdaResult(builderEligible: words[start + 0] == 1, mark: words[start + 1] == 1)
+    }
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8
