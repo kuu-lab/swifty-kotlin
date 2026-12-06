@@ -78,6 +78,33 @@ extension ClosureCapturePlanInput: LeanWordRequest {
         ClosureCapturePlanResult(slotCount: words[start + 0], fieldOffset: words[start + 1], valid: words[start + 2] == 1)
     }
 }
+struct FloatingPointRangeContainsInput: Equatable {
+    let hasElementType: Bool
+    let elementType: UInt64
+    let valueType: UInt64
+    let floatType: UInt64
+    let doubleType: UInt64
+    let rangeOperator: UInt8
+}
+struct FloatingPointRangeContainsResult: Equatable {
+    let plan: UInt8
+}
+extension FloatingPointRangeContainsInput: LeanWordRequest {
+    static let key: UInt64 = 9033402749405833957
+    static let inputWidth = 6
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasElementType ? 1 : 0
+        words[start + 1] = UInt64(self.elementType)
+        words[start + 2] = UInt64(self.valueType)
+        words[start + 3] = UInt64(self.floatType)
+        words[start + 4] = UInt64(self.doubleType)
+        words[start + 5] = UInt64(self.rangeOperator)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> FloatingPointRangeContainsResult {
+        FloatingPointRangeContainsResult(plan: UInt8(words[start + 0]))
+    }
+}
 struct CoroutineResumePlanInput: Equatable {
     let isFirstBlock: UInt8
     let hasTransition: UInt8
