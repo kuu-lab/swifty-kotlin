@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.JVMValueSemantics
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -405,3 +406,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.JVMValueSemantics
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMValueSemantics.Result) : UInt64 :=
+  result.generate.toUInt64 ||| (result.order.toUInt64 <<< 8) ||| (result.signature.toUInt64 <<< 16) ||| (result.policy.toUInt64 <<< 24) ||| (result.access.toUInt64 <<< 32)
+@[export kswiftk_scalar_3884353080cf8666_compute]
+def scalar (method : UInt8) (existingNonSynthetic : UInt8) (carrier : UInt8) (unsignedArray : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.JVMValueSemantics.run { method := method, existingNonSynthetic := existingNonSynthetic, carrier := carrier, unsignedArray := unsignedArray })} from by
+    unfold ParserProofs.Runtime.JVMValueSemantics.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMValueSemantics

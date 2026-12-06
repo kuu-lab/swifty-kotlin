@@ -184,3 +184,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint64_t kswiftk_scalar_3884353080cf8666_compute(uint8_t method, uint8_t existingNonSynthetic, uint8_t carrier, uint8_t unsignedArray);
+uint64_t kswiftk_scalar_3884353080cf8666(uint8_t method, uint8_t existingNonSynthetic, uint8_t carrier, uint8_t unsignedArray) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    return kswiftk_scalar_3884353080cf8666_compute(method, existingNonSynthetic, carrier, unsignedArray);
+}
