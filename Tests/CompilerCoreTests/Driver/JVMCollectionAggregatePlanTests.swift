@@ -152,6 +152,31 @@ struct JVMCollectionAggregatePlanTests {
     }
 
     @Test
+    func productionEmissionPlanUsesLeanAccumulatorAndCounterDecisions() throws {
+        var shortSum = baseFacts()
+        shortSum.elementType = .short
+        let sumPlan = try #require(LeanJVMCollectionAggregatePlanner.plan(shortSum))
+        let sumEmission = try #require(JVMCollectionAggregateEmissionPlan(plan: sumPlan))
+        #expect(sumEmission.elementType == .short)
+        #expect(sumEmission.accumulatorType == .int)
+        #expect(!sumEmission.usesCounter)
+        if case .int(0) = sumEmission.initialAccumulator {
+        } else {
+            Issue.record("Short sum must initialize the production accumulator with JVM int zero.")
+        }
+
+        let averagePlan = try #require(LeanJVMCollectionAggregatePlanner.plan(baseFacts(operation: .average)))
+        let averageEmission = try #require(JVMCollectionAggregateEmissionPlan(plan: averagePlan))
+        #expect(averageEmission.accumulatorType == .double)
+        #expect(averageEmission.usesCounter)
+        #expect(averageEmission.emptyAverageIsNaN)
+        if case .double(0) = averageEmission.initialAccumulator {
+        } else {
+            Issue.record("Average must initialize the production accumulator with JVM double zero.")
+        }
+    }
+
+    @Test
     func averageUsesDoubleCounterAndEmptyNaN() throws {
         for element in [JVMCollectionAggregateElementKind.byte, .short, .int, .long, .float, .double] {
             var facts = baseFacts(operation: .average)
