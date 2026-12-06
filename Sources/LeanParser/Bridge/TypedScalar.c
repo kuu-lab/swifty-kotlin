@@ -184,3 +184,8 @@ uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
 }
+extern uint16_t kswiftk_scalar_a1b92e9c13a98f61_compute(uint8_t valueIsLiteral, uint8_t receiverIsUnsafeCast, uint8_t castOperandHasType, uint8_t sourceIsKotlinArray, uint8_t sourcePrimitiveTag, uint8_t viewIsKotlinArray, uint8_t viewElementIsNonNullAny);
+uint16_t kswiftk_scalar_a1b92e9c13a98f61(uint8_t valueIsLiteral, uint8_t receiverIsUnsafeCast, uint8_t castOperandHasType, uint8_t sourceIsKotlinArray, uint8_t sourcePrimitiveTag, uint8_t viewIsKotlinArray, uint8_t viewElementIsNonNullAny) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_a1b92e9c13a98f61_compute(valueIsLiteral, receiverIsUnsafeCast, castOperandHasType, sourceIsKotlinArray, sourcePrimitiveTag, viewIsKotlinArray, viewElementIsNonNullAny);
+}
