@@ -19,6 +19,7 @@ import ParserProofs.Runtime.PhysicalFieldIndex
 import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
+import ParserProofs.Runtime.ExtensionShadowFilterScan
 import ParserProofs.Runtime.EnumEntriesRewrite
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
@@ -259,3 +260,4 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.ExtensionShadowFilterScan.run
