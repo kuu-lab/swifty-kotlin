@@ -1,6 +1,6 @@
+import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.JVMTailrecDefaults
 import ParserProofs.Runtime.JVMTailrecCandidate
-import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -387,10 +387,13 @@ def scalar (isSelfCall : UInt8) (isExtension : UInt8) (isSafeCall : UInt8) (isMe
 end ParserProofs.Runtime.JVMTailrecCandidate
 namespace ParserProofs.Runtime.JVMTailrecDefaults
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMTailrecDefaults.Result) : UInt16 :=
+  result.eligible.toUInt16
 @[export kswiftk_scalar_deb8ffa394eb84e7_compute]
 def scalar (hasOmittedArguments : UInt8) (hasBinding : UInt8) (ownerMatches : UInt8) : UInt16 :=
   (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMTailrecDefaults.run { hasOmittedArguments := hasOmittedArguments, hasBinding := hasBinding, ownerMatches := ownerMatches })} from by
     unfold ParserProofs.Runtime.JVMTailrecDefaults.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMTailrecDefaults
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
@@ -399,4 +402,6 @@ namespace ParserProofs.Runtime.JVMInverseBranch
 def scalar (opcode : UInt8) : UInt16 :=
   (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMInverseBranch.run { opcode := opcode })} from by
     unfold ParserProofs.Runtime.JVMInverseBranch.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
