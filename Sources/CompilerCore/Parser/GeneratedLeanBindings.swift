@@ -2222,6 +2222,35 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ExplicitTypeArgumentAssignmentInput: Equatable {
+    let argumentValidities: [UInt64]
+    let isConstructor: Bool
+    let hasConstructorOwner: Bool
+    let enclosingOwnerTypeParameterCount: UInt64
+    let memberClassTypeParameterCount: UInt64
+    let typeParameterCount: UInt64
+}
+struct ExplicitTypeArgumentAssignmentResult: Equatable {
+    let targets: [UInt64]
+}
+extension ExplicitTypeArgumentAssignmentInput: LeanScanRequest {
+    static let key: UInt64 = 2050360965532199713
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(argumentValidities.count)]
+        words.append(contentsOf: self.argumentValidities)
+        words.append(self.isConstructor ? 1 : 0)
+        words.append(self.hasConstructorOwner ? 1 : 0)
+        words.append(UInt64(self.enclosingOwnerTypeParameterCount))
+        words.append(UInt64(self.memberClassTypeParameterCount))
+        words.append(UInt64(self.typeParameterCount))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ExplicitTypeArgumentAssignmentResult {
+        ExplicitTypeArgumentAssignmentResult(targets: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
