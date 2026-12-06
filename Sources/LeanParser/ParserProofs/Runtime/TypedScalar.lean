@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ArrayListConstructorPlan
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -383,3 +384,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.ArrayListConstructorPlan
+@[inline] private def packScalar (result : ParserProofs.Runtime.ArrayListConstructorPlan.Result) : UInt32 :=
+  result.dropSyntheticReceiver.toUInt32 ||| (result.action.toUInt32 <<< 8)
+@[export kswiftk_scalar_66e3d5503460361a_compute]
+def scalar (argumentCount : UInt64) (signatureParameterCount : UInt64) (hasResolvedConstructor : UInt8) (signatureParameterIsCollection : UInt8) (firstArgumentIsCollection : UInt8) (secondArgumentIsCollection : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.ArrayListConstructorPlan.run { argumentCount := argumentCount, signatureParameterCount := signatureParameterCount, hasResolvedConstructor := hasResolvedConstructor, signatureParameterIsCollection := signatureParameterIsCollection, firstArgumentIsCollection := firstArgumentIsCollection, secondArgumentIsCollection := secondArgumentIsCollection })} from by
+    unfold ParserProofs.Runtime.ArrayListConstructorPlan.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ArrayListConstructorPlan

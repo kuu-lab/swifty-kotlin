@@ -2159,6 +2159,18 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ArrayListConstructorPlanInput: Equatable {
+    let argumentCount: UInt64
+    let signatureParameterCount: UInt64
+    let hasResolvedConstructor: UInt8
+    let signatureParameterIsCollection: UInt8
+    let firstArgumentIsCollection: UInt8
+    let secondArgumentIsCollection: UInt8
+}
+struct ArrayListConstructorPlanResult: Equatable {
+    let dropSyntheticReceiver: UInt8
+    let action: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2614,6 +2626,19 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct ArrayListConstructorPlanScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt64, UInt64, UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_66e3d5503460361a") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: ArrayListConstructorPlanInput) -> ArrayListConstructorPlanResult? {
+        let raw = entry(row.argumentCount, row.signatureParameterCount, row.hasResolvedConstructor, row.signatureParameterIsCollection, row.firstArgumentIsCollection, row.secondArgumentIsCollection)
+        guard raw != .max else { return nil }
+        return ArrayListConstructorPlanResult(dropSyntheticReceiver: UInt8(truncatingIfNeeded: raw), action: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2651,6 +2676,7 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let arrayListConstructorPlan: ArrayListConstructorPlanScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2722,5 +2748,7 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let arrayListConstructorPlan = ArrayListConstructorPlanScalar(resolve: resolve) else { return nil }
+        self.arrayListConstructorPlan = arrayListConstructorPlan
     }
 }
