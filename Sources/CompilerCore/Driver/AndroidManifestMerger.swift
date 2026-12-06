@@ -41,16 +41,15 @@ package enum AndroidManifestMerger {
         resolve(merged, package: namespace, applicationID: applicationID)
         collectRemovals(merged, toolsPrefix: toolsPrefix, path: "", into: &removals)
 
-        let leanContext = LeanMergeContext(appRoot: merged, removals: removals)
+        guard let leanContext = LeanMergeContext(appRoot: merged, removals: removals) else {
+            preconditionFailure("Lean manifest merge context could not encode removal paths")
+        }
         for library in libraries {
             let manifest = library.manifest.copy()
             strip(manifest, toolsPrefix: Self.toolsPrefix(of: manifest))
             resolve(manifest, package: library.package ?? namespace, applicationID: applicationID)
             for child in manifest.children where child.name != "uses-sdk" {
-                if let context = leanContext, context.mergeChild(child, into: merged) {
-                    continue
-                }
-                mergeChild(child, into: merged, path: "", removals: removals)
+                leanContext.mergeChild(child, into: merged)
             }
         }
         strip(merged, toolsPrefix: toolsPrefix)
@@ -145,9 +144,7 @@ package enum AndroidManifestMerger {
             element.children.reduce(1) { $0 + nodeCount($1) }
         }
 
-        /// Runs the Lean merge for one library child. Returns false when the
-        /// path is unavailable or decoding fails; the caller falls back.
-        func mergeChild(_ child: AndroidXMLElement, into parent: AndroidXMLElement) -> Bool {
+        func mergeChild(_ child: AndroidXMLElement, into parent: AndroidXMLElement) {
             var input: [UInt64] = [nodeCount(child) + nodeCount(parent) + 2, UInt64(removalPaths.count)]
             for path in removalPaths {
                 input.append(UInt64(path.count))
@@ -155,7 +152,9 @@ package enum AndroidManifestMerger {
             }
             encode(child, into: &input)
             encode(parent, into: &input)
-            guard let output = LeanParser.manifestMerge(input) else { return false }
+            guard let output = LeanParser.manifestMerge(input) else {
+                preconditionFailure("Lean manifest merge did not return a result")
+            }
             var pos = 0
             func decode() -> AndroidXMLElement? {
                 guard pos + 4 <= output.count else { return nil }
@@ -180,28 +179,11 @@ package enum AndroidManifestMerger {
                 }
                 return node
             }
-            guard let mergedTree = decode() else { return false }
+            guard let mergedTree = decode() else {
+                preconditionFailure("Lean manifest merge output could not be decoded")
+            }
             parent.attributes = mergedTree.attributes
             parent.children = mergedTree.children
-            return true
-        }
-    }
-
-    private static func mergeChild(
-        _ child: AndroidXMLElement, into parent: AndroidXMLElement, path: String, removals: Set<String>
-    ) {
-        let childKey = key(child)
-        let childPath = path + "/" + childKey
-        guard !removals.contains(childPath) else { return }
-        guard let existing = parent.children.first(where: { key($0) == childKey }) else {
-            parent.children.append(child)
-            return
-        }
-        for (attribute, value) in child.attributes where existing[attribute: attribute] == nil {
-            existing[attribute: attribute] = value
-        }
-        for grandchild in child.children {
-            mergeChild(grandchild, into: existing, path: childPath, removals: removals)
         }
     }
 
