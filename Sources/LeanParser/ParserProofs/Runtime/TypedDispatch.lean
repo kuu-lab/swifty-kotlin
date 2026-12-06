@@ -44,6 +44,7 @@ import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.CoroutineLauncherBlockPlan
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
@@ -738,6 +739,30 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (1 + j).toUInt64 (result.order.getD j 0)
     return ((1 + outCount) : Nat).toUInt64
+  | 6832685501731330417 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 8 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.CoroutineLauncherBlockPlan.run {
+      words := byteArray
+      qualifiedNameByteCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+      functionNameByteCount := (readWord ctx (2 + packedWords + 1).toUInt64)
+      externalLinkByteCount := (readWord ctx (2 + packedWords + 2).toUInt64)
+      candidateCount := (readWord ctx (2 + packedWords + 3).toUInt64)
+      isSyntheticStub := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+      hasBoundScope := ((readWord ctx (2 + packedWords + 5).toUInt64) == 1)
+      receiverFirstMarker := ((readWord ctx (2 + packedWords + 6).toUInt64) == 1)
+      externalLinkLookupComplete := ((readWord ctx (2 + packedWords + 7).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) (if result.shouldAdapt then 1 else 0)
+    writeWord ctx (1 : UInt64) result.blockIndex
+    writeWord ctx (2 : UInt64) (if result.scopeFirst then 1 else 0)
+    writeWord ctx (3 : UInt64) (if result.needsExternalLinkLookup then 1 else 0)
+    return (4 : UInt64)
   | 6526750172027351032 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := byteCount

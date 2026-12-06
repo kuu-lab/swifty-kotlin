@@ -1321,6 +1321,44 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct CoroutineLauncherBlockPlanInput: Equatable {
+    let words: [UInt64]
+    let qualifiedNameByteCount: UInt64
+    let functionNameByteCount: UInt64
+    let externalLinkByteCount: UInt64
+    let candidateCount: UInt64
+    let isSyntheticStub: Bool
+    let hasBoundScope: Bool
+    let receiverFirstMarker: Bool
+    let externalLinkLookupComplete: Bool
+}
+struct CoroutineLauncherBlockPlanResult: Equatable {
+    let shouldAdapt: Bool
+    let blockIndex: UInt64
+    let scopeFirst: Bool
+    let needsExternalLinkLookup: Bool
+}
+extension CoroutineLauncherBlockPlanInput: LeanScanRequest {
+    static let key: UInt64 = 6832685501731330417
+    static let outputWidth = 4
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.qualifiedNameByteCount))
+        words.append(UInt64(self.functionNameByteCount))
+        words.append(UInt64(self.externalLinkByteCount))
+        words.append(UInt64(self.candidateCount))
+        words.append(self.isSyntheticStub ? 1 : 0)
+        words.append(self.hasBoundScope ? 1 : 0)
+        words.append(self.receiverFirstMarker ? 1 : 0)
+        words.append(self.externalLinkLookupComplete ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CoroutineLauncherBlockPlanResult {
+        CoroutineLauncherBlockPlanResult(shouldAdapt: words[start + 0] == 1, blockIndex: words[start + 1], scopeFirst: words[start + 2] == 1, needsExternalLinkLookup: words[start + 3] == 1)
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }
