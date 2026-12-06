@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.SequenceRepresentationDecision
+import ParserProofs.Runtime.SequenceProvenanceResolution
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -394,3 +396,23 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.SequenceProvenanceResolution
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequenceProvenanceResolution.Result) : UInt64 :=
+  result.resolvedFacts.toUInt64
+@[export kswiftk_scalar_2bf02060eeac09e0_compute]
+def scalar (facts : UInt32) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.SequenceProvenanceResolution.run { facts := facts })} from by
+    unfold ParserProofs.Runtime.SequenceProvenanceResolution.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequenceProvenanceResolution
+namespace ParserProofs.Runtime.SequenceRepresentationDecision
+@[inline] private def packScalar (result : ParserProofs.Runtime.SequenceRepresentationDecision.Result) : UInt16 :=
+  result.representation.toUInt16
+@[export kswiftk_scalar_1a4254dfe91c33e1_compute]
+def scalar (facts : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.SequenceRepresentationDecision.run { facts := facts })} from by
+    unfold ParserProofs.Runtime.SequenceRepresentationDecision.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.SequenceRepresentationDecision

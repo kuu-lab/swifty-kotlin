@@ -2168,6 +2168,18 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct SequenceProvenanceResolutionInput: Equatable {
+    let facts: UInt32
+}
+struct SequenceProvenanceResolutionResult: Equatable {
+    let resolvedFacts: UInt32
+}
+struct SequenceRepresentationDecisionInput: Equatable {
+    let facts: UInt32
+}
+struct SequenceRepresentationDecisionResult: Equatable {
+    let representation: UInt8
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2636,6 +2648,32 @@ struct JVMInverseBranchScalar: Sendable {
         return JVMInverseBranchResult(inverse: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SequenceProvenanceResolutionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32) -> UInt64
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_2bf02060eeac09e0") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequenceProvenanceResolutionInput) -> SequenceProvenanceResolutionResult? {
+        let raw = entry(row.facts)
+        guard raw != .max else { return nil }
+        return SequenceProvenanceResolutionResult(resolvedFacts: UInt32(truncatingIfNeeded: raw))
+    }
+}
+struct SequenceRepresentationDecisionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1a4254dfe91c33e1") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SequenceRepresentationDecisionInput) -> SequenceRepresentationDecisionResult? {
+        let raw = entry(row.facts)
+        guard raw != .max else { return nil }
+        return SequenceRepresentationDecisionResult(representation: UInt8(truncatingIfNeeded: raw))
+    }
+}
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
@@ -2674,6 +2712,8 @@ struct LeanScalarBindings: Sendable {
     let thrownChannelPlan: ThrownChannelPlanScalar
     let accessorVisibility: AccessorVisibilityScalar
     let jVMInverseBranch: JVMInverseBranchScalar
+    let sequenceProvenanceResolution: SequenceProvenanceResolutionScalar
+    let sequenceRepresentationDecision: SequenceRepresentationDecisionScalar
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
@@ -2747,5 +2787,9 @@ struct LeanScalarBindings: Sendable {
         self.accessorVisibility = accessorVisibility
         guard let jVMInverseBranch = JVMInverseBranchScalar(resolve: resolve) else { return nil }
         self.jVMInverseBranch = jVMInverseBranch
+        guard let sequenceProvenanceResolution = SequenceProvenanceResolutionScalar(resolve: resolve) else { return nil }
+        self.sequenceProvenanceResolution = sequenceProvenanceResolution
+        guard let sequenceRepresentationDecision = SequenceRepresentationDecisionScalar(resolve: resolve) else { return nil }
+        self.sequenceRepresentationDecision = sequenceRepresentationDecision
     }
 }
