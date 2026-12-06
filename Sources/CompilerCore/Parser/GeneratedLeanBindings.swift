@@ -2206,6 +2206,30 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct KIRLabelRelocationScanInput: Equatable {
+    let rows: [UInt64]
+    let hasExistingMax: Bool
+    let existingMax: UInt64
+}
+struct KIRLabelRelocationScanResult: Equatable {
+    let valid: Bool
+    let targets: [UInt64]
+}
+extension KIRLabelRelocationScanInput: LeanScanRequest {
+    static let key: UInt64 = 1963165122433590668
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(rows.count)]
+        words.append(contentsOf: self.rows)
+        words.append(self.hasExistingMax ? 1 : 0)
+        words.append(UInt64(self.existingMax))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KIRLabelRelocationScanResult {
+        KIRLabelRelocationScanResult(valid: words[start + 0] == 1, targets: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
