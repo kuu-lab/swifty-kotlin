@@ -2228,6 +2228,37 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct PropertyDelegateThisRefInput: Equatable {
+    let receiverSubtypes: [UInt64]
+    let operation: UInt8
+    let propertyIsLocal: Bool
+    let hasExtensionReceiver: Bool
+    let ownerKind: UInt8
+    let hasImplicitReceiver: Bool
+}
+struct PropertyDelegateThisRefResult: Equatable {
+    let route: UInt8
+    let receiverIndexPlusOne: UInt64
+    let valid: UInt8
+}
+extension PropertyDelegateThisRefInput: LeanScanRequest {
+    static let key: UInt64 = 10241511345703186149
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(receiverSubtypes.count)]
+        words.append(contentsOf: self.receiverSubtypes)
+        words.append(UInt64(self.operation))
+        words.append(self.propertyIsLocal ? 1 : 0)
+        words.append(self.hasExtensionReceiver ? 1 : 0)
+        words.append(UInt64(self.ownerKind))
+        words.append(self.hasImplicitReceiver ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PropertyDelegateThisRefResult {
+        PropertyDelegateThisRefResult(route: UInt8(words[start + 0]), receiverIndexPlusOne: words[start + 1], valid: UInt8(words[start + 2]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

@@ -77,6 +77,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.PropertyDelegateThisRef
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1257,25 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 10241511345703186149 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 5 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.PropertyDelegateThisRef.run {
+      receiverSubtypes := byteArray
+      operation := (readWord ctx (2 + packedWords + 0).toUInt64).toUInt8
+      propertyIsLocal := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      hasExtensionReceiver := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      ownerKind := (readWord ctx (2 + packedWords + 3).toUInt64).toUInt8
+      hasImplicitReceiver := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) result.route.toUInt64
+    writeWord ctx (1 : UInt64) result.receiverIndexPlusOne
+    writeWord ctx (2 : UInt64) result.valid.toUInt64
+    return (3 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
