@@ -20,6 +20,7 @@ import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
 import ParserProofs.Runtime.IntegerLiteral
+import ParserProofs.Runtime.JVMNominalCaptureStorage
 import ParserProofs.Runtime.LambdaBodyPlanStatement
 import ParserProofs.Runtime.LambdaBodyPlanBlock
 import ParserProofs.Runtime.LambdaBodyRanges
@@ -406,6 +407,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     writeWord ctx (0 : UInt64) result.outcome.toUInt64
     writeWord ctx (1 : UInt64) result.bits
     return (2 : UInt64)
+  | 17024889843143397556 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMNominalCaptureStorage.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    let outCount := result.rows.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.rows.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | 7287165317301730202 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
