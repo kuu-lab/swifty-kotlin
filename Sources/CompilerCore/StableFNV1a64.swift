@@ -45,14 +45,15 @@ package enum StableFNV1a64 {
             }
         }
 
-        package func hexString(zeroPadded: Bool = true) -> String {
-            let digest: UInt64
+        package func digest() -> UInt64 {
             if pending.isEmpty {
-                digest = state
-            } else {
-                digest = requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
+                return state
             }
-            let digits = String(digest, radix: 16)
+            return requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
+        }
+
+        package func hexString(zeroPadded: Bool = true) -> String {
+            let digits = String(digest(), radix: 16)
             guard zeroPadded, digits.count < 16 else {
                 return digits
             }
@@ -63,6 +64,22 @@ package enum StableFNV1a64 {
             state = requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
             pending.removeAll(keepingCapacity: true)
         }
+    }
+
+    package static func digest<C: Collection>(bytes: C) -> UInt64 where C.Element == UInt8 {
+        var hasher = Hasher()
+        hasher.update(bytes: bytes)
+        return hasher.digest()
+    }
+
+    package static func digest<S: Sequence>(bytes: S) -> UInt64 where S.Element == UInt8 {
+        var hasher = Hasher()
+        hasher.update(bytes: bytes)
+        return hasher.digest()
+    }
+
+    package static func digest(_ value: String) -> UInt64 {
+        digest(bytes: value.utf8)
     }
 
     package static func hex(_ value: String, zeroPadded: Bool = true) -> String {

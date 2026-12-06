@@ -243,6 +243,25 @@ struct RuntimeTypeCheckTokenTests {
         )
     }
 
+    @Test func stableNominalTypeIDMatchesKnownFNV1aVector() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let sema = makeSemaModule(symbols: symbols, types: TypeSystem()).ctx
+        let className = interner.intern("Foo")
+        let symbol = symbols.define(
+            kind: .class,
+            name: className,
+            fqName: [interner.intern("example"), className],
+            declSite: makeRange(),
+            visibility: .public
+        )
+
+        #expect(
+            RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
+                == 9_193_440_343_185_695
+        )
+    }
+
     @Test func testEncodeNominalConsistencyWithClassify() {
         let interner = StringInterner()
         let types = TypeSystem()
