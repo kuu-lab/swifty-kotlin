@@ -30,6 +30,9 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.HiltViewModelMethodIdentity
+import ParserProofs.Runtime.HiltViewModelClasspath
+import ParserProofs.Runtime.HiltViewModelCallPlan
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
 import ParserProofs.Runtime.IndexedAccessControl
@@ -555,6 +558,62 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
       writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
     return (count * 7).toUInt64
+  | 9501710582860541980 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.HiltViewModelMethodIdentity.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.wellFormed.toUInt64
+    writeWord ctx (1 : UInt64) result.version
+    return (2 : UInt64)
+  | 9498788695431355454 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.HiltViewModelClasspath.run {
+      bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.wellFormed.toUInt64
+    writeWord ctx (1 : UInt64) result.compatible.toUInt64
+    writeWord ctx (2 : UInt64) result.version
+    writeWord ctx (3 : UInt64) result.rejection
+    writeWord ctx (4 : UInt64) result.reifiedPlusOne
+    writeWord ctx (5 : UInt64) result.ownerPlusOne
+    writeWord ctx (6 : UInt64) result.factoryPlusOne
+    writeWord ctx (7 : UInt64) result.modelPlusOne
+    writeWord ctx (8 : UInt64) result.observations
+    return (9 : UInt64)
+  | 4274677650933638887 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.HiltViewModelCallPlan.run {
+        hasExplicitOwner := (readWord ctx (1 + i * 6 + 0).toUInt64).toUInt8
+        hasComposer := (readWord ctx (1 + i * 6 + 1).toUInt64).toUInt8
+        hasReifiedType := (readWord ctx (1 + i * 6 + 2).toUInt64).toUInt8
+        parameterCount := (readWord ctx (1 + i * 6 + 3).toUInt64)
+        defaultIndex := (readWord ctx (1 + i * 6 + 4).toUInt64)
+        maskBitWidth := (readWord ctx (1 + i * 6 + 5).toUInt64)
+      }
+      writeWord ctx (i * 8 + 0).toUInt64 result.apply.toUInt64
+      writeWord ctx (i * 8 + 1).toUInt64 result.error
+      writeWord ctx (i * 8 + 2).toUInt64 result.ownerSource
+      writeWord ctx (i * 8 + 3).toUInt64 result.useLocalNullCheck.toUInt64
+      writeWord ctx (i * 8 + 4).toUInt64 result.keyIsNull.toUInt64
+      writeWord ctx (i * 8 + 5).toUInt64 result.extrasAreNull.toUInt64
+      writeWord ctx (i * 8 + 6).toUInt64 result.defaultMask
+      writeWord ctx (i * 8 + 7).toUInt64 result.defaultMaskWord
+    return (count * 8).toUInt64
   | 12930696519606037797 =>
     if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
     let count := (size.toNat - 1) / 4
