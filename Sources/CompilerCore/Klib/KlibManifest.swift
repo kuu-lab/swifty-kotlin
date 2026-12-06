@@ -21,26 +21,12 @@ package struct KlibManifest {
         package let patch: Int
 
         package init?(_ string: String, allowsSuffix: Bool = false) {
-            let parts = string.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-            guard (2 ... 3).contains(parts.count),
-                  Self.isDecimal(parts[0]), Self.isDecimal(parts[1]),
-                  let major = Int(parts[0]),
-                  let minor = Int(parts[1])
-            else { return nil }
-            let patchField = parts.count > 2 ? parts[2] : "0"
-            let digits = patchField.prefix(while: { $0.isASCII && $0.isNumber })
-            let suffix = patchField.dropFirst(digits.count)
-            guard !digits.isEmpty, let patch = Int(digits),
-                  suffix.isEmpty || (allowsSuffix && (suffix.first == "-" || suffix.first == "+")) else {
+            guard let version = LeanParser.klibManifestVersion(string, allowsSuffix: allowsSuffix) else {
                 return nil
             }
-            self.major = major
-            self.minor = minor
-            self.patch = patch
-        }
-
-        private static func isDecimal(_ string: String) -> Bool {
-            !string.isEmpty && string.allSatisfy { $0.isASCII && $0.isNumber }
+            self.major = version.major
+            self.minor = version.minor
+            self.patch = version.patch
         }
 
         package static func < (lhs: Version, rhs: Version) -> Bool {
