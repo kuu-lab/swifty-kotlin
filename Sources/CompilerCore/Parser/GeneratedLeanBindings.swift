@@ -2222,6 +2222,76 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct CompoundContextualGateInput: Equatable {
+    let isInferableNestedCall: UInt8
+    let originalIsError: UInt8
+    let originalContainsNothing: UInt8
+    let hasCandidates: UInt8
+    let originalResolutionClean: UInt8
+}
+struct CompoundContextualGateResult: Equatable {
+    let eligible: UInt8
+    let shouldRetry: UInt8
+}
+extension CompoundContextualGateInput: LeanWordRequest {
+    static let key: UInt64 = 6717556762689833497
+    static let inputWidth = 5
+    static let outputWidth = 2
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.isInferableNestedCall)
+        words[start + 1] = UInt64(self.originalIsError)
+        words[start + 2] = UInt64(self.originalContainsNothing)
+        words[start + 3] = UInt64(self.hasCandidates)
+        words[start + 4] = UInt64(self.originalResolutionClean)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompoundContextualGateResult {
+        CompoundContextualGateResult(eligible: UInt8(words[start + 0]), shouldRetry: UInt8(words[start + 1]))
+    }
+}
+struct CompoundContextualPlanInput: Equatable {
+    let words: [UInt64]
+}
+struct CompoundContextualPlanResult: Equatable {
+    let valid: UInt8
+    let hasUniqueExpected: UInt8
+    let expectedType: UInt64
+}
+extension CompoundContextualPlanInput: LeanScanRequest {
+    static let key: UInt64 = 8520578040159304121
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CompoundContextualPlanResult {
+        CompoundContextualPlanResult(valid: UInt8(words[start + 0]), hasUniqueExpected: UInt8(words[start + 1]), expectedType: words[start + 2])
+    }
+}
+struct CompoundContextualDiagnosticInput: Equatable {
+    let retryEmittedError: UInt8
+    let recoveredIsError: UInt8
+    let recoveredContainsError: UInt8
+    let hasRemovedDiagnostics: UInt8
+}
+struct CompoundContextualDiagnosticResult: Equatable {
+    let restore: UInt8
+}
+extension CompoundContextualDiagnosticInput: LeanWordRequest {
+    static let key: UInt64 = 17885624690698296042
+    static let inputWidth = 4
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.retryEmittedError)
+        words[start + 1] = UInt64(self.recoveredIsError)
+        words[start + 2] = UInt64(self.recoveredContainsError)
+        words[start + 3] = UInt64(self.hasRemovedDiagnostics)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> CompoundContextualDiagnosticResult {
+        CompoundContextualDiagnosticResult(restore: UInt8(words[start + 0]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }

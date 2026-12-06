@@ -77,6 +77,9 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.CompoundContextualGate
+import ParserProofs.Runtime.CompoundContextualPlan
+import ParserProofs.Runtime.CompoundContextualDiagnostic
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1259,46 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 6717556762689833497 =>
+    if (size.toNat - 1) % 5 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 5
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompoundContextualGate.run {
+        isInferableNestedCall := (readWord ctx (1 + i * 5 + 0).toUInt64).toUInt8
+        originalIsError := (readWord ctx (1 + i * 5 + 1).toUInt64).toUInt8
+        originalContainsNothing := (readWord ctx (1 + i * 5 + 2).toUInt64).toUInt8
+        hasCandidates := (readWord ctx (1 + i * 5 + 3).toUInt64).toUInt8
+        originalResolutionClean := (readWord ctx (1 + i * 5 + 4).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 2 + 0).toUInt64 result.eligible.toUInt64
+      writeWord ctx (i * 2 + 1).toUInt64 result.shouldRetry.toUInt64
+    return (count * 2).toUInt64
+  | 8520578040159304121 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.CompoundContextualPlan.run {
+      words := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.valid.toUInt64
+    writeWord ctx (1 : UInt64) result.hasUniqueExpected.toUInt64
+    writeWord ctx (2 : UInt64) result.expectedType
+    return (3 : UInt64)
+  | 17885624690698296042 =>
+    if (size.toNat - 1) % 4 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 4
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.CompoundContextualDiagnostic.run {
+        retryEmittedError := (readWord ctx (1 + i * 4 + 0).toUInt64).toUInt8
+        recoveredIsError := (readWord ctx (1 + i * 4 + 1).toUInt64).toUInt8
+        recoveredContainsError := (readWord ctx (1 + i * 4 + 2).toUInt64).toUInt8
+        hasRemovedDiagnostics := (readWord ctx (1 + i * 4 + 3).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.restore.toUInt64
+    return (count * 1).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
