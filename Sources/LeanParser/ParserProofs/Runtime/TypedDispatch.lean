@@ -77,6 +77,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.JVMRawConstantPoolPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1257,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 10768511134184374610 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMRawConstantPoolPlan.run {
+      prefixes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.dataOffset.toUInt64
+    let outCount := result.references.size
+    for j in [0:outCount] do
+      writeWord ctx (1 + j).toUInt64 (result.references.getD j 0)
+    return ((1 + outCount) : Nat).toUInt64
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
