@@ -1,4 +1,7 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.InferredFunctionReturnRecursion
+import ParserProofs.Runtime.InferredFunctionReturnProbe
+import ParserProofs.Runtime.InferredFunctionReturnStart
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -395,6 +398,36 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.InferredFunctionReturnStart
+@[inline] private def packScalar (result : ParserProofs.Runtime.InferredFunctionReturnStart.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_492d6c7325d3032a_compute]
+def scalar (isRegistered : UInt8) (isChecked : UInt8) (isChecking : UInt8) (isDeferred : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InferredFunctionReturnStart.run { isRegistered := isRegistered, isChecked := isChecked, isChecking := isChecking, isDeferred := isDeferred })} from by
+    unfold ParserProofs.Runtime.InferredFunctionReturnStart.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InferredFunctionReturnStart
+namespace ParserProofs.Runtime.InferredFunctionReturnProbe
+@[inline] private def packScalar (result : ParserProofs.Runtime.InferredFunctionReturnProbe.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_b864c47f4c287f41_compute]
+def scalar (hasError : UInt8) (hasRecursiveError : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InferredFunctionReturnProbe.run { hasError := hasError, hasRecursiveError := hasRecursiveError })} from by
+    unfold ParserProofs.Runtime.InferredFunctionReturnProbe.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InferredFunctionReturnProbe
+namespace ParserProofs.Runtime.InferredFunctionReturnRecursion
+@[inline] private def packScalar (result : ParserProofs.Runtime.InferredFunctionReturnRecursion.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_83a2688c18ad562d_compute]
+def scalar (isRegistered : UInt8) (isChecking : UInt8) (hasDuplicateDiagnostic : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.InferredFunctionReturnRecursion.run { isRegistered := isRegistered, isChecking := isChecking, hasDuplicateDiagnostic := hasDuplicateDiagnostic })} from by
+    unfold ParserProofs.Runtime.InferredFunctionReturnRecursion.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.InferredFunctionReturnRecursion
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16

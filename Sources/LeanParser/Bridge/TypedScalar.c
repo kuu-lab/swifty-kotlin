@@ -179,6 +179,21 @@ uint16_t kswiftk_scalar_e5b213bf67313166(uint8_t property, uint8_t getter, uint8
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_e5b213bf67313166_compute(property, getter, setter);
 }
+extern uint16_t kswiftk_scalar_492d6c7325d3032a_compute(uint8_t isRegistered, uint8_t isChecked, uint8_t isChecking, uint8_t isDeferred);
+uint16_t kswiftk_scalar_492d6c7325d3032a(uint8_t isRegistered, uint8_t isChecked, uint8_t isChecking, uint8_t isDeferred) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_492d6c7325d3032a_compute(isRegistered, isChecked, isChecking, isDeferred);
+}
+extern uint16_t kswiftk_scalar_b864c47f4c287f41_compute(uint8_t hasError, uint8_t hasRecursiveError);
+uint16_t kswiftk_scalar_b864c47f4c287f41(uint8_t hasError, uint8_t hasRecursiveError) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_b864c47f4c287f41_compute(hasError, hasRecursiveError);
+}
+extern uint16_t kswiftk_scalar_83a2688c18ad562d_compute(uint8_t isRegistered, uint8_t isChecking, uint8_t hasDuplicateDiagnostic);
+uint16_t kswiftk_scalar_83a2688c18ad562d(uint8_t isRegistered, uint8_t isChecking, uint8_t hasDuplicateDiagnostic) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_83a2688c18ad562d_compute(isRegistered, isChecking, hasDuplicateDiagnostic);
+}
 extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;

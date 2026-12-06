@@ -115,6 +115,9 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.InferredFunctionReturnStart
+import ParserProofs.Runtime.InferredFunctionReturnProbe
+import ParserProofs.Runtime.InferredFunctionReturnRecursion
 
 open Lean Meta Elab Command
 
@@ -243,6 +246,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
 #describe word ParserProofs.Runtime.JvmOverloadsPlan.run
 #describe word ParserProofs.Runtime.MetroQualifierKey.run
+#describe scalar ParserProofs.Runtime.InferredFunctionReturnStart.run
+#describe scalar ParserProofs.Runtime.InferredFunctionReturnProbe.run
+#describe scalar ParserProofs.Runtime.InferredFunctionReturnRecursion.run
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
