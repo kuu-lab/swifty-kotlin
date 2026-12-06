@@ -93,9 +93,7 @@ enum CallArgumentMappingResult {
 extension OverloadResolver {
     /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
     /// and label→context indices, callable oracle bits, and flag words, then
-    /// replays the outcome into the existing result type.  Returns nil when the
-    /// Lean runtime is unavailable so the caller falls back to the original
-    /// implementation.
+    /// replays the outcome into the existing result type.
     private func leanBuildArgumentMappings(
         signature: FunctionSignature,
         callArgs: [CallArg],
