@@ -5,7 +5,7 @@ private func encodeUInt32LE(_ value: UInt32, into bytes: inout [UInt8]) {
     bytes.append(UInt8((value >> 24) & 0xff))
 }
 
-private func erasedBridgeTypeNodes(start: TypeID, sema: SemaModule) -> (bytes: [UInt8], count: Int)? {
+private func erasedBridgeTypeNodes(start: TypeID, sema: SemaModule) -> (bytes: [UInt8], count: Int) {
     var pending = [start]
     var emitted: Set<TypeID> = []
     var nodes: [(type: TypeID, isTypeParam: Bool, nullable: Bool, symbol: SymbolID?, bound: TypeID?)] = []
@@ -21,7 +21,6 @@ private func erasedBridgeTypeNodes(start: TypeID, sema: SemaModule) -> (bytes: [
         } else {
             nodes.append((type, false, sema.types.nullability(of: type) == .nullable, nil, nil))
         }
-        guard nodes.count < 100_000 else { return nil }
     }
 
     var bytes: [UInt8] = []
@@ -103,36 +102,13 @@ func kirErasedDispatchImplementationAcceptsNull(
     _ implementationType: TypeID,
     sema: SemaModule
 ) -> Bool {
-    if let graph = erasedBridgeTypeNodes(start: implementationType, sema: sema),
-       let result = LeanParser.erasedBridgeCheck(
-           bytes: graph.bytes,
-           nodeCount: graph.count,
-           startRaw: UInt32(bitPattern: implementationType.rawValue),
-           acceptsNullMode: true
-       ) {
-        return result.acceptsNull
-    }
-    return kirErasedDispatchImplementationAcceptsNullLegacy(implementationType, sema: sema)
-}
-
-private func kirErasedDispatchImplementationAcceptsNullLegacy(
-    _ implementationType: TypeID,
-    sema: SemaModule
-) -> Bool {
-    var current = implementationType
-    var visited: Set<SymbolID> = []
-    while case let .typeParam(parameter) = sema.types.kind(of: current) {
-        if sema.types.nullability(of: current) == .nullable {
-            return true
-        }
-        guard visited.insert(parameter.symbol).inserted,
-              let bound = sema.symbols.typeParameterUpperBound(for: parameter.symbol)
-        else {
-            return true
-        }
-        current = bound
-    }
-    return sema.types.nullability(of: current) == .nullable
+    let graph = erasedBridgeTypeNodes(start: implementationType, sema: sema)
+    return requireLeanResult(LeanParser.erasedBridgeCheck(
+        bytes: graph.bytes,
+        nodeCount: graph.count,
+        startRaw: UInt32(bitPattern: implementationType.rawValue),
+        acceptsNullMode: true
+    )).acceptsNull
 }
 
 enum KIRSpecialBuiltinBarrierDefault {
@@ -181,8 +157,8 @@ func kirErasedDispatchBarrierCheckType(
     guard sema.types.kind(of: implementationParamType) != .error else {
         return nil
     }
-    if let graph = erasedBridgeTypeNodes(start: implementationParamType, sema: sema),
-       let result = LeanParser.erasedBridgeCheck(
+    let graph = erasedBridgeTypeNodes(start: implementationParamType, sema: sema)
+    if let result = LeanParser.erasedBridgeCheck(
            bytes: graph.bytes,
            nodeCount: graph.count,
            startRaw: UInt32(bitPattern: implementationParamType.rawValue),
