@@ -41,6 +41,33 @@ struct CompilerPluginPowerAssertTests {
     }
 
     @Test
+    func testPowerAssertShortCircuitRecordsOnlyOverallCaptureInSema() throws {
+        let source = """
+        package com.example
+
+        fun expensive(value: Boolean): Boolean = value
+
+        fun check(enabled: Boolean) {
+            require(enabled && expensive(enabled))
+        }
+        """
+        try withTemporaryFiles(contents: [source]) { paths in
+            let ctx = makeCompilationContext(
+                inputs: paths,
+                emit: .kirDump,
+                frontendFlags: [pluginFlag]
+            )
+            try runSema(ctx)
+            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
+            #expect(errors.isEmpty, "Power-assert short-circuit compilation must succeed: \(errors.map(\.message))")
+
+            let sema = try #require(ctx.sema)
+            let callInfo = try #require(sema.powerAssertCalls.values.first)
+            #expect(callInfo.captureExprs.count == 1, "Short-circuit operators capture only the overall result")
+        }
+    }
+
+    @Test
     func testPowerAssertSkipsCallWithExplicitMessageLambda() throws {
         let source = """
         package com.example
