@@ -2228,6 +2228,31 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct ASTDeclarationModifierPrefixInput: Equatable {
+    let words: [UInt64]
+    let target: UInt64
+}
+struct ASTDeclarationModifierPrefixResult: Equatable {
+    let stopIndex: UInt64
+    let targetIndexPlusOne: UInt64
+    let modifierCount: UInt64
+    let repeatedCount: UInt64
+    let indices: [UInt64]
+}
+extension ASTDeclarationModifierPrefixInput: LeanScanRequest {
+    static let key: UInt64 = 1280034325575250652
+    static let outputWidth = 5
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.target))
+        return words
+    }
+    static var fixedOutputWidth: Int { 4 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ASTDeclarationModifierPrefixResult {
+        ASTDeclarationModifierPrefixResult(stopIndex: words[start + 0], targetIndexPlusOne: words[start + 1], modifierCount: words[start + 2], repeatedCount: words[start + 3], indices: (0 ..< max(0, written - 4)).map { words[start + 4 + $0] })
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
