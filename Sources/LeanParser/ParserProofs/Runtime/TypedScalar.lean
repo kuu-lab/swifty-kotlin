@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.ComparableCharCompareTo
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
 import ParserProofs.Runtime.BinaryRightAssociative
@@ -395,6 +396,16 @@ def scalar (property : UInt8) (getter : UInt8) (setter : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.AccessorVisibility
+namespace ParserProofs.Runtime.ComparableCharCompareTo
+@[inline] private def packScalar (result : ParserProofs.Runtime.ComparableCharCompareTo.CompareToScalarResult) : UInt64 :=
+  result.route.toUInt64 ||| (result.unwrapReceiver.toUInt64 <<< 8) ||| (result.nullableResult.toUInt64 <<< 16) ||| (result.deferArgument.toUInt64 <<< 24)
+@[export kswiftk_scalar_c8e177f279a91fd1_compute]
+def scalar (singleArgument : UInt8) (compareToName : UInt8) (knownComparableCallee : UInt8) (receiverShape : UInt8) (receiverNonEscaping : UInt8) (safeCall : UInt8) (receiverNullable : UInt8) : UInt64 :=
+  (show {word : UInt64 // word = packScalar (ParserProofs.Runtime.ComparableCharCompareTo.run { singleArgument := singleArgument, compareToName := compareToName, knownComparableCallee := knownComparableCallee, receiverShape := receiverShape, receiverNonEscaping := receiverNonEscaping, safeCall := safeCall, receiverNullable := receiverNullable })} from by
+    unfold ParserProofs.Runtime.ComparableCharCompareTo.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.ComparableCharCompareTo
 namespace ParserProofs.Runtime.JVMInverseBranch
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMInverseBranch.Result) : UInt16 :=
   result.inverse.toUInt16
