@@ -214,14 +214,8 @@ extension BuildASTPhase {
             let cls = classifyContinuationToken(kind)
             return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
         }
-        var input: [UInt64] = [UInt64(prevArray.count)]
-        input.reserveCapacity(prevArray.count + 4)
-        for token in prevArray {
-            input.append(encoded(token.kind))
-        }
+        let previous = prevArray.map { encoded($0.kind) }
         let nextArray = Array(nextHead.prefix(2))
-        input.append(nextArray.count > 0 ? encoded(nextArray[0].kind) : 0)
-        input.append(nextArray.count > 1 ? encoded(nextArray[1].kind) : 0)
 
         var oracle: UInt64 = 0
         if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
@@ -239,8 +233,12 @@ extension BuildASTPhase {
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
-        input.append(oracle)
-        return LeanParser.continuationBoundaryDecide(input)
+        return LeanParser.runScan(ContinuationBoundaryInput(
+            previous: previous,
+            nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
+            nextSecond: nextArray.count > 1 ? encoded(nextArray[1].kind) : 0,
+            oracle: oracle
+        ))?.continues
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {

@@ -1,4 +1,5 @@
 import Lean
+import ParserProofs.Runtime.ContinuationBoundary
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
@@ -127,6 +128,8 @@ private def describeRecord (name : Name) : MetaM Json := do
     | .app (.const arr _) (.const elem []) =>
       if arr == ``Array && elem == ``UInt64 then
         return Json.arr #[toJson field.toString, toJson "Array UInt64"]
+      else if arr == ``List && elem == ``Nat then
+        return Json.arr #[toJson field.toString, toJson "List Nat"]
       else throwError "unsupported field {field}: {type}"
     | _ => throwError "unsupported field {field}: {type}"
   if fields.isEmpty then throwError "empty record {name}"
@@ -163,7 +166,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.MethodTypeParameterBounds.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
@@ -248,6 +252,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+#describe word ParserProofs.Runtime.ContinuationBoundary.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
