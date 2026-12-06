@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreKIRLoweringTests\\.CoroutineLauncherBlockPlanTests/' "$@"
+run_lean_check '^CompilerCoreKIRLoweringTests\.CoroutineLauncherBlockPlanTests/' "$@"
