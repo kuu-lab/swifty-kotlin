@@ -2228,6 +2228,52 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct IterableElementPlanInput: Equatable {
+    let calleeName: [UInt8]
+    let isSequenceReceiver: Bool
+    let isCollectionReceiver: Bool
+    let isIterableReceiver: Bool
+    let argumentCount: UInt64
+    let safeCall: Bool
+}
+struct IterableElementPlanResult: Equatable {
+    let applies: Bool
+    let arityAccepted: Bool
+    let expectedArgumentCount: UInt64
+    let defaultLambdaShape: UInt8
+    let nullableElementResult: Bool
+    let wrapResultForSafeCall: Bool
+    let sourceBindPolicy: UInt8
+    let unmarkHOFArgumentsAfterBind: Bool
+}
+extension IterableElementPlanInput: LeanScanRequest {
+    static let key: UInt64 = 7953745569347212794
+    static let outputWidth = 8
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(calleeName.count)]
+        var index = 0
+        while index < calleeName.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < calleeName.count, shift < 64 {
+                word |= UInt64(calleeName[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isSequenceReceiver ? 1 : 0)
+        words.append(self.isCollectionReceiver ? 1 : 0)
+        words.append(self.isIterableReceiver ? 1 : 0)
+        words.append(UInt64(self.argumentCount))
+        words.append(self.safeCall ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 8 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> IterableElementPlanResult {
+        IterableElementPlanResult(applies: words[start + 0] == 1, arityAccepted: words[start + 1] == 1, expectedArgumentCount: words[start + 2], defaultLambdaShape: UInt8(words[start + 3]), nullableElementResult: words[start + 4] == 1, wrapResultForSafeCall: words[start + 5] == 1, sourceBindPolicy: UInt8(words[start + 6]), unmarkHOFArgumentsAfterBind: words[start + 7] == 1)
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry

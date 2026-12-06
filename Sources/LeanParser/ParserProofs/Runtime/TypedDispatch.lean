@@ -77,6 +77,7 @@ import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.IterableElementPlan
 namespace ParserProofs.Runtime.TypedDispatch
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque readWord (ctx : USize) (index : UInt64) : UInt64
@@ -1256,5 +1257,30 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     for j in [0:outCount] do
       writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
     return ((0 + outCount) : Nat).toUInt64
+  | 7953745569347212794 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 5 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.IterableElementPlan.run {
+      calleeName := byteArray
+      isSequenceReceiver := ((readWord ctx (2 + packedWords + 0).toUInt64) == 1)
+      isCollectionReceiver := ((readWord ctx (2 + packedWords + 1).toUInt64) == 1)
+      isIterableReceiver := ((readWord ctx (2 + packedWords + 2).toUInt64) == 1)
+      argumentCount := (readWord ctx (2 + packedWords + 3).toUInt64)
+      safeCall := ((readWord ctx (2 + packedWords + 4).toUInt64) == 1)
+    }
+    writeWord ctx (0 : UInt64) (if result.applies then 1 else 0)
+    writeWord ctx (1 : UInt64) (if result.arityAccepted then 1 else 0)
+    writeWord ctx (2 : UInt64) result.expectedArgumentCount
+    writeWord ctx (3 : UInt64) result.defaultLambdaShape.toUInt64
+    writeWord ctx (4 : UInt64) (if result.nullableElementResult then 1 else 0)
+    writeWord ctx (5 : UInt64) (if result.wrapResultForSafeCall then 1 else 0)
+    writeWord ctx (6 : UInt64) result.sourceBindPolicy.toUInt64
+    writeWord ctx (7 : UInt64) (if result.unmarkHOFArgumentsAfterBind then 1 else 0)
+    return (8 : UInt64)
   | _ => return 0xffffffffffffffff
 end ParserProofs.Runtime.TypedDispatch
