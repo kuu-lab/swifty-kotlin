@@ -487,10 +487,9 @@ extension BuildASTPhase.ExpressionParser {
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
         var input: [UInt64] = [UInt64(suffix.count)]
         input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
-            return startIndex + Int(endOffset)
-        }
-        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
+        return startIndex + Int(endOffset)
     }
 
     private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
@@ -639,50 +638,6 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         return bits
-    }
-
-    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0 {
-                if token.kind == .symbol(.semicolon) || token.kind == .symbol(.rBrace) {
-                    return scan
-                }
-                if scan > startIndex,
-                   hasLeadingNewline(token),
-                   whenBranchBodyTokenCanEndExpression(at: tokens.index(before: scan), bodyStart: startIndex),
-                   startsWhenBranchHeader(at: scan)
-                {
-                    return scan
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            scan += 1
-        }
-
-        return scan
     }
 
     private func whenBranchBodyTokenCanEndExpression(at index: Int, bodyStart: Int) -> Bool {
