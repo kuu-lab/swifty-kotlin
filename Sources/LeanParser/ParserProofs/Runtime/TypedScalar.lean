@@ -8,6 +8,7 @@ import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
 import ParserProofs.Runtime.JVMMetadataMemberSignature
+import ParserProofs.Runtime.NativeSymbolRefResolution
 import ParserProofs.Runtime.JVMNarrowingOpcode
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
@@ -283,6 +284,16 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.NativeSymbolRefResolution
+@[inline] private def packScalar (result : ParserProofs.Runtime.NativeSymbolRefResolution.Result) : UInt32 :=
+  result.candidateCode.toUInt32 ||| (result.failureActionCode.toUInt32 <<< 8)
+@[export kswiftk_scalar_076645b0bcbfc77c_compute]
+def scalar (hasParameter : UInt8) (hasInternalFunction : UInt8) (hasGlobal : UInt8) (hasExternalFunction : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NativeSymbolRefResolution.run { hasParameter := hasParameter, hasInternalFunction := hasInternalFunction, hasGlobal := hasGlobal, hasExternalFunction := hasExternalFunction })} from by
+    unfold ParserProofs.Runtime.NativeSymbolRefResolution.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NativeSymbolRefResolution
 namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataMemberSignature.Result) : UInt16 :=
   result.eligibility.toUInt16

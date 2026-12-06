@@ -948,6 +948,16 @@ struct JVMNarrowingOpcodeInput: Equatable {
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
 }
+struct NativeSymbolRefResolutionInput: Equatable {
+    let hasParameter: UInt8
+    let hasInternalFunction: UInt8
+    let hasGlobal: UInt8
+    let hasExternalFunction: UInt8
+}
+struct NativeSymbolRefResolutionResult: Equatable {
+    let candidateCode: UInt8
+    let failureActionCode: UInt8
+}
 struct JVMMetadataMemberSignatureInput: Equatable {
     let flags: UInt32
     let hasReceiver: UInt8
@@ -2484,6 +2494,19 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct NativeSymbolRefResolutionScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt32
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_076645b0bcbfc77c") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: NativeSymbolRefResolutionInput) -> NativeSymbolRefResolutionResult? {
+        let raw = entry(row.hasParameter, row.hasInternalFunction, row.hasGlobal, row.hasExternalFunction)
+        guard raw != .max else { return nil }
+        return NativeSymbolRefResolutionResult(candidateCode: UInt8(truncatingIfNeeded: raw), failureActionCode: UInt8(truncatingIfNeeded: raw >> 8))
+    }
+}
 struct JVMMetadataMemberSignatureScalar: Sendable {
     private typealias Entry = @convention(c) (UInt32, UInt8) -> UInt16
     private let entry: Entry
@@ -2641,6 +2664,7 @@ struct LeanScalarBindings: Sendable {
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let nativeSymbolRefResolution: NativeSymbolRefResolutionScalar
     let jVMMetadataMemberSignature: JVMMetadataMemberSignatureScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
@@ -2702,6 +2726,8 @@ struct LeanScalarBindings: Sendable {
         self.jVMNumericConversion = jVMNumericConversion
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let nativeSymbolRefResolution = NativeSymbolRefResolutionScalar(resolve: resolve) else { return nil }
+        self.nativeSymbolRefResolution = nativeSymbolRefResolution
         guard let jVMMetadataMemberSignature = JVMMetadataMemberSignatureScalar(resolve: resolve) else { return nil }
         self.jVMMetadataMemberSignature = jVMMetadataMemberSignature
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
