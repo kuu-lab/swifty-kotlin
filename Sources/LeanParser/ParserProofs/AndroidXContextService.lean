@@ -1,0 +1,305 @@
+set_option warningAsError true
+
+namespace ParserProofs.AndroidXContextService
+
+/-- Binary owners and descriptors of the AndroidX Context service ABI.
+    The compiler recognizes the Kotlin file-facade extension, but lowers it to
+    the static two-argument `ContextCompat` implementation on the classpath. -/
+def facadeOwner := "androidx/core/content/ContextKt"
+def compatOwner := "androidx/core/content/ContextCompat"
+def contextOwner := "android/content/Context"
+def serviceName := "getSystemService"
+
+def contextType := "Landroid/content/Context;"
+def classType := "Ljava/lang/Class;"
+def objectType := "Ljava/lang/Object;"
+
+def entryDescriptor :=
+  "(" ++ contextType ++ ")" ++ objectType
+
+def compatDescriptor :=
+  "(" ++ contextType ++ classType ++ ")" ++ objectType
+
+inductive FacadeStatus where
+  | missing
+  | nonKotlin
+  | kotlinNonFile
+  | kotlinFile
+  deriving Repr, DecidableEq
+
+inductive Rejection where
+  | none
+  | incompleteFacade
+  | missingEntry
+  | missingContext
+  | missingCompatClass
+  | missingCompatMethod
+  deriving Repr, DecidableEq
+
+structure MethodRow where
+  name : String
+  descriptor : String
+  isStatic : Bool
+  isProtected : Bool
+  isPackagePrivate : Bool
+  deriving Repr, DecidableEq
+
+structure ClassInput where
+  present : Bool
+  status : FacadeStatus
+  owner : String
+  methods : List MethodRow
+  deriving Repr
+
+structure ClasspathFacts where
+  facade : ClassInput
+  contextPresent : Bool
+  compat : ClassInput
+  deriving Repr
+
+/-- The shape check intentionally excludes staticness. The class reader uses it
+    after decoding the access bits, while the classpath predicate combines the
+    shape with the row's static bit. -/
+def entryShape (owner name descriptor : String) : Bool :=
+  owner == facadeOwner && name == serviceName && descriptor == entryDescriptor
+
+def staticEntryMethod (owner : String) (method : MethodRow) : Bool :=
+  method.isStatic && entryShape owner method.name method.descriptor
+
+/-- Production treats only `protected` as invisible at this lookup point.
+    Package-private rows are normally filtered before indexing; if one reaches
+    this model it remains eligible and is reported through observation bits. -/
+def accessible (method : MethodRow) : Bool :=
+  !method.isProtected
+
+def compatMethod (method : MethodRow) : Bool :=
+  method.isStatic && accessible method &&
+    method.name == serviceName && method.descriptor == compatDescriptor
+
+def methodAt (methods : List MethodRow) (position : Nat)
+    (predicate : MethodRow → Bool) : Bool :=
+  match methods[position]? with
+  | some method => predicate method
+  | none => false
+
+def positions (methods : List MethodRow) : List Nat :=
+  List.range methods.length
+
+def entryAt (owner : String) (methods : List MethodRow) (position : Nat) : Bool :=
+  methodAt methods position (staticEntryMethod owner)
+
+def compatAt (methods : List MethodRow) (position : Nat) : Bool :=
+  methodAt methods position compatMethod
+
+def selectEntry (owner : String) (methods : List MethodRow) : Option Nat :=
+  (positions methods).find? (entryAt owner methods)
+
+def selectCompatMethod (methods : List MethodRow) : Option Nat :=
+  (positions methods).find? (compatAt methods)
+
+/-- The selected index is the first compatible row in input order. The list
+    split comes directly from `List.find?`: every position in `before` was
+    examined and rejected before `position` was selected. -/
+theorem selectCompatMethod_iff (methods : List MethodRow) (position : Nat) :
+    selectCompatMethod methods = some position ↔
+      compatAt methods position = true ∧
+        ∃ before after, positions methods = before ++ position :: after ∧
+          ∀ other ∈ before, compatAt methods other = false := by
+  simpa [selectCompatMethod] using
+    (List.find?_eq_some_iff_append (xs := positions methods)
+      (p := compatAt methods) (b := position))
+
+theorem selected_compat_method_is_compatible {methods : List MethodRow} {position : Nat}
+    (selected : selectCompatMethod methods = some position) :
+    compatAt methods position = true :=
+  ((selectCompatMethod_iff methods position).mp selected).1
+
+def exactCompatShape (method : MethodRow) : Bool :=
+  method.name == serviceName && method.descriptor == compatDescriptor
+
+def wrongStaticnessPresent (methods : List MethodRow) : Bool :=
+  methods.any fun method => exactCompatShape method && !method.isStatic
+
+def protectedShapePresent (methods : List MethodRow) : Bool :=
+  methods.any fun method => exactCompatShape method && method.isProtected
+
+def packagePrivateShapePresent (methods : List MethodRow) : Bool :=
+  methods.any fun method => exactCompatShape method && method.isPackagePrivate
+
+def sameNameOtherDescriptorPresent (methods : List MethodRow) : Bool :=
+  methods.any fun method => method.name == serviceName && method.descriptor != compatDescriptor
+
+def multipleEligiblePresent (methods : List MethodRow) : Bool :=
+  ((positions methods).filter (compatAt methods)).length ≥ 2
+
+/-- Diagnostic observations do not change compatibility. They make the reason
+    for skipping rows visible to focused tests without adding another
+    production-only side channel. -/
+def observationBits (methods : List MethodRow) : Nat :=
+  (if wrongStaticnessPresent methods then 1 else 0) +
+  (if protectedShapePresent methods then 2 else 0) +
+  (if packagePrivateShapePresent methods then 4 else 0) +
+  (if sameNameOtherDescriptorPresent methods then 8 else 0) +
+  (if multipleEligiblePresent methods then 16 else 0)
+
+def ownerMatches (expected : String) (input : ClassInput) : Bool :=
+  input.present && input.owner == expected
+
+def facadeCompatible (input : ClassInput) : Bool :=
+  ownerMatches facadeOwner input && input.status == .kotlinFile
+
+structure Selection where
+  compatible : Bool
+  rejection : Rejection
+  entryIndex : Option Nat
+  methodIndex : Option Nat
+  observations : Nat
+  deriving Repr
+
+def incomplete (rejection : Rejection) (entryIndex : Option Nat) (observations : Nat) : Selection :=
+  ⟨false, rejection, entryIndex, none, observations⟩
+
+/-- Select the injected service entry point in production guard order: facade
+    metadata first, then the static facade entry, then the existence of
+    `android.content.Context`, and finally the first visible exact-descriptor
+    static method in `ContextCompat`. -/
+def selectClasspath (facts : ClasspathFacts) : Selection :=
+  let observations := observationBits facts.compat.methods
+  if !facadeCompatible facts.facade then
+    incomplete .incompleteFacade none observations
+  else
+    match selectEntry facadeOwner facts.facade.methods with
+    | none => incomplete .missingEntry none observations
+    | some entryIndex =>
+      if !facts.contextPresent then
+        incomplete .missingContext (some entryIndex) observations
+      else if !ownerMatches compatOwner facts.compat then
+        incomplete .missingCompatClass (some entryIndex) observations
+      else
+        match selectCompatMethod facts.compat.methods with
+        | none => incomplete .missingCompatMethod (some entryIndex) observations
+        | some methodIndex => ⟨true, .none, some entryIndex, some methodIndex, observations⟩
+
+inductive ReceiverSource where
+  | none
+  | providedValue
+  | expression
+  | implicitExtension
+  deriving Repr, DecidableEq
+
+inductive CallError where
+  | none
+  | missingReceiver
+  | missingReifiedType
+  deriving Repr, DecidableEq
+
+structure CallFacts where
+  hasProvidedValue : Bool
+  hasReceiverExpression : Bool
+  hasImplicitExtension : Bool
+  hasReifiedType : Bool
+  deriving Repr, DecidableEq
+
+structure CallPlan where
+  error : CallError
+  receiverSource : ReceiverSource
+  argumentCount : Nat
+  receiverFirst : Bool
+  classTokenSecond : Bool
+  usesExpressionType : Bool
+  deriving Repr, DecidableEq
+
+/-- Receiver materialization keeps the production priority: an already
+    materialized inline receiver wins over the source receiver expression,
+    which wins over an implicit extension receiver. -/
+def chooseReceiverSource (hasProvidedValue hasReceiverExpression hasImplicitExtension : Bool) : ReceiverSource :=
+  if hasProvidedValue then .providedValue
+  else if hasReceiverExpression then .expression
+  else if hasImplicitExtension then .implicitExtension
+  else .none
+
+/-- The lowering emits exactly `ContextCompat.getSystemService(receiver, token)`
+    and resolves the result from the source expression type. Receiver absence is
+    diagnosed before a missing reified type, matching the existing guard order. -/
+def planCall (facts : CallFacts) : CallPlan :=
+  let source := chooseReceiverSource facts.hasProvidedValue facts.hasReceiverExpression facts.hasImplicitExtension
+  if source == .none then
+    ⟨.missingReceiver, .none, 0, false, false, false⟩
+  else if !facts.hasReifiedType then
+    ⟨.missingReifiedType, source, 0, false, false, false⟩
+  else
+    ⟨.none, source, 2, true, true, true⟩
+
+theorem receiver_source_priority (provided expression implicitExtension : Bool) :
+    chooseReceiverSource provided expression implicitExtension =
+      (if provided then .providedValue
+       else if expression then .expression
+       else if implicitExtension then .implicitExtension
+       else .none) := by
+  cases provided <;> cases expression <;> cases implicitExtension <;> native_decide
+
+theorem receiver_error_precedes_type_error_instance :
+    planCall ⟨false, false, false, false⟩ =
+      ⟨.missingReceiver, .none, 0, false, false, false⟩ := by
+  native_decide
+
+theorem receiver_priority_instances :
+    planCall ⟨true, true, true, true⟩ =
+      ⟨.none, .providedValue, 2, true, true, true⟩ ∧
+    planCall ⟨false, true, true, true⟩ =
+      ⟨.none, .expression, 2, true, true, true⟩ ∧
+    planCall ⟨false, false, true, true⟩ =
+      ⟨.none, .implicitExtension, 2, true, true, true⟩ := by
+  constructor
+  · native_decide
+  · constructor <;> native_decide
+
+def row (name descriptor : String) (isStatic isProtected isPackagePrivate : Bool) : MethodRow :=
+  ⟨name, descriptor, isStatic, isProtected, isPackagePrivate⟩
+
+def firstSelectionFixture : List MethodRow := [
+  row serviceName "(I)Ljava/lang/Object;" true false false,
+  row serviceName compatDescriptor false false false,
+  row serviceName compatDescriptor true true false,
+  row serviceName compatDescriptor true false false,
+  row serviceName compatDescriptor true false false
+]
+
+theorem first_exact_compat_row_selected_instance :
+    selectCompatMethod firstSelectionFixture = some 3 := by
+  native_decide
+
+theorem rows_before_first_selection_are_rejected_instance :
+    compatAt firstSelectionFixture 0 = false ∧
+    compatAt firstSelectionFixture 1 = false ∧
+    compatAt firstSelectionFixture 2 = false ∧
+    compatAt firstSelectionFixture 3 = true := by
+  native_decide
+
+theorem package_private_row_remains_visible_to_selection_instance :
+    selectCompatMethod [row serviceName compatDescriptor true false true] = some 0 ∧
+      observationBits [row serviceName compatDescriptor true false true] = 4 := by
+  constructor <;> native_decide
+
+theorem classpath_requires_context_and_selects_methods_instance :
+    (selectClasspath {
+      facade := ⟨true, .kotlinFile, facadeOwner, [
+        row serviceName entryDescriptor true false false
+      ]⟩
+      contextPresent := true
+      compat := ⟨true, .nonKotlin, compatOwner, [
+        row serviceName compatDescriptor true false false
+      ]⟩
+    }).compatible = true ∧
+    (selectClasspath {
+      facade := ⟨true, .kotlinFile, facadeOwner, [
+        row serviceName entryDescriptor true false false
+      ]⟩
+      contextPresent := false
+      compat := ⟨true, .nonKotlin, compatOwner, [
+        row serviceName compatDescriptor true false false
+      ]⟩
+    }).rejection = .missingContext := by
+  constructor <;> native_decide
+
+end ParserProofs.AndroidXContextService
