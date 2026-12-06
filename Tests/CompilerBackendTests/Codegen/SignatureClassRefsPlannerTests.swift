@@ -11,6 +11,16 @@ struct SignatureClassRefsPlannerTests {
         #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: signature) == [outer, "B", "B$C"])
     }
 
+    @Test
+    func nestedGenericClassReferencesFitOutputCapacity() {
+        #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: "Lfoo/bar/Baz<TT;>.Nested;") == [
+            "foo/bar/Baz", "foo/bar/Baz$Nested",
+        ])
+        #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: "Ljava/util/Map<TK;TV;>.Entry;") == [
+            "java/util/Map", "java/util/Map$Entry",
+        ])
+    }
+
     @Test("lean and fallback agree across realistic signatures")
     func parityOnRealisticSignatures() {
         let inputs = [
