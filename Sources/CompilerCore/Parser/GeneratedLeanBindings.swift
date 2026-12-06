@@ -2153,6 +2153,27 @@ extension LinkerArgumentTokenizeInput: LeanScanRequest {
         LinkerArgumentTokenizeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct JsFileNameAnnotationArgumentsInput: Equatable {
+    let kind: UInt8
+    let argumentCount: UInt64
+    let evidence: UInt8
+}
+struct JsFileNameAnnotationArgumentsResult: Equatable {
+    let decision: UInt8
+}
+extension JsFileNameAnnotationArgumentsInput: LeanWordRequest {
+    static let key: UInt64 = 18325039206716302206
+    static let inputWidth = 3
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.kind)
+        words[start + 1] = UInt64(self.argumentCount)
+        words[start + 2] = UInt64(self.evidence)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> JsFileNameAnnotationArgumentsResult {
+        JsFileNameAnnotationArgumentsResult(decision: UInt8(words[start + 0]))
+    }
+}
 struct JVMInverseBranchInput: Equatable {
     let opcode: UInt8
 }
