@@ -104,5 +104,38 @@ struct SyntheticSymbolSchemeTests {
             #expect(SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: SymbolID(rawValue: index)) != token)
         }
     }
+    /// Lean migration: exact positive/negative encodings and both ends of the
+    /// special accessor-receiver band round-trip through the public owners.
+    @Test
+    func leanMigrationRoundTripsBoundaryAndMirrorBands() {
+        let firstProperty = SymbolID(rawValue: 0)
+        #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
+        #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
+
+        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
+        #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
+
+        let mirrorOriginal = SymbolID(rawValue: -1_000_000)
+        let mirrorReceiver = SyntheticSymbolScheme.receiverParameterSymbol(for: mirrorOriginal)
+        #expect(mirrorReceiver.rawValue == -1_009_000_000)
+        #expect(SyntheticSymbolScheme.receiverParameterOwner(for: mirrorReceiver) == mirrorOriginal)
+
+        for accessorOriginal in [SymbolID(rawValue: 110_000), lastProperty] {
+            let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: accessorOriginal)
+            let receiver = SyntheticSymbolScheme.receiverParameterSymbol(for: getter)
+            #expect(SyntheticSymbolScheme.receiverParameterOwner(for: receiver) == getter)
+        }
+    }
+
+    /// Real symbols, `.invalid`, the exclusive end of the first band, and the
+    /// accessor-receiver band are not getter accessors.
+    @Test
+    func leanMigrationRejectsReservedAndOutsideBands() {
+        for raw in [Int32(0), 1, -1, -1_000_000, -900_000_000] {
+            #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(SymbolID(rawValue: raw)) == nil)
+        }
+    }
+
 }
 #endif

@@ -103,6 +103,7 @@ import ParserProofs.Runtime.InterpreterGraph
 import ParserProofs.Runtime.EntryPointSelection
 import ParserProofs.Runtime.FingerprintIDNormalization
 import ParserProofs.Runtime.ComparableCharComponents
+import ParserProofs.Runtime.SyntheticSymbolScheme
 import ParserProofs.Runtime.DeprecationSeverity
 import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
@@ -163,7 +164,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.MethodTypeParameterBounds.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
@@ -238,6 +240,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ErasedBridgeChecks.run
 #describe word ParserProofs.Runtime.IntroducedAtPlans.run
 #describe word ParserProofs.Runtime.ComparableCharComponents.run
+#describe word ParserProofs.Runtime.SyntheticSymbolScheme.run
 #describe word ParserProofs.Runtime.DeprecationSeverity.run
 #describe word ParserProofs.Runtime.OptInFirstDiagnostics.run
 #describe word ParserProofs.Runtime.InterpreterGraph.run
