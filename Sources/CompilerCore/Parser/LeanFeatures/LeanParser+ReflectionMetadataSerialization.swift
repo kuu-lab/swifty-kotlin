@@ -33,7 +33,7 @@ extension LeanParser {
         }
 
         for record in records {
-            bytes.append(kindTransportOrdinal(record.kind))
+            bytes.append(symbolKindTransportOrdinal(record.kind))
             var flags: UInt8 = 0
             if record.isDataClass { flags |= 1 << 0 }
             if record.isSealedClass { flags |= 1 << 1 }
@@ -87,9 +87,9 @@ extension LeanParser {
         return output
     }
 
-    /// Transport-only encoding of the `SymbolKind` cases in declaration order.
-    /// The emitted metadata ordinal is fixed by Lean's serializer.
-    private static func kindTransportOrdinal(_ kind: SymbolKind) -> UInt8 {
+    /// Transport-only encoding of the `SymbolKind` cases in declaration order,
+    /// shared by the Lean word bridges.
+    static func symbolKindTransportOrdinal(_ kind: SymbolKind) -> UInt8 {
         switch kind {
         case .package: return 0
         case .class: return 1
