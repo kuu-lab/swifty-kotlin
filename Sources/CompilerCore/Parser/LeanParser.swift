@@ -1279,14 +1279,21 @@ enum LeanParser {
 
     static func signatureClassRefs(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
         guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(outputCapacity, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+        var capacity = max(outputCapacity, 1)
+        for _ in 0 ..< 2 {
+            var output = Array(repeating: UInt64.max, count: capacity)
+            let count = input.withUnsafeBufferPointer { inputBuffer in
+                output.withUnsafeMutableBufferPointer { outputBuffer in
+                    bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
+                }
             }
+            guard count != UInt64.max, let required = Int(exactly: count) else { return nil }
+            if required <= output.count {
+                return Array(output.prefix(required))
+            }
+            capacity = required
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        return nil
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {

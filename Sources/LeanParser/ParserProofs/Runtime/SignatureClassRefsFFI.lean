@@ -22,7 +22,8 @@ def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
   return UInt64.ofNat values.length
 
 def flattenRefs (refs : List (List UInt8)) : List UInt64 :=
-  UInt64.ofNat refs.length :: refs.flatMap fun name =>
+  let uniqueRefs := refs.eraseDups
+  UInt64.ofNat uniqueRefs.length :: uniqueRefs.flatMap fun name =>
     UInt64.ofNat name.length :: name.map fun b => UInt64.ofNat b.toNat
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
