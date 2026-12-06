@@ -2133,6 +2133,66 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ImplicitReceiverNullabilityCompatibilityInput: Equatable {
+    let stage: UInt8
+    let callSiteNullability: UInt8
+    let subtypeMatch: Bool
+    let declaredIsTypeParam: Bool
+    let boundsExhausted: Bool
+    let boundNullability: UInt8
+}
+struct ImplicitReceiverNullabilityCompatibilityResult: Equatable {
+    let action: UInt8
+}
+extension ImplicitReceiverNullabilityCompatibilityInput: LeanWordRequest {
+    static let key: UInt64 = 14233944366545604709
+    static let inputWidth = 6
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.stage)
+        words[start + 1] = UInt64(self.callSiteNullability)
+        words[start + 2] = self.subtypeMatch ? 1 : 0
+        words[start + 3] = self.declaredIsTypeParam ? 1 : 0
+        words[start + 4] = self.boundsExhausted ? 1 : 0
+        words[start + 5] = UInt64(self.boundNullability)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ImplicitReceiverNullabilityCompatibilityResult {
+        ImplicitReceiverNullabilityCompatibilityResult(action: UInt8(words[start + 0]))
+    }
+}
+struct UnsafeNullableImplicitReceiverCallInput: Equatable {
+    let stage: UInt8
+    let supplyingNullability: UInt8
+    let hasSignature: Bool
+    let hasDeclaredReceiver: Bool
+    let compatible: Bool
+    let isMemberExtension: Bool
+    let hasName: Bool
+    let nameClass: UInt8
+    let argCount: UInt64
+}
+struct UnsafeNullableImplicitReceiverCallResult: Equatable {
+    let action: UInt8
+}
+extension UnsafeNullableImplicitReceiverCallInput: LeanWordRequest {
+    static let key: UInt64 = 661876906338042943
+    static let inputWidth = 9
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.stage)
+        words[start + 1] = UInt64(self.supplyingNullability)
+        words[start + 2] = self.hasSignature ? 1 : 0
+        words[start + 3] = self.hasDeclaredReceiver ? 1 : 0
+        words[start + 4] = self.compatible ? 1 : 0
+        words[start + 5] = self.isMemberExtension ? 1 : 0
+        words[start + 6] = self.hasName ? 1 : 0
+        words[start + 7] = UInt64(self.nameClass)
+        words[start + 8] = UInt64(self.argCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> UnsafeNullableImplicitReceiverCallResult {
+        UnsafeNullableImplicitReceiverCallResult(action: UInt8(words[start + 0]))
+    }
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
