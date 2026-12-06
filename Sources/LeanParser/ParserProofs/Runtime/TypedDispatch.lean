@@ -59,6 +59,7 @@ import ParserProofs.Runtime.InlineBodyScan
 import ParserProofs.Runtime.ContextParamsScan
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
+import ParserProofs.Runtime.JVMRepeatableAnnotationGroups
 import ParserProofs.Runtime.MetroQualifierKey
 import ParserProofs.Runtime.ErasedBridgeChecks
 import ParserProofs.Runtime.IntroducedAtPlans
@@ -958,6 +959,21 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let result := ParserProofs.Runtime.JvmOverloadsPlan.run {
       bytes := byteArray
       parameterCount := (readWord ctx (2 + packedWords + 0).toUInt64)
+    }
+    let outCount := result.words.size
+    for j in [0:outCount] do
+      writeWord ctx (0 + j).toUInt64 (result.words.getD j 0)
+    return ((0 + outCount) : Nat).toUInt64
+  | 17382013049972337688 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := byteCount
+    if size.toNat != 2 + packedWords + 0 then return 0xffffffffffffffff
+    let mut arr : Array UInt64 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (readWord ctx (2 + j).toUInt64)
+    let byteArray := arr
+    let result := ParserProofs.Runtime.JVMRepeatableAnnotationGroups.run {
+      descriptors := byteArray
     }
     let outCount := result.words.size
     for j in [0:outCount] do
