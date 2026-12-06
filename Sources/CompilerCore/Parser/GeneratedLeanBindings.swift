@@ -2133,6 +2133,94 @@ extension AnnotationMemberTypeInput: LeanScanRequest {
         AnnotationMemberTypeResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ExtensionCallTypeArgumentsInput: Equatable {
+    let hasExplicitTypeArgs: Bool
+    let isConstructor: Bool
+    let typeParameterCount: UInt64
+    let classTypeParameterCount: UInt64
+    let explicitTypeArgCount: UInt64
+}
+struct ExtensionCallTypeArgumentsResult: Equatable {
+    let accepted: Bool
+}
+extension ExtensionCallTypeArgumentsInput: LeanWordRequest {
+    static let key: UInt64 = 13276242209067823187
+    static let inputWidth = 5
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = self.hasExplicitTypeArgs ? 1 : 0
+        words[start + 1] = self.isConstructor ? 1 : 0
+        words[start + 2] = UInt64(self.typeParameterCount)
+        words[start + 3] = UInt64(self.classTypeParameterCount)
+        words[start + 4] = UInt64(self.explicitTypeArgCount)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ExtensionCallTypeArgumentsResult {
+        ExtensionCallTypeArgumentsResult(accepted: words[start + 0] == 1)
+    }
+}
+struct ExtensionCallArgumentApplicabilityInput: Equatable {
+    let stage: UInt8
+    let shape: UInt8
+    let mappingFound: Bool
+    let rawTypeFound: Bool
+    let lambdaParametersEmpty: Bool
+    let lambdaParameterCount: UInt64
+    let expectedIsFunctionType: Bool
+    let expectedFunctionParamCount: UInt64
+    let expectedSAMFunctionFound: Bool
+    let expectedSAMFunctionParamCount: UInt64
+    let expectedIsAny: Bool
+    let expectedIsError: Bool
+    let expectedContainsAnyTypeParam: Bool
+    let hasActualType: Bool
+    let actualIsError: Bool
+    let actualIsAny: Bool
+    let actualContainsAnyTypeParam: Bool
+    let parameterContainsAnyTypeParam: Bool
+    let isSpread: Bool
+    let subtypeMatch: Bool
+    let conversionAvailable: Bool
+    let integerLiteralFits: Bool
+    let actualIsFunctionType: Bool
+    let parameterSAMFunctionFound: Bool
+}
+struct ExtensionCallArgumentApplicabilityResult: Equatable {
+    let action: UInt8
+}
+extension ExtensionCallArgumentApplicabilityInput: LeanWordRequest {
+    static let key: UInt64 = 4458737205263966839
+    static let inputWidth = 24
+    static let outputWidth = 1
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.stage)
+        words[start + 1] = UInt64(self.shape)
+        words[start + 2] = self.mappingFound ? 1 : 0
+        words[start + 3] = self.rawTypeFound ? 1 : 0
+        words[start + 4] = self.lambdaParametersEmpty ? 1 : 0
+        words[start + 5] = UInt64(self.lambdaParameterCount)
+        words[start + 6] = self.expectedIsFunctionType ? 1 : 0
+        words[start + 7] = UInt64(self.expectedFunctionParamCount)
+        words[start + 8] = self.expectedSAMFunctionFound ? 1 : 0
+        words[start + 9] = UInt64(self.expectedSAMFunctionParamCount)
+        words[start + 10] = self.expectedIsAny ? 1 : 0
+        words[start + 11] = self.expectedIsError ? 1 : 0
+        words[start + 12] = self.expectedContainsAnyTypeParam ? 1 : 0
+        words[start + 13] = self.hasActualType ? 1 : 0
+        words[start + 14] = self.actualIsError ? 1 : 0
+        words[start + 15] = self.actualIsAny ? 1 : 0
+        words[start + 16] = self.actualContainsAnyTypeParam ? 1 : 0
+        words[start + 17] = self.parameterContainsAnyTypeParam ? 1 : 0
+        words[start + 18] = self.isSpread ? 1 : 0
+        words[start + 19] = self.subtypeMatch ? 1 : 0
+        words[start + 20] = self.conversionAvailable ? 1 : 0
+        words[start + 21] = self.integerLiteralFits ? 1 : 0
+        words[start + 22] = self.actualIsFunctionType ? 1 : 0
+        words[start + 23] = self.parameterSAMFunctionFound ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> ExtensionCallArgumentApplicabilityResult {
+        ExtensionCallArgumentApplicabilityResult(action: UInt8(words[start + 0]))
+    }
+}
 struct ReflectionMetadataSerializationInput: Equatable {
     let bytes: [UInt8]
     let recordCount: UInt64
