@@ -19,6 +19,7 @@ import ParserProofs.Runtime.LabeledLambdaBinding
 import ParserProofs.Runtime.TypeAliasCycles
 import ParserProofs.Runtime.KIRLabelVerification
 import ParserProofs.Runtime.ProtoVarint
+import ParserProofs.Runtime.ProtoFixed64
 import ParserProofs.Runtime.IntegerLiteral
 import ParserProofs.Runtime.LambdaBodyPlanStatement
 import ParserProofs.Runtime.LambdaBodyPlanBlock
@@ -388,6 +389,22 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
     let byteArray := ByteArray.mk arr
     let result := ParserProofs.Runtime.ProtoVarint.run {
       bytes := byteArray
+    }
+    writeWord ctx (0 : UInt64) result.outcome.toUInt64
+    writeWord ctx (1 : UInt64) result.consumed
+    writeWord ctx (2 : UInt64) result.value
+    return (3 : UInt64)
+  | 15655902943474394089 =>
+    let byteCount := (readWord ctx 1).toNat
+    let packedWords := (byteCount + 7) / 8
+    if size.toNat != 2 + packedWords + 1 then return 0xffffffffffffffff
+    let mut arr : Array UInt8 := #[]
+    for j in [0:byteCount] do
+      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8
+    let byteArray := ByteArray.mk arr
+    let result := ParserProofs.Runtime.ProtoFixed64.run {
+      bytes := byteArray
+      offset := (readWord ctx (2 + packedWords + 0).toUInt64)
     }
     writeWord ctx (0 : UInt64) result.outcome.toUInt64
     writeWord ctx (1 : UInt64) result.consumed

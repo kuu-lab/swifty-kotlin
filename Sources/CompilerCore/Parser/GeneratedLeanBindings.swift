@@ -661,6 +661,39 @@ extension ProtoVarintInput: LeanScanRequest {
         ProtoVarintResult(outcome: UInt8(words[start + 0]), consumed: words[start + 1], value: words[start + 2])
     }
 }
+struct ProtoFixed64Input: Equatable {
+    let bytes: [UInt8]
+    let offset: UInt64
+}
+struct ProtoFixed64Result: Equatable {
+    let outcome: UInt8
+    let consumed: UInt64
+    let value: UInt64
+}
+extension ProtoFixed64Input: LeanScanRequest {
+    static let key: UInt64 = 15655902943474394089
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.offset))
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed64Result {
+        ProtoFixed64Result(outcome: UInt8(words[start + 0]), consumed: words[start + 1], value: words[start + 2])
+    }
+}
 struct IntegerLiteralInput: Equatable {
     let bytes: [UInt8]
     let kind: UInt8
