@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.ClosureCapturePlan
+import ParserProofs.Runtime.FloatingPointRangeContains
 import ParserProofs.Runtime.CharacterLiteralRecovery
 import ParserProofs.Runtime.BacktickedIdentifier
 import ParserProofs.Runtime.LexerTrivia
@@ -96,6 +97,20 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 3 + 1).toUInt64 result.fieldOffset
       writeWord ctx (i * 3 + 2).toUInt64 (if result.valid then 1 else 0)
     return (count * 3).toUInt64
+  | 9033402749405833957 =>
+    if (size.toNat - 1) % 6 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 6
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.FloatingPointRangeContains.run {
+        hasElementType := ((readWord ctx (1 + i * 6 + 0).toUInt64) == 1)
+        elementType := (readWord ctx (1 + i * 6 + 1).toUInt64)
+        valueType := (readWord ctx (1 + i * 6 + 2).toUInt64)
+        floatType := (readWord ctx (1 + i * 6 + 3).toUInt64)
+        doubleType := (readWord ctx (1 + i * 6 + 4).toUInt64)
+        rangeOperator := (readWord ctx (1 + i * 6 + 5).toUInt64).toUInt8
+      }
+      writeWord ctx (i * 1 + 0).toUInt64 result.plan.toUInt64
+    return (count * 1).toUInt64
   | 14222732957695217171 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8
