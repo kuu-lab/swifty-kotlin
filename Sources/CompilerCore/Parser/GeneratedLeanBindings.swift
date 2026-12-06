@@ -942,6 +942,47 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMStringFormatInput: Equatable {
+    let spreadFlags: [UInt64]
+    let symbolName: UInt64
+    let formatName: UInt64
+    let parentSegmentCount: UInt64
+    let parentFirst: UInt64
+    let parentSecond: UInt64
+    let parentThird: UInt64
+    let kotlinName: UInt64
+    let stringName: UInt64
+    let companionName: UInt64
+    let argumentCount: UInt64
+    let hasReceiver: UInt64
+}
+struct JVMStringFormatResult: Equatable {
+    let words: [UInt64]
+}
+extension JVMStringFormatInput: LeanScanRequest {
+    static let key: UInt64 = 2874333037116104087
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(spreadFlags.count)]
+        words.append(contentsOf: self.spreadFlags)
+        words.append(UInt64(self.symbolName))
+        words.append(UInt64(self.formatName))
+        words.append(UInt64(self.parentSegmentCount))
+        words.append(UInt64(self.parentFirst))
+        words.append(UInt64(self.parentSecond))
+        words.append(UInt64(self.parentThird))
+        words.append(UInt64(self.kotlinName))
+        words.append(UInt64(self.stringName))
+        words.append(UInt64(self.companionName))
+        words.append(UInt64(self.argumentCount))
+        words.append(UInt64(self.hasReceiver))
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMStringFormatResult {
+        JVMStringFormatResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
