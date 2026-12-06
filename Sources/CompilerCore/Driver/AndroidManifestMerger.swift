@@ -36,14 +36,12 @@ package enum AndroidManifestMerger {
         let merged = app.copy()
         if merged[attribute: "package"] == nil { merged[attribute: "package"] = namespace }
         let toolsPrefix = Self.toolsPrefix(of: merged)
-        var removals: Set<String> = []
+        var removalKeyPaths: Set<[String]> = []
         // Library keys are compared after expansion, so the app's must be too.
         resolve(merged, package: namespace, applicationID: applicationID)
-        collectRemovals(merged, toolsPrefix: toolsPrefix, path: "", into: &removals)
+        collectRemovals(merged, toolsPrefix: toolsPrefix, path: [], into: &removalKeyPaths)
 
-        guard let leanContext = LeanMergeContext(appRoot: merged, removals: removals) else {
-            preconditionFailure("Lean manifest merge context could not encode removal paths")
-        }
+        let leanContext = LeanMergeContext(removalKeyPaths: removalKeyPaths)
         for library in libraries {
             let manifest = library.manifest.copy()
             strip(manifest, toolsPrefix: Self.toolsPrefix(of: manifest))
@@ -70,51 +68,31 @@ package enum AndroidManifestMerger {
     }
 
     /// Interning context for the Lean merge path: keys, strings, and the
-    /// removal paths as key-id lists, all captured before any mutation.
+    /// removal paths as key-id lists.
     private final class LeanMergeContext {
         private var keyIDs: [String: UInt64] = [:]
-        private var keyStrings: [UInt64: String] = [:]
         private var stringIDs: [String: UInt64] = [:]
         private var idStrings: [UInt64: String] = [:]
         private let removalPaths: [[UInt64]]
 
-        init?(appRoot: AndroidXMLElement, removals: Set<String>) {
+        init(removalKeyPaths: Set<[String]>) {
             var keyTable: [String: UInt64] = [:]
-            var keyInverse: [UInt64: String] = [:]
             func keyID(of key: String) -> UInt64 {
                 if let existing = keyTable[key] { return existing }
                 let assigned = UInt64(keyTable.count + 1)
                 keyTable[key] = assigned
-                keyInverse[assigned] = key
                 return assigned
             }
-            // Collect structural paths once over the unmutated tree.
-            var allPaths: [[UInt64]] = []
-            func collectPaths(_ element: AndroidXMLElement, path: [UInt64]) {
-                for sub in element.children {
-                    let subPath = path + [keyID(of: AndroidManifestMerger.key(sub))]
-                    allPaths.append(subPath)
-                    collectPaths(sub, path: subPath)
-                }
-            }
-            collectPaths(appRoot, path: [])
-            var paths: [[UInt64]] = []
-            for removal in removals {
-                guard let match = allPaths.first(where: { ids in
-                    ids.compactMap { keyInverse[$0] }.map { "/" + $0 }.joined() == removal
-                }) else { return nil }
-                paths.append(match)
+            removalPaths = removalKeyPaths.map { path in
+                path.map { keyID(of: $0) }
             }
             keyIDs = keyTable
-            keyStrings = keyInverse
-            removalPaths = paths
         }
 
         private func keyID(of key: String) -> UInt64 {
             if let existing = keyIDs[key] { return existing }
             let assigned = UInt64(keyIDs.count + 1)
             keyIDs[key] = assigned
-            keyStrings[assigned] = key
             return assigned
         }
 
@@ -145,7 +123,7 @@ package enum AndroidManifestMerger {
         }
 
         func mergeChild(_ child: AndroidXMLElement, into parent: AndroidXMLElement) {
-            var input: [UInt64] = [nodeCount(child) + nodeCount(parent) + 2, UInt64(removalPaths.count)]
+            var input: [UInt64] = [2 * nodeCount(child) + 2, UInt64(removalPaths.count)]
             for path in removalPaths {
                 input.append(UInt64(path.count))
                 input.append(contentsOf: path)
@@ -188,13 +166,13 @@ package enum AndroidManifestMerger {
     }
 
     private static func collectRemovals(
-        _ element: AndroidXMLElement, toolsPrefix: String?, path: String, into removals: inout Set<String>
+        _ element: AndroidXMLElement, toolsPrefix: String?, path: [String], into removalKeyPaths: inout Set<[String]>
     ) {
         guard let toolsPrefix else { return }
         for child in element.children {
-            let childPath = path + "/" + key(child)
-            if child[attribute: toolsPrefix + ":node"] == "remove" { removals.insert(childPath) }
-            collectRemovals(child, toolsPrefix: toolsPrefix, path: childPath, into: &removals)
+            let childPath = path + [key(child)]
+            if child[attribute: toolsPrefix + ":node"] == "remove" { removalKeyPaths.insert(childPath) }
+            collectRemovals(child, toolsPrefix: toolsPrefix, path: childPath, into: &removalKeyPaths)
         }
         element.children.removeAll { $0[attribute: toolsPrefix + ":node"] == "remove" }
     }
