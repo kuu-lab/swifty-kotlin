@@ -2206,6 +2206,39 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct JVMScalarConstantInput: Equatable {
+    let bytes: [UInt8]
+    let nonUserOrigin: Bool
+}
+struct JVMScalarConstantResult: Equatable {
+    let form: UInt8
+    let typeTag: UInt8
+    let bits: UInt64
+}
+extension JVMScalarConstantInput: LeanScanRequest {
+    static let key: UInt64 = 14392129405259590422
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.nonUserOrigin ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMScalarConstantResult {
+        JVMScalarConstantResult(form: UInt8(words[start + 0]), typeTag: UInt8(words[start + 1]), bits: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
