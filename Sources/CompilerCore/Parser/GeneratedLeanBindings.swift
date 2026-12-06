@@ -950,6 +950,49 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMCoroutineMemberPlanInput: Equatable {
+    let memberName: [UInt8]
+    let argumentCount: UInt64
+    let hasSuspendFunctionType: Bool
+    let suspendFunctionHasReceiver: Bool
+    let createCoroutineCalleeValid: Bool
+    let isContinuationReceiver: Bool
+    let isResultReceiver: Bool
+}
+struct JVMCoroutineMemberPlanResult: Equatable {
+    let lowering: UInt8
+    let evaluateReceiver: Bool
+    let argumentEvaluation: UInt8
+}
+extension JVMCoroutineMemberPlanInput: LeanScanRequest {
+    static let key: UInt64 = 7047847614100292165
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(memberName.count)]
+        var index = 0
+        while index < memberName.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < memberName.count, shift < 64 {
+                word |= UInt64(memberName[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(UInt64(self.argumentCount))
+        words.append(self.hasSuspendFunctionType ? 1 : 0)
+        words.append(self.suspendFunctionHasReceiver ? 1 : 0)
+        words.append(self.createCoroutineCalleeValid ? 1 : 0)
+        words.append(self.isContinuationReceiver ? 1 : 0)
+        words.append(self.isResultReceiver ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMCoroutineMemberPlanResult {
+        JVMCoroutineMemberPlanResult(lowering: UInt8(words[start + 0]), evaluateReceiver: words[start + 1] == 1, argumentEvaluation: UInt8(words[start + 2]))
+    }
+}
 struct JVMAnnotationPrimitiveInput: Equatable {
     let sourceTag: UInt8
     let targetTag: UInt8
