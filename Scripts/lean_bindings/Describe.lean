@@ -114,6 +114,8 @@ import ParserProofs.Runtime.PluginOptions
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.GlanceActivityActionTarget
+import ParserProofs.Runtime.GlanceActivityActionCall
 
 open Lean Meta Elab Command
 
@@ -256,4 +258,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
+#describe word ParserProofs.Runtime.GlanceActivityActionTarget.run
+#describe word ParserProofs.Runtime.GlanceActivityActionCall.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
