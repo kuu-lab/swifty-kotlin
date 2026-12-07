@@ -239,4 +239,221 @@ struct NestedGenericConstructorInferenceTests {
         }, "expected a nested \(name) call whose argument is not a call")
     }
 }
+
+@Suite
+struct NestedGenericConstructorExpectedTypeTests {
+    @Test func nestedConstructorUsesOuterParameterExpectedType() throws {
+        let ctx = try semaContext(from: [
+            """
+            package lib
+            interface Thing
+            class Impl : Thing
+            class Box<T>(val value: T)
+            """,
+            """
+            package app
+            import lib.*
+            fun Thing(x: Int = 0): Impl = Impl()
+            fun box(value: Box<Thing>) {}
+            fun main() { box(Box(Thing())) }
+            """,
+        ])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let boxCall = try #require(nameRefCallExprID(named: "Box", in: ast, interner: ctx.interner))
+        let boxSymbol = try #require(ctx.symbol("lib.Box"))
+        let thingSymbol = try #require(ctx.symbol("lib.Thing"))
+        let thingType = sema.types.make(.classType(ClassType(
+            classSymbol: thingSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let expectedBoxType = sema.types.make(.classType(ClassType(
+            classSymbol: boxSymbol,
+            args: [.invariant(thingType)],
+            nullability: .nonNull
+        )))
+        #expect(sema.bindings.exprType(for: boxCall) == expectedBoxType)
+    }
+
+    @Test func incompatibleNestedConstructorArgumentStillFails() throws {
+        let ctx = try semaContext(from: """
+        interface Thing
+        class Other
+        class Box<T>(val value: T)
+        fun accept(value: Box<Thing>) {}
+        fun test() { accept(Box(Other())) }
+        """, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+    }
+}
+
+@Suite
+struct NestedGenericFunctionTypeConstraintTests {
+    @Test
+    func nestedGenericFactoryUsesTypeInferredFromEarlierArgument() throws {
+        let context = try semaContext(from: """
+        class Box<T>(val value: T)
+        fun <T> makeBox(): Box<T> = Box("factory" as T)
+        fun <T> consume(first: Box<T>, second: Box<T>): String = "OK"
+
+        fun inferred(): String = consume(Box("first"), makeBox())
+        fun explicit(): String = consume<String>(Box("first"), makeBox())
+        fun expectedVariable(): String {
+            val second: Box<String> = makeBox()
+            return consume(Box("first"), second)
+        }
+        """)
+        let hasErrors = context.diagnostics.hasError
+        let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
+        #expect(!hasErrors, "Expected earlier argument inference to contextualize the nested factory, got: \(diagnostics)")
+    }
+
+    @Test
+    func extensionReceiverSuppliesTypeToNestedGenericCallArgument() throws {
+        let context = try semaContext(from: """
+        var result1 = "failed"
+        var result2 = "failed"
+
+        fun (Int.() -> String).foo(a: Int.() -> String) { result1 = "O" }
+        fun <T> (Int.() -> T).bar(a: Int.() -> T) { result2 = "K" }
+        fun <T> test(): Int.() -> T = { 1 as T }
+
+        fun box(): String {
+            test<String>().foo(test())
+            test<Int>().bar(test())
+            return result1 + result2
+        }
+        """)
+        let hasErrors = context.diagnostics.hasError
+        let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
+        #expect(!hasErrors, "Expected the extension receiver to contextualize the nested generic call, got: \(diagnostics)")
+    }
+
+    @Test
+    func overloadedInvariantContextsRemainCandidateSpecific() throws {
+        let context = try semaContext(from: """
+        class Box<T>(val value: T)
+        fun <T> makeBox(): Box<T> = Box("factory" as T)
+        fun choose(first: Box<Any>, second: Box<String>, mode: String): String = "string"
+        fun choose(first: Box<Any>, second: Box<Int>, mode: Int): String = "int"
+
+        fun main() {
+            val first = Box<Any>(Any())
+            choose(first, makeBox(), 0)
+        }
+        """)
+        let errorCodes = context.diagnostics.diagnostics
+            .filter { $0.severity == .error }
+            .map(\.code)
+        #expect(errorCodes.isEmpty, "Expected the matching overload to infer its own invariant argument context, got: \(errorCodes)")
+    }
+
+    @Test(arguments: [true, false])
+    func testFunctionTypeNestedInInvariantGenericArgumentResolves(explicitTypeArgument: Bool) throws {
+        let invocation = explicitTypeArgument
+            ? "invokeFromBox<String>(box, \"world\")"
+            : "invokeFromBox(box, \"world\")"
+        let source = """
+        class Box<T>(val value: T)
+
+        fun <T1> invokeFromBox(box: Box<(T1) -> Unit>, arg: T1) {
+            box.value(arg)
+        }
+
+        fun main() {
+            val block: (String) -> Unit = { value -> print(value) }
+            val box = Box<(String) -> Unit>(block)
+            \(invocation)
+        }
+        """
+
+        let context = try semaContext(from: source)
+
+        let diagnostics = context.diagnostics.diagnostics
+            .map { "\($0.code): \($0.message)" }
+            .joined(separator: " | ")
+        #expect(
+            !context.diagnostics.hasError,
+            Comment(rawValue: "Nested generic function type should resolve, got: \(diagnostics)")
+        )
+    }
+
+    @Test
+    func testFunctionTypeNestedInInvariantGenericArgumentRejectsMismatch() throws {
+        let source = """
+        class Box<T>(val value: T)
+
+        fun <T1> invokeFromBox(box: Box<(T1) -> Unit>, arg: T1) {}
+
+        fun main() {
+            val block: (String) -> Unit = { value -> print(value) }
+            val box = Box<(String) -> Unit>(block)
+            invokeFromBox<Int>(box, 42)
+        }
+        """
+
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+
+        let failures = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-TYPE-0001"
+        }
+        #expect(failures.count == 1)
+    }
+}
+
+@Suite
+struct NestedGenericOverloadAmbiguityTests {
+    @Test func nestedConstructorKeepsEachOverloadCandidateContext() throws {
+        let ctx = try semaContext(from: """
+        interface Thing
+        class Impl : Thing
+        class Box<T>(val value: T)
+        fun choose(value: Box<Thing>, tag: Any?) {}
+        fun choose(value: Box<Impl>, tag: String) {}
+        fun main() {
+            val tag: Any? = null
+            choose(Box(Impl()), tag)
+        }
+        """)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let boxCall = try #require(nameRefCallExprID(named: "Box", in: ast, interner: ctx.interner))
+        let boxSymbol = try #require(ctx.symbol("Box"))
+        let thingSymbol = try #require(ctx.symbol("Thing"))
+        let thingType = sema.types.make(.classType(ClassType(
+            classSymbol: thingSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let expectedBoxType = sema.types.make(.classType(ClassType(
+            classSymbol: boxSymbol,
+            args: [.invariant(thingType)],
+            nullability: .nonNull
+        )))
+        #expect(sema.bindings.exprType(for: boxCall) == expectedBoxType)
+    }
+
+    @Test func nestedConstructorDoesNotHideAmbiguousOverloads() throws {
+        let ctx = makeContextFromSource("""
+        interface Thing
+        class Impl : Thing
+        class Box<T>(val value: T)
+        fun choose(value: Box<Thing>, tag: Any?) {}
+        fun choose(value: Box<Impl>, tag: String) {}
+        fun main() { choose(Box(Impl()), "tag") }
+        """)
+
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "Expected overload ambiguity: \(errors)")
+        #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "Did not expect a no-viable-overload diagnostic: \(errors)")
+    }
+}
 #endif
