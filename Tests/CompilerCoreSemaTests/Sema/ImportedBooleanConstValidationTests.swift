@@ -34,12 +34,8 @@ struct ImportedBooleanConstValidationTests {
         )
         try runSema(ctx)
         let sema = try #require(ctx.sema)
-        let imported = try #require(sema.symbols.lookup(
-            fqName: ["booleanproducer", "ENABLED"].map(ctx.interner.intern)
-        ))
-        let copied = try #require(sema.symbols.lookup(
-            fqName: ["booleanconsumer", "COPIED"].map(ctx.interner.intern)
-        ))
+        let imported = try #require(ctx.symbol("booleanproducer.ENABLED"))
+        let copied = try #require(ctx.symbol("booleanconsumer.COPIED"))
         let canonical = literal == "b:0" || literal == "b:1"
         try #require(sema.symbols.symbol(imported)?.flags.contains(.constValue) == canonical)
         if canonical {

@@ -17,8 +17,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "compute", in: module, interner: ctx.interner)
@@ -61,8 +60,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "doWork", in: module, interner: ctx.interner)
@@ -102,8 +100,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "f4", in: module, interner: ctx.interner)
@@ -145,8 +142,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "loopWithBreak", in: module, interner: ctx.interner)
@@ -199,8 +195,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "loopWithContinue", in: module, interner: ctx.interner)
@@ -269,18 +264,15 @@ struct FinallyExecutionOnControlFlowTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
-            let module = try #require(ctx.kir)
-            for functionName in ["breakThroughTryFinally", "continueThroughTryFinally"] {
-                let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
-                #expect(
-                    unconditionalJumpCountInsideFirstFinallyGuard(body) == 1,
-                    "The try body must contain only its break/continue jump, with no normal jump to finally"
-                )
-            }
+        let module = try #require(ctx.kir)
+        for functionName in ["breakThroughTryFinally", "continueThroughTryFinally"] {
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            #expect(
+                unconditionalJumpCountInsideFirstFinallyGuard(body) == 1,
+                "The try body must contain only its break/continue jump, with no normal jump to finally"
+            )
         }
     }
 
