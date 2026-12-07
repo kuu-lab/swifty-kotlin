@@ -7,7 +7,8 @@ import Testing
 struct ContextParameterDefaultArgumentTests {
     @Test
     func namedContextParameterIsInDefaultValueScope() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class C(val value: Int)
 
         context(ctx: C)
@@ -17,17 +18,12 @@ struct ContextParameterDefaultArgumentTests {
             context(ctx: C)
             fun local(value: C = ctx) = value.value
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
-                includeStdlib: false
-            )
+        """,
+            frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
+            includeStdlib: false
+        )
 
-            try runSema(ctx)
-
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif

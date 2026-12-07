@@ -90,11 +90,10 @@ struct ExpectActualLazyMetadataTests {
 
     @Test
     func abstractClassMatchingPreservesInheritanceWithoutLoadingUnrelatedShells() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "expect abstract class Contract { fun value(): Int }",
             "actual abstract class Contract { actual fun value(): Int }",
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
