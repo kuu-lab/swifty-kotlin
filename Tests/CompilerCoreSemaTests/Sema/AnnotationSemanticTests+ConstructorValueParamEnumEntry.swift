@@ -31,12 +31,9 @@ extension AnnotationSemanticTests {
         class ExplicitParamExample(@param:ParamOnly \(propertyKind) x: Int)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter(isError)
-            #expect(errors.isEmpty, "Constructor \(propertyKind) annotations should be accepted: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter(isError)
+        #expect(errors.isEmpty, "Constructor \(propertyKind) annotations should be accepted: \(errors)")
     }
 
     @Test func testConstructorPropertyParameterAnnotationsPreserveTargetRestrictions() throws {
@@ -179,87 +176,83 @@ extension AnnotationSemanticTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
 
-            do {
-                let samplePath = paths[0]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+        do {
+            let samplePath = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.isEmpty,
-                    "Expected @Target(CONSTRUCTOR) annotation to be accepted on primary constructor, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[1]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.isEmpty,
+                "Expected @Target(CONSTRUCTOR) annotation to be accepted on primary constructor, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.count == 1,
-                    "Expected @Target(CLASS) to be rejected on primary constructor, got: \(sampleDiags)")
-                #expect(diags.allSatisfy(isError))
-            }
-            do {
-                let samplePath = paths[2]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.count == 1,
+                "Expected @Target(CLASS) to be rejected on primary constructor, got: \(sampleDiags)")
+            #expect(diags.allSatisfy(isError))
+        }
+        do {
+            let samplePath = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.isEmpty,
-                    "Expected @Target(CONSTRUCTOR) annotation to be accepted on secondary constructor, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[3]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.isEmpty,
+                "Expected @Target(CONSTRUCTOR) annotation to be accepted on secondary constructor, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.count == 1,
-                    "Expected @Target(FUNCTION) to be rejected on secondary constructor, got: \(sampleDiags)")
-                #expect(diags.allSatisfy(isError))
-            }
-            do {
-                let samplePath = paths[4]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.count == 1,
+                "Expected @Target(FUNCTION) to be rejected on secondary constructor, got: \(sampleDiags)")
+            #expect(diags.allSatisfy(isError))
+        }
+        do {
+            let samplePath = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.isEmpty,
-                    "Expected @Target(VALUE_PARAMETER) to be accepted on function parameter, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[5]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.isEmpty,
+                "Expected @Target(VALUE_PARAMETER) to be accepted on function parameter, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.count == 1,
-                    "Expected @Target(CLASS) to be rejected on function parameter, got: \(sampleDiags)")
-                #expect(diags.allSatisfy(isError))
-            }
-            do {
-                let samplePath = paths[6]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.count == 1,
+                "Expected @Target(CLASS) to be rejected on function parameter, got: \(sampleDiags)")
+            #expect(diags.allSatisfy(isError))
+        }
+        do {
+            let samplePath = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.isEmpty,
-                    "Expected @Target(VALUE_PARAMETER) to be accepted on primary ctor parameter, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[7]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.isEmpty,
+                "Expected @Target(VALUE_PARAMETER) to be accepted on primary ctor parameter, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.isEmpty,
-                    "Expected @Target(FIELD) to be accepted on enum entry, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[8]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.isEmpty,
+                "Expected @Target(FIELD) to be accepted on enum entry, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-                #expect(diags.count == 1,
-                    "Expected @Target(FUNCTION) to be rejected on enum entry, got: \(sampleDiags)")
-                #expect(diags.allSatisfy(isError))
-            }
-
+            let diags = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+            #expect(diags.count == 1,
+                "Expected @Target(FUNCTION) to be rejected on enum entry, got: \(sampleDiags)")
+            #expect(diags.allSatisfy(isError))
         }
     }
 
