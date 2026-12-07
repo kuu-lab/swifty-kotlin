@@ -13,8 +13,7 @@ struct PrimitiveEqualityCompatibilityTests {
         fun sameType() = 0.6 == 0.6
         fun orderedComparison() = 0.6 < 1
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "Expected errors only for mixed-type equality: \(errors)")

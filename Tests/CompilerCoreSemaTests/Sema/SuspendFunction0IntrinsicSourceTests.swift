@@ -7,7 +7,7 @@ import Testing
 struct SuspendFunction0IntrinsicSourceTests {
     @Test
     func noReceiverIntrinsicsHaveSourceBodies() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.Continuation
         import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
         import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
@@ -18,7 +18,6 @@ struct SuspendFunction0IntrinsicSourceTests {
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
         """)
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)

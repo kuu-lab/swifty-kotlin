@@ -74,7 +74,7 @@ struct InferenceTypeInputTests {
     func functionParameterKeepsItsOwnScope() throws {
         let ctx = try analyze()
         let sema = try #require(ctx.sema)
-        let echo = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("echo")]))
+        let echo = try #require(ctx.symbol("echo"))
         let signature = try #require(sema.symbols.functionSignature(for: echo))
         let graph = try InferenceTypeInput.extract(
             roots: [signature.returnType], types: sema.types, symbols: sema.symbols, interner: ctx.interner

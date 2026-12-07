@@ -6,7 +6,7 @@ import Testing
 struct TryStatementExpectedTypeInferenceTests {
     @Test
     func discardedTryResultDoesNotConstrainGenericCallsToUnit() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val empty = emptyArray<Int>()
             try { empty.reduceRight { x, y -> x + y } }
@@ -16,7 +16,6 @@ struct TryStatementExpectedTypeInferenceTests {
             try { empty.reduceRight { x, y -> x + y } }
             catch (e: UnsupportedOperationException) { 0 }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

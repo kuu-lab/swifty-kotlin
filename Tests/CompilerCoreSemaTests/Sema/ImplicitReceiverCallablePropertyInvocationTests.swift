@@ -34,9 +34,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
             Issue.record("Expected an unqualified property call")
             return
         }
-        let property = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Holder"), ctx.interner.intern("f"),
-        ]))
+        let property = try #require(ctx.symbol("Holder.f"))
         let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
         #expect(binding.target == .localValue(property))
         #expect(binding.receiverArgumentOffset == 0)
@@ -74,7 +72,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let call = try #require(nameRefCallExprID(named: "decode", in: ast, interner: ctx.interner))
-        let codec = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("codec")]))
+        let codec = try #require(ctx.symbol("codec"))
         let parameter = try #require(sema.symbols.functionSignature(for: codec)?.valueParameterSymbols.first)
         let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
         #expect(binding.target == .localValue(parameter))
@@ -91,9 +89,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
         let overrideDeclID = try #require(objectDecl.memberFunctions.first)
         let override = try #require(sema.bindings.declSymbols[overrideDeclID])
         let object = try #require(sema.bindings.declSymbols[objectDeclID])
-        let interfaceMethod = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Codec"), ctx.interner.intern("decode"),
-        ]))
+        let interfaceMethod = try #require(ctx.symbol("Codec.decode"))
         #expect(sema.symbols.memberExtensionOwnerSymbol(for: override) == object)
         #expect(kirFindOverrideMethod(
             for: interfaceMethod,
@@ -121,9 +117,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let call = try #require(nameRefCallExprID(named: "apply", in: ast, interner: ctx.interner))
-        let property = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Outer"), ctx.interner.intern("apply"),
-        ]))
+        let property = try #require(ctx.symbol("Outer.apply"))
         let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
         #expect(binding.target == .localValue(property))
     }
@@ -155,9 +149,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
             return id
         }
         let call = try #require(applyCallIDs.first)
-        let property = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Outer"), ctx.interner.intern("apply"),
-        ]))
+        let property = try #require(ctx.symbol("Outer.apply"))
         let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
         #expect(binding.target == .localValue(property))
     }

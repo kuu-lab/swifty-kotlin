@@ -5,14 +5,13 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testBuildKIRUsesStringIncExtensionForPrefixIncrement() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun String.inc(): String = "INC"
         fun useOperator(): String {
             var value = "ab"
             return ++value
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
