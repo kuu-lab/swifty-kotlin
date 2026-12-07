@@ -14,8 +14,7 @@ struct ExtensionFunctionLabelTests {
             return direct
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
@@ -44,7 +43,7 @@ struct ExtensionFunctionLabelTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let readerSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("reader")]))
+        let readerSymbol = try #require(ctx.symbol("reader"))
         let reader = try #require(sema.symbols.symbol(readerSymbol))
         #expect(reader.kind == .function)
         let receiver = SyntheticSymbolScheme.receiverParameterSymbol(for: reader.id)
@@ -81,17 +80,16 @@ struct ExtensionFunctionLabelTests {
     }
 
     @Test func unknownExtensionReceiverLabelIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Scope
         fun Scope.reader() { val receiver = this@missing }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 
     @Test
     func extensionReceiverLabelSmartCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         sealed interface E<out A, out B>
         data class L<out A>(val value: A) : E<A, Nothing>
         fun <A, B> E<A, B>.g(p: (A) -> Boolean): Boolean =
@@ -99,18 +97,16 @@ struct ExtensionFunctionLabelTests {
         fun <A, B> E<A, B>.h(): Int =
             if (this@h is L<*>) this@h.value.hashCode() else -1
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
     @Test
     func memberFunctionNameLabelIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class D {
             fun bar(): D = this@bar
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 }

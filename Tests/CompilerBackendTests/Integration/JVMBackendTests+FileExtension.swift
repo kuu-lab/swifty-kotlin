@@ -28,10 +28,7 @@ extension JVMBackendTests {
             let precompiled = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "FileExtensionProbeKt"])
             #expect(precompiled.stdout == reference.stdout)
 
-            let (candidateApp, exit, diagnostics) = try m22Build(root: root, sources: [("FileExtensionProbe.kt", source)], name: "candidate.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidate = try java(["-Xverify:all", "-cp", candidateApp.path + ":" + own.path, "FileExtensionProbeKt"])
-            #expect(candidate.stdout == reference.stdout)
+            try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "FileExtensionProbe.kt", classpath: [own.path], mainClass: "FileExtensionProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

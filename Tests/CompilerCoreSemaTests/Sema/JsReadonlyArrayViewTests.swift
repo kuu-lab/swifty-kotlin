@@ -30,18 +30,15 @@ struct JsReadonlyArrayViewTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
 
-            let acceptedErrors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(acceptedErrors.isEmpty, "Expected view read conversions to resolve: \(acceptedErrors)")
+        let acceptedErrors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(acceptedErrors.isEmpty, "Expected view read conversions to resolve: \(acceptedErrors)")
 
-            let rejectedErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(
-                rejectedErrors.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2,
-                "Expected the readonly view to reject mutation members: \(rejectedErrors)"
-            )
-        }
+        let rejectedErrors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(
+            rejectedErrors.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2,
+            "Expected the readonly view to reject mutation members: \(rejectedErrors)"
+        )
     }
 }
