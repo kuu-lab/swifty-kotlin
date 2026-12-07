@@ -24,16 +24,11 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             }
         }
 
-        class Parcel {
-            private val ints = mutableListOf<Int>()
-            private val strings = mutableListOf<String>()
-            private var intIdx = 0
-            private var strIdx = 0
-
-            fun writeInt(v: Int) { ints.add(v) }
-            fun writeString(v: String) { strings.add(v) }
-            fun readInt(): Int = ints[intIdx++]
-            fun readString(): String = strings[strIdx++]
+        abstract class Parcel {
+            abstract fun writeInt(v: Int)
+            abstract fun writeString(v: String)
+            abstract fun readInt(): Int
+            abstract fun readString(): String
         }
         """
 
@@ -66,7 +61,7 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         }
         """
 
-        let ctx = try kirContext(from: [androidStub, parcelizeStub, userSource], emit: .kirDump)
+        let ctx = try kirContext(from: [androidStub, parcelizeStub, userSource], emit: .kirDump, includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
 

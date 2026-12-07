@@ -57,11 +57,7 @@ extension JVMBackendTests {
             #expect(sema.bindings.exprType(for: also[0]) != nil)
             #expect(apply.isEmpty)
 
-            let compiled = try compile(source, root: root, mode: .jvmJar, classpath: [dependency.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency.path, "HelloKt"])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "true\ntrue\n42\n42\n")
+            try assertJVMOutputInWorkspace(source, root: root, expected: "true\ntrue\n42\n42\n", classpath: [dependency.path], useJarLauncher: false)
         }
     }
 }
