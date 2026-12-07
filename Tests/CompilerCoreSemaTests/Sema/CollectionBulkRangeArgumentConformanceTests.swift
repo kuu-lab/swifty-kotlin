@@ -7,7 +7,7 @@ import Testing
 struct CollectionBulkRangeArgumentConformanceTests {
     @Test
     func rangeAndNonCollectionArgumentsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val ints = mutableListOf(1, 2, 3, 4, 5)
             val doubles = mutableListOf(1.0, 2.0, 3.0)
@@ -33,8 +33,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(ints.add(2..4))
             println(ints.contains("x"))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 18)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
@@ -42,7 +41,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
 
     @Test
     func iterableRangesAndCollectionArgumentsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun takesIterable(values: Iterable<Int>): Int = values.count()
         fun main() {
             val ints = mutableListOf(1, 2, 3, 4, 5)
@@ -73,7 +72,6 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(map.containsKey(2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

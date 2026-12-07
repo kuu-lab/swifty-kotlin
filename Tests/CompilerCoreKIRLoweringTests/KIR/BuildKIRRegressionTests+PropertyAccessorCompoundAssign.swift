@@ -110,7 +110,7 @@ extension BuildKIRRegressionTests {
     func testImportedObjectPropertyCompoundAssignmentsWriteBack(usesAlias: Bool) throws {
         let importedName = usesAlias ? "count" : "x"
         let importDecl = usesAlias ? "import Host.x as count" : "import Host.x"
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         \(importDecl)
         object Host { var x: Int = 0 }
         fun main() {
@@ -120,12 +120,11 @@ extension BuildKIRRegressionTests {
             println(\(importedName))
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-        let sema = try #require(ctx.sema)
+        _ = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let property = try #require(sema.symbols.lookup(fqName: ["Host", "x"].map(ctx.interner.intern)))
+        let property = try #require(ctx.symbol("Host.x"))
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let writes = body.filter { instruction in
             if case let .storeGlobal(_, symbol) = instruction {

@@ -16,20 +16,17 @@ struct SuspendConversionTests {
             source.collect(action)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            let binding = try #require(sema.bindings.callBindings.values.first { binding in
-                sema.symbols.symbol(binding.chosenCallee).map { ctx.interner.resolve($0.name) == "collect" } == true
-            })
-            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
-            guard case let .functionType(functionType) = sema.types.kind(of: signature.parameterTypes[0]) else {
-                Issue.record("The regular function value must select the suspend function overload.")
-                return
-            }
-            #expect(functionType.isSuspend)
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBindings.values.first { binding in
+            sema.symbols.symbol(binding.chosenCallee).map { ctx.interner.resolve($0.name) == "collect" } == true
+        })
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        guard case let .functionType(functionType) = sema.types.kind(of: signature.parameterTypes[0]) else {
+            Issue.record("The regular function value must select the suspend function overload.")
+            return
         }
+        #expect(functionType.isSuspend)
     }
 
     @Test func acceptsFunctionValuesAndInfersGenericSignature() throws {
@@ -41,11 +38,8 @@ struct SuspendConversionTests {
             val result: String = generic(3, "unused", transform)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
     }
 
     @Test func acceptsSuspendConversionForExtensionFunctionValueInvocation() throws {
@@ -56,17 +50,14 @@ struct SuspendConversionTests {
             return "OK".foo(f)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
 
-            let sema = try #require(ctx.sema)
-            let binding = try #require(sema.bindings.callableValueCalls.values.first {
-                $0.extensionCallableExpr != nil
-            })
-            #expect(binding.parameterMapping == [1: 0])
-        }
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callableValueCalls.values.first {
+            $0.extensionCallableExpr != nil
+        })
+        #expect(binding.parameterMapping == [1: 0])
     }
 
     @Test func prefersFunctionOverloadWithoutSuspendConversion() throws {
@@ -80,25 +71,22 @@ struct SuspendConversionTests {
             foo(g)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
 
-            let sema = try #require(ctx.sema)
-            let selectedSuspendModifiers = sema.bindings.callBindings.values.compactMap { binding -> Bool? in
-                guard sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("foo"),
-                      let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
-                      case let .functionType(functionType) = sema.types.kind(of: signature.parameterTypes[0])
-                else {
-                    return nil
-                }
-                return functionType.isSuspend
+        let sema = try #require(ctx.sema)
+        let selectedSuspendModifiers = sema.bindings.callBindings.values.compactMap { binding -> Bool? in
+            guard sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("foo"),
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+                  case let .functionType(functionType) = sema.types.kind(of: signature.parameterTypes[0])
+            else {
+                return nil
             }
-            #expect(selectedSuspendModifiers.count == 2)
-            #expect(selectedSuspendModifiers.contains(false))
-            #expect(selectedSuspendModifiers.contains(true))
+            return functionType.isSuspend
         }
+        #expect(selectedSuspendModifiers.count == 2)
+        #expect(selectedSuspendModifiers.contains(false))
+        #expect(selectedSuspendModifiers.contains(true))
     }
 
     @Test func acceptsCallableReferencesForSuspendConversionAndUnitCoercion() throws {
@@ -111,11 +99,8 @@ struct SuspendConversionTests {
             consume(::regularString)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
     }
 
     @Test func rejectsSuspendCallableReferenceForRegularFunctionType() throws {
@@ -124,11 +109,8 @@ struct SuspendConversionTests {
         suspend fun suspended() {}
         fun forward() { consume(::suspended) }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func acceptsDirectlyTypedSuspendCallableReferences() throws {
@@ -140,11 +122,8 @@ struct SuspendConversionTests {
             val direct: suspend (Int) -> Int = ::identity
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
     }
 
     @Test(arguments: [
@@ -156,11 +135,8 @@ struct SuspendConversionTests {
         "fun bad(action: (Int) -> Unit) { val stored: suspend (Int) -> Unit = action }",
     ])
     func rejectsIncompatibleArgumentsAndImplicitSubtyping(declaration: String) throws {
-        try withTemporaryFiles(contents: ["fun consume(action: suspend (Int) -> Unit) {}\n" + declaration]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: ["fun consume(action: suspend (Int) -> Unit) {}\n" + declaration], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func conversionDoesNotChangeOrdinarySubtyping() {
