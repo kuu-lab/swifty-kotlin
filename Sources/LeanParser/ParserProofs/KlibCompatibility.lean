@@ -57,34 +57,30 @@ def splitDotsLoop : List Nat → List Nat → List (List Nat) → List (List Nat
 def splitDots (units : List Nat) : List (List Nat) :=
   splitDotsLoop units [] []
 
-def takeDigits : List Nat → List Nat
-  | [] => []
-  | unit :: rest =>
-    if isAsciiDigit unit then unit :: takeDigits rest else []
+private def parsePatch (allowsSuffix : Bool) (units : List Nat) : Option Nat :=
+  if allowsSuffix then
+    let (digits, suffix) := units.span isAsciiDigit
+    match suffix with
+    | [] | 43 :: _ | 45 :: _ => parseDecimal digits
+    | _ => none
+  else
+    parseDecimal units
 
-def dropDigits : List Nat → List Nat
-  | [] => []
-  | unit :: rest =>
-    if isAsciiDigit unit then dropDigits rest else unit :: rest
-
-def parseAbiParts (majorUnits minorUnits patchUnits : List Nat) : Option Version := do
+private def parseVersionParts
+    (allowsSuffix : Bool) (majorUnits minorUnits patchUnits : List Nat) : Option Version := do
   let major ← parseDecimal majorUnits
   let minor ← parseDecimal minorUnits
-  let patchDigits := takeDigits patchUnits
-  let suffix := dropDigits patchUnits
-  if patchDigits.isEmpty || !suffix.isEmpty then
-    none
-  else
-    let patch ← parseDecimal patchDigits
-    some ⟨major, minor, patch⟩
+  let patch ← parsePatch allowsSuffix patchUnits
+  return ⟨major, minor, patch⟩
 
-/-- ABI versions are strict two- or three-component decimal versions. Unlike
-    compiler versions, a patch suffix is never accepted. -/
-def parseAbiVersion (units : List Nat) : Option Version :=
+def parseVersion (allowsSuffix : Bool) (units : List Nat) : Option Version :=
   match splitDots units with
-  | [major, minor] => parseAbiParts major minor [asciiZero]
-  | [major, minor, patch] => parseAbiParts major minor patch
+  | [major, minor] => parseVersionParts allowsSuffix major minor [asciiZero]
+  | [major, minor, patch] => parseVersionParts allowsSuffix major minor patch
   | _ => none
+
+def parseAbiVersion (units : List Nat) : Option Version :=
+  parseVersion false units
 
 def versionLE (left right : Version) : Bool :=
   left.major < right.major ||
