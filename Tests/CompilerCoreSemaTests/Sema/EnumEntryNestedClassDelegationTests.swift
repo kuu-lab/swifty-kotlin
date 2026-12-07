@@ -12,7 +12,7 @@ struct EnumEntryNestedClassDelegationTests {
     // forwarding members) as any other nested class.
     @Test
     func innerClassDelegationRegistersInterfaceStorageAndForwarders() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface IFoo { fun foo(): String }
         interface IBar { fun bar(): String }
         enum class Test : IFoo, IBar {
@@ -25,15 +25,10 @@ struct EnumEntryNestedClassDelegationTests {
         }
         fun box() = Test.FOO.bar()
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let innerSymbol = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Test"),
-            ctx.interner.intern("FOO"),
-            ctx.interner.intern("Inner"),
-        ]))
+        let innerSymbol = try #require(ctx.symbol("Test.FOO.Inner"))
         let interfaces = sema.symbols.delegatedInterfaces(forClass: innerSymbol)
         #expect(interfaces.count == 1)
         let interface = try #require(interfaces.first)

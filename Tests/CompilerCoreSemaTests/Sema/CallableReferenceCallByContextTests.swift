@@ -7,7 +7,7 @@ import Testing
 struct CallableReferenceCallByContextTests {
     @Test(arguments: [EmitMode.kirDump])
     func boundCallByContextualizesEmptyMap(mode: EmitMode) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.*
         class Sample { fun value(): Int = 42 }
         fun check() {
@@ -18,21 +18,19 @@ struct CallableReferenceCallByContextTests {
             val erased: Any? = cast.callBy(emptyMap())
         }
         """, emit: mode)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [EmitMode.kirDump])
     func incompatibleMapKeyTypeStillReportsAnError(mode: EmitMode) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.*
         class Sample { fun value(): Int = 42 }
         fun check() {
             val bound = Sample()::value
             bound.callBy(emptyMap<String, Any?>())
         }
-        """, emit: mode)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], emit: mode)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
     }
