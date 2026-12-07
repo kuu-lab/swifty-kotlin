@@ -8,12 +8,11 @@ import Testing
 struct NullableReceiverEqualsTests {
     @Test
     func rejectsBareEqualsOnNullableAny() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun inspect(value: Any?) {
             value.equals(null)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected one nullable-receiver error, got: \(errors)")
@@ -22,7 +21,7 @@ struct NullableReceiverEqualsTests {
 
     @Test
     func preservesSafeEqualsAndOtherNullableAnyOperations() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun inspect(nullable: Any?, nonNull: Any) {
             val safeEquals: Boolean? = nullable?.equals(nonNull)
             val safeHashCode: Int? = nullable?.hashCode()
@@ -34,7 +33,6 @@ struct NullableReceiverEqualsTests {
             nullable.toString()
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Expected legal nullable operations to resolve, got: \(ctx.diagnostics.diagnostics)")
     }

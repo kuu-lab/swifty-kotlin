@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU3536FunctionReferenceArity surfaces=artifact opt=O0 stderr=any
 // KUU-3536: erased callable references must retain their FunctionN arity.
 fun fn0() {}
 fun fn1(x: Any) {}
