@@ -36,9 +36,7 @@ struct CharArraySumOfSelectorTypeTests {
         let calls = memberCallExprIDs(named: "sumOf", in: ast, interner: ctx.interner)
             .filter { isUserSourceExpr($0, in: ctx) }
         #expect(calls.count == 2)
-        let charArray = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"), ctx.interner.intern("CharArray"),
-        ]))
+        let charArray = try #require(ctx.symbol("kotlin.CharArray"))
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))

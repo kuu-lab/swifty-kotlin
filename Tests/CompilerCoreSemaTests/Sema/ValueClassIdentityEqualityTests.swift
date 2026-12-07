@@ -25,8 +25,7 @@ struct ValueClassIdentityEqualityTests {
             return local \(op) a
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0472", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 11, "Expected one error per prohibited comparison: \(errors)")
@@ -60,8 +59,7 @@ struct ValueClassIdentityEqualityTests {
             return false
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Null, erased, generic and reference comparisons should remain accepted: \(errors)")
@@ -74,8 +72,7 @@ struct ValueClassIdentityEqualityTests {
         fun notEqual(a: Meters, b: Meters) = a != b
         fun nullable(a: Meters?, b: Meters?) = a == b
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Value-class structural equality should remain accepted: \(errors)")

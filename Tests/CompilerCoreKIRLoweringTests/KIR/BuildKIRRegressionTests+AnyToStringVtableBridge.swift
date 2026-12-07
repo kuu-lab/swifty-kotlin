@@ -52,7 +52,7 @@ extension BuildKIRRegressionTests {
     @Test
     func toStringOverrideRegistersFlatImplementationInVtableSlot() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         open class Base {
             override fun toString(): String = "base"
         }
@@ -63,7 +63,6 @@ extension BuildKIRRegressionTests {
             return Child()
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -101,13 +100,12 @@ extension BuildKIRRegressionTests {
     @Test
     func inheritedToStringKeepsRuntimeSymbolInVtableSlot() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         open class Base
         fun probe(): Base {
             return Base()
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -127,7 +125,7 @@ extension BuildKIRRegressionTests {
     @Test
     func anyMemberCallsOnBaseReceiverUseBridgeNotVtable() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         abstract class Base
         class Impl(val v: Int) : Base() {
             override fun toString(): String = "I$v"
@@ -138,7 +136,6 @@ extension BuildKIRRegressionTests {
         fun probeHashCode(b: Base): Int = b.hashCode()
         fun probeEquals(b: Base, o: Any?): Boolean = b.equals(o)
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let interner = context.interner

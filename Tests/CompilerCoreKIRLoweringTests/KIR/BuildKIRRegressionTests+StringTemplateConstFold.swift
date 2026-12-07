@@ -5,13 +5,12 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testBuildKIRFoldsConstStringTemplateInObjectInitializer() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         object A {
             const val a: String = "$"
             val bNonConst = "1234$a"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -33,13 +32,12 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRKeepsNonConstStringTemplateAsRuntimeConcat() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val a: String = "$"
         object A {
             val bNonConst = "1234$a"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -55,7 +53,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testBuildKIRNonConstStringFoldUsesRuntimeSemantics() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println("p " + (-0.0 == 0.0))
             println("a " + (0.0 / 0.0 == 0.0 / 0.0))
@@ -64,7 +62,6 @@ extension BuildKIRRegressionTests {
             println("w " + (1uL + 2uL))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
