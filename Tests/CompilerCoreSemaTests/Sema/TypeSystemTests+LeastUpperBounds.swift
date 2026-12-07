@@ -236,3 +236,239 @@ extension TypeSystemTests {
         }
     }
 }
+
+extension TypeSystemTests {
+    @Test
+    func lubUsesNullableTypeParameterUpperBoundForNonNullInputs() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        let numberSymbol = SymbolID(rawValue: 100)
+        let parameterSymbol = SymbolID(rawValue: 101)
+        types.numberClassSymbol = numberSymbol
+
+        let nullableNumber = types.make(.classType(ClassType(
+            classSymbol: numberSymbol,
+            nullability: .nullable
+        )))
+        symbols.setTypeParameterUpperBounds([nullableNumber], for: parameterSymbol)
+
+        let nullableParameter = types.make(.typeParam(TypeParamType(
+            symbol: parameterSymbol,
+            nullability: .nullable
+        )))
+        // `t ?: 1` joins `T & Any` (Kotlin's definitely-non-null view of the
+        // lhs) with `Int` — the bound's non-null projection `Number`.
+        let definitelyNonNullParameter = types.definitelyNonNullForm(of: nullableParameter)
+        let result = types.lub([definitelyNonNullParameter, types.intType])
+        let expected = types.make(.classType(ClassType(classSymbol: numberSymbol)))
+
+        #expect(result == expected)
+        #expect(!types.isSubtype(definitelyNonNullParameter, expected))
+    }
+
+    @Test
+    func lubExpandsTypeParameterUpperBoundsThroughCycles() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        let numberSymbol = SymbolID(rawValue: 200)
+        let firstParameter = SymbolID(rawValue: 201)
+        let secondParameter = SymbolID(rawValue: 202)
+        types.numberClassSymbol = numberSymbol
+
+        let firstType = types.make(.typeParam(TypeParamType(symbol: firstParameter)))
+        let secondType = types.make(.typeParam(TypeParamType(symbol: secondParameter)))
+        let nullableNumber = types.make(.classType(ClassType(
+            classSymbol: numberSymbol,
+            nullability: .nullable
+        )))
+        symbols.setTypeParameterUpperBounds([secondType], for: firstParameter)
+        symbols.setTypeParameterUpperBounds([firstType, nullableNumber], for: secondParameter)
+
+        let result = types.lub([types.definitelyNonNullForm(of: firstType), types.intType])
+        let expected = types.make(.classType(ClassType(classSymbol: numberSymbol)))
+
+        #expect(result == expected)
+    }
+
+    @Test
+    func lubJoinsUnrelatedTypeParametersAtNullableAny() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        // Unbounded Kotlin type parameters have an implicit `Any?` upper
+        // bound, so `arrayOf(k, v)` joins at `Any?` — not `Any` (KUU-2693).
+        let firstType = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 300))))
+        let secondType = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 301))))
+
+        #expect(types.lub([firstType, secondType]) == types.nullableAnyType)
+        #expect(types.lub([firstType, types.intType]) == types.nullableAnyType)
+    }
+
+    @Test
+    func lubKeepsNullableBoundOfTypeParameter() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        let numberSymbol = SymbolID(rawValue: 400)
+        let parameterSymbol = SymbolID(rawValue: 401)
+        types.numberClassSymbol = numberSymbol
+
+        let nullableNumber = types.make(.classType(ClassType(
+            classSymbol: numberSymbol,
+            nullability: .nullable
+        )))
+        symbols.setTypeParameterUpperBounds([nullableNumber], for: parameterSymbol)
+
+        // `arrayOf(t, 1)` for `T : Number?` joins at `Number?` — the
+        // parameter can hold `null` through its bound (KUU-2693).
+        let parameter = types.make(.typeParam(TypeParamType(symbol: parameterSymbol)))
+        let expected = types.make(.classType(ClassType(
+            classSymbol: numberSymbol,
+            nullability: .nullable
+        )))
+        #expect(types.lub([parameter, types.intType]) == expected)
+    }
+
+    @Test
+    func nullableViewOfDefinitelyNonNullParameterDropsAnyConjunct() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        let parameter = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 500))))
+        let nonNull = types.definitelyNonNullForm(of: parameter)
+
+        // `T & Any` is definitely non-null; its nullable view is `T?` —
+        // `if (t != null) t else null` joins at `T?`, not `Any?` (KUU-2693).
+        #expect(types.isDefinitelyNonNull(nonNull))
+        #expect(types.makeNullable(nonNull) == types.makeNullable(parameter))
+    }
+
+    @Test
+    func nullNarrowedIntersectionStaysAssignableToBothBounds() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        types.symbolTable = symbols
+
+        let parameter = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 600))))
+        // `k == null` narrows `k` to `Nothing? & K`: assignable to `Nothing?`
+        // and to `K`, but the type itself is nullable (KUU-2693).
+        let narrowed = types.make(.intersection([types.nullableNothingType, parameter]))
+
+        #expect(types.nullability(of: narrowed) == .nullable)
+        #expect(!types.isDefinitelyNonNull(narrowed))
+        #expect(types.isSubtype(narrowed, types.nullableNothingType))
+        #expect(types.isSubtype(narrowed, parameter))
+        #expect(types.lub([narrowed, types.make(.typeParam(TypeParamType(
+            symbol: SymbolID(rawValue: 601)
+        )))]) == types.nullableAnyType)
+    }
+}
+
+extension TypeSystemTests {
+    @Test(arguments: [TypeVariance.out, .invariant])
+    func nominalJoinRespectsVarianceAndBranchOrder(variance: TypeVariance) {
+        let types = TypeSystem()
+        let result = SymbolID(rawValue: 0)
+        let success = SymbolID(rawValue: 1)
+        let failure = SymbolID(rawValue: 2)
+        let successParameter = SymbolID(rawValue: 3)
+        let returnParameter = SymbolID(rawValue: 4)
+        let successArgument = types.make(.typeParam(TypeParamType(symbol: successParameter)))
+        let returnArgument = types.make(.typeParam(TypeParamType(symbol: returnParameter)))
+        types.setNominalTypeParameterVariances([variance], for: result)
+        types.setNominalTypeParameterSymbols([successParameter], for: success)
+        types.setNominalDirectSupertypes([result], for: success)
+        types.setNominalDirectSupertypes([result], for: failure)
+        types.setNominalSupertypeTypeArgs([.invariant(successArgument)], for: success, supertype: result)
+        types.setNominalSupertypeTypeArgs([.invariant(types.nothingType)], for: failure, supertype: result)
+
+        let successType = types.make(.classType(ClassType(classSymbol: success, args: [.invariant(returnArgument)])))
+        let failureType = types.make(.classType(ClassType(classSymbol: failure, args: [])))
+        let expected = types.make(.classType(ClassType(classSymbol: result, args: [.invariant(returnArgument)])))
+        #expect(types.isSubtype(failureType, expected) == (variance == .out))
+        // An invariant position joins the differing lifted arguments
+        // covariantly: `Result<R>` ∪ `Result<Nothing>` is `Result<out R>`,
+        // matching kotlinc's projection of the common supertype.
+        let joined = if variance == .out {
+            expected
+        } else {
+            types.make(.classType(ClassType(classSymbol: result, args: [.out(returnArgument)])))
+        }
+        #expect(types.lub([failureType, successType]) == joined)
+        #expect(types.lub([successType, failureType]) == joined)
+        #expect(types.lub([types.makeNullable(failureType), successType]) == types.makeNullable(joined))
+    }
+}
+
+extension TypeSystemTests {
+    @Test
+    func covariantStarSupertypeLiftingUsesAllDeclaredUpperBounds() {
+        let types = TypeSystem()
+        let base = SymbolID(rawValue: 1600)
+        let child = SymbolID(rawValue: 1601)
+        let baseParameter = SymbolID(rawValue: 1602)
+        let childParameter = SymbolID(rawValue: 1603)
+        let marker = SymbolID(rawValue: 1604)
+        let secondBound = SymbolID(rawValue: 1605)
+        let unrelated = SymbolID(rawValue: 1606)
+
+        func nominal(_ symbol: SymbolID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol)))
+        }
+
+        types.setNominalTypeParameterSymbols([baseParameter], for: base)
+        types.setNominalTypeParameterVariances([.out], for: base)
+        types.setNominalTypeParameterSymbols([childParameter], for: child)
+        types.setNominalTypeParameterVariances([.out], for: child)
+        types.setNominalTypeParameterUpperBounds([[nominal(marker), nominal(secondBound)]], for: child)
+        types.setNominalDirectSupertypes([base], for: child)
+        let childParameterType = types.make(.typeParam(TypeParamType(symbol: childParameter)))
+        types.setNominalSupertypeTypeArgs([.invariant(childParameterType)], for: child, supertype: base)
+
+        let projectedChild = types.make(.classType(ClassType(classSymbol: child, args: [.star])))
+        let baseWithBound = types.make(.classType(ClassType(classSymbol: base, args: [.invariant(nominal(marker))])))
+        let baseWithSecondBound = types.make(.classType(ClassType(classSymbol: base, args: [.invariant(nominal(secondBound))])))
+        let baseWithUnrelatedArgument = types.make(.classType(ClassType(classSymbol: base, args: [.invariant(nominal(unrelated))])))
+
+        #expect(types.isSubtype(projectedChild, baseWithBound))
+        #expect(types.isSubtype(projectedChild, baseWithSecondBound))
+        #expect(!types.isSubtype(projectedChild, baseWithUnrelatedArgument))
+    }
+}
+
+extension TypeSystemTests {
+    @Test
+    func nominalLUBUsesInvariantFallbackWhenVarianceMetadataIsMissing() {
+        let types = TypeSystem()
+        let box = SymbolID(rawValue: 100)
+        let module = SymbolID(rawValue: 101)
+        let leftArgument = SymbolID(rawValue: 102)
+        let rightArgument = SymbolID(rawValue: 103)
+        types.setNominalDirectSupertypes([module], for: leftArgument)
+        types.setNominalDirectSupertypes([module], for: rightArgument)
+
+        func nominal(_ symbol: SymbolID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol)))
+        }
+        func applied(_ argument: TypeID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: box, args: [.invariant(argument)])))
+        }
+
+        let left = applied(nominal(leftArgument))
+        let right = applied(nominal(rightArgument))
+        let expected = types.make(.classType(ClassType(
+            classSymbol: box,
+            args: [.out(nominal(module))]
+        )))
+
+        #expect(types.lub([left, right]) == expected)
+        #expect(types.lub([right, left]) == expected)
+    }
+}
