@@ -23,8 +23,7 @@ extension BuildKIRRegressionTests {
         import java.io.InputStream
         fun probe(s: InputStream): Int = s.read()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let virtuals = virtualCallNamesAndCanThrow(from: body, interner: ctx.interner)
@@ -44,8 +43,7 @@ extension BuildKIRRegressionTests {
         fun outProbe(s: OutputStream) { s.close() }
         fun writerProbe(w: Writer) { w.flush() }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let bytesBody = try findKIRFunctionBody(named: "bytesProbe", in: module, interner: ctx.interner)
@@ -76,8 +74,7 @@ extension BuildKIRRegressionTests {
         fun writeProbe(w: Writer, text: String) { w.write(text) }
         fun closeProbe(w: Writer) { w.close() }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let writeBody = try findKIRFunctionBody(named: "writeProbe", in: module, interner: ctx.interner)
@@ -101,8 +98,7 @@ extension BuildKIRRegressionTests {
         import java.io.SequenceInputStream
         fun seqProbe(s: SequenceInputStream): Int = s.read()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "seqProbe", in: module, interner: ctx.interner)
         #expect(
@@ -141,7 +137,7 @@ extension BuildKIRRegressionTests {
     @Test
     func writerWriteOverrideRegistersRawABIBridgeInVtableSlot() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         import java.io.BufferedWriter
         import java.io.StringWriter
         import java.io.Writer
@@ -151,7 +147,6 @@ extension BuildKIRRegressionTests {
         }
         fun probe(): Writer = RecordingWriter(StringWriter())
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
