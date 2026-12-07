@@ -7,8 +7,7 @@ import Testing
 struct UninterceptedStartCapturedClosureLoweringTests {
     @Test
     func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = makeContextFromSource("fun main() { println(\"hello\") }", emit: .object)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object)
         let module = try #require(ctx.kir)
         let expectedArities = [
             LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,

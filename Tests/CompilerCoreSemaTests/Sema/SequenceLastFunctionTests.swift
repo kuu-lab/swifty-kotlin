@@ -10,7 +10,7 @@ import Testing
 @Suite
 struct SequenceLastFunctionTests {
     @Test func testSequenceLastFamilyResolvesToCanonicalSource() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun final(values: Sequence<Int>): Int {
             return values.last()
         }
@@ -27,7 +27,6 @@ struct SequenceLastFunctionTests {
             return values.lastOrNull { it > 1 }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(

@@ -23,18 +23,11 @@ struct KUU3940NativeConcurrentFreezingImportTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let context = makeCompilationContext(
-                inputs: [inputPath],
-                moduleName: "KUU3940AtomicfuConsumer",
-                emit: .library
-            )
-            try runSema(context)
-            #expect(
-                context.errorDiagnostics.isEmpty,
-                "Expected native.concurrent freezing imports to resolve, got: \(context.errorDiagnostics)"
-            )
-        }
+        let context = try semaContext(from: source, moduleName: "KUU3940AtomicfuConsumer", emit: .library)
+        #expect(
+            context.errorDiagnostics.isEmpty,
+            "Expected native.concurrent freezing imports to resolve, got: \(context.errorDiagnostics)"
+        )
     }
 }
 #endif
