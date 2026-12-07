@@ -48,7 +48,7 @@ struct InheritedFunInterfaceSamTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let fooSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Foo")]))
+        let fooSymbol = try #require(ctx.symbol("Foo"))
         let method = try #require(TypeCheckHelpers().effectiveSamAbstractMethod(
             for: fooSymbol,
             symbols: sema.symbols,

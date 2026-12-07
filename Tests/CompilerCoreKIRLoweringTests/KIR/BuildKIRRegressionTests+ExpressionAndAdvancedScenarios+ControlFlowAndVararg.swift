@@ -14,8 +14,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "pick", in: module, interner: ctx.interner)
@@ -37,8 +36,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "classify", in: module, interner: ctx.interner)
@@ -78,8 +76,7 @@ extension BuildKIRRegressionTests {
             return 0
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "earlyReturn", in: module, interner: ctx.interner)
@@ -103,8 +100,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "safeDivide", in: module, interner: ctx.interner)
@@ -131,8 +127,7 @@ extension BuildKIRRegressionTests {
             return x
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "branch", in: module, interner: ctx.interner)
@@ -158,8 +153,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "pick", in: module, interner: ctx.interner)
@@ -181,8 +175,7 @@ extension BuildKIRRegressionTests {
         fun tagged(vararg nums: Int, tail: Int): Int = tail
         fun main() = tagged(10, 20, tail = 99)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -198,8 +191,7 @@ extension BuildKIRRegressionTests {
         let source = """
         fun pick(flag: Boolean): Int = if (flag) 1 else 2
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "pick", in: module, interner: ctx.interner)
@@ -219,8 +211,7 @@ extension BuildKIRRegressionTests {
         let source = """
         fun pick(x: Int): Int = when (x) { 1 -> 10, 2 -> 20, else -> 0 }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "pick", in: module, interner: ctx.interner)
@@ -240,8 +231,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "classify", in: module, interner: ctx.interner)

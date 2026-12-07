@@ -82,7 +82,7 @@ extension ConstraintSolverTests {
         )
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let relay = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("relay")]))
+        let relay = try #require(ctx.symbol("relay"))
         let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
             let id = ExprID(rawValue: Int32(index))
             return sema.bindings.callBinding(for: id)?.chosenCallee == relay ? id : nil

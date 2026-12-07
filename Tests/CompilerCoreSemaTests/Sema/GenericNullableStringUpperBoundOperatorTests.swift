@@ -11,18 +11,13 @@ struct GenericNullableStringUpperBoundOperatorTests {
     func nullableStringUpperBoundResolvesBinaryAndNamedPlus(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
 
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             fun <T : String?> concat5(value: T): String = value + "!!"
             fun <T : String?> concatNamed(value: T): String = value.plus("!!")
             fun <T : String> concat4(value: T): String = value + "!!"
             fun <T : Int?> invalid(value: T): String = value + "!!"
             fun <T : Number?> unrefinedMember(value: T): Int = value.toInt()
-            """,
-            emit: useArtifact ? .executable : .kirDump,
-            allowDefaultStdlibLibrary: useArtifact
-        )
-        try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "Expected only the unrelated operator and unrefined member to fail: \(errors)")
@@ -45,11 +40,10 @@ struct GenericNullableStringUpperBoundOperatorTests {
 
     @Test
     func genericNullableStringPlusKeepsMoreSpecificUserOperator() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun String?.plus(other: String): String = "CUSTOM"
         fun <T : String?> combine(value: T): String = value + "!!"
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
