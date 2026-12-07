@@ -10,21 +10,19 @@ import Testing
 struct InlineParameterUsageValidationTests {
     @Test
     func inlineParameterForwardedToNonInlineCalleeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun launchIt(block: () -> Unit) { block() }
         inline fun use(block: () -> Unit) {
             launchIt(block)
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func inlineParameterForwardedToNonInlineMemberCalleeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Runner {
             fun launchIt(block: () -> Unit) { block() }
         }
@@ -32,92 +30,78 @@ struct InlineParameterUsageValidationTests {
             Runner().launchIt(block)
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func inlineParameterInValuePositionIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun use(block: () -> Unit) {
             val f = block
             f()
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func inlineParameterNonInvokeMemberCallIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun use(block: () -> Unit) {
             block.hashCode()
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func inlineParameterForwardedToNoinlineParameterIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun inner(noinline b: () -> Unit) { b() }
         inline fun use(block: () -> Unit) {
             inner(block)
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func crossinlineParameterForwardedToNonInlineCalleeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun launchIt(block: () -> Unit) { block() }
         inline fun use(crossinline block: () -> Unit) {
             launchIt(block)
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
     @Test
     func inlineParameterForwardedToCrossinlineParameterIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun inner(crossinline b: () -> Unit) { b() }
         inline fun use(block: () -> Unit) {
             inner(block)
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0450", in: ctx)
     }
 
     @Test
     func inlineParameterInvokedInsideMaterializedLambdaIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun launchIt(block: () -> Unit) { block() }
         inline fun use(block: () -> Unit) {
             launchIt { block() }
         }
         fun main() { use { } }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0450", in: ctx)
     }
 
@@ -127,19 +111,17 @@ struct InlineParameterUsageValidationTests {
     /// inlinable context and must not require `crossinline`.
     @Test
     func inlineParameterInvokedInsideInlinedStdlibMapLambdaIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun <T, R> List<T>.zipWithNextCircular(transform: (a: T, b: T) -> R): List<R> =
             indices.map { i -> transform(get(i), get((i + 1) % size)) }
         fun main() { listOf(1, 2, 3).zipWithNextCircular { a, b -> a + b } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func inlineParameterInvokedInsideInlinedRangeAndPrimitiveArrayMapLambdaIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun <R> onRange(transform: (Int) -> R): List<R> =
             (0..2).map { transform(it) }
         inline fun <R> onProgression(transform: (Int) -> R): List<R> =
@@ -152,28 +134,24 @@ struct InlineParameterUsageValidationTests {
             onIntArray({ it }, intArrayOf(1))
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func directInvocationIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun use(block: () -> Unit) {
             block()
             block.invoke()
         }
         fun main() { use { } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func extensionReceiverParameterInvocationIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder {
             fun run() {}
         }
@@ -182,14 +160,12 @@ struct InlineParameterUsageValidationTests {
         }
         fun main() { use(Builder()) { run() } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func forwardToInlinableParameterIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun inner(b: () -> Unit) { b() }
         inline fun use(block: () -> Unit) {
             inner(block)
@@ -197,14 +173,12 @@ struct InlineParameterUsageValidationTests {
         }
         fun main() { use { } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func noinlineParameterUsageIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun launchIt(block: () -> Unit) { block() }
         inline fun use(noinline block: () -> Unit) {
             launchIt(block)
@@ -213,50 +187,42 @@ struct InlineParameterUsageValidationTests {
         }
         fun main() { use { } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func crossinlineParameterInsideMaterializedLambdaIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun launchIt(block: () -> Unit) { block() }
         inline fun use(crossinline block: () -> Unit) {
             launchIt { block() }
         }
         fun main() { use { } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func crossinlineParameterForwardedToCrossinlineParameterIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun inner(crossinline b: () -> Unit) { b() }
         inline fun use(crossinline block: () -> Unit) {
             inner(block)
         }
         fun main() { use { } }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func suspendInlineParameterForwardedToNonInlineCalleeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         suspend fun launchIt(block: suspend () -> Unit) { block() }
         inline suspend fun use(block: suspend () -> Unit) {
             launchIt(block)
         }
         fun main() { }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -267,7 +233,7 @@ struct InlineParameterUsageValidationTests {
 
     @Test
     func contextReceiverParameterForwardedToExtensionFunctionParameterIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Raise<in E>
         inline fun <Error, OtherError> Raise<Error>.withError(
             transform: (OtherError) -> Error,
@@ -281,14 +247,12 @@ struct InlineParameterUsageValidationTests {
             this.withError(transform, block)
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func contextReceiverParameterForwardedToPlainFunctionParameterIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Raise<in E>
         inline fun <Error, OtherError> Raise<Error>.withError(
             transform: (OtherError) -> Error,
@@ -302,14 +266,12 @@ struct InlineParameterUsageValidationTests {
             this.withError(transform, block)
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func extensionFunctionParameterForwardedToContextReceiverParameterIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Raise<in E>
         inline fun <Error, OtherError> Raise<Error>.withError(
             transform: (OtherError) -> Error,
@@ -323,8 +285,6 @@ struct InlineParameterUsageValidationTests {
             this.withError(transform, block)
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -332,7 +292,7 @@ struct InlineParameterUsageValidationTests {
     func contextReceiverAndValueParametersForwardedToExtensionFunctionParameterIsAccepted() throws {
         // `context(C) (A) -> R` folds to `C.(A) -> R` / `(C, A) -> R`:
         // the context receiver leads, the value parameter follows.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Raise<in E>
         inline fun <Error, OtherError> Raise<Error>.withError(
             transform: (OtherError) -> Error,
@@ -346,14 +306,12 @@ struct InlineParameterUsageValidationTests {
             this.withError(transform, block)
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func contextReceiverParameterForwardedThroughImportAliasIsAccepted() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package arrow.core.raise
             interface Raise<in E>
@@ -376,14 +334,12 @@ struct InlineParameterUsageValidationTests {
             }
             """,
         ], allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func contextReceiverParameterForwardedToNonInlineCalleeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Raise<in E>
         fun <Error, OtherError> Raise<Error>.withError(
             transform: (OtherError) -> Error,
@@ -396,9 +352,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 

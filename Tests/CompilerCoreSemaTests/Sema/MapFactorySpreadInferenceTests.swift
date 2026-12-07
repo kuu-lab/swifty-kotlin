@@ -36,36 +36,33 @@ struct MapFactorySpreadInferenceTests {
         fun direct(): String = \(factory)(Desc(null, "x") to 0).iterator().next().key.fullName
         fun stringKeys(): Int = \(factory)(*arrayOf("x" to 0)).iterator().next().key.length
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
+        let ctx = try semaContext(from: source)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let desc = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Desc")]))
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return ctx.interner.resolve(name) == factory
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let desc = try #require(ctx.symbol("Desc"))
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return ctx.interner.resolve(name) == factory
+        }
+        #expect(calls.count == 5)
+        for call in calls.prefix(4) {
+            let type = try #require(sema.bindings.exprType(for: call))
+            guard case let .classType(map) = sema.types.kind(of: type),
+                  map.args.count == 2,
+                  let key = projectedType(map.args[0]),
+                  let value = projectedType(map.args[1]),
+                  case let .classType(keyClass) = sema.types.kind(of: key)
+            else {
+                Issue.record("Expected a map with concrete key/value types: \(sema.types.kind(of: type))")
+                continue
             }
-            #expect(calls.count == 5)
-            for call in calls.prefix(4) {
-                let type = try #require(sema.bindings.exprType(for: call))
-                guard case let .classType(map) = sema.types.kind(of: type),
-                      map.args.count == 2,
-                      let key = projectedType(map.args[0]),
-                      let value = projectedType(map.args[1]),
-                      case let .classType(keyClass) = sema.types.kind(of: key)
-                else {
-                    Issue.record("Expected a map with concrete key/value types: \(sema.types.kind(of: type))")
-                    continue
-                }
-                #expect(keyClass.classSymbol == desc)
-                #expect(value == sema.types.intType)
-            }
+            #expect(keyClass.classSymbol == desc)
+            #expect(value == sema.types.intType)
         }
     }
 

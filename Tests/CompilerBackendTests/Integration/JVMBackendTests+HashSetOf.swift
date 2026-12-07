@@ -35,14 +35,7 @@ extension JVMBackendTests {
         }
         """
 
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "true\n[8, 1]\ntrue\ntrue\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "true\n[8, 1]\ntrue\ntrue\n", includeJVMRuntime: true)
     }
 }
 #endif
