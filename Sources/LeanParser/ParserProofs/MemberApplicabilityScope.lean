@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 /-!
@@ -84,8 +86,14 @@ as a set, but keeping order deterministic makes the bridge output stable. -/
 def insertUnique (value : Nat) (values : List Nat) : List Nat :=
   if values.contains value then values else values ++ [value]
 
-def unionPreservingOrder (base added : List Nat) : List Nat :=
-  added.foldl (fun values value => insertUnique value values) base
+def unionPreservingOrder (base added : List Nat) : List Nat := Id.run do
+  let mut seen := Std.HashSet.ofList base
+  let mut additionsRev : List Nat := []
+  for value in added do
+    if !seen.contains value then
+      seen := seen.insert value
+      additionsRev := value :: additionsRev
+  return base ++ additionsRev.reverse
 
 /-- Read bit `index` from the little-endian 64-bit receiver mask. -/
 def receiverMaskBit (words : List Nat) (index : Nat) : Bool :=
