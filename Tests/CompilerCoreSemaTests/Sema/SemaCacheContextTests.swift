@@ -232,13 +232,11 @@ struct SemaCacheContextTests {
         """
 
         // Without cache
-        let ctxNoCache = makeContextFromSource(source)
-        try runSema(ctxNoCache)
+        let ctxNoCache = try semaContext(from: source)
         let diagsNoCache = ctxNoCache.diagnostics.diagnostics
 
         // With cache
-        let ctxCached = makeContextFromSource(source, frontendFlags: ["sema-cache"])
-        try runSema(ctxCached)
+        let ctxCached = try semaContext(from: source, frontendFlags: ["sema-cache"])
         let diagsCached = ctxCached.diagnostics.diagnostics
 
         #expect(

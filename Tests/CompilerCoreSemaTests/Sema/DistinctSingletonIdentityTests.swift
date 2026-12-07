@@ -6,7 +6,7 @@ import Testing
 struct DistinctSingletonIdentityTests {
     @Test(arguments: ["===", "!=="])
     func rejectsDistinctAnonymousObjectTypes(op: String) throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         fun comparisons() {
             val first = object { val x = 1 }
             val second = object { val x = 1 }
@@ -15,8 +15,7 @@ struct DistinctSingletonIdentityTests {
             same \(op) first
             first == second
         }
-        """)
-        try runSema(context)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only distinct anonymous object types should be rejected: \(errors)")
@@ -26,7 +25,7 @@ struct DistinctSingletonIdentityTests {
 
     @Test(arguments: ["===", "!=="])
     func rejectsDistinctSingletonTypesExceptSharedNull(op: String) throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         object A
         object B
         typealias AliasA = A
@@ -36,8 +35,7 @@ struct DistinctSingletonIdentityTests {
         fun leftNullable(a: A?, b: B) = a \(op) b
         fun rightNullable(a: A, b: B?) = a \(op) b
         fun bothNullable(a: A?, b: B?) = a \(op) b
-        """)
-        try runSema(context)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 5, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" && $0.message.contains("unrelated singleton types") })
@@ -45,7 +43,7 @@ struct DistinctSingletonIdentityTests {
 
     @Test(arguments: ["===", "!=="])
     func preservesSameSingletonNullWidenedAndSmartCastTypes(op: String) throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         sealed class Base
         object A: Base()
         object B: Base()
@@ -60,7 +58,6 @@ struct DistinctSingletonIdentityTests {
             return false
         }
         """)
-        try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }

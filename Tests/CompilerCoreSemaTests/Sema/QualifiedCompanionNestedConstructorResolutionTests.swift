@@ -33,17 +33,16 @@ struct QualifiedCompanionNestedConstructorResolutionTests {
     }
 
     @Test func exactIssueReproducerSelectsCompanionFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { companion object { fun B(x: Int) = 42 }; class B(val xs: List<String>) }
         fun main() { println(A.B(5)) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let call = try #require(memberCallExprIDs(named: "B", in: ast, interner: ctx.interner).first)
         let binding = try #require(sema.bindings.callBinding(for: call))
-        let companion = try #require(sema.symbols.lookup(fqName: ["A", "Companion"].map(ctx.interner.intern)))
+        let companion = try #require(ctx.symbol("A.Companion"))
         #expect(sema.symbols.symbol(binding.chosenCallee)?.kind == .function)
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == companion)
         #expect(sema.bindings.exprType(for: call) == sema.types.intType)
