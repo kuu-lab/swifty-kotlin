@@ -91,11 +91,28 @@ def entryAt (owner : String) (methods : List MethodRow) (position : Nat) : Bool 
 def compatAt (methods : List MethodRow) (position : Nat) : Bool :=
   methodAt methods position compatMethod
 
+private def fastEntryAt (methods : Array MethodRow) (owner : String) (position : Nat) : Bool :=
+  match methods[position]? with
+  | some method => staticEntryMethod owner method
+  | none => false
+
+private def fastCompatAt (methods : Array MethodRow) (position : Nat) : Bool :=
+  match methods[position]? with
+  | some method => compatMethod method
+  | none => false
+
 def selectEntry (owner : String) (methods : List MethodRow) : Option Nat :=
-  (positions methods).find? (entryAt owner methods)
+  let methodArray := methods.toArray
+  (positions methods).find? (fastEntryAt methodArray owner)
 
 def selectCompatMethod (methods : List MethodRow) : Option Nat :=
-  (positions methods).find? (compatAt methods)
+  let methodArray := methods.toArray
+  (positions methods).find? (fastCompatAt methodArray)
+
+private theorem fastCompatAt_eq_compatAt (methods : List MethodRow) :
+    fastCompatAt methods.toArray = compatAt methods := by
+  funext position
+  simp [fastCompatAt, compatAt, methodAt, List.getElem?_toArray]
 
 /-- The selected index is the first compatible row in input order. The list
     split comes directly from `List.find?`: every position in `before` was
@@ -105,7 +122,7 @@ theorem selectCompatMethod_iff (methods : List MethodRow) (position : Nat) :
       compatAt methods position = true ∧
         ∃ before after, positions methods = before ++ position :: after ∧
           ∀ other ∈ before, compatAt methods other = false := by
-  simpa [selectCompatMethod] using
+  simpa [selectCompatMethod, fastCompatAt_eq_compatAt] using
     (List.find?_eq_some_iff_append (xs := positions methods)
       (p := compatAt methods) (b := position))
 
@@ -130,7 +147,8 @@ def sameNameOtherDescriptorPresent (methods : List MethodRow) : Bool :=
   methods.any fun method => method.name == serviceName && method.descriptor != compatDescriptor
 
 def multipleEligiblePresent (methods : List MethodRow) : Bool :=
-  ((positions methods).filter (compatAt methods)).length ≥ 2
+  let methodArray := methods.toArray
+  ((positions methods).filter (fastCompatAt methodArray)).length ≥ 2
 
 /-- Diagnostic observations do not change compatibility. They make the reason
     for skipping rows visible to focused tests without adding another
