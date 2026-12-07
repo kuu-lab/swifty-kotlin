@@ -21,16 +21,23 @@ extension JVMFunctionBuilder {
         guard let binding, let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee) else {
             throw fail("Imported JVM context functions require implicit context arguments.", id)
         }
-        if signature.contextParameterTypes.isEmpty {
-            let explicitContextCount = function.contextParameters.count + (function.receiver == nil ? 0 : 1)
-            guard signature.parameterTypes.count == function.parameters.count + explicitContextCount else {
-                throw fail("Imported JVM context functions require implicit context arguments.", id)
-            }
+        let mode = LeanParser.jvmImportedContextArgumentMode(
+            contextCount: function.contextParameters.count,
+            sourceCount: function.parameters.count,
+            signatureContextCount: signature.contextParameterTypes.count,
+            signatureParameterCount: signature.parameterTypes.count,
+            hasReceiver: function.receiver != nil,
+            hasContextMapping: !binding.contextParameterArgumentMapping.isEmpty
+        )
+        switch mode {
+        case .explicit:
             return []
-        }
-        guard signature.contextParameterTypes.count == function.contextParameters.count,
-              binding.contextParameterArgumentMapping.isEmpty else {
+        case .implicit:
+            break
+        case .invalid:
             throw fail("Imported JVM context functions require implicit context arguments.", id)
+        case nil:
+            throw fail("Lean JVM imported context argument classification failed.", id)
         }
         let types = program.sema.types
         let typeVariables = types.makeTypeVarBySymbol(signature.typeParameterSymbols)
