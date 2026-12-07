@@ -109,18 +109,18 @@ struct LexicalNestedTypeResolutionTests {
 
             let sema = try #require(ctx.sema)
             let javaLangObject = try #require(
-                sema.symbols.lookup(fqName: ["java", "lang", "Object"].map(ctx.interner.intern))
+                ctx.symbol("java.lang.Object")
             )
-            let kotlinAny = try #require(sema.symbols.lookup(fqName: ["kotlinAnyType"].map(ctx.interner.intern)))
+            let kotlinAny = try #require(ctx.symbol("kotlinAnyType"))
             let javaLangObjectSymbol = try #require(sema.symbols.symbol(javaLangObject))
             let nullableJavaLangObject = try #require(
-                sema.symbols.lookup(fqName: ["nullableJavaLangObjectType"].map(ctx.interner.intern))
+                ctx.symbol("nullableJavaLangObjectType")
             )
             let nullableAny = try #require(
-                sema.symbols.lookup(fqName: ["nullableAnyType"].map(ctx.interner.intern))
+                ctx.symbol("nullableAnyType")
             )
             let javaLangObjectFunction = try #require(
-                sema.symbols.lookup(fqName: ["javaLangObjectType"].map(ctx.interner.intern))
+                ctx.symbol("javaLangObjectType")
             )
             let javaLangObjectSignature = try #require(sema.symbols.functionSignature(for: javaLangObjectFunction))
             let kotlinAnySignature = try #require(sema.symbols.functionSignature(for: kotlinAny))

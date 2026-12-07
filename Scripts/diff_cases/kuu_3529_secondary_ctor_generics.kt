@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=GenericSecondaryConstructorDelegation surfaces=artifact opt=O0 stderr=any
 // DIFF_JVM
 // KUU-3529: secondary constructors on a generic class delegate through
 // `this(...)`/`super(...)`; the delegation target must initialize the

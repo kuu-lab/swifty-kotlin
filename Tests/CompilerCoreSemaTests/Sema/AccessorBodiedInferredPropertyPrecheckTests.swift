@@ -24,8 +24,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 private set(value) { field = value }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier member reader to see TrieNode<E>, got: \(ctx.diagnostics.diagnostics)"
@@ -65,8 +64,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 get() = field
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier member reader to see TrieNode<E>, got: \(ctx.diagnostics.diagnostics)"
@@ -81,8 +79,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
         var node = Holder(42)
             set(value) { field = value }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier top-level reader to see Holder, got: \(ctx.diagnostics.diagnostics)"
@@ -98,8 +95,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 set(value) { missingCall() }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
