@@ -39,7 +39,7 @@ struct ReflectFullImportGatingTests {
     }
 
     @Test func importedMembersResolve() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package wildcard
             import kotlin.reflect.KClass
@@ -63,7 +63,6 @@ struct ReflectFullImportGatingTests {
             fun sub(k: KClass<*>) = k.checkSubclass(String::class)
             """,
         ], allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -84,14 +83,13 @@ struct ReflectFullImportGatingTests {
         // reflect.full port is gated, an unqualified `cast`/`safeCast`
         // resolves unambiguously to the shim instead of reporting the
         // duplicate-candidate ambiguity from KUU-4070.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
         fun castValue(k: KClass<String>, v: Any?): String = k.cast(v)
         fun safeCastValue(k: KClass<String>, v: Any?): String? = k.safeCast(v)
         fun members(k: KClass<*>) = k.memberProperties
         fun declMembers(k: KClass<*>) = k.declaredMemberFunctions
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
