@@ -55,8 +55,12 @@ jobs:
         with:
           swift-version: "6.3"
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
       - name: Setup SwiftPM build cache
@@ -64,7 +68,7 @@ jobs:
         with:
           swift-version: "6.3"
           build-variant: fast
-          save: "false"
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Configure build parallelism
         run: |
           worker_count="$(nproc)"
@@ -439,14 +443,18 @@ jobs:
       - name: Show toolchain versions
         run: swift --version
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Setup release SwiftPM cache
         uses: ./.github/actions/setup-swiftpm-cache
         with:
           swift-version: "6.3"
           build-variant: release-kswiftc
-          save: "false"
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build release kswiftc
         env:
           SWIFT_BUILD_JOBS: "4"

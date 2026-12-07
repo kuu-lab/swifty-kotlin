@@ -41,6 +41,16 @@ anchored Swift Testing filter and forward `"$@"` to preserve caller options.
 run_lean_check '^CompilerCoreFrontendTests\.ExampleLeanParityTests/' "$@"
 ```
 
+`swift test` holds an exclusive lock on `.build` for its whole run, so the
+runner does not spawn one process per registration. Instead it records every
+`run_lean_check` call, then merges checks that share the same test module,
+environment requirements, and forwarded arguments into a single
+`swift test --filter` invocation whose regex alternates the member filters.
+Environment variables that differ from the ambient environment (exported
+oracle paths, `KSWIFTK_*` prefix assignments) become per-group requirements,
+so checks that need different environments still run in separate processes.
+`LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
+
 Set feature-specific environment variables on the helper invocation. For a
 test that consumes an oracle, pass the filename under `Tests/Formal/` and the
 environment variable the Swift test reads. The helper generates each oracle

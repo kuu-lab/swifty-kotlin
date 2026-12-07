@@ -17,11 +17,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # A/B measurements showed that compiling CompilerCore with -O in debug builds
-  # reduces the longest CompilerCore shards while preserving test coverage.
-  KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
-
 # Successive pushes to the same PR cancel all in-flight verification jobs.
 # Non-PR events get a unique group per run and are never cancelled.
 concurrency:
@@ -134,8 +129,12 @@ jobs:
         with:
           swift-version: "6.3"
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
       - name: Setup SwiftPM build cache
@@ -155,6 +154,13 @@ jobs:
             echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
             echo "SWIFT_TEST_WORKERS=$worker_count"
           } >> "$GITHUB_ENV"
+          if [[ ! -d "$SWIFT_CAS_PATH" ]]; then
+            echo "No Swift compilation cache restored; disabling compile-cache writes for this restore-only build."
+            {
+              echo "SWIFT_ENABLE_COMPILE_CACHE=0"
+              echo "SWIFT_ENABLE_CACHE_REMARKS=0"
+            } >> "$GITHUB_ENV"
+          fi
           echo "Detected $worker_count logical CPUs"
       - name: Build Swift test bundle
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
@@ -169,7 +175,6 @@ jobs:
             echo '('
             echo 'set -e'
             echo 'worker_count="$(nproc)"'
-            echo 'export KSWIFTK_OPTIMIZE_COMPILER_CORE=1'
             echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=1'
             echo 'export SWIFT_CAS_PATH="$PWD/.build/out/CompilationCache.noindex"'
             echo 'bash Scripts/build_lean.sh'
