@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import ParserProofs.SignatureClassRefs
 
 set_option warningAsError true
@@ -21,8 +22,17 @@ def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
     writeOutput context (UInt64.ofNat pair.2) pair.1
   return UInt64.ofNat values.length
 
+private def uniqueRefsInOrder (refs : List (List UInt8)) : List (List UInt8) := Id.run do
+  let mut seen : Std.HashSet (List UInt8) := {}
+  let mut reversed := []
+  for name in refs do
+    if !seen.contains name then
+      seen := seen.insert name
+      reversed := name :: reversed
+  return reversed.reverse
+
 def flattenRefs (refs : List (List UInt8)) : List UInt64 :=
-  let uniqueRefs := refs.eraseDups
+  let uniqueRefs := uniqueRefsInOrder refs
   UInt64.ofNat uniqueRefs.length :: uniqueRefs.flatMap fun name =>
     UInt64.ofNat name.length :: name.map fun b => UInt64.ofNat b.toNat
 
