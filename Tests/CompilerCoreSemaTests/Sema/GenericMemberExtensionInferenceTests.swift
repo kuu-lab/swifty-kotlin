@@ -13,13 +13,12 @@ struct GenericMemberExtensionInferenceTests {
         let runDecl = implicit
             ? "fun Int.run(): T = \(call)"
             : "fun run(n: Int): T = \(call)"
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class GenericOffset<T>(private val offset: T) {
             \(extensionDecl)
             \(runDecl)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -68,12 +67,11 @@ struct GenericMemberExtensionInferenceTests {
 
     @Test
     func cachedResolutionDistinguishesDispatchTypeArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class GenericOffset<T>(private val offset: T) {
             fun Int.getOffset(): T = offset
         }
         """)
-        try runToKIR(ctx)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "getOffset", in: module, interner: ctx.interner)

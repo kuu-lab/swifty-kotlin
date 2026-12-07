@@ -7,7 +7,8 @@ import Testing
 struct ReceiveCatchingInlineTypeInferenceTests {
     @Test
     func genericExtensionCallbackKeepsItsReceiverInputType() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class LetInput {
             fun value(): Int = 1
         }
@@ -15,20 +16,20 @@ struct ReceiveCatchingInlineTypeInferenceTests {
         private inline fun <T, R> T.letLike(block: (T) -> R): R = block(this)
 
         fun readValue(input: LetInput): Int = input.letLike { it.value() }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "Expected the extension receiver to specialize the callback input, got: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        """,
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected the extension receiver to specialize the callback input, got: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 
     @Test
     func inlineReceiveImplUsesExpectedReturnForResultOnlyFactory() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         // Mirrors the relevant bundled ChannelResult generic shape while keeping
         // this regression focused on inference rather than stdlib loading. The
         // `closed` parameter type is opaque because only its result-only `T` matters.
@@ -54,15 +55,14 @@ struct ReceiveCatchingInlineTypeInferenceTests {
                 onNoWaiterSuspend = { _, _, _ -> null!! }
             )
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "Expected receiveImpl's callback result to infer as ChannelResult<E>, got: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        """,
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected receiveImpl's callback result to infer as ChannelResult<E>, got: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 }
 #endif

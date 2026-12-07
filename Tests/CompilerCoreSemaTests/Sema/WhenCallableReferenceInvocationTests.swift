@@ -7,7 +7,7 @@ import Testing
 struct WhenCallableReferenceInvocationTests {
     @Test
     func immediatelyInvokesCallableReferenceSelectedFromWhenBranches() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun decodeValue(value: String): Any {
             return when (value[0]) {
                 'F' -> String::toFloat
@@ -16,13 +16,12 @@ struct WhenCallableReferenceInvocationTests {
             }(value.substring(2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func overloadedReferencesUseImmediateInvocationArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun parse(value: Int): String = "int"
         fun parse(value: String): String = "string"
         fun other(value: String): String = value
@@ -36,13 +35,12 @@ struct WhenCallableReferenceInvocationTests {
             else -> ::other
         })(value)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func branchContextPreservesNullableReturnsAndLiteralTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun nullableChoice(value: Int): String? = null
         fun nullableChoice(value: String): String? = value
         fun nullableOther(value: Int): String? = null
@@ -64,13 +62,12 @@ struct WhenCallableReferenceInvocationTests {
         fun multiAnyFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::anyOther; else -> ::intOther })(1)
         fun multiIntFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::intOther; else -> ::anyOther })(1)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func branchContextDoesNotResolveWithoutCompatibleAnchor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun maybe(value: Int): String = "int"
         fun maybe(value: String): String = value
         fun fixedAny(value: Any): String = "any"
@@ -87,8 +84,7 @@ struct WhenCallableReferenceInvocationTests {
         fun rejectCondition() = (if (missing) ::maybe else ::fixedInt)(1)
         fun rejectBranch() = (if (true) ::maybe else ::absent)(1)
         fun rejectArgument(flag: Boolean) = (if (flag) ::maybe else ::fixedInt)(missingArg)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
@@ -115,8 +111,7 @@ struct WhenCallableReferenceInvocationTests {
         """,
     ])
     func stillRejectsInvalidControls(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected an error for: \(source)")
     }
 }

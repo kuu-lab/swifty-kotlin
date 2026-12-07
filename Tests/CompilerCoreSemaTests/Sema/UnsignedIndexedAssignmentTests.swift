@@ -9,7 +9,7 @@ struct UnsignedIndexedAssignmentTests {
     func arrayAssignmentContextualizesUnsignedLiteral(
         elementName: String, factory: String, literal: String
     ) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @OptIn(ExperimentalUnsignedTypes::class)
         fun main() {
             val a = \(factory)(0u)
@@ -17,7 +17,6 @@ struct UnsignedIndexedAssignmentTests {
             println(a[0])
         }
         """)
-        try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         try expectAssignedType(elementName, ctx: ctx)
@@ -27,7 +26,7 @@ struct UnsignedIndexedAssignmentTests {
     func genericOperatorSetSubstitutesReceiverBeforeContextualizingLiteral(
         elementName: String, literal: String
     ) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Slot<T> {
             operator fun set(index: Int, value: T) {}
         }
@@ -35,7 +34,6 @@ struct UnsignedIndexedAssignmentTests {
             slot[0] = \(literal)
         }
         """)
-        try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         let assignment = try expectAssignedType(elementName, ctx: ctx)
@@ -52,12 +50,11 @@ struct UnsignedIndexedAssignmentTests {
         ("UByteArray", "255"), ("UByteArray", "255uL"),
     ])
     func assignmentRejectsValuesThatCannotNarrow(arrayName: String, value: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun assign(a: \(arrayName), value: UInt) {
             a[0] = \(value)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
         let diagnostics = ctx.diagnostics.diagnostics
         #expect(diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0473"
