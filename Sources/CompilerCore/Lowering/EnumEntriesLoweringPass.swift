@@ -18,37 +18,14 @@ final class EnumEntriesLoweringPass: LoweringPass {
                 newBody.currentSourceRange = index < function.instructionLocations.count
                     ? function.instructionLocations[index]
                     : nil
-                if let rewritten = self.rewriteEntriesAccess(
+                let rewritten = self.rewriteEntriesAccess(
                     instruction: instruction,
                     sema: sema,
                     arena: module.arena,
                     entriesName: entriesName,
                     entriesGetName: entriesGetName
-                ) {
-                    newBody.append(rewritten)
-                    continue
-                }
-                if let rewritten = self.rewriteEntriesConstValue(
-                    instruction: instruction,
-                    sema: sema,
-                    arena: module.arena,
-                    entriesName: entriesName,
-                    entriesGetName: entriesGetName
-                ) {
-                    newBody.append(rewritten)
-                    continue
-                }
-                if let rewritten = self.rewriteEntriesLoadGlobal(
-                    instruction: instruction,
-                    sema: sema,
-                    arena: module.arena,
-                    entriesName: entriesName,
-                    entriesGetName: entriesGetName
-                ) {
-                    newBody.append(rewritten)
-                    continue
-                }
-                newBody.append(instruction)
+                )
+                newBody.append(rewritten ?? instruction)
             }
             var updated = function
             updated.replaceBody(newBody)
@@ -64,90 +41,37 @@ final class EnumEntriesLoweringPass: LoweringPass {
         entriesName: InternedString,
         entriesGetName: InternedString
     ) -> KIRInstruction? {
-        // Only the compiler-synthesized `Enum.entries` stub routes to
-        // `entries$get`. A user-declared `entries` member (companion `val`,
-        // nested member, constructor property) keeps its own accessor/backing
-        // field — Kotlin's shadowing rules give it priority over the
-        // synthetic `EnumEntries` property (KUU-3544).
-        guard case let .call(symbol, _, _, result, _, _, _, _) = instruction,
-              let propSym = symbol,
-              let propInfo = sema.symbols.symbol(propSym),
-              propInfo.kind == .property,
-              propInfo.name == entriesName,
-              propInfo.flags.contains(.synthetic)
+        let propertySymbol: SymbolID
+        let result: KIRExprID?
+        switch instruction {
+        case let .call(symbol?, _, _, callResult, _, _, _, _):
+            (propertySymbol, result) = (symbol, callResult)
+        case let .constValue(constResult, .symbolRef(symbol)):
+            (propertySymbol, result) = (symbol, constResult)
+        case let .loadGlobal(loadResult, symbol):
+            (propertySymbol, result) = (symbol, loadResult)
+        default:
+            return nil
+        }
+
+        guard let property = sema.symbols.symbol(propertySymbol),
+              LeanParser.isEnumEntriesRewriteEligible(
+                  isProperty: property.kind == .property,
+                  hasEntriesName: property.name == entriesName,
+                  isSynthetic: property.flags.contains(.synthetic)
+              ),
+              let getter = entriesGetFunctionSymbol(
+                  forPropertySymbol: propertySymbol,
+                  sema: sema,
+                  entriesGetName: entriesGetName
+              )
         else {
             return nil
         }
-        guard let getter = entriesGetFunctionSymbol(
-            forPropertySymbol: propSym,
-            sema: sema,
-            entriesGetName: entriesGetName
-        ) else {
-            return nil
-        }
-        let targetResult = normalizePropertyResult(
-            result,
-            propertySymbol: propSym,
-            arena: arena
-        ) ?? arena.appendTemporary(type: sema.types.anyType)
+
+        let targetResult = normalizePropertyResult(result, propertySymbol: propertySymbol, arena: arena)
+            ?? arena.appendTemporary(type: sema.types.anyType)
         return .call(symbol: getter, callee: entriesGetName, arguments: [], result: targetResult, canThrow: false)
-    }
-
-    private func rewriteEntriesConstValue(
-        instruction: KIRInstruction,
-        sema: SemaModule,
-        arena: KIRArena,
-        entriesName: InternedString,
-        entriesGetName: InternedString
-    ) -> KIRInstruction? {
-        guard case let .constValue(cvResult, value) = instruction,
-              case let .symbolRef(sym) = value,
-              let symInfo = sema.symbols.symbol(sym),
-              symInfo.kind == .property,
-              symInfo.name == entriesName,
-              symInfo.flags.contains(.synthetic)
-        else {
-            return nil
-        }
-        guard let getter = entriesGetFunctionSymbol(
-            forPropertySymbol: sym,
-            sema: sema,
-            entriesGetName: entriesGetName
-        ) else {
-            return nil
-        }
-        _ = normalizePropertyResult(cvResult, propertySymbol: sym, arena: arena)
-        return .call(symbol: getter, callee: entriesGetName, arguments: [], result: cvResult, canThrow: false)
-    }
-
-    private func rewriteEntriesLoadGlobal(
-        instruction: KIRInstruction,
-        sema: SemaModule,
-        arena: KIRArena,
-        entriesName: InternedString,
-        entriesGetName: InternedString
-    ) -> KIRInstruction? {
-        guard case let .loadGlobal(result, symbol) = instruction,
-              let symInfo = sema.symbols.symbol(symbol),
-              symInfo.kind == .property,
-              symInfo.name == entriesName,
-              symInfo.flags.contains(.synthetic)
-        else {
-            return nil
-        }
-        guard let getter = entriesGetFunctionSymbol(
-            forPropertySymbol: symbol,
-            sema: sema,
-            entriesGetName: entriesGetName
-        ) else {
-            return nil
-        }
-        let normalizedResult = normalizePropertyResult(
-            result,
-            propertySymbol: symbol,
-            arena: arena
-        )
-        return .call(symbol: getter, callee: entriesGetName, arguments: [], result: normalizedResult, canThrow: false)
     }
 
     private func entriesGetFunctionSymbol(
