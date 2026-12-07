@@ -414,22 +414,19 @@ extension LoweringPassRegressionTests {
 
         fun useEntries() = enumEntries<Color>()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "enumEntries<Color>() should compile without diagnostics")
+        #expect(!ctx.diagnostics.hasError,
+                "enumEntries<Color>() should compile without diagnostics")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "useEntries", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "useEntries", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                    "enumEntries<Color>() should call kk_enum_make_entries_list_cached; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
-                    "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
-        }
+        #expect(callees.contains(RuntimeCall.enumMakeEntriesListCached.name),
+                "enumEntries<Color>() should call kk_enum_make_entries_list_cached; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
+                "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
     }
 
     @Test
@@ -442,37 +439,34 @@ extension LoweringPassRegressionTests {
             println(v.size)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!ctx.diagnostics.hasError,
+                "Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let valuesFunction = try findKIRFunction(named: "values", in: module, interner: ctx.interner)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let valuesFunction = try findKIRFunction(named: "values", in: module, interner: ctx.interner)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
-            var foundValuesCall = false
-            var valuesCallSymbol: SymbolID?
-            for instruction in mainBody {
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      callee == ctx.interner.intern("values")
-                else { continue }
-                foundValuesCall = true
-                valuesCallSymbol = symbol
-                break
-            }
-
-            #expect(foundValuesCall, "main() should contain a call to `values`")
-            #expect(
-                valuesCallSymbol == valuesFunction.symbol,
-                """
-                Direction.values() call site must resolve to the same symbol as the synthesized \
-                `values` KIR function, otherwise the call is bound but silently unlinked at codegen
-                """
-            )
+        var foundValuesCall = false
+        var valuesCallSymbol: SymbolID?
+        for instruction in mainBody {
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  callee == ctx.interner.intern("values")
+            else { continue }
+            foundValuesCall = true
+            valuesCallSymbol = symbol
+            break
         }
+
+        #expect(foundValuesCall, "main() should contain a call to `values`")
+        #expect(
+            valuesCallSymbol == valuesFunction.symbol,
+            """
+            Direction.values() call site must resolve to the same symbol as the synthesized \
+            `values` KIR function, otherwise the call is bound but silently unlinked at codegen
+            """
+        )
     }
 
     @Test
@@ -485,24 +479,21 @@ extension LoweringPassRegressionTests {
             println(Direction.entries.size)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!ctx.diagnostics.hasError,
+                "Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: mainBody, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-            #expect(callees.contains("entries$get"),
-                    "Direction.entries should call the entries$get accessor; callees: \(callees)")
-            #expect(callees.contains(RuntimeCall.listForEach.name),
-                    "Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-            #expect(callees.contains(RuntimeCall.listSize.name),
-                    "Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
-        }
+        #expect(callees.contains("entries$get"),
+                "Direction.entries should call the entries$get accessor; callees: \(callees)")
+        #expect(callees.contains(RuntimeCall.listForEach.name),
+                "Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
+        #expect(callees.contains(RuntimeCall.listSize.name),
+                "Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 
     @Test
@@ -517,22 +508,19 @@ extension LoweringPassRegressionTests {
             println(enumEntries<Direction>()[1])
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "entries[0]/enumEntries<T>()[1] should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!ctx.diagnostics.hasError,
+                "entries[0]/enumEntries<T>()[1] should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: mainBody, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-            #expect(callees.contains(RuntimeCall.enumEntriesGet.name),
-                    "EnumEntries indexing should dispatch to the List get runtime; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.arrayGet.name),
-                    "EnumEntries indexing must not fall back to the array bridge; callees: \(callees)")
-        }
+        #expect(callees.contains(RuntimeCall.enumEntriesGet.name),
+                "EnumEntries indexing should dispatch to the List get runtime; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.arrayGet.name),
+                "EnumEntries indexing must not fall back to the array bridge; callees: \(callees)")
     }
 
     @Test
@@ -547,44 +535,41 @@ extension LoweringPassRegressionTests {
             println(v.size)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "Outer.Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!ctx.diagnostics.hasError,
+                "Outer.Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let valuesFunction = try findKIRFunction(named: "values", in: module, interner: ctx.interner)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let valuesFunction = try findKIRFunction(named: "values", in: module, interner: ctx.interner)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
-            var foundValuesCall = false
-            var valuesCallSymbol: SymbolID?
-            for instruction in mainBody {
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      callee == ctx.interner.intern("values")
-                else { continue }
-                foundValuesCall = true
-                valuesCallSymbol = symbol
-                break
-            }
-
-            #expect(foundValuesCall, "main() should contain a call to `values`")
-            #expect(
-                valuesCallSymbol == valuesFunction.symbol,
-                """
-                Outer.Direction.values() call site must resolve to the same symbol as the synthesized \
-                `values` KIR function, otherwise the call is bound but silently unlinked at codegen
-                """
-            )
-
-            let spuriousReceiverCalls = mainBody.filter { instruction in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return false }
-                return symbol == nil && callee == ctx.interner.intern("Direction")
-            }
-            #expect(spuriousReceiverCalls.isEmpty,
-                    "main() must not call the nested enum class's bare short name as if it were a 0-arg accessor; found: \(spuriousReceiverCalls)")
+        var foundValuesCall = false
+        var valuesCallSymbol: SymbolID?
+        for instruction in mainBody {
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  callee == ctx.interner.intern("values")
+            else { continue }
+            foundValuesCall = true
+            valuesCallSymbol = symbol
+            break
         }
+
+        #expect(foundValuesCall, "main() should contain a call to `values`")
+        #expect(
+            valuesCallSymbol == valuesFunction.symbol,
+            """
+            Outer.Direction.values() call site must resolve to the same symbol as the synthesized \
+            `values` KIR function, otherwise the call is bound but silently unlinked at codegen
+            """
+        )
+
+        let spuriousReceiverCalls = mainBody.filter { instruction in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return false }
+            return symbol == nil && callee == ctx.interner.intern("Direction")
+        }
+        #expect(spuriousReceiverCalls.isEmpty,
+                "main() must not call the nested enum class's bare short name as if it were a 0-arg accessor; found: \(spuriousReceiverCalls)")
     }
 
     @Test
@@ -599,24 +584,21 @@ extension LoweringPassRegressionTests {
             println(Outer.Direction.entries.size)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, emit: .kirDump)
 
-            #expect(!ctx.diagnostics.hasError,
-                    "Outer.Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        #expect(!ctx.diagnostics.hasError,
+                "Outer.Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: mainBody, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: mainBody, interner: ctx.interner)
 
-            #expect(callees.contains("entries$get"),
-                    "Outer.Direction.entries should call the entries$get accessor; callees: \(callees)")
-            #expect(callees.contains(RuntimeCall.listForEach.name),
-                    "Outer.Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
-            #expect(callees.contains(RuntimeCall.listSize.name),
-                    "Outer.Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
-        }
+        #expect(callees.contains("entries$get"),
+                "Outer.Direction.entries should call the entries$get accessor; callees: \(callees)")
+        #expect(callees.contains(RuntimeCall.listForEach.name),
+                "Outer.Direction.entries.forEach should dispatch to the real List forEach runtime; callees: \(callees)")
+        #expect(callees.contains(RuntimeCall.listSize.name),
+                "Outer.Direction.entries.size should dispatch to the real List size runtime; callees: \(callees)")
     }
 }
 #endif

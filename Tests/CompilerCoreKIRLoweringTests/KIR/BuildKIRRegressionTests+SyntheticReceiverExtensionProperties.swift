@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func testSyntheticReceiverExtensionPropertiesCaptureBoundReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.test.*
 
@@ -32,14 +32,10 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let scope = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("kotlinx"), ctx.interner.intern("coroutines"),
-            ctx.interner.intern("test"), ctx.interner.intern("TestScope"),
-        ]))
+        let scope = try #require(ctx.symbol("kotlinx.coroutines.test.TestScope"))
         let properties = ["probe", "scopeProbe"].flatMap { name in
             sema.symbols.lookupAll(fqName: [ctx.interner.intern(name)])
         }

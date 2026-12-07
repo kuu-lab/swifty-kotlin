@@ -59,7 +59,7 @@ extension StdlibArtifactRegressionTests {
                     #expect(context.diagnostics.hasError == !accepted, "\(source): \(context.diagnostics.diagnostics)")
                     if accepted && source.contains("java.util") {
                         let sema = try #require(context.sema)
-                        let symbol = try #require(sema.symbols.lookup(fqName: ["java", "util", "IdentityHashMap"].map(context.interner.intern)))
+                        let symbol = try #require(context.symbol("java.util.IdentityHashMap"))
                         #expect(sema.symbols.isSourceBackedSymbol(symbol))
                     }
                 }

@@ -33,8 +33,7 @@ extension CompanionObjectTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -169,8 +168,7 @@ extension CompanionObjectTests {
             val m: Int = Foo.MAX_COUNT
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -205,8 +203,7 @@ extension CompanionObjectTests {
             val v: Int = Host.get()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -238,8 +235,7 @@ extension CompanionObjectTests {
             val f: Foo = Foo.of(1)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -257,43 +253,40 @@ extension CompanionObjectTests {
         fun main(): Int = Config.defaultTimeout
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump)
 
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Expected no KIR errors, got: \(ctx.diagnostics.diagnostics.map(\.code))"
-            )
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected no KIR errors, got: \(ctx.diagnostics.diagnostics.map(\.code))"
+        )
 
-            let module = try #require(ctx.kir)
-            // BUG-274: property initializers now live in the *lazy* companion
-            // init function (guarded by a `$initialized` flag, run on first
-            // access) rather than the eager one (which only allocates the
-            // dispatch object and registers type edges/vtable slots).
-            let expectedInitName = try companionLazyInitializerName(forOwnerNamed: "Config", in: ctx)
-            let companionInitFn = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
-                let name = ctx.interner.resolve(function.name)
-                return name == expectedInitName ? function : nil
-            }.first
-            let initBody = try #require(companionInitFn, "Expected companion lazy init function").body
-            // Property initializers write the backing field directly via
-            // `storeGlobal`; the former `.copy` into a backing-field symbol
-            // was rewritten as a receiver-less setter call. Filter out the
-            // `$initialized` flag store so the assertion pins the property
-            // store itself.
-            let sema = try #require(ctx.sema)
-            let ownerSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Config")]))
-            let companionSymbol = try #require(sema.symbols.companionObjectSymbol(for: ownerSymbol))
-            let flagFQName = (sema.symbols.symbol(companionSymbol)?.fqName ?? [])
-                + [ctx.interner.intern("$initialized")]
-            let flagSymbol = sema.symbols.lookup(fqName: flagFQName)
-            let hasBackingFieldStore = initBody.contains { instruction in
-                guard case let .storeGlobal(_, symbol) = instruction else { return false }
-                return symbol != flagSymbol
-            }
-            #expect(hasBackingFieldStore, "Expected storeGlobal in companion lazy init body for property initialization")
+        let module = try #require(ctx.kir)
+        // BUG-274: property initializers now live in the *lazy* companion
+        // init function (guarded by a `$initialized` flag, run on first
+        // access) rather than the eager one (which only allocates the
+        // dispatch object and registers type edges/vtable slots).
+        let expectedInitName = try companionLazyInitializerName(forOwnerNamed: "Config", in: ctx)
+        let companionInitFn = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
+            let name = ctx.interner.resolve(function.name)
+            return name == expectedInitName ? function : nil
+        }.first
+        let initBody = try #require(companionInitFn, "Expected companion lazy init function").body
+        // Property initializers write the backing field directly via
+        // `storeGlobal`; the former `.copy` into a backing-field symbol
+        // was rewritten as a receiver-less setter call. Filter out the
+        // `$initialized` flag store so the assertion pins the property
+        // store itself.
+        let sema = try #require(ctx.sema)
+        let ownerSymbol = try #require(ctx.symbol("Config"))
+        let companionSymbol = try #require(sema.symbols.companionObjectSymbol(for: ownerSymbol))
+        let flagFQName = (sema.symbols.symbol(companionSymbol)?.fqName ?? [])
+            + [ctx.interner.intern("$initialized")]
+        let flagSymbol = sema.symbols.lookup(fqName: flagFQName)
+        let hasBackingFieldStore = initBody.contains { instruction in
+            guard case let .storeGlobal(_, symbol) = instruction else { return false }
+            return symbol != flagSymbol
         }
+        #expect(hasBackingFieldStore, "Expected storeGlobal in companion lazy init body for property initialization")
     }
 
     /// A `const val` read is inlined at the use site, so — unlike a
@@ -303,8 +296,7 @@ extension CompanionObjectTests {
     /// See `Scripts/diff_cases/object_const_val_no_lazy_init.kt`.
     @Test func testConstValReadDoesNotTriggerLazyInit() throws {
         func mainLazyInitCalls(_ source: String) throws -> [String] {
-            let ctx = makeContextFromSource(source)
-            try runToKIR(ctx)
+            let ctx = try kirContext(from: source)
             #expect(
                 !ctx.diagnostics.hasError,
                 "Expected no KIR errors, got: \(ctx.diagnostics.diagnostics.map(\.code))"
