@@ -47,7 +47,7 @@ struct FunctionParameterDefaultArgumentTests {
 
     @Test
     func acceptsValidCalls() throws {
-        let ctx = makeContextFromSource(declarations + "\n" + """
+        let ctx = try semaContext(from: declarations + "\n" + """
         fun identity(s: String): String = s
         fun test() {
             val fn: (String) -> String = { it + "!" }
@@ -55,7 +55,6 @@ struct FunctionParameterDefaultArgumentTests {
             \(validCalls.joined(separator: "\n"))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -71,8 +70,7 @@ struct FunctionParameterDefaultArgumentTests {
             source += "\nfun invalid\(index)() { \(call) }\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         for (call, range) in zip(calls, ranges) {
             let code = switch call {
             case "l { it + \"!\" }", "L { it }", "l()": "KSWIFTK-SEMA-0480"

@@ -8,7 +8,7 @@ struct AtomicfuDelegateInferenceTests {
 
     @Test
     func mutablePropertyByAtomicNullInfersTypeArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
             import kotlinx.atomicfu.atomic
             class C {
                 private var items: List<String>? by atomic(null)
@@ -16,19 +16,17 @@ struct AtomicfuDelegateInferenceTests {
                 fun write(v: List<String>?) { items = v }
             }
             """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func atomicDelegateWithIncompatibleValueTypeFails() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
             import kotlinx.atomicfu.atomic
             class C {
                 private var items: Int by atomic("x")
             }
-            """)
-        try runSema(ctx)
+            """, expecting: [.error(atLeast: true)])
         #expect(
             ctx.diagnostics.hasError,
             "atomic(\"x\") cannot back an Int-typed mutable delegate"
