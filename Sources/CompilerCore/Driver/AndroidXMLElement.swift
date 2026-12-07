@@ -215,8 +215,7 @@ package final class AndroidXMLElement {
                 try expect(String(quote))
                 attributes.append((key, value))
             }
-            // Same order as before: xmlns first, then package/android:name, then the rest.
-            element.attributes = attributes.sorted { Self.attributeOrder($0.0, $1.0) }
+            element.attributes = requireLeanResult(LeanParser.androidXMLAttributeOrder(attributes))
             return element
         }
 
@@ -346,18 +345,6 @@ package final class AndroidXMLElement {
         private func fail(_ reason: String) -> AndroidPackagingError {
             let line = scalars[..<min(index, scalars.count)].filter { $0 == "\n" }.count + 1
             return .invalidInput("Malformed XML at line \(line): \(reason)")
-        }
-
-        /// `xmlns` declarations first, then `package`/`android:name`, then
-        /// the rest alphabetically, so merged manifests read like the input.
-        private static func attributeOrder(_ lhs: String, _ rhs: String) -> Bool {
-            func rank(_ key: String) -> Int {
-                if key.hasPrefix("xmlns") { return 0 }
-                if key == "package" || key == "android:name" { return 1 }
-                return 2
-            }
-            let (left, right) = (rank(lhs), rank(rhs))
-            return left != right ? left < right : lhs < rhs
         }
     }
 }
