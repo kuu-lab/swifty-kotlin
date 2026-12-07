@@ -72,7 +72,7 @@ struct CallableReferenceContextualInputTests {
         "fun check() { unknown(::resolve) }",
     ])
     func incompatibleOrUnresolvedInputsAreRejected(use: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Expr
         class Stmt
         fun resolve(expr: Expr) {}
@@ -80,19 +80,17 @@ struct CallableReferenceContextualInputTests {
         fun wrongArity(expr: Expr, stmt: Stmt) {}
         fun <T> unknown(block: (T) -> Unit) {}
         \(use)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Invalid reference must be rejected: \(use)")
     }
 
     @Test func reduceSelectsPrimitiveOperatorReferenceFromElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun listProduct(values: List<Long>): Long = values.reduce(Long::times)
         fun iterableProduct(values: Iterable<Long>): Long = values.reduce(Long::times)
         fun listSum(values: List<Long>): Long = values.reduce(Long::plus)
         fun explicitIterableProduct(values: Iterable<Long>): Long = values.reduce<Long, Long>(Long::times)
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -106,16 +104,15 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func reduceRejectsPrimitiveOperatorReferenceForWrongElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(values: List<Int>): Int = values.reduce(Long::times)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
 
         #expect(ctx.diagnostics.hasError, "A Long operator must not satisfy an Int reducer.")
     }
 
     @Test func contextualPropertyReferenceIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:OptIn(kotlin.ExperimentalContextParameters::class)
 
         class A(val tag: String) {
@@ -128,8 +125,7 @@ struct CallableReferenceContextualInputTests {
             val prop: String get() = tag
             val y by B::prop
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected one contextual property-reference diagnostic: \(errors)")
@@ -138,7 +134,7 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func unboundReferencesMatchContextParameterExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { fun instance() = true; val p = true }
         fun A.ext() = true
         val A.extp: Boolean get() = true
@@ -156,7 +152,6 @@ struct CallableReferenceContextualInputTests {
             callContext(A::extp, a)
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -172,7 +167,7 @@ struct CallableReferenceContextualInputTests {
         "take(a::extp)",
     ])
     func boundReferencesAreRejectedForContextParameterExpectedType(use: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { fun instance() = true; val p = true }
         fun A.ext() = true
         val A.extp: Boolean get() = true
@@ -181,8 +176,7 @@ struct CallableReferenceContextualInputTests {
             val a = A()
             \(use)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
 
         #expect(
             ctx.diagnostics.hasError,
@@ -191,14 +185,13 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func unrelatedContextParameterTypeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { fun instance() = true }
         fun takeAny(f: context(Any) () -> Boolean) { }
         fun main() {
             takeAny(A::instance)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
 
         #expect(
             ctx.diagnostics.hasError,
@@ -217,7 +210,7 @@ struct CallableReferenceContextualInputTests {
     /// context parameter, not a value parameter, so no `(A) -> Boolean`
     /// adaptation exists.
     @Test func contextFunctionReferenceMatchesContextualButNotPlainSpelling() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { fun instance() = true }
         context(a: A) fun topCtx() = true
         fun take(f: context(A) () -> Boolean) { }
@@ -229,8 +222,7 @@ struct CallableReferenceContextualInputTests {
                 takePlain(::topCtx)
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only the `(A) -> Boolean` use must be rejected: \(errors)")
@@ -245,7 +237,7 @@ struct CallableReferenceContextualInputTests {
     /// KUU-3355 semantics — regression coverage for the TYPE-0001 rejection
     /// that returned between 04d99b7c33 and 34adf47f8b.)
     @Test func contextFunctionReferencesMatchContextualExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         context(c: String) fun ctxLen(): Int = c.length
         class Foo { val x = "OK" }
         context(f: Foo) fun readX(): String = f.x
@@ -261,7 +253,6 @@ struct CallableReferenceContextualInputTests {
             println(applyCtx("hi", ::greet))
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -271,13 +262,12 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func sameTypedContextAnonymousFunctionMatchesContextualType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface S { fun foo(c: Int) }
         fun main() {
             val f: context(S, S) () -> Unit = context(s1: S, s2: S) fun() { s1.foo(2); s2.foo(3) }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -287,14 +277,13 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func compositeGenericResultKeepsPackedVarargReferenceInput() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> make(f: (T) -> Int): (T) -> Int = f
         fun <E> countG(vararg xs: E): Int = xs.size
         fun main() {
             val g: (Array<String>) -> Int = make(::countG)
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The adapted reference must type-check: \(errors)")

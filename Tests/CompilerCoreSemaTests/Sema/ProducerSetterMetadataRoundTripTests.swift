@@ -13,7 +13,7 @@ struct ProducerSetterMetadataRoundTripTests {
     func actualProducerStorageSurvivesExportAndConsumerWrites(
         includeNonPublic: Bool, indexed: Bool
     ) throws {
-        let producer = makeContextFromSource("""
+        let producer = try kirContext(from: """
         package fixture
         open class Base {
             var inherited: Int = 1
@@ -36,7 +36,6 @@ struct ProducerSetterMetadataRoundTripTests {
                 set(v) { field = v }
         }
         """, moduleName: "SetterProducer")
-        try runToKIR(producer)
         #expect(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let producerSema = try #require(producer.sema)
         let producerModule = try #require(producer.kir)
@@ -143,9 +142,7 @@ struct ProducerSetterMetadataRoundTripTests {
                         "The consumer must read stored properties by their exported property keys")
                 #expect(countCalls(to: setter, in: body) == expectedCalls)
             }
-            let importedPlain = try #require(sema.symbols.lookup(
-                fqName: ["fixture", "Box", "plain"].map(consumer.interner.intern)
-            ))
+            let importedPlain = try #require(consumer.symbol("fixture.Box.plain"))
             #expect(sema.symbols.extensionPropertySetterAccessor(for: importedPlain) == nil)
             #expect(body.contains { instruction in
                 if case let .call(_, callee, _, _, _, _, _, _) = instruction {

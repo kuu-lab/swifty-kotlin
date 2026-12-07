@@ -18,8 +18,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Empty factories must use the delegated parameter type: \(errors)")
@@ -37,8 +36,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "super() must substitute Base<T> with Base<U>: \(errors)")
@@ -56,8 +54,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A String overload must not block contextual inference: \(errors)")
@@ -76,8 +73,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty, "Conflicting expected types must not pick an arbitrary overload")
@@ -94,8 +90,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Named delegation must use parameter mapping: \(errors)")
@@ -113,8 +108,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" })
@@ -160,8 +154,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Generic delegations should resolve: \(errors)")
@@ -190,8 +183,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
 
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(
@@ -210,8 +202,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Implicit Any should resolve bare super(), got: \(errors)")
@@ -230,8 +221,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Interface-only class should delegate to implicit Any, got: \(errors)")
@@ -249,8 +239,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
 
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(
@@ -271,8 +260,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -291,8 +279,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(

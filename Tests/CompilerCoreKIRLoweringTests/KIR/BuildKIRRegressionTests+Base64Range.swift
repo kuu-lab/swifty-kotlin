@@ -49,8 +49,7 @@ extension BuildKIRRegressionTests {
             "decodeIntoByteArray",
         ]
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,

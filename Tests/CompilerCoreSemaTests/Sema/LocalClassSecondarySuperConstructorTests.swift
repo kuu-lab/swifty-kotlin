@@ -58,10 +58,7 @@ struct LocalClassSecondarySuperConstructorTests {
         let localClass = try classSymbol(named: "Local", sema: sema, interner: ctx.interner)
         let constructor = try #require(constructors(of: localClass, sema: sema, interner: ctx.interner).first)
         let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: constructor))
-        let anySymbol = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("Any"),
-        ]))
+        let anySymbol = try #require(ctx.symbol("kotlin.Any"))
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == anySymbol)
     }
 
