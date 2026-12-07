@@ -34,7 +34,7 @@ struct CollectionInputTypeInferenceTests {
 
     @Test
     func keepsMatchingAndSubtypeSearchElementsValid() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             val intMap = mapOf(1 to "a")
             intMap.containsKey(1)
@@ -60,13 +60,12 @@ struct CollectionInputTypeInferenceTests {
             1.0 in 1.0..10.0
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func genericSetFactoryKeepsItsDeclaredResultDuringOverloadResolution() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface GenericProbe {
             fun <T> probe(values: List<T>): Int
         }
@@ -76,21 +75,17 @@ struct CollectionInputTypeInferenceTests {
         }
         fun main() { println(CustomProbe().probe(setOf(2))) }
         """)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func setFactoryRejectsAnIncompatibleExpectedCollectionType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val values: List<String> = setOf(1)
             println(values)
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected setOf to retain its declared Set result type")
     }
 }
