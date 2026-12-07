@@ -25,8 +25,7 @@ import TestStdlibCache
 struct ImplicitReceiverMemberCallPrecheckTests {
     private func semaContext(sources: [String], useLibrary: Bool) throws -> CompilationContext {
         if useLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSources(sources, allowDefaultStdlibLibrary: useLibrary)
-        try runSema(ctx)
+        let ctx = try CompilerTestSupport.semaContext(from: sources, allowDefaultStdlibLibrary: useLibrary)
         return ctx
     }
 
@@ -288,9 +287,7 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         ], useLibrary: useLibrary)
         assertNoErrors(ctx, "use-first library=\(useLibrary)")
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["B", "fromMemberFunc"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("B.fromMemberFunc"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.intType)
     }
 
@@ -388,9 +385,7 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         let ctx = try semaContext(sources: [using, declaring], useLibrary: useLibrary)
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["B", "picked"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.intType)
     }
 
@@ -415,9 +410,7 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         let ctx = try semaContext(sources: [declaring, using], useLibrary: useLibrary)
         assertNoErrors(ctx, "decl-first library=\(useLibrary)")
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["B", "picked"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.stringType)
     }
 
@@ -448,9 +441,7 @@ struct ImplicitReceiverMemberCallPrecheckTests {
         }
         let ctx = try semaContext(sources: [using, declaring], useLibrary: useLibrary)
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["B", "picked"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("B.picked"))
         #expect(sema.symbols.propertyType(for: symbol) == sema.types.stringType)
     }
 

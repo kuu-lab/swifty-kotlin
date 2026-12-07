@@ -7,40 +7,32 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func javaCollectionSizeProperty(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let source = #"""
-            import java.util.ArrayDeque
-            import java.util.LinkedList
-            import java.util.PriorityQueue
-            import java.util.Queue
+        let source = #"""
+        import java.util.ArrayDeque
+        import java.util.LinkedList
+        import java.util.PriorityQueue
+        import java.util.Queue
 
-            fun main() {
-                val eventQueue: Queue<Int> = ArrayDeque<Int>()
-                eventQueue.offer(1)
-                eventQueue.offer(2)
-                println(eventQueue.size)
+        fun main() {
+            val eventQueue: Queue<Int> = ArrayDeque<Int>()
+            eventQueue.offer(1)
+            eventQueue.offer(2)
+            println(eventQueue.size)
 
-                val deque = ArrayDeque<Int>()
-                deque.offer(3)
-                println(deque.size)
+            val deque = ArrayDeque<Int>()
+            deque.offer(3)
+            println(deque.size)
 
-                val linked = LinkedList<Int>()
-                linked.add(4)
-                println(linked.size)
+            val linked = LinkedList<Int>()
+            linked.add(4)
+            println(linked.size)
 
-                val heap = PriorityQueue<Int>()
-                heap.offer(5)
-                println(heap.size)
-            }
-            """#
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let run = try java(mode == .jvmJar ? ["-jar", output] : ["-cp", output, "HelloKt"])
-            #expect(run.stdout == "2\n1\n1\n1\n")
-            #expect(run.stderr.isEmpty)
+            val heap = PriorityQueue<Int>()
+            heap.offer(5)
+            println(heap.size)
         }
+        """#
+        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -82,13 +74,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let run = try java(["-cp", output + ":" + classpath, "HelloKt"])
-            #expect(run.stdout == "101\n")
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: mode, classpath: [classpath], useJarLauncher: false)
         }
     }
 }
