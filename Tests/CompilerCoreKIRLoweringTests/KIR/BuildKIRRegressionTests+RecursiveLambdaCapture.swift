@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func testRecursiveLocalFunctionForwardsCaptureThroughLambda() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try kirContext(from: [
             """
             fun apply(n: Int, action: (Int) -> Int): Int = action(n)
             fun outer(): Int {
@@ -21,7 +21,6 @@ extension BuildKIRRegressionTests {
             }
             """
         ])
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
