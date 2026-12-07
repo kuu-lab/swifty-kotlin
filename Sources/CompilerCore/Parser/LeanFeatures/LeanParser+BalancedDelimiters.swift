@@ -55,4 +55,32 @@ extension LeanParser {
             return nil
         }
     }
+
+    private static let contextParameterFunctionOffsetEntry = featureSymbol(
+        "kswiftk_lean_parser_context_parameter_function_offset", as: ContextParameterFunctionOffset.self
+    )
+
+    private typealias ContextParameterFunctionOffset = @convention(c) (
+        UnsafeMutableRawPointer, ReadToken, Int
+    ) -> UInt64
+
+    static func contextParameterFunctionOffset(
+        in tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        guard let scan = contextParameterFunctionOffsetEntry else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let result = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
+            }
+        }
+        if result == 0 { return nil }
+        guard let offset = Int(exactly: result), offset < tokens.count else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        return offset
+    }
 }
