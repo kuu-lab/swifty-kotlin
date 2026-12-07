@@ -8,13 +8,7 @@ import Testing
 @Suite
 struct IncrementDecrementSmartCastInvalidationTests {
     private func context(for source: String) throws -> CompilationContext {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            result = ctx
-        }
-        return try requireTestValue(result, "Expected a compilation context after running Sema")
+        return try semaContext(from: [source], includeStdlib: false)
     }
 
     @Test func postfixIncrementInvalidatesAssignmentNarrowing() throws {
