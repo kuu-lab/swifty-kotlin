@@ -25,16 +25,15 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "top-level delegated read in try should compile: \(diagnosticMessages)")
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("late")]))
+        _ = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("late"))
         let accessor = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
 
         var inGuard = false
@@ -80,16 +79,15 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "top-level delegated write in try should compile: \(diagnosticMessages)")
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("accepted")]))
+        _ = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("accepted"))
         let accessor = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
 
         var inGuard = false
@@ -138,13 +136,12 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("late")]))
+        _ = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("late"))
         let accessor = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
 
         var inGuard = false

@@ -12,12 +12,7 @@ extension JVMBackendTests {
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionArrayOperatorOverloads.out"), encoding: .utf8)
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-Xverify:all", "-cp", artifact + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)

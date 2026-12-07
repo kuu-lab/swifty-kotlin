@@ -84,7 +84,6 @@ extension BuildASTPhase.ExpressionParser {
     /// measuring a diagnostics-free parse, and the accepted positions are
     /// re-parsed with real diagnostics to build the refs.
     private func leanTryParseExplicitTypeArgs(
-        savedIndex: Int,
         options: TypeRefParserCore.Options
     ) -> [TypeRefID]?? {
         let startOfLessThan = index
@@ -143,7 +142,7 @@ extension BuildASTPhase.ExpressionParser {
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = true
         if tokens.endIndex - index <= 256,
-           let leanResult = leanTryParseExplicitTypeArgs(savedIndex: savedIndex, options: options)
+           let leanResult = leanTryParseExplicitTypeArgs(options: options)
         {
             if leanResult == nil {
                 index = savedIndex

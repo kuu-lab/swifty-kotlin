@@ -110,11 +110,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
 
     @Test
     func testSharedReceiverLambdaProgramsTypeCheck() throws {
-        try withTemporaryFiles(contents: Self.sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: Self.sources)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     // KUU-4456: two generic extension overloads whose lambda parameters are
@@ -122,8 +119,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
     // the literal is first checked without one. The chosen candidate's receiver
     // must still steer both the call-argument constraint and the body's `this`.
     @Test func testOverloadSetReceiverLambdaAdoptsChosenReceiver() throws {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package sample
             sealed class Assert<out T>(val v: T)
@@ -142,12 +139,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
             fun <E> Assert<Sequence<E>>.noneSeq(f: (Assert<E>) -> Unit) =
                 coll { println(size) }
             """
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-        let ctx = try #require(result)
+        ]
+        )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -158,8 +151,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
     // A function *value* cannot adopt a receiver shape: `() -> Unit` is not a
     // `Ck<T>.() -> Unit`, and overload resolution must still reject it.
     @Test func testOverloadSetRejectsNonReceiverFunctionValue() throws {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package sample
             sealed class Assert<out T>(val v: T)
@@ -173,12 +166,9 @@ struct GenericReceiverLambdaTypeInferenceTests {
                 coll(plain)
             }
             """
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-        let ctx = try #require(result)
+            ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)]
+        )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0473" },
