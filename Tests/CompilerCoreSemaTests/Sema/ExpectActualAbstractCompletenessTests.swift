@@ -7,7 +7,7 @@ import Testing
 struct ExpectActualAbstractCompletenessTests {
     @Test
     func concreteActualMayImplementAnAbstractMemberInheritedByExpectClass() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             abstract class Token { abstract fun match(): Int }
             expect class RegexToken : Token { constructor() }
@@ -18,8 +18,6 @@ struct ExpectActualAbstractCompletenessTests {
             }
             """,
         ])
-
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
@@ -35,7 +33,7 @@ struct ExpectActualAbstractCompletenessTests {
 
     @Test
     func concreteActualStillMustImplementAnInheritedAbstractMember() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             abstract class Token { abstract fun match(): Int }
             expect class RegexToken : Token { constructor() }
@@ -43,9 +41,7 @@ struct ExpectActualAbstractCompletenessTests {
             """
             actual class RegexToken actual constructor() : Token()
             """,
-        ])
-
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
