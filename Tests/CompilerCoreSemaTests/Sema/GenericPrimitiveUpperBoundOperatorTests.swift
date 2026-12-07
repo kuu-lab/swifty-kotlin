@@ -7,11 +7,10 @@ struct GenericPrimitiveUpperBoundOperatorTests {
 
     @Test
     func multiplicationUsesConcretePrimitiveUpperBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Double> f(v: T) = v * v
         fun use(value: Double): Double = f(value)
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -25,8 +24,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Double?> f(v: T): Double = if (v != null) v * v else 0.0",
     ])
     func nonNullEvidenceAllowsNullablePrimitiveUpperBounds(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -36,8 +34,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Any?> f(v: T) = v!! * v!!",
     ])
     func nonNullEvidenceDoesNotInventNumericBounds(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -46,8 +43,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Double?, U : T?> f(v: U): Double = if (v != null) v * v else 0.0",
     ])
     func nonNullEvidenceTraversesNullableTypeParameterBounds(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -56,8 +52,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Number?, U : T?> f(v: U) = v!! * v!!",
     ])
     func nullableTypeParameterBoundsStillRequireNumericEvidence(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 

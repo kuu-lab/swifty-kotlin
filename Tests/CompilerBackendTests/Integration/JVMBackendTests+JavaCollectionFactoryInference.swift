@@ -18,25 +18,27 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let result = try jvmTool("javac", ["--release", "8", "-d", classes, "Tools.java"], root: root)
             try #require(result.exitCode == 0, "\(result.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            import fixture.Tools.*
+                            fun main() {
+                                val map: Map<Int, String> = copy(mutableMapOf())
+                                val list: List<String> = copy(listOf())
+                                val type: String? = copy(String::class.java)
+                                println(map.size)
+                                println(list.size)
+                                println(type)
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                import fixture.Tools.*
-                fun main() {
-                    val map: Map<Int, String> = copy(mutableMapOf())
-                    val list: List<String> = copy(listOf())
-                    val type: String? = copy(String::class.java)
-                    println(map.size)
-                    println(list.size)
-                    println(type)
-                }
-                """)],
-                name: "app.jar", classpath: [own.path, classes]
+                expected: "0\n0\nnull\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [own.path, classes],
+                mainClass: "MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + own.path + ":" + classes, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "0\n0\nnull\n")
         }
     }
 }
