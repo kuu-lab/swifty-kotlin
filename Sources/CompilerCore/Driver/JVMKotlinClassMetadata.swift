@@ -212,35 +212,150 @@ private struct JVMKotlinMetadataTypes {
     }
 
     func types(_ node: JVMMetadataMessage, field: Int, indexField: Int) throws -> [JVMKotlinType] {
-        try node.messages(field).map { try parseType($0, nullable: false, depth: 0) }
-            + node.integers(indexField).map { try indexedType($0, depth: 0) }
+        try node.messages(field).map { try expand(.inline($0)) }
+            + node.integers(indexField).map { try expand(.indexed($0)) }
     }
 
-    func type(_ node: JVMMetadataMessage, field: Int, indexField: Int, depth: Int = 0) throws -> JVMKotlinType? {
-        if let message = try node.message(field) { return try parseType(message, nullable: false, depth: depth) }
-        if let index = node.integer(indexField) { return try indexedType(index, depth: depth) }
-        return nil
+    func type(_ node: JVMMetadataMessage, field: Int, indexField: Int) throws -> JVMKotlinType? {
+        try Self.reference(node, field: field, indexField: indexField).map(expand)
     }
 
-    private func indexedType(_ index: Int, depth: Int) throws -> JVMKotlinType {
-        guard entries.indices.contains(index) else { throw JVMClassReader.Invalid() }
-        return try parseType(entries[index], nullable: index >= firstNullable, depth: depth)
+    private enum Reference {
+        case inline(JVMMetadataMessage)
+        case indexed(Int)
     }
 
-    private func parseType(_ message: JVMMetadataMessage, nullable: Bool, depth: Int) throws -> JVMKotlinType {
-        guard depth < 64 else { throw JVMClassReader.Invalid() }
-        let isNullable = nullable || message.integer(3) == 1
-        let type: JVMKotlinType
-        if let index = message.integer(7) {
-            type = .parameter(index, nullable: isNullable, definitelyNotNull: false)
-        } else if let index = message.integer(9) {
-            type = .named(try name(index), [], nullable: isNullable)
-        } else {
-            let qualified = try name(message.integer(6) ?? message.integer(12))
-            let args = try message.messages(2).map {
-                JVMKotlinTypeArgument(type: try self.type($0, field: 2, indexField: 3, depth: depth + 1),
-                                      variance: $0.integer(1) ?? 2)
+    private static func reference(_ node: JVMMetadataMessage, field: Int, indexField: Int) throws -> Reference? {
+        if let message = try node.message(field) { return .inline(message) }
+        return node.integer(indexField).map(Reference.indexed)
+    }
+
+    private func expand(_ reference: Reference) throws -> JVMKotlinType {
+        let expansion = Expansion(decoder: self)
+        let root = expansion.encode(reference)
+        guard LeanParser.expandJVMMetadataType(
+            root: root, tableSize: entries.count, firstNullable: firstNullable,
+            load: expansion.load, finish: expansion.finish
+        ), let result = expansion.result else {
+            throw JVMClassReader.Invalid()
+        }
+        return result
+    }
+
+    private enum Classifier {
+        case parameter(Int)
+        case parameterName(String)
+        case named(String)
+    }
+
+    private func classifier(_ message: JVMMetadataMessage) throws -> Classifier {
+        if let index = message.integer(7) { return .parameter(index) }
+        if let index = message.integer(9) { return .parameterName(try name(index)) }
+        return .named(try name(message.integer(6) ?? message.integer(12)))
+    }
+
+    private final class Expansion {
+        private struct Frame {
+            let reference: UInt64
+            let message: JVMMetadataMessage
+            let classifier: Classifier
+            let arguments: [(variance: Int, hasType: Bool)]
+            let hasUpper: Bool
+            let childCount: Int
+        }
+
+        private let decoder: JVMKotlinMetadataTypes
+        // Inline handles set the high bit; table indices occupy the other half of the reference space.
+        private var inlineMessages: [UInt64: JVMMetadataMessage] = [:]
+        private var nextInlineReference = UInt64.max
+        private var frames: [Frame] = []
+        private var values: [JVMKotlinType] = []
+
+        var result: JVMKotlinType? {
+            guard frames.isEmpty, values.count == 1 else { return nil }
+            return values.first
+        }
+
+        init(decoder: JVMKotlinMetadataTypes) { self.decoder = decoder }
+
+        func encode(_ reference: Reference) -> UInt64 {
+            switch reference {
+            case let .indexed(index):
+                return UInt64(index)
+            case let .inline(message):
+                let reference = nextInlineReference
+                nextInlineReference -= 1
+                inlineMessages[reference] = message
+                return reference
             }
+        }
+
+        func load(_ reference: UInt64) -> (nullable: Bool, children: [UInt64])? {
+            let message: JVMMetadataMessage
+            if let index = Int(exactly: reference) {
+                message = decoder.entries[index]
+            } else if let inline = inlineMessages.removeValue(forKey: reference) {
+                message = inline
+            } else {
+                return nil
+            }
+            do {
+                let classifier = try decoder.classifier(message)
+                let arguments: [JVMMetadataMessage]
+                if case .named = classifier { arguments = try message.messages(2) }
+                else { arguments = [] }
+                var children: [UInt64] = []
+                let slots = try arguments.map { argument in
+                    let reference = try JVMKotlinMetadataTypes.reference(argument, field: 2, indexField: 3)
+                    if let reference { children.append(encode(reference)) }
+                    return (variance: argument.integer(1) ?? 2, hasType: reference != nil)
+                }
+                let upper = message.integer(4) == nil
+                    ? nil : try JVMKotlinMetadataTypes.reference(message, field: 5, indexField: 8)
+                if let upper { children.append(encode(upper)) }
+                frames.append(Frame(
+                    reference: reference, message: message, classifier: classifier, arguments: slots,
+                    hasUpper: upper != nil, childCount: children.count
+                ))
+                return (nullable: message.integer(3) == 1, children: children)
+            } catch {
+                return nil
+            }
+        }
+
+        func finish(_ reference: UInt64, _ nullable: Bool) -> Bool {
+            guard let frame = frames.popLast(), frame.reference == reference, values.count >= frame.childCount else {
+                return false
+            }
+            var childIndex = values.count - frame.childCount
+            let arguments = frame.arguments.map { slot in
+                let type = slot.hasType ? values[childIndex] : nil
+                if slot.hasType { childIndex += 1 }
+                return JVMKotlinTypeArgument(type: type, variance: slot.variance)
+            }
+            let upper = frame.hasUpper ? values[childIndex] : nil
+            guard let type = try? decoder.materialize(
+                frame.message, classifier: frame.classifier, nullable: nullable, args: arguments, upper: upper
+            ) else {
+                return false
+            }
+            values.removeLast(frame.childCount)
+            values.append(type)
+            return true
+        }
+    }
+
+    private func materialize(
+        _ message: JVMMetadataMessage, classifier: Classifier, nullable: Bool,
+        args: [JVMKotlinTypeArgument], upper: JVMKotlinType?
+    ) throws -> JVMKotlinType {
+        let type: JVMKotlinType
+        switch classifier {
+        case let .parameter(index):
+            type = .parameter(index, nullable: nullable, definitelyNotNull: false)
+        case let .parameterName(name):
+            type = .named(name, [], nullable: nullable)
+        case let .named(qualified):
             let binary = qualified.replacingOccurrences(of: ".", with: "$")
             let functionPrefix = "kotlin/Function"
             if qualified.hasPrefix(functionPrefix), Int(qualified.dropFirst(functionPrefix.count)) != nil,
@@ -261,15 +376,15 @@ private struct JVMKotlinMetadataTypes {
                 if isSuspend, case .named("kotlin/coroutines/Continuation", let arguments, _) = parameters.last,
                    let suspendResult = arguments.first?.type {
                     parameters.removeLast()
-                    type = .function(parameters, suspendResult, receiver: receiver, nullable: isNullable, isSuspend: true, context: context, isComposable: composable)
+                    type = .function(parameters, suspendResult, receiver: receiver, nullable: nullable, isSuspend: true, context: context, isComposable: composable)
                 } else {
-                    type = .function(parameters, result, receiver: receiver, nullable: isNullable, context: context, isComposable: composable)
+                    type = .function(parameters, result, receiver: receiver, nullable: nullable, context: context, isComposable: composable)
                 }
             } else {
-                type = .named(binary, args, nullable: isNullable)
+                type = .named(binary, args, nullable: nullable)
             }
         }
-        if message.integer(4) != nil, let upper = try self.type(message, field: 5, indexField: 8, depth: depth + 1) {
+        if let upper {
             return .flexible(type, upper)
         }
         return type
