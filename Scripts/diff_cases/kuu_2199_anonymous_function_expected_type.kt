@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=AnonymousFunctionExpectedType stderr=any
 data class Person(val name: String, val age: Int)
 
 fun consume(action: (Person) -> Unit) {

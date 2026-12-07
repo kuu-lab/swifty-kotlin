@@ -39,11 +39,8 @@ struct FoldUninferredAccumulatorInferenceTests {
             println(wrong)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "Expected List<Int> accumulator to be rejected for List<String>")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "Expected List<Int> accumulator to be rejected for List<String>")
     }
 
     @Test func testFoldWithEmptyListInitialWithoutExpectedTypeStaysRejectedLikeKotlinc() throws {
@@ -53,11 +50,8 @@ struct FoldUninferredAccumulatorInferenceTests {
             println(unconstrained)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "kotlinc rejects fold(emptyList()) with no expected type")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "kotlinc rejects fold(emptyList()) with no expected type")
     }
 }
 #endif
