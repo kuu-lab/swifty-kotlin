@@ -22,37 +22,34 @@ struct WhenLambdaTailInferenceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let expectedReturnTypes: [String: TypeID] = [
-                "direct": sema.types.unitType,
-                "throughCall": sema.types.unitType,
-                "exhaustive": sema.types.intType,
-                "nonTail": sema.types.intType,
-            ]
-            for (label, expectedReturnType) in expectedReturnTypes {
-                let lambdas = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                    guard case let .lambdaLiteral(_, _, lambdaLabel?, _) = expr else { return false }
-                    return ctx.interner.resolve(lambdaLabel) == label
-                }
-                #expect(lambdas.count == 1, "Expected one lambda labeled \(label)")
-                guard let lambda = lambdas.first,
-                      let lambdaType = sema.bindings.exprType(for: lambda),
-                      case let .functionType(function) = sema.types.kind(of: lambdaType)
-                else {
-                    Issue.record("Expected a function type for lambda \(label)")
-                    continue
-                }
-                #expect(
-                    function.returnType == expectedReturnType,
-                    "Expected \(label) to return \(sema.types.renderType(expectedReturnType)), got \(sema.types.renderType(function.returnType))"
-                )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let expectedReturnTypes: [String: TypeID] = [
+            "direct": sema.types.unitType,
+            "throughCall": sema.types.unitType,
+            "exhaustive": sema.types.intType,
+            "nonTail": sema.types.intType,
+        ]
+        for (label, expectedReturnType) in expectedReturnTypes {
+            let lambdas = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+                guard case let .lambdaLiteral(_, _, lambdaLabel?, _) = expr else { return false }
+                return ctx.interner.resolve(lambdaLabel) == label
             }
+            #expect(lambdas.count == 1, "Expected one lambda labeled \(label)")
+            guard let lambda = lambdas.first,
+                  let lambdaType = sema.bindings.exprType(for: lambda),
+                  case let .functionType(function) = sema.types.kind(of: lambdaType)
+            else {
+                Issue.record("Expected a function type for lambda \(label)")
+                continue
+            }
+            #expect(
+                function.returnType == expectedReturnType,
+                "Expected \(label) to return \(sema.types.renderType(expectedReturnType)), got \(sema.types.renderType(function.returnType))"
+            )
         }
     }
 

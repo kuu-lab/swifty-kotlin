@@ -8,7 +8,7 @@ extension BuildKIRRegressionTests {
     @Test
     func customClosedRangeDoubleIteratorDrivesForIn() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         operator fun ClosedRange<Double>.iterator() = object : Iterator<Double> {
             private var cur = start
             override fun hasNext() = cur <= endInclusive
@@ -21,7 +21,6 @@ extension BuildKIRRegressionTests {
             println(sum)
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
@@ -40,10 +39,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testImplicitRangeReceiverMemberCallProbesBeforeInterfaceDispatch() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun ClosedRange<Float>.crossContains(v: Double): Boolean = contains(v.toFloat())
         """)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try #require(
@@ -68,11 +66,10 @@ extension BuildKIRRegressionTests {
     @Test
     func testClosedRangeInterfaceDefaultsRegisterOnUserImplementation() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         class IntBounds(override val start: Int, override val endInclusive: Int) : ClosedRange<Int>
         fun make(): ClosedRange<Int> = IntBounds(1, 4)
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -84,13 +81,12 @@ extension BuildKIRRegressionTests {
     @Test
     func testClosedRangeInterfaceDefaultsRegisterOnEnumBox() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         enum class Color(override val start: Int, override val endInclusive: Int) : ClosedRange<Int> {
             R(1, 5), G(6, 9), B(10, 14);
         }
         fun make(): ClosedRange<Int> = Color.R
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
