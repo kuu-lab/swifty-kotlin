@@ -112,20 +112,16 @@ extension JVMBackendTests {
 
     @Test
     func delegateUseSiteAnnotationStillRejectsPropertiesWithoutDelegate() throws {
-        try withWorkspace { root in
-            let source = #"""
-            @Target(AnnotationTarget.FIELD)
-            annotation class Marker
+        let source = #"""
+        @Target(AnnotationTarget.FIELD)
+        annotation class Marker
 
-            @delegate:Marker val plain: Int = 1
+        @delegate:Marker val plain: Int = 1
 
-            fun main() { println(plain) }
-            """#
-            let runtime = try m11Runtime()
-            let compiled = try compile(source, root: root, mode: .jvmJar, classpath: runtime.components(separatedBy: ":"))
-            #expect(compiled.0 != 0)
-            #expect(compiled.1.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
-        }
+        fun main() { println(plain) }
+        """#
+        let runtime = try m11Runtime()
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", classpath: runtime.components(separatedBy: ":"))
     }
 }
 #endif
