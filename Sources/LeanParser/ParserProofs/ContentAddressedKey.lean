@@ -115,6 +115,32 @@ theorem encode_agrees (parts : Array ByteArray) : bytes (encode parts) = encodeB
   rw [← Array.foldl_toList, bytes_foldl]
   rfl
 
+private def encodedPartBytes (part : ByteArray) : List UInt8 :=
+  bytes (lengthDigits part.size) ++ 58 :: bytes part
+
+private def reversedEncodeBytes : List ByteArray → List UInt8 → List UInt8
+  | [], acc => acc
+  | part :: rest, acc => reversedEncodeBytes rest ((encodedPartBytes part).reverse ++ acc)
+
+private theorem reversedEncodeBytes_eq (parts : List ByteArray) (acc : List UInt8) :
+    (reversedEncodeBytes parts acc).reverse = acc.reverse ++ encodeBytes parts := by
+  induction parts generalizing acc with
+  | nil => simp [reversedEncodeBytes, encodeBytes]
+  | cons part rest ih =>
+    simp [reversedEncodeBytes, ih, encodedPartBytes, encodeBytes, List.append_assoc]
+
+private def encodeTR (parts : Array ByteArray) : ByteArray :=
+  ByteArray.mk (reversedEncodeBytes parts.toList []).reverse.toArray
+
+private theorem encodeTR_agrees (parts : Array ByteArray) :
+    bytes (encodeTR parts) = encodeBytes parts.toList := by
+  simp [encodeTR, bytes, reversedEncodeBytes_eq]
+
+@[csimp] private theorem encode_eq_encodeTR : @encode = @encodeTR := by
+  funext parts
+  apply bytes_injective
+  rw [encode_agrees, encodeTR_agrees]
+
 theorem append_utf8_part (material : ByteArray) (part : String) :
     bytes (appendPart material part.toUTF8) =
       bytes material ++ bytes (lengthDigits part.utf8ByteSize) ++ [58] ++ bytes part.toUTF8 := by
