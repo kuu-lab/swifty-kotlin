@@ -17,11 +17,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # A/B measurements showed that compiling CompilerCore with -O in debug builds
-  # reduces the longest CompilerCore shards while preserving test coverage.
-  KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
-
 # Successive pushes to the same PR cancel all in-flight verification jobs.
 # Non-PR events get a unique group per run and are never cancelled.
 concurrency:
@@ -171,7 +166,6 @@ jobs:
             echo '('
             echo 'set -e'
             echo 'worker_count="$(nproc)"'
-            echo 'export KSWIFTK_OPTIMIZE_COMPILER_CORE=1'
             echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=1'
             echo 'export SWIFT_CAS_PATH="$PWD/.build/out/CompilationCache.noindex"'
             echo 'bash Scripts/build_lean.sh'
