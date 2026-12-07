@@ -6,8 +6,8 @@ import Testing
 extension JVMBackendTests {
     @Test
     func whenSubjectRetainsFlowThroughNullAndTypeConditions() throws {
-        try withWorkspace { root in
-            let result = try compile("""
+        try assertJVMOutput(
+            """
             interface Problem { val message: String }
             class First : Problem { override val message: String = "first" }
             class Second : Problem { override val message: String = "second" }
@@ -31,14 +31,11 @@ extension JVMBackendTests {
                 println(message(Second()))
                 println(message(null))
             }
-            """, root: root, mode: .jvmJar)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java([
-                "-cp", root.appendingPathComponent("hello.jar").path + ":" + m11Runtime(), "HelloKt",
-            ])
-            #expect(execution.stdout == "missing\nnegative\nother\nfirst\nsecond\nnone\n")
-            #expect(execution.stderr.isEmpty)
-        }
+            """,
+            expected: "missing\nnegative\nother\nfirst\nsecond\nnone\n",
+            runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+            useJarLauncher: false
+        )
     }
 }
 #endif
