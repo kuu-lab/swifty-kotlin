@@ -47,8 +47,11 @@ enum JVMJarArchive {
             guard let nameLength = UInt16(exactly: filename.count),
                   let size = UInt32(exactly: contents.count)
             else { throw sizeLimit }
+            guard let crc = LeanCRC32.checksum(of: contents) else {
+                throw JVMEmissionError.jarChecksumUnavailable
+            }
             filenames.append(filename)
-            metadata.append(.init(crc: crc32(contents), size: size, nameLength: nameLength))
+            metadata.append(.init(crc: crc, size: size, nameLength: nameLength))
         }
         guard let records = LeanJVMJarRecords.encode(metadata) else { throw sizeLimit }
         var archive = Data()
@@ -79,25 +82,5 @@ enum JVMJarArchive {
         }
         input.append(hasMain ? 1 : 0)
         return LeanManifestWrap.wrap(input)
-    }
-
-    private static func crc32(_ contents: Data) -> UInt32 {
-        if contents.count <= 1 << 20,
-           let leanCRC = LeanCRC32.checksum(of: contents)
-        {
-            return leanCRC
-        }
-        return bitwiseCRC32(contents)
-    }
-
-    private static func bitwiseCRC32(_ contents: Data) -> UInt32 {
-        var crc: UInt32 = 0xFFFFFFFF
-        for byte in contents {
-            crc ^= UInt32(byte)
-            for _ in 0..<8 {
-                crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0 : 0xEDB88320)
-            }
-        }
-        return ~crc
     }
 }
