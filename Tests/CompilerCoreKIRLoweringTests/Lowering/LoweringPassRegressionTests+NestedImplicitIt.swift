@@ -92,17 +92,14 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let lambda = try forEachLambda(in: module, interner: ctx.interner)
-            let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
-            #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
-            let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
-            #expect(readExprIDs(in: lambda).allSatisfy { !outerParamExprs.contains($0) })
-        }
+        let ctx = try kirContext(from: source, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let lambda = try forEachLambda(in: module, interner: ctx.interner)
+        let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
+        #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
+        let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
+        #expect(readExprIDs(in: lambda).allSatisfy { !outerParamExprs.contains($0) })
     }
 
     @Test
@@ -114,16 +111,13 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let lambda = try forEachLambda(in: module, interner: ctx.interner)
-            #expect(extractCallees(from: lambda.body, interner: ctx.interner).contains("println"))
-            let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
-            #expect(readExprIDs(in: lambda).allSatisfy { !outerParamExprs.contains($0) })
-        }
+        let ctx = try kirContext(from: source, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let lambda = try forEachLambda(in: module, interner: ctx.interner)
+        #expect(extractCallees(from: lambda.body, interner: ctx.interner).contains("println"))
+        let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
+        #expect(readExprIDs(in: lambda).allSatisfy { !outerParamExprs.contains($0) })
     }
 
     @Test
@@ -135,17 +129,14 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let lambda = try forEachLambda(in: module, interner: ctx.interner)
-            let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
-            #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
-            let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
-            #expect(readExprIDs(in: lambda).contains { outerParamExprs.contains($0) })
-        }
+        let ctx = try kirContext(from: source, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let lambda = try forEachLambda(in: module, interner: ctx.interner)
+        let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
+        #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
+        let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
+        #expect(readExprIDs(in: lambda).contains { outerParamExprs.contains($0) })
     }
 }
 #endif

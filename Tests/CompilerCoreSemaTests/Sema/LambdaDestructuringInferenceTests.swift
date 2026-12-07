@@ -81,29 +81,26 @@ struct LambdaDestructuringInferenceTests {
             return result
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ctx = try semaContext(from: source)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let references = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
-                guard case let .nameRef(name, _) = expression else { return false }
-                return ["x", "y"].contains(ctx.interner.resolve(name))
-            }
-            var checked: Set<String> = []
-            for id in references {
-                guard case let .nameRef(name, _)? = ast.arena.expr(id),
-                      let type = sema.bindings.exprType(for: id)
-                else { continue }
-                let nameText = ctx.interner.resolve(name)
-                #expect(type == sema.types.stringType)
-                checked.insert(nameText)
-            }
-            #expect(checked == ["x", "y"])
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let references = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .nameRef(name, _) = expression else { return false }
+            return ["x", "y"].contains(ctx.interner.resolve(name))
         }
+        var checked: Set<String> = []
+        for id in references {
+            guard case let .nameRef(name, _)? = ast.arena.expr(id),
+                  let type = sema.bindings.exprType(for: id)
+            else { continue }
+            let nameText = ctx.interner.resolve(name)
+            #expect(type == sema.types.stringType)
+            checked.insert(nameText)
+        }
+        #expect(checked == ["x", "y"])
     }
 
     @Test
@@ -112,40 +109,37 @@ struct LambdaDestructuringInferenceTests {
         data class Point(val x:Int){operator fun plus(p:Point)=Point(x+p.x);operator fun times(n:Int)=Point(x*n)}
         fun main(){println(listOf(Point(2) to 3).runningFold(Point(0)){acc,(direction,distance)->acc+direction*distance}.last().x)}
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let point = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Point")]).first {
-                sema.symbols.symbol($0)?.kind == .class
-            })
-            var checked: Set<String> = []
-            let references = allExprIDs(in: ast, path: paths[0], ctx: ctx) { _, expression in
-                guard case let .nameRef(name, _) = expression else { return false }
-                return ["direction", "distance"].contains(ctx.interner.resolve(name))
-            }
-            for id in references {
-                guard case let .nameRef(name, _)? = ast.arena.expr(id) else { continue }
-                let text = ctx.interner.resolve(name)
-                guard text == "direction" || text == "distance" else { continue }
-                // Speculative parsing can leave unbound expressions in the arena.
-                guard let type = sema.bindings.exprType(for: id) else { continue }
-                if text == "distance" {
-                    #expect(type == sema.types.intType)
-                } else {
-                    guard case let .classType(classType) = sema.types.kind(of: type) else {
-                        Issue.record("direction must have type Point")
-                        continue
-                    }
-                    #expect(classType.classSymbol == point)
-                }
-                checked.insert(text)
-            }
-            #expect(checked == ["direction", "distance"])
+        let ctx = try semaContext(from: [source])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let point = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Point")]).first {
+            sema.symbols.symbol($0)?.kind == .class
+        })
+        var checked: Set<String> = []
+        let references = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .nameRef(name, _) = expression else { return false }
+            return ["direction", "distance"].contains(ctx.interner.resolve(name))
         }
+        for id in references {
+            guard case let .nameRef(name, _)? = ast.arena.expr(id) else { continue }
+            let text = ctx.interner.resolve(name)
+            guard text == "direction" || text == "distance" else { continue }
+            // Speculative parsing can leave unbound expressions in the arena.
+            guard let type = sema.bindings.exprType(for: id) else { continue }
+            if text == "distance" {
+                #expect(type == sema.types.intType)
+            } else {
+                guard case let .classType(classType) = sema.types.kind(of: type) else {
+                    Issue.record("direction must have type Point")
+                    continue
+                }
+                #expect(classType.classSymbol == point)
+            }
+            checked.insert(text)
+        }
+        #expect(checked == ["direction", "distance"])
     }
 
     @Test
