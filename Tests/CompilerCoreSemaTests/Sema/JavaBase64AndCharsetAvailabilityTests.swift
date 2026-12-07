@@ -23,11 +23,8 @@ struct JavaBase64AndCharsetAvailabilityTests {
             return "$encoded:${decoded.size}:${utf8.name()}:${available.containsKey(\"UTF-8\")}"
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected Java Base64 and charset APIs to resolve: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected Java Base64 and charset APIs to resolve: \(errors)")
     }
 }

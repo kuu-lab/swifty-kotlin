@@ -9,10 +9,6 @@ enum LeanIndexedAccessAction: UInt8 {
 }
 
 extension LeanParser {
-    private typealias IndexedAccessStepCall = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
-
-
-
     static func indexedAccessStep(
         stage: LeanIndexedAccessStage,
         atClose: Bool,
