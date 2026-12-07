@@ -14,14 +14,11 @@ struct DurationFactoryImportTests {
 
     @Test(arguments: ["", "import kotlin.time.*", "import kotlin.time.Duration"])
     func factoriesRequireCompanionImports(imports: String) throws {
-        try withTemporaryFile(contents: "\(imports)\nfun main() {\n\(Self.factories)\n}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 21, "Got: \(errors)")
-            for unit in Self.units {
-                #expect(errors.contains { $0.message.contains(unit) })
-            }
+        let ctx = try semaContext(from: "\(imports)\nfun main() {\n\(Self.factories)\n}", expecting: [.error(count: 21)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 21, "Got: \(errors)")
+        for unit in Self.units {
+            #expect(errors.contains { $0.message.contains(unit) })
         }
     }
 

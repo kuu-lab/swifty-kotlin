@@ -57,6 +57,7 @@ struct CompoundAssignContextualArgumentTests {
     @Test
     func emptyMapUsesReceiverElementType() throws {
         let ctx = makeContextFromMinimalCollectionSource("""
+
         class Holder {
             val scopes = ArrayDeque<MutableMap<String, Boolean>>()
             fun addScope() { scopes += mutableMapOf() }
@@ -172,6 +173,7 @@ struct CompoundAssignContextualArgumentTests {
     @Test
     func concreteArgumentsRetainOverloadSelection() throws {
         let ctx = makeContextFromMinimalCollectionSource("""
+
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: Int) {}
@@ -190,6 +192,7 @@ struct CompoundAssignContextualArgumentTests {
     @Test
     func conflictingExpectedTypesAreNotChosenArbitrarily() throws {
         let ctx = makeContextFromMinimalCollectionSource("""
+
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: MutableMap<Int, Boolean>) {}

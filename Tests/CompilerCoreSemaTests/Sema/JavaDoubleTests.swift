@@ -11,16 +11,13 @@ struct JavaDoubleTests {
         fun javaInfinity(): Double = java.lang.Double.POSITIVE_INFINITY
         fun sameInfinity(): Boolean = kotlinInfinity() == javaInfinity()
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let context = try semaContext(from: source, allowDefaultStdlibLibrary: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
-            let sema = try #require(context.sema)
-            let javaDoublePath = ["java", "lang", "Double"].map(context.interner.intern)
-            let javaDouble = try #require(sema.symbols.lookup(fqName: javaDoublePath))
-            #expect(sema.symbols.symbol(javaDouble)?.kind == .class)
-        }
+        let sema = try #require(context.sema)
+        let javaDoublePath = ["java", "lang", "Double"].map(context.interner.intern)
+        let javaDouble = try #require(sema.symbols.lookup(fqName: javaDoublePath))
+        #expect(sema.symbols.symbol(javaDouble)?.kind == .class)
     }
 
     @Test(arguments: [
@@ -58,10 +55,7 @@ struct JavaDoubleTests {
         fun parseDouble(): Double = java.lang.Double.parseDouble("1.0")
         fun toString(): String = java.lang.Double.toString(1.0)
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, allowDefaultStdlibLibrary: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }

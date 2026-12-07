@@ -19,8 +19,7 @@ struct CallableReferenceUnitCoercionTests {
 
         fun use(sink: StringSink): String = "oak".apply2(sink::add)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A bound Boolean reference should adapt to a Unit block: \(errors)")
     }
@@ -35,8 +34,7 @@ struct CallableReferenceUnitCoercionTests {
         fun consume(block: String.() -> Unit) {}
         fun use(sink: StringSink) { consume(sink::add) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -51,8 +49,7 @@ struct CallableReferenceUnitCoercionTests {
             consume(callback)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -67,8 +64,7 @@ struct CallableReferenceUnitCoercionTests {
             consume(callback)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }
