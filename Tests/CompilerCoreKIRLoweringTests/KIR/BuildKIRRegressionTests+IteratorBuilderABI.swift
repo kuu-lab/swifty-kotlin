@@ -17,8 +17,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let argumentCounts = findAllKIRFunctions(in: module).flatMap { function -> [Int] in

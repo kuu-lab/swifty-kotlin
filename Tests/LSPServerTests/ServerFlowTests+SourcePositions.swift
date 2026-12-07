@@ -11,8 +11,13 @@ extension ServerFlowTests {
         let open = DidOpenTextDocumentParams(
             textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: source)
         )
+        let artifactPath = try LSPTestSupport.makeEmptyStdlibArtifact()
+        defer { try? FileManager.default.removeItem(atPath: artifactPath) }
         let output = MemoryOutputStream()
-        let server = Server(connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output))
+        let server = Server(
+            connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+            analyzer: Analyzer(stdlibLibraryPath: artifactPath)
+        )
         _ = server.handle(LSPTestSupport.message(
             method: "textDocument/didOpen", params: JSONCoding.toObject(open)!
         ))

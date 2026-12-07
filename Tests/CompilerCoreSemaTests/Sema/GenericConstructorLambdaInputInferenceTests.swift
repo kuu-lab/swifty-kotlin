@@ -11,11 +11,8 @@ struct GenericConstructorLambdaInputInferenceTests {
         // kotlin.CharSequence is intentionally omitted: the compiler registers
         // a synthetic shell for it during bootstrap, and redeclaring it in user
         // source must keep surfacing KSWIFTK-SEMA-0001.
-        try withTemporaryFiles(contents: sources + ["package kotlin\nobject Unit\nabstract class Number"]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            result = ctx
-        }
+        let ctx = try semaContext(from: sources + ["package kotlin\nobject Unit\nabstract class Number"], includeStdlib: false)
+        result = ctx
         return try #require(result)
     }
 
