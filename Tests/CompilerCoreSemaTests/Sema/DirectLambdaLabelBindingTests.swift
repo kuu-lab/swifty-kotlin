@@ -12,68 +12,56 @@ import Testing
 @Suite
 struct DirectLambdaLabelBindingTests {
     @Test func directCallLabelIsNotAReturnTarget() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 }())
         }
         """)
-
-        try runSema(ctx)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
     @Test func memberCallSuffixLabelIsNotAReturnTarget() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 }.invoke())
         }
         """)
-
-        try runSema(ctx)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
     @Test func notNullSuffixLabelIsNotAReturnTarget() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 }!!)
         }
         """)
-
-        try runSema(ctx)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
     @Test func indexSuffixLabelIsNotAReturnTarget() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 }[0])
         }
         """)
-
-        try runSema(ctx)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
     @Test func parenthesizedLabeledLambdaKeepsFunctionLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println((foo@{ return@foo 7 })())
         }
         """)
-
-        try runSema(ctx)
         assertNoErrors(in: ctx)
     }
 
     @Test func labeledLambdaArgumentKeepsFunctionLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(run(foo@{ return@foo 7 }))
         }
         """)
-
-        try runSema(ctx)
         assertNoErrors(in: ctx)
     }
 
@@ -81,62 +69,52 @@ struct DirectLambdaLabelBindingTests {
     /// on the operand lambda still denotes the lambda itself — `return@foo`
     /// inside must resolve (and the whole call must type-check).
     @Test func asCastLabeledLambdaKeepsFunctionLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 } as () -> Int)
         }
         """)
-
-        try runSema(ctx)
         assertNoErrors(in: ctx)
     }
 
     @Test func asQuestionCastLabeledLambdaKeepsFunctionLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(foo@{ return@foo 7 } as? () -> Int)
         }
         """)
-
-        try runSema(ctx)
         assertNoErrors(in: ctx)
     }
 
     @Test func storedLabeledLambdaKeepsFunctionLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val f = foo@{ return@foo 7 }
             println(f())
         }
         """)
-
-        try runSema(ctx)
         assertNoErrors(in: ctx)
     }
 
     @Test func innerNonFunctionLabelShadowsOuterLambdaLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             run(foo@{
                 println(foo@{ return@foo 7 }())
             })
         }
         """)
-
-        try runSema(ctx)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
     @Test func loopLabelStillRejectedAsLambdaReturnTarget() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             foo@ while (true) {
                 run { return@foo }
             }
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
         let diags = ctx.diagnostics.diagnostics
         let matched = diags.contains {
             $0.code == "KSWIFTK-SEMA-0042" && $0.severity == .error

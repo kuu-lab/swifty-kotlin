@@ -15,24 +15,21 @@ struct ResultNothingGetOrElseInferenceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let getOrElseCalls = memberCallExprIDs(
-                named: "getOrElse",
-                in: ast,
-                path: path,
-                ctx: ctx,
-                interner: ctx.interner
-            )
-            #expect(getOrElseCalls.count >= 2)
-            #expect(getOrElseCalls.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
-        }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let getOrElseCalls = memberCallExprIDs(
+            named: "getOrElse",
+            in: ast,
+            path: ctx.inputPath(),
+            ctx: ctx,
+            interner: ctx.interner
+        )
+        #expect(getOrElseCalls.count >= 2)
+        #expect(getOrElseCalls.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
     }
 
     @Test func testGetOrElseStillRejectsFallbackOutsideExpectedType() throws {
@@ -43,12 +40,9 @@ struct ResultNothingGetOrElseInferenceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
 
-            assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
-        }
+        assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
     /// KUU-4180: `getOrElse` is `<R, T : R>` — the fallback may return any
@@ -63,12 +57,9 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.toState(): Any? = getOrElse { CompletedExceptionally(it) }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-4180: `getOrDefault(defaultValue: R)` is `<R, T : R>` too — an
@@ -79,12 +70,9 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.describe(): Any? = getOrDefault("empty")
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-4180: same `<R, T : R>` shape through an explicit `this`
@@ -96,12 +84,9 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.toState(): Any? = this.getOrElse { CompletedExceptionally(it) }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
