@@ -10,8 +10,7 @@ struct StringReplaceFirstCharOverloadTests {
 
     @Test
     func declarationsExposeBothTransformReturnTypes() throws {
-        let ctx = makeContextFromSource("fun noop() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun noop() {}")
         let diagnosticSummary = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: "; ")
@@ -76,8 +75,7 @@ struct StringReplaceFirstCharOverloadTests {
         fun lowercaseChar(value: String): String = value.replaceFirstChar { it.lowercaseChar() }
         fun multiChar(value: String): String = value.replaceFirstChar { "YY" }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let diagnosticSummary = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: "; ")
