@@ -6,7 +6,7 @@ import Testing
 struct StringBuilderParityTests {
     @Test
     func searchComparableAndTypedNullOverloadsResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Comparable<T>> compare(first: T, second: T): Int = first.compareTo(second)
         fun parity(builder: StringBuilder) {
             builder.indexOf('b')
@@ -26,13 +26,12 @@ struct StringBuilderParityTests {
             builder.append(charArrayOf('x', 'y'))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func bareNullAppendIsAmbiguousWithoutBreakingNullableStringSpecificity() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class NullableOverloads {
             fun append(value: String?): Int = 1
             fun append(value: CharSequence?): Int = 2
@@ -41,8 +40,7 @@ struct StringBuilderParityTests {
             NullableOverloads().append(null)
             StringBuilder().append(null)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
@@ -51,7 +49,7 @@ struct StringBuilderParityTests {
 
     @Test
     func ambiguousMembersDoNotFallBackToApplicableExtensions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class NullableOverloads {
             fun accept(value: String?): Int = 1
             fun accept(value: CharArray?): Int = 2
@@ -60,8 +58,7 @@ struct StringBuilderParityTests {
         fun parity() {
             NullableOverloads().accept(null)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
