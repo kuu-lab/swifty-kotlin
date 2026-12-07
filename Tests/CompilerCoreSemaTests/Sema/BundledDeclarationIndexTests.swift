@@ -111,8 +111,7 @@ struct BundledDeclarationIndexTests {
 
     @Test
     func fullSemaSkipsSyntheticStubsCoveredByBundledKotlinCollectionsSource() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             fun useBundledListHOFs(values: List<Int>): Boolean {
                 val joined = values.joinToString(",") { it.toString() }
                 return values.count { it > 0 } > 0 &&
@@ -120,10 +119,7 @@ struct BundledDeclarationIndexTests {
                     values.all { it >= 0 } &&
                     joined.isNotEmpty()
             }
-            """,
-            allowDefaultStdlibLibrary: false
-        )
-        try runSema(ctx)
+            """, allowDefaultStdlibLibrary: false)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -277,18 +273,14 @@ struct BundledDeclarationIndexTests {
 
     @Test
     func fullSemaSkipsSyntheticHandleCoroutineExceptionWhenBundledSourceExists() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             import kotlinx.coroutines.CoroutineContext
             import kotlinx.coroutines.handleCoroutineException
 
             fun useBundledHandleCoroutineException(context: CoroutineContext, exception: Throwable) {
                 handleCoroutineException(context, exception)
             }
-            """,
-            allowDefaultStdlibLibrary: false
-        )
-        try runSema(ctx)
+            """, allowDefaultStdlibLibrary: false)
 
         let duplicateStubDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("handleCoroutineException")

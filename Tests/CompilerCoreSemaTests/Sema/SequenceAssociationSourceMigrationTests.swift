@@ -6,7 +6,7 @@ import Testing
 struct SequenceAssociationSourceMigrationTests {
     @Test
     func canonicalAliasesBindAllEightSourceOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.sequences.associate as seqAssociate
         import kotlin.sequences.associateBy as seqAssociateBy
         import kotlin.sequences.associateByTo as seqAssociateByTo
@@ -25,7 +25,6 @@ struct SequenceAssociationSourceMigrationTests {
             val withTo: MutableMap<Any?, Any?> = values.seqAssociateWithTo(destination, valueSelector = { it })
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
