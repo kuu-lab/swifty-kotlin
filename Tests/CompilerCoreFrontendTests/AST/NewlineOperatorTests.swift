@@ -72,6 +72,9 @@ struct NewlineOperatorTests {
         let labeledPrevious = lex("loop@ do { value = \"x\" }").tokens.dropLast()
         #expect(BuildASTPhase.isContinuationBoundary(previousTail: labeledPrevious, nextHead: next))
 
+        let multipleLabeledPrevious = lex("outer@ loop@ do { value = \"x\" }").tokens.dropLast()
+        #expect(BuildASTPhase.isContinuationBoundary(previousTail: multipleLabeledPrevious, nextHead: next))
+
         let unrelatedBlock = lex("if (ready) { value = \"x\" }").tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: unrelatedBlock, nextHead: next))
     }

@@ -234,7 +234,6 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if nextArray.first?.kind == .keyword(.while), isDoWhileExpressionPrefix(previousTail) { oracle |= 16 }
         if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) { oracle |= 32 }
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
@@ -446,23 +445,6 @@ extension BuildASTPhase {
             index = tokens.index(after: index)
         }
         return nil
-    }
-
-    private static func isDoWhileExpressionPrefix<C: BidirectionalCollection>(
-        _ tokens: C
-    ) -> Bool where C.Element == Token {
-        var index = tokens.startIndex
-        while index < tokens.endIndex {
-            guard tokens[index].kind.isLabelName else { break }
-            let afterName = tokens.index(after: index)
-            guard afterName < tokens.endIndex,
-                  tokens[afterName].kind == .symbol(.at)
-            else {
-                break
-            }
-            index = tokens.index(after: afterName)
-        }
-        return index < tokens.endIndex && tokens[index].kind == .keyword(.do)
     }
 
     private static func isDeclarationAssignmentContinuation<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {

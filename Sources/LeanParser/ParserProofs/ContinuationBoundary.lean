@@ -5,10 +5,11 @@ Models the combination logic of `isContinuationBoundary` in
 `BuildASTPhase+BodyParsing.swift`: whether a statement group ending at a
 newline must merge with the next line. Expensive context-dependent sub-checks
 (pending infix operator, control-flow condition, unattached annotation,
-anonymous-function continuation, do-while prefix, newline-continuation
-classification, declaration assignment, trailing lambda) are supplied as oracle
-bits; the label/annotation boundary patterns, the unclosed-delimiter depth
-scan, and the branch ordering/short-circuit structure are decided here.
+anonymous-function continuation, newline-continuation classification,
+declaration assignment, trailing lambda) are supplied as oracle bits; the
+label/annotation boundary patterns, the unclosed-delimiter depth scan, the
+do-while prefix scan, and the branch ordering/short-circuit structure are
+decided here.
 
 Token classes:
 - 0: other        1: `@`      2: `for`    3: `while`   4: `do`
@@ -27,7 +28,7 @@ Oracle bits (LSB first):
 - 1: endsWithControlFlowCondition
 - 2: endsWithUnattachedAnnotation
 - 3: isContextualAnonymousFunctionContinuation
-- 4: isDoWhileExpressionPrefix
+- 4: retired (formerly isDoWhileExpressionPrefix; now scanned from token classes)
 - 5: continuesExpressionBeforeNewline(nextFirst)
 - 6: isDeclarationAssignmentContinuation
 - 7: canAcceptTrailingLambda
@@ -66,6 +67,21 @@ def cbLineEndContinues (prevLast prevPrev : Nat) : Bool :=
   let endsWithLabelRef := lastClass == 11 && (prevPrev % 256) == 1
   (!endsWithLabelRef && lastIsBinop && lastClass != 13) || lastClass == 5 || lastClass == 6
 
+/-- Whether the previous statement prefix is zero or more `label@` pairs
+    followed by `do`. Token words carry operator flags in their high bits, so
+    only the low byte is compared here. -/
+def cbIsDoWhileExpressionPrefix : List Nat → Bool
+  | [] => false
+  | first :: rest =>
+    if first % 256 == 4 then
+      true
+    else if first % 256 == 11 then
+      match rest with
+      | atToken :: afterAt => atToken % 256 == 1 && cbIsDoWhileExpressionPrefix afterAt
+      | [] => false
+    else
+      false
+
 /-- The boundary combination. `prevLast`/`prevPrev` are the classes of the
     last two previous-group tokens (0 when absent); `nextFirst`/`nextSecond`
     the first two next-line tokens (0 when absent). -/
@@ -90,7 +106,7 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
   else if cbBit oracle 8 && (prevLast % 256) == 7 && (nextFirst == 14 || nextFirst == 15) && cbBit oracle 3 then
     true
   -- 7. do-while prefix.
-  else if nextFirst == 3 && cbBit oracle 4 then
+  else if nextFirst == 3 && cbIsDoWhileExpressionPrefix prevClasses then
     true
   -- 8. A label starting the next line is a hard boundary.
   else if nextFirst == 11 && nextSecond == 1 then
