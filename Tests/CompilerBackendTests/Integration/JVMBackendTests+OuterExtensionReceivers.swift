@@ -64,11 +64,7 @@ extension JVMBackendTests {
         "class Buffer; class Host { fun <T : Decoder> T.adjusted(): Int = value; fun Decoder.read(): Int = withBuffer { adjusted<String>() } }",
     ])
     func genericOuterExtensionReceiversKeepUpperBoundRejections(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile("class Decoder(val value: Int); fun withBuffer(block: Buffer.() -> Int): Int = Buffer().block(); " + source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-        }
+        try assertJVMDiagnostics("class Decoder(val value: Int); fun withBuffer(block: Buffer.() -> Int): Int = Buffer().block(); " + source, expectedExitCode: 1, forbidICE: true)
     }
 }
 #endif

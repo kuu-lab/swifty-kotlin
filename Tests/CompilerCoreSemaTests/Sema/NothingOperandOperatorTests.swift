@@ -11,7 +11,7 @@ struct NothingOperandOperatorTests {
     // or the unsigned operators for every arithmetic op).
     @Test
     func ambiguousNothingOperandsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun signed(i: Int, b: Byte, s: Short, l: Long, f: Float, d: Double, c: Char) {
             i + TODO()
             b + TODO()
@@ -25,15 +25,14 @@ struct NothingOperandOperatorTests {
             TODO() + TODO()
             TODO() - 1
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 11)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func uniqueNothingOperandOverloadsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun unique(c: Char, u: UInt, ul: ULong, ub: UByte, us: UShort) {
             val charResult: Char = c + TODO()
             val uintResult: UInt = u + TODO()
@@ -43,7 +42,6 @@ struct NothingOperandOperatorTests {
             val stringResult: String = "x" + TODO()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -55,7 +53,7 @@ struct NothingOperandOperatorTests {
     // ambiguous (KUU-4351).
     @Test
     func nullAssertReceiverArithmeticResolvesAgainstAssertedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun add() {
             var nn: Int? = 5
             nn = null
@@ -82,7 +80,6 @@ struct NothingOperandOperatorTests {
             val rem: Int = nn!! % 2
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -94,7 +91,7 @@ struct NothingOperandOperatorTests {
     // acceptance is locked here.
     @Test
     func nullAssertOperandOnRightStaysAmbiguous() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun rightPosition() {
             var nn: Int? = 5
             nn = null
@@ -105,8 +102,7 @@ struct NothingOperandOperatorTests {
             nn = null
             nn!! + nn!!
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 2)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
@@ -118,7 +114,7 @@ struct NothingOperandOperatorTests {
     // resolution, matching kotlinc.
     @Test
     func nothingArgumentCompareToIsAmbiguousOnSignedPrimitives() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun ambiguous(i: Int, b: Byte, s: Short, l: Long, f: Float, d: Double) {
             i.compareTo(TODO())
             b.compareTo(TODO())
@@ -132,8 +128,7 @@ struct NothingOperandOperatorTests {
             c.compareTo(TODO())
             str.compareTo(TODO())
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0003"
         }
