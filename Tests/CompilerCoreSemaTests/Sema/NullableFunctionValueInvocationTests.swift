@@ -28,8 +28,7 @@ struct NullableFunctionValueInvocationTests {
         "fun bad(a: MutableList<(() -> Unit)?>) = a[0]()",
     ])
     func rejectsUnsafeNullableFunctionValueInvocation(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" },
             "Expected SEMA-0026 for unsafe nullable invoke: \(source)\n\(ctx.diagnostics.diagnostics)"
@@ -56,8 +55,7 @@ struct NullableFunctionValueInvocationTests {
         "fun ok(f: () -> Unit) = f.invoke()",
     ])
     func acceptsNullSafeFunctionValueInvocation(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected acceptance: \(source)\n\(ctx.diagnostics.diagnostics)")
     }
 }

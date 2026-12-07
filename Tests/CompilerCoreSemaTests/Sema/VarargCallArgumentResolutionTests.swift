@@ -7,7 +7,7 @@ import TestStdlibCache
 struct VarargCallArgumentResolutionTests {
     @Test
     func expressionSpreadAndNamedArrayWithTrailingArgumentsResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun ints(): IntArray = intArrayOf(2)
         fun strings(): Array<String> = arrayOf("a", "b")
         fun g(vararg xs: Int) = xs.size
@@ -24,7 +24,6 @@ struct VarargCallArgumentResolutionTests {
             h("s", xs = intArrayOf(7), t = 1)
         }
         """)
-        try runSema(ctx)
 
         let hasError = ctx.diagnostics.hasError
         #expect(!hasError, "Expected compatible vararg array arguments to resolve")
@@ -43,23 +42,22 @@ struct VarargCallArgumentResolutionTests {
     @Test(arguments: [false, true])
     func annotationVarargAcceptsNamedArrayLiteral(useLibrary: Bool) throws {
         if useLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         annotation class A(vararg val v: Int)
         @A(1, 2, 3) fun positional() = 1
         @A(v = [4, 5]) fun named() = 2
         fun main() { println(positional() + named()) }
         """, allowDefaultStdlibLibrary: useLibrary)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let namedFunction = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("named")]))
+        let namedFunction = try #require(ctx.symbol("named"))
         #expect(sema.symbols.annotations(for: namedFunction).contains { $0.factorySymbol != nil })
     }
 
     @Test
     func primitiveVarargAcceptsIntArraySpreadExpressions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun vi(vararg xs: Int) = xs.size
         fun mkIA(): IntArray = intArrayOf(9)
         fun main() {
@@ -72,7 +70,6 @@ struct VarargCallArgumentResolutionTests {
             println(vi(*listOf(1).toIntArray()))
         }
         """)
-        try runSema(ctx)
 
         let hasError = ctx.diagnostics.hasError
         #expect(!hasError, "Expected primitive IntArray spreads to be accepted")
@@ -80,15 +77,14 @@ struct VarargCallArgumentResolutionTests {
 
     @Test
     func referenceArrayVariableCannotSpreadIntoPrimitiveVararg() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun vi(vararg xs: Int) = xs.size
         fun invalid() {
             val ai: Array<Int> = arrayOf(1)
             vi(*ai)
             vi(*arrayOf(1))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
 
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected Array<Int> to be rejected for vararg Int")
@@ -101,11 +97,10 @@ struct VarargCallArgumentResolutionTests {
             "xs = arrayOf(\"wrong\")",
             "xs = 7",
         ] {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             fun g(vararg xs: Int) = xs.size
             fun invalid() = g(\(argument))
-            """)
-            try runSema(ctx)
+            """, expecting: [.error(atLeast: true)])
             #expect(ctx.diagnostics.hasError, "Expected \(argument) to be rejected")
         }
     }

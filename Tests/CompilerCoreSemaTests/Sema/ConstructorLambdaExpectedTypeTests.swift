@@ -13,20 +13,17 @@ struct ConstructorLambdaExpectedTypeTests {
             class Local : Base({ it + offset })
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let sema = try #require(ctx.sema)
-            #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
-            let localClass = try #require(sema.symbols.symbols(ofKind: .class).first {
-                sema.symbols.symbol($0).map { $0.name == ctx.interner.intern("Local") } ?? false
-            })
-            let captures = sema.bindings.objectLiteralCaptureSymbols(for: localClass)
-            #expect(captures.contains {
-                sema.symbols.symbol($0).map { $0.name == ctx.interner.intern("offset") } ?? false
-            })
-        }
+        let ctx = try semaContext(from: [source])
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
+        let localClass = try #require(sema.symbols.symbols(ofKind: .class).first {
+            sema.symbols.symbol($0).map { $0.name == ctx.interner.intern("Local") } ?? false
+        })
+        let captures = sema.bindings.objectLiteralCaptureSymbols(for: localClass)
+        #expect(captures.contains {
+            sema.symbols.symbol($0).map { $0.name == ctx.interner.intern("offset") } ?? false
+        })
     }
 
     @Test(arguments: [
@@ -48,11 +45,8 @@ struct ConstructorLambdaExpectedTypeTests {
         """,
     ])
     func unannotatedLambdaConstructorInfersFromOuterGenericArgument(source: String) throws {
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source])
+        #expect(!ctx.diagnostics.hasError)
     }
 
     @Test(arguments: [
@@ -131,8 +125,7 @@ struct ConstructorLambdaExpectedTypeTests {
         """,
     ])
     func propagatesConstructorParameterTypes(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Constructor arguments should type-check: \(errors)")
         let sema = try #require(ctx.sema)
@@ -167,8 +160,7 @@ struct ConstructorLambdaExpectedTypeTests {
         """,
     ])
     func rejectsInvalidOrAmbiguousLambdaArguments(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Invalid constructor lambda must be rejected")
     }
 }
