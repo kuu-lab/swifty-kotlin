@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct CallableReferenceAnyToStringTests {
     @Test func boundAnyToStringReferenceInfersZeroArgumentFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         annotation class Ann(val value: Int)
 
         fun main() {
@@ -15,7 +15,6 @@ struct CallableReferenceAnyToStringTests {
             val unbound: (Any) -> String = Any::toString
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
