@@ -324,15 +324,7 @@ extension JVMBackendTests {
         "fun main() { mapOf(\"a\" to 1).forEach { key, value -> println(value) } }",
     ])
     func rejectsUnsupportedOrInvalidM6ProgramsWithoutReplacingOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar")
-            let sentinel = Data("previous jar".utf8)
-            try sentinel.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1, "\(source)")
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == sentinel)
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 }
 #endif

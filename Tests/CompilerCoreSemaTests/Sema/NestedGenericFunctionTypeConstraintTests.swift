@@ -7,7 +7,7 @@ import Testing
 struct NestedGenericFunctionTypeConstraintTests {
     @Test
     func nestedGenericFactoryUsesTypeInferredFromEarlierArgument() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         class Box<T>(val value: T)
         fun <T> makeBox(): Box<T> = Box("factory" as T)
         fun <T> consume(first: Box<T>, second: Box<T>): String = "OK"
@@ -19,8 +19,6 @@ struct NestedGenericFunctionTypeConstraintTests {
             return consume(Box("first"), second)
         }
         """)
-
-        try runSema(context)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected earlier argument inference to contextualize the nested factory, got: \(diagnostics)")
@@ -28,7 +26,7 @@ struct NestedGenericFunctionTypeConstraintTests {
 
     @Test
     func extensionReceiverSuppliesTypeToNestedGenericCallArgument() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         var result1 = "failed"
         var result2 = "failed"
 
@@ -42,8 +40,6 @@ struct NestedGenericFunctionTypeConstraintTests {
             return result1 + result2
         }
         """)
-
-        try runSema(context)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected the extension receiver to contextualize the nested generic call, got: \(diagnostics)")
@@ -51,7 +47,7 @@ struct NestedGenericFunctionTypeConstraintTests {
 
     @Test
     func overloadedInvariantContextsRemainCandidateSpecific() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         class Box<T>(val value: T)
         fun <T> makeBox(): Box<T> = Box("factory" as T)
         fun choose(first: Box<Any>, second: Box<String>, mode: String): String = "string"
@@ -62,8 +58,6 @@ struct NestedGenericFunctionTypeConstraintTests {
             choose(first, makeBox(), 0)
         }
         """)
-
-        try runSema(context)
         let errorCodes = context.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)
@@ -89,18 +83,15 @@ struct NestedGenericFunctionTypeConstraintTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
+        let context = try semaContext(from: source)
 
-            let diagnostics = context.diagnostics.diagnostics
-                .map { "\($0.code): \($0.message)" }
-                .joined(separator: " | ")
-            #expect(
-                !context.diagnostics.hasError,
-                Comment(rawValue: "Nested generic function type should resolve, got: \(diagnostics)")
-            )
-        }
+        let diagnostics = context.diagnostics.diagnostics
+            .map { "\($0.code): \($0.message)" }
+            .joined(separator: " | ")
+        #expect(
+            !context.diagnostics.hasError,
+            Comment(rawValue: "Nested generic function type should resolve, got: \(diagnostics)")
+        )
     }
 
     @Test
@@ -117,15 +108,12 @@ struct NestedGenericFunctionTypeConstraintTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
-            let failures = context.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-TYPE-0001"
-            }
-            #expect(failures.count == 1)
+        let failures = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-TYPE-0001"
         }
+        #expect(failures.count == 1)
     }
 }
 #endif
