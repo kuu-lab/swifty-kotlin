@@ -2311,6 +2311,45 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct TailResultConversionInput: Equatable {
+    let bytes: [UInt8]
+    let isVirtual: Bool
+    let hasSymbol: Bool
+    let isSuspendCall: Bool
+    let hasDerivedArgument: Bool
+    let hasResult: Bool
+}
+struct TailResultConversionResult: Equatable {
+    let route: UInt8
+}
+extension TailResultConversionInput: LeanScanRequest {
+    static let key: UInt64 = 16752813237089261733
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isVirtual ? 1 : 0)
+        words.append(self.hasSymbol ? 1 : 0)
+        words.append(self.isSuspendCall ? 1 : 0)
+        words.append(self.hasDerivedArgument ? 1 : 0)
+        words.append(self.hasResult ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> TailResultConversionResult {
+        TailResultConversionResult(route: UInt8(words[start + 0]))
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
