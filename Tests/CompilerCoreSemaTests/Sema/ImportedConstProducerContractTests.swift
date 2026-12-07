@@ -21,6 +21,7 @@ struct ImportedConstProducerContractTests {
         class Capacity {
             companion object {
                 const val SIZE: Int = 8192
+                const val MESSAGE: String = "日本語 🐈"
                 val ordinary: Int = 8192
             }
         }
@@ -54,6 +55,7 @@ struct ImportedConstProducerContractTests {
         package constantconsumer
         import constantproducer.Capacity
         const val COPIED = Capacity.SIZE
+        const val COPIED_MESSAGE = Capacity.MESSAGE
         fun ordinaryValue(): Int = Capacity.ordinary
         """.write(to: positivePath, atomically: true, encoding: .utf8)
         let positive = makeCompilationContext(
@@ -72,6 +74,11 @@ struct ImportedConstProducerContractTests {
             fqName: ["constantconsumer", "COPIED"].map(positive.interner.intern)
         ))
         try #require(sema.symbols.constValueExprKind(for: copied) == .intLiteral(8192))
+        let copiedMessage = try #require(sema.symbols.lookup(
+            fqName: ["constantconsumer", "COPIED_MESSAGE"].map(positive.interner.intern)
+        ))
+        try #require(sema.symbols.constValueExprKind(for: copiedMessage) ==
+            .stringLiteral(positive.interner.intern("日本語 🐈")))
         let ordinaryImported = try #require(sema.symbols.lookup(
             fqName: ["constantproducer", "Capacity", "Companion", "ordinary"].map(positive.interner.intern)
         ))

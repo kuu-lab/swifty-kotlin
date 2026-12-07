@@ -2,10 +2,8 @@
 # CRC-32 (KUU-4950)
 
 Bit-level reference specification of the reflected-polynomial `0xEDB88320`
-CRC-32 used by both `ZipArchive.crc32` (8-byte block table) and
-`JVMJarArchive.crc32` (bitwise loop). One Lean implementation feeds both
-call sites. Proved properties (by evaluation in `ParserProofs.Tests`):
-the standard check value, empty input, and split-continuation equivalence.
+CRC-32 used by the ZIP reader and the JAR writer. The continuation API
+carries the finalized checksum, with zero as the checksum of an empty prefix.
 -/
 
 namespace ParserProofs
@@ -31,9 +29,51 @@ def crc32Update (state : UInt32) : List UInt8 → UInt32
   | [] => state
   | b :: rest => crc32Update (crc32ByteStep state b) rest
 
+def crc32Resume (checksum : UInt32) (bytes : List UInt8) : UInt32 :=
+  ~~~(crc32Update (~~~checksum) bytes)
+
 /-- Full checksum: seed `0xFFFFFFFF`, complement at the end. -/
 def crc32 (bytes : List UInt8) : UInt32 :=
-  ~~~(crc32Update 0xFFFFFFFF bytes)
+  crc32Resume 0 bytes
+
+@[specialize]
+def crc32UpdateFrom (read : Nat → UInt8) (offset : Nat) (state : UInt32) : Nat → UInt32
+  | 0 => state
+  | count + 1 => crc32UpdateFrom read (offset + 1) (crc32ByteStep state (read offset)) count
+
+@[inline]
+def crc32ResumeFrom (read : Nat → UInt8) (count : Nat) (checksum : UInt32) : UInt32 :=
+  ~~~(crc32UpdateFrom read 0 (~~~checksum) count)
+
+theorem crc32UpdateFrom_eq (read : Nat → UInt8) (offset : Nat) (state : UInt32) (count : Nat) :
+    crc32UpdateFrom read offset state count =
+      crc32Update state ((List.range' offset count).map read) := by
+  induction count generalizing offset state with
+  | zero => rfl
+  | succ count ih =>
+    rw [crc32UpdateFrom, List.range'_succ, List.map_cons, crc32Update, ih]
+
+theorem crc32ResumeFrom_eq (read : Nat → UInt8) (count : Nat) (checksum : UInt32) :
+    crc32ResumeFrom read count checksum = crc32Resume checksum ((List.range' 0 count).map read) := by
+  simp [crc32ResumeFrom, crc32Resume, crc32UpdateFrom_eq]
+
+theorem crc32Update_append (state : UInt32) (first second : List UInt8) :
+    crc32Update state (first ++ second) = crc32Update (crc32Update state first) second := by
+  induction first generalizing state with
+  | nil => rfl
+  | cons byte rest ih => simp [crc32Update, ih]
+
+theorem crc32Resume_append (checksum : UInt32) (first second : List UInt8) :
+    crc32Resume checksum (first ++ second) = crc32Resume (crc32Resume checksum first) second := by
+  simp [crc32Resume, crc32Update_append]
+
+theorem crc32Resume_chunks (checksum : UInt32) (chunks : List (List UInt8)) :
+    chunks.foldl crc32Resume checksum = crc32Resume checksum chunks.flatten := by
+  induction chunks generalizing checksum with
+  | nil => simp [crc32Resume, crc32Update]
+  | cons chunk rest ih => simp [ih, crc32Resume_append]
+
+theorem crc32_spec (bytes : List UInt8) : crc32 bytes = ~~~(crc32Update 0xFFFFFFFF bytes) := rfl
 
 /-- Chunked continuation composes: streaming `a ++ b` from `state` equals
     updating with `a` and continuing with `b`. This is the algebraic basis of

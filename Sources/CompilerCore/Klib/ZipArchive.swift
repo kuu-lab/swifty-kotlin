@@ -104,41 +104,51 @@ package struct ZipArchive: Sendable {
     }
     #endif
 
+    private static let crcTables: [[UInt32]] = {
+        let byteTable: [UInt32] = (0 ..< 256).map { value in
+            var crc = UInt32(value)
+            for _ in 0 ..< 8 {
+                crc = (crc & 1 == 1) ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
+            }
+            return crc
+        }
+        var tables = [byteTable]
+        for index in 0 ..< 7 {
+            tables.append(tables[index].map { byteTable[Int($0 & 0xFF)] ^ ($0 >> 8) })
+        }
+        return tables
+    }()
+
     package static func crc32(_ bytes: [UInt8]) -> UInt32 {
         if bytes.count <= 1 << 20,
-           let leanCRC = leanCRC32(bytes)
+           let leanCRC = LeanCRC32.checksum(of: bytes)
         {
             return leanCRC
         }
-        guard let chunked = leanChunkedCRC32(bytes) else {
-            preconditionFailure("Lean CRC-32 chunk scanner is unavailable")
-        }
-        return chunked
+        return tableCRC32(bytes)
     }
 
-    /// Bit-reference CRC-32 computed by the verified Lean implementation.
-    private static func leanCRC32(_ bytes: [UInt8]) -> UInt32? {
-        var input: [UInt64] = [UInt64(bytes.count)]
-        input.reserveCapacity(1 + bytes.count)
-        for byte in bytes {
-            input.append(UInt64(byte))
+    private static func tableCRC32(_ bytes: [UInt8]) -> UInt32 {
+        bytes.withUnsafeBytes { buffer in
+            let tables = crcTables
+            var crc: UInt32 = 0xFFFF_FFFF
+            var offset = 0
+            while offset <= buffer.count - 8 {
+                let word = UInt64(littleEndian: buffer.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) ^ UInt64(crc)
+                crc = tables[7][Int(word & 0xFF)]
+                    ^ tables[6][Int((word >> 8) & 0xFF)]
+                    ^ tables[5][Int((word >> 16) & 0xFF)]
+                    ^ tables[4][Int((word >> 24) & 0xFF)]
+                    ^ tables[3][Int((word >> 32) & 0xFF)]
+                    ^ tables[2][Int((word >> 40) & 0xFF)]
+                    ^ tables[1][Int((word >> 48) & 0xFF)]
+                    ^ tables[0][Int(word >> 56)]
+                offset += 8
+            }
+            for byte in buffer[offset...] {
+                crc = tables[0][Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+            }
+            return crc ^ 0xFFFF_FFFF
         }
-        return LeanParser.crc32(input)
-    }
-
-    /// Large-input path: stream 64 KiB chunks through the Lean continuation
-    /// entry point, carrying the pre-complement state across boundaries.
-    private static func leanChunkedCRC32(_ bytes: [UInt8]) -> UInt32? {
-        let chunkSize = 64 * 1024
-        var state: UInt32 = 0xFFFF_FFFF
-        var offset = 0
-        while offset < bytes.count {
-            let end = min(offset + chunkSize, bytes.count)
-            guard let next = LeanParser.crc32Continue(state: state, bytes: Array(bytes[offset ..< end]))
-            else { return nil }
-            state = next
-            offset = end
-        }
-        return ~state
     }
 }
