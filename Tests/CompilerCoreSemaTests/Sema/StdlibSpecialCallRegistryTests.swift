@@ -9,14 +9,13 @@ struct StdlibSpecialCallRegistryTests {
     /// nor a `StdlibSpecialCallKind` marker.
     @Test
     func testRepeatResolvesToBundledKotlinDeclaration() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun sample() {
             repeat(2) { index ->
                 println(index)
             }
         }
         """)
-        try runSema(ctx)
 
         #expect(!(ctx.diagnostics.hasError), "resolve: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

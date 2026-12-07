@@ -5,6 +5,17 @@ struct CaptureVarianceInput: Equatable {
 struct CaptureVarianceResult: Equatable {
     let tag: UInt8
 }
+struct SignatureVarianceInput: Equatable {
+    let kind: UInt8
+    let declVariance: UInt8
+    let parameterPosition: UInt8
+    let suppressed: UInt8
+    let argumentFinal: UInt8
+    let forcedWildcard: UInt8
+}
+struct SignatureVarianceResult: Equatable {
+    let tag: UInt8
+}
 struct GlbDecisionInput: Equatable {
     let isEmpty: UInt8
     let allEqual: UInt8
@@ -187,98 +198,6 @@ struct EnumEntriesRewriteInput: Equatable {
 }
 struct EnumEntriesRewriteResult: Equatable {
     let eligible: UInt8
-}
-struct CharacterLiteralRecoveryInput: Equatable {
-    let bytes: [UInt8]
-}
-struct CharacterLiteralRecoveryResult: Equatable {
-    let consumed: UInt64
-    let closed: UInt8
-}
-extension CharacterLiteralRecoveryInput: LeanScanRequest {
-    static let key: UInt64 = 14222732957695217171
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CharacterLiteralRecoveryResult {
-        CharacterLiteralRecoveryResult(consumed: words[start + 0], closed: UInt8(words[start + 1]))
-    }
-}
-struct BacktickedIdentifierInput: Equatable {
-    let bytes: [UInt8]
-}
-struct BacktickedIdentifierResult: Equatable {
-    let endOffset: UInt64
-    let needsDiagnostic: UInt8
-}
-extension BacktickedIdentifierInput: LeanScanRequest {
-    static let key: UInt64 = 16870875517430478101
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BacktickedIdentifierResult {
-        BacktickedIdentifierResult(endOffset: words[start + 0], needsDiagnostic: UInt8(words[start + 1]))
-    }
-}
-struct LexerTriviaInput: Equatable {
-    let bytes: [UInt8]
-    let start: UInt64
-}
-struct LexerTriviaResult: Equatable {
-    let endOffset: UInt64
-    let kind: UInt8
-}
-extension LexerTriviaInput: LeanScanRequest {
-    static let key: UInt64 = 15709737217319429540
-    static let outputWidth = 2
-    func encodeWords() -> [UInt64] {
-        var words: [UInt64] = [UInt64(bytes.count)]
-        var index = 0
-        while index < bytes.count {
-            var word: UInt64 = 0
-            var shift: UInt64 = 0
-            while index < bytes.count, shift < 64 {
-                word |= UInt64(bytes[index]) << shift
-                index += 1
-                shift += 8
-            }
-            words.append(word)
-        }
-        words.append(UInt64(self.start))
-        return words
-    }
-    static var fixedOutputWidth: Int { 2 }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> LexerTriviaResult {
-        LexerTriviaResult(endOffset: words[start + 0], kind: UInt8(words[start + 1]))
-    }
 }
 struct BoxingDecisionInput: Equatable {
     let sourceCategory: UInt64
@@ -2359,6 +2278,19 @@ struct CaptureVarianceScalar: Sendable {
         return CaptureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct SignatureVarianceScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_4008a5649fbd143b") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: SignatureVarianceInput) -> SignatureVarianceResult? {
+        let raw = entry(row.kind, row.declVariance, row.parameterPosition, row.suppressed, row.argumentFinal, row.forcedWildcard)
+        guard raw != .max else { return nil }
+        return SignatureVarianceResult(tag: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct GlbDecisionScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2843,6 +2775,7 @@ struct ZipCompressionPlanScalar: Sendable {
 
 struct LeanScalarBindings: Sendable {
     let captureVariance: CaptureVarianceScalar
+    let signatureVariance: SignatureVarianceScalar
     let glbDecision: GlbDecisionScalar
     let lubNullability: LubNullabilityScalar
     let nullabilitySubtype: NullabilitySubtypeScalar
@@ -2883,6 +2816,8 @@ struct LeanScalarBindings: Sendable {
     init?(resolve: (String) -> UnsafeMutableRawPointer?) {
         guard let captureVariance = CaptureVarianceScalar(resolve: resolve) else { return nil }
         self.captureVariance = captureVariance
+        guard let signatureVariance = SignatureVarianceScalar(resolve: resolve) else { return nil }
+        self.signatureVariance = signatureVariance
         guard let glbDecision = GlbDecisionScalar(resolve: resolve) else { return nil }
         self.glbDecision = glbDecision
         guard let lubNullability = LubNullabilityScalar(resolve: resolve) else { return nil }

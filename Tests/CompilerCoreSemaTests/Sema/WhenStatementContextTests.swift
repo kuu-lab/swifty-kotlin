@@ -33,8 +33,7 @@ struct WhenStatementContextTests {
             when (values[index]) { 1 -> println(index) }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -74,8 +73,7 @@ struct WhenStatementContextTests {
             while (flag) when { flag -> break }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sourceDiagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(sourceDiagnostics)")
@@ -116,8 +114,7 @@ struct WhenStatementContextTests {
             when { flag -> println(2) }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 

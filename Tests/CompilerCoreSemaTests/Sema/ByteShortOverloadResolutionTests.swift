@@ -6,13 +6,12 @@ import Testing
 @Suite
 struct ByteShortOverloadResolutionTests {
     @Test func unsignedLiteralComparisonVarargsPreferUInt() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1u, 2u, 3u, 4u))
             println(minOf(1u, 2u, 3u, 4u))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -53,33 +52,30 @@ struct ByteShortOverloadResolutionTests {
                 narrower(43)
             }
             """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Integer literals should resolve as vararg elements: \(ctx.diagnostics.diagnostics.map { $0.message })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let literal = try #require(firstExprID(in: ast, path: paths[0], ctx: ctx) { _, expr in
-                if case let .intLiteral(value, _) = expr { return value == 65 }
-                return false
-            })
-            #expect(sema.bindings.exprType(for: literal) == sema.types.byteType)
-            let unsignedLiteral = try #require(firstExprID(in: ast, path: paths[0], ctx: ctx) { _, expr in
-                if case let .uintLiteral(value, _) = expr { return value == 255 }
-                return false
-            })
-            #expect(sema.bindings.exprType(for: unsignedLiteral) == sema.types.ubyteType)
-            let intLiteral = try #require(firstExprID(in: ast, path: paths[0], ctx: ctx) { _, expr in
-                if case let .intLiteral(value, _) = expr { return value == 42 }
-                return false
-            })
-            #expect(sema.bindings.exprType(for: intLiteral) == sema.types.intType)
-            let shortLiteral = try #require(firstExprID(in: ast, path: paths[0], ctx: ctx) { _, expr in
-                if case let .intLiteral(value, _) = expr { return value == 43 }
-                return false
-            })
-            #expect(sema.bindings.exprType(for: shortLiteral) == sema.types.shortType)
-        }
+        let ctx = try semaContext(from: [source])
+        #expect(!ctx.diagnostics.hasError, "Integer literals should resolve as vararg elements: \(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let literal = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case let .intLiteral(value, _) = expr { return value == 65 }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: literal) == sema.types.byteType)
+        let unsignedLiteral = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case let .uintLiteral(value, _) = expr { return value == 255 }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: unsignedLiteral) == sema.types.ubyteType)
+        let intLiteral = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case let .intLiteral(value, _) = expr { return value == 42 }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: intLiteral) == sema.types.intType)
+        let shortLiteral = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case let .intLiteral(value, _) = expr { return value == 43 }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: shortLiteral) == sema.types.shortType)
     }
 
     @Test func testOutOfRangeVarargLiteralDoesNotNarrowToByte() throws {
@@ -88,11 +84,8 @@ struct ByteShortOverloadResolutionTests {
             fun onlyByte(vararg bytes: Byte): Int = bytes.size
             fun main() { onlyByte(128) }
             """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func testByteAndShortOverloadsAndArrayLiteralNarrowing() throws {
@@ -122,27 +115,24 @@ struct ByteShortOverloadResolutionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
-            #expect(!ctx.diagnostics.hasError, "Expected Byte/Short overloads and array operations to resolve without errors: \(ctx.diagnostics.diagnostics.map { $0.message })")
+        #expect(!ctx.diagnostics.hasError, "Expected Byte/Short overloads and array operations to resolve without errors: \(ctx.diagnostics.diagnostics.map { $0.message })")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
 
-            let toByteCall = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == ctx.interner.intern("toByte")
-            }, "Expected 1.toByte() call")
-            #expect(sema.bindings.exprType(for: toByteCall) == sema.types.byteType, "1.toByte() should have type Byte")
+        let toByteCall = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == ctx.interner.intern("toByte")
+        }, "Expected 1.toByte() call")
+        #expect(sema.bindings.exprType(for: toByteCall) == sema.types.byteType, "1.toByte() should have type Byte")
 
-            let toShortCall = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == ctx.interner.intern("toShort")
-            }, "Expected 1.toShort() call")
-            #expect(sema.bindings.exprType(for: toShortCall) == sema.types.shortType, "1.toShort() should have type Short")
-        }
+        let toShortCall = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == ctx.interner.intern("toShort")
+        }, "Expected 1.toShort() call")
+        #expect(sema.bindings.exprType(for: toShortCall) == sema.types.shortType, "1.toShort() should have type Short")
     }
 }
 #endif
