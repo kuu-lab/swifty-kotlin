@@ -14,8 +14,7 @@ struct ConstructorDelegationNamedVarargArrayTests {
         """
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        let ctx = makeContextFromSources([source], allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

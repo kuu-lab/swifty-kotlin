@@ -19,8 +19,8 @@ struct LinkedHashSetHierarchyTests {
         """, useArtifact: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let linked = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "LinkedHashSet"].map(ctx.interner.intern)))
-        let hash = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "HashSet"].map(ctx.interner.intern)))
+        let linked = try #require(ctx.symbol("kotlin.collections.LinkedHashSet"))
+        let hash = try #require(ctx.symbol("kotlin.collections.HashSet"))
         #expect(sema.symbols.directSupertypes(for: linked).contains(hash))
         let element = try #require(sema.types.nominalTypeParameterSymbols(for: linked).first)
         let elementType = sema.types.make(.typeParam(TypeParamType(symbol: element, nullability: .nonNull)))
@@ -33,20 +33,24 @@ struct LinkedHashSetHierarchyTests {
         fun reverse(value: HashSet<Int>): LinkedHashSet<Int> = value
         fun different(value: LinkedHashSet<Int>): HashSet<String> = value
         fun widened(value: LinkedHashSet<String>): HashSet<Any> = value
-        """, useArtifact: useArtifact)
+        """, useArtifact: useArtifact, expecting: [.error(count: 3)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
-    private func context(_ source: String, useArtifact: Bool) throws -> CompilationContext {
+    private func context(
+        _ source: String,
+        useArtifact: Bool,
+        expecting: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource(
-            source,
+        let ctx = try semaContext(
+            from: source,
+            expecting: expecting,
             emit: useArtifact ? .executable : .kirDump,
             allowDefaultStdlibLibrary: useArtifact
         )
-        try runSema(ctx)
         return ctx
     }
 }

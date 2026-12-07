@@ -127,43 +127,40 @@ struct StdlibSurfaceSpecTests {
     }
 
     @Test func testCollectionHOFSpecRuntimeLinksMatchRegisteredSyntheticMembers() throws {
-        try withTemporaryFile(contents: "fun noop() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
+        let ctx = try semaContext(from: "fun noop() {}")
+        let sema = try #require(ctx.sema)
 
-            let cases: [(ownerKind: StdlibSurfaceOwnerKind, ownerFQName: [String], memberName: String, arity: Int)] = [
-                // Source-backed members (ListHOF.kt / Sequence*.kt) have no
-                // synthetic runtime-bridge stub; remaining entries are still
-                // synthetically registered with their runtime links.
-                // KSP-435 migrated Iterable.firstNotNullOf to bundled Kotlin
-                // source, so it no longer registers a synthetic bridge member.
-                // KSP-1344 migrated the Sequence firstNotNullOf family to
-                // bundled Kotlin source as well.
-                // KSP-632 migrated Iterable.sumBy to bundled Kotlin source too.
-                (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 0),
-                (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 1),
-            ]
+        let cases: [(ownerKind: StdlibSurfaceOwnerKind, ownerFQName: [String], memberName: String, arity: Int)] = [
+            // Source-backed members (ListHOF.kt / Sequence*.kt) have no
+            // synthetic runtime-bridge stub; remaining entries are still
+            // synthetically registered with their runtime links.
+            // KSP-435 migrated Iterable.firstNotNullOf to bundled Kotlin
+            // source, so it no longer registers a synthetic bridge member.
+            // KSP-1344 migrated the Sequence firstNotNullOf family to
+            // bundled Kotlin source as well.
+            // KSP-632 migrated Iterable.sumBy to bundled Kotlin source too.
+            (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 0),
+            (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 1),
+        ]
 
-            for testCase in cases {
-                let spec = try #require(
-                    StdlibSurfaceSpec.collectionHOFMember(
-                        ownerKind: testCase.ownerKind,
-                        memberName: testCase.memberName,
-                        arity: testCase.arity
-                    ),
-                    "Expected spec for \(testCase.ownerKind.rawValue).\(testCase.memberName)/\(testCase.arity)"
-                )
-                let fqName = (testCase.ownerFQName + [testCase.memberName]).map { ctx.interner.intern($0) }
-                let links = Set(
-                    sema.symbols.lookupAll(fqName: fqName)
-                        .compactMap { sema.symbols.externalLinkName(for: $0) }
-                )
-                #expect(
-                    links.contains(spec.runtimeLinkName),
-                    "Expected \(testCase.memberName) to register \(spec.runtimeLinkName), got \(links)"
-                )
-            }
+        for testCase in cases {
+            let spec = try #require(
+                StdlibSurfaceSpec.collectionHOFMember(
+                    ownerKind: testCase.ownerKind,
+                    memberName: testCase.memberName,
+                    arity: testCase.arity
+                ),
+                "Expected spec for \(testCase.ownerKind.rawValue).\(testCase.memberName)/\(testCase.arity)"
+            )
+            let fqName = (testCase.ownerFQName + [testCase.memberName]).map { ctx.interner.intern($0) }
+            let links = Set(
+                sema.symbols.lookupAll(fqName: fqName)
+                    .compactMap { sema.symbols.externalLinkName(for: $0) }
+            )
+            #expect(
+                links.contains(spec.runtimeLinkName),
+                "Expected \(testCase.memberName) to register \(spec.runtimeLinkName), got \(links)"
+            )
         }
     }
 
@@ -194,37 +191,34 @@ struct StdlibSurfaceSpecTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let diagnostics = diagnosticSummary(in: ctx)
+        let ctx = try semaContext(from: source)
+        let diagnostics = diagnosticSummary(in: ctx)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected spec-backed collection fallback cases to type-check cleanly, got: \(diagnostics)"
+        )
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let expectedTypes: [(memberName: String, className: String)] = [
+            ("mapIndexedTo", "MutableList"),
+            ("mapValuesTo", "MutableMap"),
+            ("filterKeys", "Map"),
+            ("filterValues", "Map"),
+            ("mapIndexed", "Sequence"),
+        ]
+
+        for (memberName, expectedClassName) in expectedTypes {
+            let callExpr = try memberCall(named: memberName, in: ast, interner: ctx.interner)
+            let type = try #require(sema.bindings.exprType(for: callExpr))
             #expect(
-                !ctx.diagnostics.hasError,
-                "Expected spec-backed collection fallback cases to type-check cleanly, got: \(diagnostics)"
+                stdlibSurfaceClassName(of: type, sema: sema, interner: ctx.interner) == expectedClassName,
+                "Expected \(memberName) to return \(expectedClassName)"
             )
-
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let expectedTypes: [(memberName: String, className: String)] = [
-                ("mapIndexedTo", "MutableList"),
-                ("mapValuesTo", "MutableMap"),
-                ("filterKeys", "Map"),
-                ("filterValues", "Map"),
-                ("mapIndexed", "Sequence"),
-            ]
-
-            for (memberName, expectedClassName) in expectedTypes {
-                let callExpr = try memberCall(named: memberName, in: ast, interner: ctx.interner)
-                let type = try #require(sema.bindings.exprType(for: callExpr))
-                #expect(
-                    stdlibSurfaceClassName(of: type, sema: sema, interner: ctx.interner) == expectedClassName,
-                    "Expected \(memberName) to return \(expectedClassName)"
-                )
-            }
-
-            let firstNotNullOfCall = try memberCall(named: "firstNotNullOf", in: ast, interner: ctx.interner)
-            #expect(sema.bindings.exprType(for: firstNotNullOfCall) == sema.types.stringType)
         }
+
+        let firstNotNullOfCall = try memberCall(named: "firstNotNullOf", in: ast, interner: ctx.interner)
+        #expect(sema.bindings.exprType(for: firstNotNullOfCall) == sema.types.stringType)
     }
 }
 
