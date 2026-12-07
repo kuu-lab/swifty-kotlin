@@ -100,6 +100,9 @@ extension OverloadResolver {
         signature.contextParameterSymbols.map { contextNameWord(symbols.name(of: $0)) }
     }
 
+    /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
+    /// and label→context indices, callable oracle bits, and flag words, then
+    /// replays the outcome into the existing result type.
     private func leanBuildArgumentMappings(
         signature: FunctionSignature,
         callArgs: [CallArg],
@@ -107,9 +110,8 @@ extension OverloadResolver {
         typeSystem: TypeSystem,
         inheritedDefaultValues: [Bool]?,
         isCallableArgument: ((Int) -> Bool)?
-    ) -> CallArgumentMappingResult? {
+    ) -> CallArgumentMappingResult {
         let paramCount = signature.parameterTypes.count
-        guard paramCount <= 512, callArgs.count <= 512 else { return nil }
         let hasDefaults = Self.normalizeFlags(inheritedDefaultValues ?? signature.valueParameterHasDefaultValues, count: paramCount)
         let isVararg = Self.normalizeFlags(signature.valueParameterIsVararg, count: paramCount)
         let names = parameterNames(for: signature, symbols: symbols, count: paramCount)
@@ -142,12 +144,12 @@ extension OverloadResolver {
             input.append(valueRes)
             input.append(contextNameWord(arg.label))
         }
-        guard let outcome = LeanParser.argumentMapping(
+        let outcome = requireLeanResult(LeanParser.argumentMapping(
             parameterCount: paramCount,
             argumentCount: callArgs.count,
             contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
             body: input
-        ) else { return nil }
+        ))
         switch outcome.status {
         case 0:
             return .failure
@@ -167,7 +169,7 @@ extension OverloadResolver {
                 contextParameterArgumentMapping: outcome.contextArgumentsByIndex
             ))
         default:
-            return nil
+            preconditionFailure("Lean argument mapping returned an unknown status")
         }
     }
 
@@ -182,68 +184,14 @@ extension OverloadResolver {
         guard signature.hasStableParameterNames || !callArgs.contains(where: { $0.label != nil }) else {
             return .failure
         }
-        if let lean = leanBuildArgumentMappings(
+        return leanBuildArgumentMappings(
             signature: signature,
             callArgs: callArgs,
             symbols: symbols,
             typeSystem: typeSystem,
             inheritedDefaultValues: inheritedDefaultValues,
             isCallableArgument: isCallableArgument
-        ) {
-            return lean
-        }
-        guard let contextParameterArgumentMapping = explicitContextParameterArgumentMapping(
-            signature: signature,
-            argumentLabels: callArgs.map(\.label),
-            symbols: symbols
-        ), contextParameterArgumentMapping.keys.allSatisfy({
-            !callArgs[$0].isSpread && callArgs[$0].isTrailingLambda != true
-        }) else {
-            return .failure
-        }
-
-        let explicitContextArgumentIndices = Set(contextParameterArgumentMapping.keys)
-        if let lastExplicitContextArgument = explicitContextArgumentIndices.max(),
-           callArgs.indices.contains(where: { index in
-               index > lastExplicitContextArgument
-                   && !explicitContextArgumentIndices.contains(index)
-                   && callArgs[index].label == nil
-           })
-        {
-            // KEEP-448 disallows positional arguments after an explicit context
-            // argument because context parameters have no positional slot.
-            return .failure
-        }
-
-        let valueArgumentIndices = callArgs.indices.filter { !explicitContextArgumentIndices.contains($0) }
-        let valueArguments = valueArgumentIndices.map { callArgs[$0] }
-        let compactCallableArgument: ((Int) -> Bool)? = isCallableArgument.map { isCallable in
-            { compactIndex in isCallable(valueArgumentIndices[compactIndex]) }
-        }
-        let compactValueMapping: [Int: Int]
-        switch buildValueParameterMapping(
-            signature: signature,
-            callArgs: valueArguments,
-            symbols: symbols,
-            typeSystem: typeSystem,
-            inheritedDefaultValues: inheritedDefaultValues,
-            isCallableArgument: compactCallableArgument
-        ) {
-        case let .success(mapping):
-            compactValueMapping = mapping
-        case let .missingParameterValue(name):
-            return .missingParameterValue(name)
-        case .failure:
-            return .failure
-        }
-        var parameterMapping: [Int: Int] = [:]
-        for (compactIndex, parameterIndex) in compactValueMapping {
-            parameterMapping[valueArgumentIndices[compactIndex]] = parameterIndex
-        }
-        return .success(CallArgumentMappings(
-            parameterMapping: parameterMapping,
-            contextParameterArgumentMapping: contextParameterArgumentMapping
-        ))
+        )
     }
 
     func explicitContextParameterArgumentMapping(
@@ -284,265 +232,6 @@ extension OverloadResolver {
             return nil
         }
         return mappings.parameterMapping
-    }
-
-    private enum ValueParameterMappingResult {
-        case success([Int: Int])
-        case missingParameterValue(InternedString?)
-        case failure
-    }
-
-    private func buildValueParameterMapping(
-        signature: FunctionSignature,
-        callArgs: [CallArg],
-        symbols: SymbolTable,
-        typeSystem: TypeSystem,
-        inheritedDefaultValues: [Bool]? = nil,
-        isCallableArgument: ((Int) -> Bool)? = nil
-    ) -> ValueParameterMappingResult {
-        let paramCount = signature.parameterTypes.count
-        if paramCount == 0 {
-            return callArgs.isEmpty ? .success([:]) : .failure
-        }
-
-        let hasDefaultValues = Self.normalizeFlags(inheritedDefaultValues ?? signature.valueParameterHasDefaultValues, count: paramCount)
-        let isVararg = Self.normalizeFlags(signature.valueParameterIsVararg, count: paramCount)
-        let paramNames = parameterNames(
-            for: signature,
-            symbols: symbols,
-            count: paramCount
-        )
-        func isCallableLike(_ type: TypeID) -> Bool {
-            if case .functionType = typeSystem.kind(of: type) {
-                return true
-            }
-            return false
-        }
-        func trailingLambdaParameterIndex(for argIndex: Int) -> Int? {
-            guard argIndex == callArgs.count - 1 else {
-                return nil
-            }
-            if let isTrailing = callArgs[argIndex].isTrailingLambda {
-                let lastParameter = paramCount - 1
-                guard isTrailing, !isVararg[lastParameter],
-                      !boundNonVarargParams.contains(lastParameter)
-                else { return nil }
-                return lastParameter
-            }
-            let argumentIsCallable = isCallableArgument?(argIndex) ?? isCallableLike(callArgs[argIndex].type)
-            guard argumentIsCallable else { return nil }
-            let remainingIndices = positionalCursor..<paramCount
-            for paramIndex in remainingIndices.reversed() {
-                guard isCallableLike(signature.parameterTypes[paramIndex]) else {
-                    continue
-                }
-                if isVararg[paramIndex] || boundNonVarargParams.contains(paramIndex) {
-                    continue
-                }
-                var satisfiesTrailingRequirements = true
-                if paramIndex + 1 < paramCount {
-                    for index in (paramIndex + 1)..<paramCount {
-                        if isVararg[index] || boundNonVarargParams.contains(index) || hasDefaultValues[index] {
-                            continue
-                        }
-                        satisfiesTrailingRequirements = false
-                        break
-                    }
-                }
-                if satisfiesTrailingRequirements {
-                    return paramIndex
-                }
-            }
-            return nil
-        }
-        func trailingRequiredParameterCount(after paramIndex: Int) -> Int {
-            guard paramIndex + 1 < paramCount else {
-                return 0
-            }
-            var count = 0
-            for index in (paramIndex + 1)..<paramCount {
-                if isVararg[index] {
-                    continue
-                }
-                if boundNonVarargParams.contains(index) {
-                    continue
-                }
-                if hasDefaultValues[index] {
-                    continue
-                }
-                count += 1
-            }
-            return count
-        }
-        func advancePositionalCursor(for argIndex: Int) {
-            while positionalCursor < paramCount {
-                if !isVararg[positionalCursor], boundNonVarargParams.contains(positionalCursor) {
-                    positionalCursor += 1
-                    continue
-                }
-                if isVararg[positionalCursor] {
-                    if boundNamedVarargParams.contains(positionalCursor) {
-                        positionalCursor += 1
-                        continue
-                    }
-                    if callArgs[argIndex].isTrailingLambda != nil { break }
-                    let trailingRequiredCount = trailingRequiredParameterCount(after: positionalCursor)
-                    if callArgs.count - argIndex <= trailingRequiredCount {
-                        positionalCursor += 1
-                        continue
-                    }
-                }
-                break
-            }
-        }
-        var mapping: [Int: Int] = [:]
-        var boundNonVarargParams: Set<Int> = []
-        var boundNamedVarargParams: Set<Int> = []
-        var sawNamedArgument = false
-        var sawOutOfOrderNamedArgument = false
-        var positionalCursor = 0
-        // Highest parameter index bound so far by any argument (named or
-        // positional). Kotlin only allows a positional argument after a named
-        // one when the parameter order still matches declaration order; a
-        // vararg parameter that is declared *before* an already-bound named
-        // parameter (e.g. `fun f(vararg items: Int, name: String)` called as
-        // `f(name = "x", 1, 2)`) would otherwise be silently accepted here.
-        var maxBoundParamIndex = -1
-
-        for (argIndex, arg) in callArgs.enumerated() {
-            if arg.bindsToLastParameter {
-                let parameterIndex = paramCount - 1
-                guard argIndex == callArgs.count - 1,
-                      arg.label == nil,
-                      !arg.isSpread,
-                      arg.isTrailingLambda != true,
-                      !mapping.values.contains(parameterIndex)
-                else { return .failure }
-                if !isVararg[parameterIndex] {
-                    guard !boundNonVarargParams.contains(parameterIndex) else { return .failure }
-                    boundNonVarargParams.insert(parameterIndex)
-                }
-                mapping[argIndex] = parameterIndex
-                maxBoundParamIndex = max(maxBoundParamIndex, parameterIndex)
-                positionalCursor = max(positionalCursor, parameterIndex + 1)
-                continue
-            }
-            if arg.isTrailingLambda == true {
-                guard arg.label == nil, !arg.isSpread,
-                      let parameterIndex = trailingLambdaParameterIndex(for: argIndex)
-                else { return .failure }
-                boundNonVarargParams.insert(parameterIndex)
-                mapping[argIndex] = parameterIndex
-                maxBoundParamIndex = max(maxBoundParamIndex, parameterIndex)
-                positionalCursor = max(positionalCursor, parameterIndex + 1)
-                continue
-            }
-            if let label = arg.label {
-                sawNamedArgument = true
-                guard let paramIndex = paramNames.firstIndex(where: { $0 == label }) else {
-                    return .failure
-                }
-                if paramIndex != positionalCursor {
-                    sawOutOfOrderNamedArgument = true
-                }
-                if arg.isSpread, !isVararg[paramIndex] {
-                    return .failure
-                }
-                if isVararg[paramIndex] {
-                    guard !mapping.values.contains(paramIndex) else { return .failure }
-                    boundNamedVarargParams.insert(paramIndex)
-                    mapping[argIndex] = paramIndex
-                    maxBoundParamIndex = max(maxBoundParamIndex, paramIndex)
-                    if paramIndex == positionalCursor {
-                        positionalCursor += 1
-                    }
-                    continue
-                }
-                if boundNonVarargParams.contains(paramIndex) {
-                    return .failure
-                }
-                boundNonVarargParams.insert(paramIndex)
-                mapping[argIndex] = paramIndex
-                maxBoundParamIndex = max(maxBoundParamIndex, paramIndex)
-                if paramIndex == positionalCursor {
-                    positionalCursor += 1
-                }
-                continue
-            }
-
-            if sawNamedArgument {
-                if let trailingLambdaParamIndex = trailingLambdaParameterIndex(for: argIndex),
-                   trailingLambdaParamIndex >= maxBoundParamIndex
-                {
-                    if boundNonVarargParams.contains(trailingLambdaParamIndex) {
-                        return .failure
-                    }
-                    boundNonVarargParams.insert(trailingLambdaParamIndex)
-                    mapping[argIndex] = trailingLambdaParamIndex
-                    maxBoundParamIndex = max(maxBoundParamIndex, trailingLambdaParamIndex)
-                    if trailingLambdaParamIndex == positionalCursor {
-                        positionalCursor += 1
-                    }
-                    continue
-                }
-                advancePositionalCursor(for: argIndex)
-                if sawOutOfOrderNamedArgument || positionalCursor >= paramCount || positionalCursor < maxBoundParamIndex {
-                    return .failure
-                }
-                if arg.isSpread, !isVararg[positionalCursor] {
-                    return .failure
-                }
-                guard !boundNamedVarargParams.contains(positionalCursor) else { return .failure }
-                maxBoundParamIndex = max(maxBoundParamIndex, positionalCursor)
-                mapping[argIndex] = positionalCursor
-                if !isVararg[positionalCursor] {
-                    boundNonVarargParams.insert(positionalCursor)
-                    positionalCursor += 1
-                }
-                continue
-            }
-
-            advancePositionalCursor(for: argIndex)
-            if positionalCursor >= paramCount {
-                return .failure
-            }
-
-            let paramIndex: Int
-            if argIndex == callArgs.count - 1,
-               let trailingIndex = trailingLambdaParameterIndex(for: argIndex) {
-                paramIndex = trailingIndex
-            } else {
-                paramIndex = positionalCursor
-            }
-            if arg.isSpread, !isVararg[paramIndex] {
-                return .failure
-            }
-            if isVararg[paramIndex] {
-                guard !boundNamedVarargParams.contains(paramIndex) else { return .failure }
-                mapping[argIndex] = paramIndex
-                continue
-            }
-            boundNonVarargParams.insert(paramIndex)
-            mapping[argIndex] = paramIndex
-            if paramIndex == positionalCursor {
-                positionalCursor += 1
-            } else {
-                positionalCursor = max(positionalCursor, paramIndex + 1)
-            }
-        }
-
-        for paramIndex in paramNames.indices {
-            if isVararg[paramIndex] {
-                continue
-            }
-            if boundNonVarargParams.contains(paramIndex) {
-                continue
-            }
-            if !hasDefaultValues[paramIndex] {
-                return .missingParameterValue(paramNames[paramIndex])
-            }
-        }
-        return .success(mapping)
     }
 
     static func normalizeFlags(_ flags: [Bool], count: Int) -> [Bool] {

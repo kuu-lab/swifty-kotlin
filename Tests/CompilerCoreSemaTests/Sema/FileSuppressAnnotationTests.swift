@@ -25,12 +25,9 @@ struct FileSuppressAnnotationTests {
             println(oldFn())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
-        }
+        let context = try semaContext(from: source)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
     }
 }
 #endif
