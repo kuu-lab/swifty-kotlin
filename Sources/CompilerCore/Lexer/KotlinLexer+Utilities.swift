@@ -37,10 +37,6 @@ extension KotlinLexer {
         (0x30 ... 0x39).contains(ch)
     }
 
-    func isHexDigit(_ ch: UInt8) -> Bool {
-        (0x30 ... 0x39).contains(ch) || (0x41 ... 0x46).contains(ch) || (0x61 ... 0x66).contains(ch)
-    }
-
     func makeRange(start: Int, end: Int) -> SourceRange {
         let count = byteCount()
         let safeStart = max(0, min(start, count))
@@ -119,18 +115,5 @@ extension KotlinLexer {
             cursor += 1
         }
         return count
-    }
-
-    func hexValue(of ascii: UInt8) -> Int? {
-        switch ascii {
-        case 0x30 ... 0x39:
-            Int(ascii - 0x30)
-        case 0x41 ... 0x46:
-            Int(ascii - 0x37)
-        case 0x61 ... 0x66:
-            Int(ascii - 0x57)
-        default:
-            nil
-        }
     }
 }

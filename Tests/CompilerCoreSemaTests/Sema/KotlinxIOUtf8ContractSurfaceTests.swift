@@ -293,16 +293,12 @@ struct KotlinxIOUtf8ContractSurfaceTests {
         }
         """, library: library, expectsErrors: false)
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["kotlinx", "io", "internal", "REPLACEMENT_CHARACTER"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("kotlinx.io.internal.REPLACEMENT_CHARACTER"))
         let resolved = try #require(sema.symbols.symbol(symbol))
         try #require(resolved.kind == .property)
         try #require(resolved.visibility == .internal)
         try #require(sema.symbols.constValueExprKind(for: symbol) == .charLiteral(0xfffd))
-        let codePoint = try #require(sema.symbols.lookup(
-            fqName: ["kotlinx", "io", "internal", "REPLACEMENT_CODE_POINT"].map(ctx.interner.intern)
-        ))
+        let codePoint = try #require(ctx.symbol("kotlinx.io.internal.REPLACEMENT_CODE_POINT"))
         try #require(sema.symbols.constValueExprKind(for: codePoint) == .intLiteral(0xfffd))
     }
 

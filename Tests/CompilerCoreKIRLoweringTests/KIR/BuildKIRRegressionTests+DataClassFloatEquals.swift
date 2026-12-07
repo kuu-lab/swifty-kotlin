@@ -25,10 +25,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsUsesCanonicalDoubleEquality() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class D(val x: Double)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -42,10 +41,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsUsesCanonicalFloatEquality() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class F(val x: Float)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -59,10 +57,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsKeepsOpEqForIntegerProperties() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class M(val i: Int, val l: Long, val d: Double)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)

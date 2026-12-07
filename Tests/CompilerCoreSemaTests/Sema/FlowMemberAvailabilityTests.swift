@@ -84,11 +84,8 @@ struct FlowMemberAvailabilityTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected valid Flow calls to keep resolving: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected valid Flow calls to keep resolving: \(errors)")
     }
 }
