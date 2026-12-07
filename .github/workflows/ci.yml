@@ -131,8 +131,12 @@ jobs:
         with:
           swift-version: "6.3"
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
       - name: Setup SwiftPM build cache
@@ -152,6 +156,13 @@ jobs:
             echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
             echo "SWIFT_TEST_WORKERS=$worker_count"
           } >> "$GITHUB_ENV"
+          if [[ ! -d "$SWIFT_CAS_PATH" ]]; then
+            echo "No Swift compilation cache restored; disabling compile-cache writes for this restore-only build."
+            {
+              echo "SWIFT_ENABLE_COMPILE_CACHE=0"
+              echo "SWIFT_ENABLE_CACHE_REMARKS=0"
+            } >> "$GITHUB_ENV"
+          fi
           echo "Detected $worker_count logical CPUs"
       - name: Build Swift test bundle
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
