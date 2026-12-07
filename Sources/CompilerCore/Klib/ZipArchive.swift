@@ -121,21 +121,11 @@ package struct ZipArchive: Sendable {
 
     package static func crc32(_ bytes: [UInt8]) -> UInt32 {
         if bytes.count <= 1 << 20,
-           let leanCRC = leanCRC32(bytes)
+           let leanCRC = LeanCRC32.checksum(of: bytes)
         {
             return leanCRC
         }
         return tableCRC32(bytes)
-    }
-
-    /// Bit-reference CRC-32 computed by the verified Lean implementation.
-    private static func leanCRC32(_ bytes: [UInt8]) -> UInt32? {
-        var input: [UInt64] = [UInt64(bytes.count)]
-        input.reserveCapacity(1 + bytes.count)
-        for byte in bytes {
-            input.append(UInt64(byte))
-        }
-        return LeanParser.crc32(input)
     }
 
     private static func tableCRC32(_ bytes: [UInt8]) -> UInt32 {
