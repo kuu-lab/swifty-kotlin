@@ -1,4 +1,5 @@
 import ParserProofs.ArgumentMapping
+import Std.Data.HashMap
 
 /-!
 FFI wrapper for the argument mapping scan.
@@ -25,11 +26,11 @@ opaque readWord (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_argument_mapping_write"]
 opaque writeWord (context : USize) (word : UInt64) : IO Unit
 
-private def bools (context : USize) (base count : Nat) : IO (List Bool) := do
-  let mut acc : List Bool := []
+private def bools (context : USize) (base count : Nat) : IO (Array Bool) := do
+  let mut acc : Array Bool := #[]
   for i in [0:count] do
-    acc := ((readWord context (UInt64.ofNat (base + i))).toNat != 0) :: acc
-  return acc.reverse
+    acc := acc.push ((readWord context (UInt64.ofNat (base + i))).toNat != 0)
+  return acc
 
 private def writeContextMapping (context : USize) (mapping : List (Nat × Nat)) : IO Unit := do
   writeWord context (UInt64.ofNat mapping.length)
@@ -49,7 +50,13 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let parameterBase := 4 + c
   if inputCount.toNat != parameterBase + 3 * p + 3 * a then
     return failure
-  let contextNames := (List.range c).map (fun i => (readWord context (UInt64.ofNat (4 + i))).toNat)
+
+  let mut contextFirst : Std.HashMap Nat Nat := {}
+  for i in [0:c] do
+    let name := (readWord context (UInt64.ofNat (4 + i))).toNat
+    if name != 0 && contextFirst.getD name 0 == 0 then
+      contextFirst := contextFirst.insert name (i + 1)
+
   let mut args : List AMArg := []
   for i in [0:a] do
     let base := parameterBase + 3 * p + 3 * i
@@ -59,7 +66,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     args := {
       labelPresent := flags % 2 == 1
       valueParamRes := vres
-      ctxParamRes := amResolveContextLabel contextNames label
+      ctxParamRes := contextFirst.getD label 0
       spread := (flags / 2) % 2 == 1
       trailingExplicit := (flags / 4) % 2 == 1
       trailingMarker := (flags / 8) % 2 == 1
@@ -67,6 +74,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       callable := (flags / 32) % 2 == 1
     } :: args
   let argList := args.reverse
+
   if contextOnly then
     let mapping := amExplicitContextMapping argList
     let ctxMap := mapping.getD []
@@ -75,6 +83,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     writeContextMapping context ctxMap
     writeWord context 0
     return UInt64.ofNat (4 + 2 * ctxMap.length)
+
   let vararg ← bools context parameterBase p
   let hasDefault ← bools context (parameterBase + p) p
   let callableType ← bools context (parameterBase + 2 * p) p
@@ -89,7 +98,8 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       return 4
   | some (ctxMap, valueIndices) =>
     -- compact value arguments and scan
-    let valueArgs := valueIndices.filterMap (fun i => argList[i]?)
+    let argArray := argList.toArray
+    let valueArgs := valueIndices.filterMap (fun i => argArray[i]?)
     match amScan params p valueArgs.length valueArgs with
     | .failure =>
         writeWord context 0
@@ -109,8 +119,9 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
         writeWord context 0
         writeContextMapping context ctxMap
         writeWord context (UInt64.ofNat compactMapping.length)
+        let valueIndexArray := valueIndices.toArray
         for (ci, pi) in compactMapping do
-          match valueIndices[ci]? with
+          match valueIndexArray[ci]? with
           | some orig =>
             writeWord context (UInt64.ofNat orig)
             writeWord context (UInt64.ofNat pi)
