@@ -29,7 +29,7 @@ struct ListReduceApplicabilityTests {
 
     @Test
     func distinctAccumulatorAndElementTypesBindCanonicalDeclaration() throws {
-        let ctx = makeContextFromSource(Self.declarations + """
+        let ctx = try semaContext(from: Self.declarations + """
 
         fun inferred(values: List<Leaf>): Base = values.reduce<Base, Leaf> { acc, item -> item.combine(acc) }
         fun explicit(values: List<Leaf>): Base = values.reduce<Base, Leaf> { acc: Base, item: Leaf -> item.combine(acc) }
@@ -41,7 +41,6 @@ struct ListReduceApplicabilityTests {
         fun mutable(values: MutableList<Leaf>): Base = values.reduce<Base, Leaf> { acc, item -> item.combine(acc) }
         fun nullable(values: List<Leaf>?): Base? = values?.reduce<Base, Leaf> { acc, item -> item.combine(acc) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -79,8 +78,7 @@ struct ListReduceApplicabilityTests {
         "fun result(values: List<Leaf>): Leaf = values.reduce(*{ _, item -> item })",
     ])
     func invalidCallsAreRejected(source: String) throws {
-        let ctx = makeContextFromSource(Self.declarations + "\n" + source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: Self.declarations + "\n" + source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && ($0.code.hasPrefix("KSWIFTK-SEMA-") || $0.code.hasPrefix("KSWIFTK-TYPE-"))
         }, "Expected reduce applicability rejection: \(ctx.diagnostics.diagnostics)")
@@ -88,12 +86,11 @@ struct ListReduceApplicabilityTests {
 
     @Test
     func unrelatedZeroArgumentExtensionPreservesDefaultLambdaContext() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package fixture
         fun List<Int>.reduce(): String = "user"
         fun result(values: List<Int>): Int = values.reduce { acc, item -> acc + item }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -111,13 +108,12 @@ struct ListReduceApplicabilityTests {
 
     @Test
     func userExtensionWithOneTypeParameterRemainsApplicable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package fixture
         fun <T> List<T>.reduce(operation: (T, T) -> T): T = this[0]
         fun result(values: List<Int>): Int = values.reduce<Int> { acc, item -> acc + item }
         fun implicit(values: List<Int>): Int = values.reduce { acc, item -> acc + item }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -134,11 +130,10 @@ struct ListReduceApplicabilityTests {
 
     @Test
     func inaccessibleUserExtensionDoesNotBypassTypeArity() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "package fixture; private fun <T> List<T>.reduce(operation: (T, T) -> T): T = this[0]",
             "package fixture; fun result(values: List<Int>): Int = values.reduce<Int> { acc, item -> acc + item }",
-        ])
-        try runSema(ctx)
+        ], expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }

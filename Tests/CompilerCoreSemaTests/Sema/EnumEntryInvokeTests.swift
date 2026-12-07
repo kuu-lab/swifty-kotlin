@@ -6,7 +6,7 @@ import Testing
 struct EnumEntryInvokeTests {
     @Test
     func enumEntryCallResolvesThroughEnumMemberInvoke() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class Invocable {
             ONE, TWO;
             operator fun invoke(value: Int): Int = value
@@ -27,7 +27,6 @@ struct EnumEntryInvokeTests {
             + GenericInvocable.ONE("OK").length
             + Callable()(42)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -51,25 +50,23 @@ struct EnumEntryInvokeTests {
 
     @Test
     func nonInvocableEnumEntryCallRemainsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class NotInvocable { ONE }
         fun invalid() = NotInvocable.ONE(42)
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 
     @Test
     func privateEnumMemberInvokeRemainsInaccessible() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class Hidden {
             ONE;
             private operator fun invoke(value: Int): Int = value
         }
         fun invalid() = Hidden.ONE(42)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("private") })
     }
