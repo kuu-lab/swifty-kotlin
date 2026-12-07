@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct InterfaceDelegationCompletenessTests {
     private static let positiveContext = Result {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         object SharedArrayList : MutableList<Any> by mutableListOf()
         class ListWrapper<T>(delegate: MutableList<T>) : MutableList<T> by delegate
         object SharedSet : MutableSet<Int> by mutableSetOf()
@@ -25,7 +25,6 @@ import Testing
             companion object : Child<Int> by Impl()
         }
         """)
-        try runSema(ctx)
         return ctx
     }
 
@@ -36,7 +35,7 @@ import Testing
     }
 
     @Test func superclassDelegationSatisfiesDerivedInterfaceMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface ImmutableCollection<out E> : Collection<E>
         interface ImmutableSet<out E> : Set<E>, ImmutableCollection<E>
         open class ImmutableCollectionAdapter<E>(private val impl: Collection<E>) :
@@ -53,14 +52,13 @@ import Testing
             override fun containsAll(elements: Collection<E>): Boolean = impl.containsAll(elements)
         }
         """)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func inheritedDelegationDoesNotHideReabstractedOrUnrelatedMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface ImmutableCollection<out E> : Collection<E>
         interface ImmutableSet<out E> : Set<E>, ImmutableCollection<E>
         interface ReabstractedSet<out E> : ImmutableSet<E> {
@@ -73,8 +71,7 @@ import Testing
             ReabstractedSet<E>, ImmutableCollectionAdapter<E>(impl)
         class MissingUnrelatedMember(impl: Set<Int>) :
             ImmutableSet<Int>, ImmutableCollectionAdapter<Int>(impl), NeedsValue
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 2, "Got: \(abstractErrors)")
@@ -148,7 +145,7 @@ import Testing
     }
 
     @Test func delegatedOperatorMembersKeepConventionFlags() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Indexed {
             operator fun get(i: Int): Int
             operator fun contains(x: Int): Boolean
@@ -157,12 +154,11 @@ import Testing
         fun use(c: C): Int = c[3]
         fun has(c: C, x: Int): Boolean = x in c
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func delegatedMembersAreVisibleInsideDelegatingClassMethods() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Trait { fun foo() = "O"; fun bar(): String }
         class SimpleClass : Trait { override fun bar() = "K" }
         class ComplexClass : Trait by SimpleClass() {
@@ -170,11 +166,10 @@ import Testing
         }
         fun directCall(complex: ComplexClass): String = complex.foo()
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let delegatingClass = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("ComplexClass")]))
+        let delegatingClass = try #require(ctx.symbol("ComplexClass"))
         let forwardingMethods = Set(sema.symbols.classDelegationForwardingMethodSymbols(forClass: delegatingClass))
         let resolvedDelegatedCalls = sema.bindings.callBindings.values.filter {
             forwardingMethods.contains($0.chosenCallee)
@@ -189,7 +184,7 @@ import Testing
         // KUU-3248: a `by`-delegated implementation supplies `foo()` for every
         // supertype with a compatible signature, including sibling interfaces
         // that are not part of the delegated interface's closure.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface A { fun foo(): Int }
         interface B { fun foo(): Int }
         class Z(private val a: A) : A by a, B
@@ -223,7 +218,6 @@ import Testing
             return literal.foo()
         }
         """)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -233,7 +227,7 @@ import Testing
         // The delegated implementation only covers a sibling's abstract member
         // when the substituted signatures agree: arity, parameter types,
         // return-type covariance, and `var` invariance must all hold.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface A { fun foo(): Int }
         interface ArityB { fun foo(n: Int): Int }
         class ArityZ(private val a: A) : A by a, ArityB
@@ -253,15 +247,14 @@ import Testing
         class VarWideZ(private val a: VarPropA) : VarPropA by a, VarWideB
         class NoImpl(val x: Int) : B2
         interface B2 { fun bar(): Int }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 7, "Got: \(abstractErrors)")
     }
 
     @Test func nestedGenericDelegatingConstructorSubstitutesItsResult() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Parent<T> { fun read(): T }
         class Impl : Parent<Int> { override fun read(): Int = 7 }
         class Outer {
@@ -272,7 +265,6 @@ import Testing
         val explicit: Parent<Int> = Outer.Nested<Int>(Impl())
         val empty: Outer.Empty<Int> = Outer.Empty<Int>()
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

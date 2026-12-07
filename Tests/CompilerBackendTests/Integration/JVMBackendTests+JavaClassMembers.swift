@@ -107,13 +107,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let run = try java(["-cp", output + ":" + dependency.path, "HelloKt"])
-            #expect(run.stdout == "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n")
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "1\n0\nstatic-label\n1234567890123\ntrue\ntrue\nhi\n3\ntrue\ntrue\ntrue\n42\n10\n", mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
         }
     }
 
@@ -138,13 +132,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = mode == .jvmJar ? root.appendingPathComponent("deps.jar").path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let run = try java(["-cp", output + ":" + classpath, "HelloKt"])
-            #expect(run.stdout == "typed\n")
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "typed\n", mode: mode, classpath: [classpath], useJarLauncher: false)
         }
     }
 
