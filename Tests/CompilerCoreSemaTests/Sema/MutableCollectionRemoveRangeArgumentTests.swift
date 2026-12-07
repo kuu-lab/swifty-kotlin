@@ -14,7 +14,7 @@ import Testing
 struct MutableCollectionRemoveRangeArgumentTests {
     @Test
     func rangeArgumentsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val ints = mutableListOf(1, 2, 3, 4, 5)
             val doubles = mutableListOf(1.0, 2.0, 3.0)
@@ -23,8 +23,7 @@ struct MutableCollectionRemoveRangeArgumentTests {
             println(doubles.remove(1.5..2.5))
             println(ints.remove(intRangeVar))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 3)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
@@ -32,7 +31,7 @@ struct MutableCollectionRemoveRangeArgumentTests {
 
     @Test
     func elementArgumentsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val ints = mutableListOf(1, 2, 3, 4, 5)
             val set = mutableSetOf(1, 2, 3)
@@ -43,7 +42,6 @@ struct MutableCollectionRemoveRangeArgumentTests {
             println(ints.removeAll(listOf(2, 3)))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

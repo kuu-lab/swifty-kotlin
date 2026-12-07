@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU3643IntStreamAverage artifact=fresh configs=artifact:O0,source:O0,artifact:O2
 import java.util.stream.IntStream
 
 fun main() {

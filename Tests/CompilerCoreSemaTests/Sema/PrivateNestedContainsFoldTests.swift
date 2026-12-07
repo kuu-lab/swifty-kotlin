@@ -32,8 +32,7 @@ struct PrivateNestedContainsFoldTests {
 
     @Test(arguments: [false, true], ["{ acc in it }", "{ range -> acc in range }", "{ it.contains(acc) }"])
     func nestedPredicatePreservesElementType(nested: Bool, predicate: String) throws {
-        let ctx = makeContextFromSource(program(nested: nested, predicate: predicate))
-        try runSema(ctx)
+        let ctx = try semaContext(from: program(nested: nested, predicate: predicate))
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: nested)
@@ -42,10 +41,9 @@ struct PrivateNestedContainsFoldTests {
     @Test(arguments: [false, true])
     func emptySetRetainsPrivateNestedElementType(explicitPropertyType: Bool) throws {
         let source = program(nested: true, predicate: "{ acc in it }", elements: "emptySet<Range>()")
-        let ctx = makeContextFromSource(explicitPropertyType
+        let ctx = try semaContext(from: explicitPropertyType
             ? source.replacingOccurrences(of: "private val maps=", with: "private val maps:List<Set<Range>> = ")
             : source)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: true)
@@ -66,8 +64,7 @@ struct PrivateNestedContainsFoldTests {
         let source = program(nested: true, predicate: predicate)
             .replacingOccurrences(of: "fun solve():Long", with: "fun solve(wrong:\(argumentType)):Long")
             .replacingOccurrences(of: "fun main(){println(Solver().solve())}", with: "")
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(count: 1)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
         #expect(errors.allSatisfy { $0.code == expectedCode },

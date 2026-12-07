@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=CompoundTypedEmptyMap artifact=fresh
 class ScopeHolder {
     val scopes = ArrayDeque<MutableMap<String, Boolean>>()
     fun beginScope() { scopes += mutableMapOf() }

@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct TryPostfixIncrementTypingTests {
     @Test func testTryBranchKeepsScalarPostfixIncrementOldValueType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             var counter = 0
 
@@ -32,8 +32,6 @@ struct TryPostfixIncrementTypingTests {
             }
             """,
         ])
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -48,7 +46,7 @@ struct TryPostfixIncrementTypingTests {
     }
 
     @Test func testDiscardedTryPostfixIncrementRemainsAStatement() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             var counter = 0
 
@@ -58,8 +56,6 @@ struct TryPostfixIncrementTypingTests {
             }
             """,
         ])
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 }
