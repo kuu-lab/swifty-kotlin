@@ -60,6 +60,19 @@ struct CompileExpectationTests {
         #expect(ctx.errorDiagnostics.isEmpty)
     }
 
+    @Test func compilationContextSymbolLooksUpInternedFQName() throws {
+        let ctx = try semaContext(
+            from: """
+            package com.example
+
+            class Fixture
+            """,
+            includeStdlib: false
+        )
+        #expect(ctx.symbol("com.example.Fixture") != nil)
+        #expect(ctx.symbol("com.example.Missing") == nil)
+    }
+
     @Test func diagnosticQueriesFilterBySeverityAndCode() throws {
         let ctx = try semaContext(
             from: "fun broken() = missingName",
@@ -96,6 +109,29 @@ struct CompileExpectationTests {
                 .error("KSWIFTK-SEMA-0022", containing: "Unresolved reference"),
                 .warning("KSWIFTK-SEMA-0102"),
             ],
+            in: diagnostics
+        )
+    }
+
+    @Test func atLeastExpectationAllowsAdditionalCascadingErrors() {
+        let diagnostics = [
+            Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-SEMA-0022",
+                message: "Unresolved reference 'foo'.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+            Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-SEMA-9999",
+                message: "Cascading error.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+        ]
+        assertExpectedDiagnostics(
+            [.error("KSWIFTK-SEMA-0022", atLeast: true)],
             in: diagnostics
         )
     }

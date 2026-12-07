@@ -6,7 +6,7 @@ import Testing
 struct IndexedGetExtensionApplicabilityTests {
     @Test
     func genericNullableOperatorGetUsesExpectedReturnType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Settings
         inline operator fun <reified T : Any> Settings.get(key: String): T? = null
         inline fun <reified T : Any> Settings.read(key: String): T? = null
@@ -15,7 +15,6 @@ struct IndexedGetExtensionApplicabilityTests {
         fun ordinaryCall(settings: Settings): Int? = settings.read("x")
         fun explicitTypeArgument(settings: Settings): Int? = settings.get<Int>("x")
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -29,7 +28,7 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func integerLiteralIsContextualizedForFallbackExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class LongSlots { operator fun get(index: String): Int = 0 }
         class ByteSlots { operator fun get(index: String): Int = 0 }
         class UIntSlots { operator fun get(index: String): Int = 0 }
@@ -42,7 +41,6 @@ struct IndexedGetExtensionApplicabilityTests {
             c[0u]
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -57,12 +55,11 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func applicableMemberKeepsPriority() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Slots { operator fun get(index: Int): Int = index }
         operator fun Slots.get(index: Int): String = "extension"
         fun probe(slots: Slots): Int = slots[0]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
@@ -72,11 +69,10 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func inapplicableNearerExtensionDoesNotHideDefaultImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun Map<Char, Char>.get(key: String): Int = 1
         fun probe(map: Map<Char, Char>, key: Char?): Char? = map[key]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
@@ -85,7 +81,7 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func invalidKeysAndExtensionsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class MissingKey
         class ReceiverKey
         class NonOperatorKey
@@ -102,8 +98,7 @@ struct IndexedGetExtensionApplicabilityTests {
         fun nonOperator(grid: List<Int>) = grid[NonOperatorKey()]
         fun wrongArity(grid: List<Int>) = grid[ArityKey()]
         fun wrongBound(grid: List<String>) = grid[BoundKey()]
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -121,7 +116,7 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func receiverWithoutGetIsNotTreatedAsAnArray() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T>(val value: T)
         fun probe() {
             val scalar = 1
@@ -129,8 +124,7 @@ struct IndexedGetExtensionApplicabilityTests {
             val box = Box("value")
             box[0]
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics
         #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2,
@@ -149,7 +143,7 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test(arguments: ["private", "public"])
     func extensionVisibilityIsPreserved(visibility: String) throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package operators
             class Slots { operator fun get(index: Int): Int = index }
@@ -161,14 +155,13 @@ struct IndexedGetExtensionApplicabilityTests {
             import operators.get
             fun probe(slots: Slots): Int = slots["key"]
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: visibility == "private" ? [.error(atLeast: true)] : [])
         #expect(ctx.diagnostics.hasError == (visibility == "private"), "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func ambiguousApplicableMembersAreNotReplacedByExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Left
         interface Right
         class Key : Left, Right
@@ -178,15 +171,14 @@ struct IndexedGetExtensionApplicabilityTests {
         }
         operator fun Slots.get(index: Key): Int = 3
         fun probe(slots: Slots): Int = slots[Key()]
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" },
                 "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableMapKeyUsesProjectedExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val relations = mapOf('(' to ')')
             val key: Char? = null
@@ -194,7 +186,6 @@ struct IndexedGetExtensionApplicabilityTests {
             println(relations.get(key))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -202,7 +193,7 @@ struct IndexedGetExtensionApplicabilityTests {
     func nestedListExtensionInfersElement(generic: Bool) throws {
         let typeParameters = generic ? "<T> " : ""
         let element = generic ? "T" : "Int"
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class Point(val x: Int, val y: Int)
         operator fun \(typeParameters)List<List<\(element)>>.get(at: Point): \(element) = this[at.y][at.x]
         fun \(typeParameters)List<List<\(element)>>.at(at: Point): \(element) = this[at.y][at.x]
@@ -213,7 +204,6 @@ struct IndexedGetExtensionApplicabilityTests {
             println(2 + grid.at(Point(0, 0)))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -223,7 +213,7 @@ struct IndexedGetExtensionApplicabilityTests {
     /// `list[0]` on a subclass to resolve (it used to type as `Any`).
     @Test
     func abstractMutableListSubclassGetIsUsableThroughIndexSyntax() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Probe : AbstractMutableList<Int>() {
             override val size: Int get() = 1
             override fun get(index: Int): Int = 7
@@ -233,7 +223,6 @@ struct IndexedGetExtensionApplicabilityTests {
         }
         fun read(probe: Probe): Int = probe[0]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
