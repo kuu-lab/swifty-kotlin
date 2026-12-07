@@ -1,6 +1,97 @@
-import ParserProofs.LEB128
+import ParserProofs.Runtime.LEB128Signed
+import ParserProofs.Runtime.LEB128Unsigned
 
 namespace ParserProofs.LEB128
+
+open ParserProofs.Runtime
+
+private theorem unsigned_byte_lt {bytes : List Nat} (canonical : CanonicalUnsigned bytes)
+    {byte : Nat} (member : byte ∈ bytes) : byte < 256 := by
+  induction bytes with
+  | nil => simp at member
+  | cons first rest ih =>
+    rcases List.mem_cons.mp member with rfl | member
+    · exact canonical.1
+    · by_cases continues : 128 ≤ first
+      · exact ih ((if_pos continues ▸ canonical.2).2.2) member
+      · simp [if_neg continues ▸ canonical.2] at member
+
+private theorem signed_byte_lt {bytes : List Nat} (canonical : CanonicalSigned bytes)
+    {byte : Nat} (member : byte ∈ bytes) : byte < 256 := by
+  induction bytes with
+  | nil => simp at member
+  | cons first rest ih =>
+    rcases List.mem_cons.mp member with rfl | member
+    · exact canonical.1
+    · by_cases continues : 128 ≤ first
+      · exact ih ((if_pos continues ▸ canonical.2).2.1) member
+      · simp [if_neg continues ▸ canonical.2] at member
+
+private theorem unpack_words (bytes : List Nat) (fits : bytes.length ≤ 10)
+    (validBytes : ∀ byte ∈ bytes, byte < 256) :
+    let words := (List.range 10).map fun i => UInt64.ofNat (bytes.getD i 0)
+    ((words.take (UInt64.ofNat bytes.length).toNat).map fun word => word.toNat % 256) = bytes := by
+  have count : (UInt64.ofNat bytes.length).toNat = bytes.length :=
+    UInt64.toNat_ofNat_of_lt' (by change bytes.length < 2^64; omega)
+  dsimp only
+  rw [count]
+  apply List.ext_getElem
+  · simp [Nat.min_eq_left fits]
+  · intro i _ hi
+    simp only [List.getElem_map, List.getElem_take, List.getElem_range,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+    have byteFits := validBytes bytes[i] (List.mem_of_getElem rfl)
+    rw [UInt64.toNat_ofNat_of_lt' (by change bytes[i] < 2^64; omega), Nat.mod_eq_of_lt byteFits]
+
+private def unsignedBytes (result : LEB128Unsigned.Result) : List Nat :=
+  let words := [result.b0, result.b1, result.b2, result.b3, result.b4,
+                result.b5, result.b6, result.b7, result.b8, result.b9]
+  (words.take result.count.toNat).map fun word => word.toNat % 256
+
+private def signedBytes (result : LEB128Signed.Result) : List Nat :=
+  let words := [result.b0, result.b1, result.b2, result.b3, result.b4,
+                result.b5, result.b6, result.b7, result.b8, result.b9]
+  (words.take result.count.toNat).map fun word => word.toNat % 256
+
+theorem unsigned_binding_bytes (value : UInt64) :
+    unsignedBytes (LEB128Unsigned.run ⟨value⟩) = encodeUnsigned value.toNat :=
+  unpack_words _ (encodeUnsigned_uint64_length_le_ten _ value.toNat_lt)
+    (fun _ => unsigned_byte_lt (encodeUnsigned_canonical _))
+
+theorem signed_binding_bytes (bits : UInt64) :
+    signedBytes (LEB128Signed.run ⟨bits⟩) = encodeSigned bits.toInt64.toInt :=
+  unpack_words _ (encodeSigned_int64_length_le_ten _ bits.toInt64.le_toInt bits.toInt64.toInt_lt)
+    (fun _ => signed_byte_lt (encodeSigned_canonical _))
+
+private theorem terminal_byte_sign (n : Int) :
+    64 ≤ (encodeSigned n).getLast?.getD 0 ↔ n < 0 := by
+  induction n using encodeSigned.induct with
+  | case1 n copy chunk next terminal =>
+    rw [encodeSigned.eq_1, if_pos terminal]
+    simp
+    omega
+  | case2 n copy chunk next nonterminal ih =>
+    rw [encodeSigned.eq_1, if_neg nonterminal]
+    have tailNotEmpty := encodeSigned_ne_nil next
+    cases h : encodeSigned next with
+    | nil => exact (tailNotEmpty h).elim
+    | cons first rest =>
+      rw [List.getLast?_cons_cons]
+      rw [h] at ih
+      rw [ih]
+      omega
+
+theorem signed_binding_terminal_sign (bits : UInt64) :
+    64 ≤ (signedBytes (LEB128Signed.run ⟨bits⟩)).getLast?.getD 0 ↔ bits.toInt64.toInt < 0 := by
+  rw [signed_binding_bytes, terminal_byte_sign]
+
+example : unsignedBytes (LEB128Unsigned.run ⟨0⟩) = [0] := by native_decide
+example : unsignedBytes (LEB128Unsigned.run ⟨UInt64.ofNat (2^64 - 1)⟩) =
+    [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by native_decide
+example : signedBytes (LEB128Signed.run ⟨Int64.minValue.toUInt64⟩) =
+    [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by native_decide
+example : signedBytes (LEB128Signed.run ⟨Int64.maxValue.toUInt64⟩) =
+    [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by native_decide
 
 example : encodeUnsigned 0 = [0] := by native_decide
 example : encodeUnsigned 127 = [127] := by native_decide
