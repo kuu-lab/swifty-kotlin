@@ -16,35 +16,28 @@ struct FlowBuilderInferenceTests {
         }
         """
         if !fromSource { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath,
-                allowDefaultStdlibLibrary: !fromSource
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let emits = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return ctx.interner.resolve(name) == "emit"
-            }
-            #expect(emits.count == 1)
-            let emit = try #require(emits.first)
-            let binding = try #require(sema.bindings.callBinding(for: emit))
-            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(symbol.fqName.map(ctx.interner.resolve) == [
-                "kotlinx", "coroutines", "flow", "FlowCollector", "emit",
-            ])
+        let ctx = try semaContext(from: source, stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath, allowDefaultStdlibLibrary: !fromSource)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let emits = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return ctx.interner.resolve(name) == "emit"
         }
+        #expect(emits.count == 1)
+        let emit = try #require(emits.first)
+        let binding = try #require(sema.bindings.callBinding(for: emit))
+        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == [
+            "kotlinx", "coroutines", "flow", "FlowCollector", "emit",
+        ])
     }
 
     @Test
     func transformInfersOutputTypeFromCollectorEmit() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
 
         fun demo() {
@@ -52,7 +45,6 @@ struct FlowBuilderInferenceTests {
             val checked: Flow<Int> = result
         }
         """)
-        try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: "\n")
         #expect(!ctx.diagnostics.hasError, "Diagnostics: \(diagnostics)")
     }
@@ -70,7 +62,7 @@ struct FlowBuilderInferenceTests {
         "class S { fun emit(v: Int) {}; fun f() = flow { emit(1) } }; S().f().collect { accept(it) }",
     ])
     func infersIntForCollectorForwarding(_ statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun accept(value: Int) {}
@@ -78,7 +70,6 @@ struct FlowBuilderInferenceTests {
         fun <T> identity(value: T): T = value
         fun main() = runBlocking { \(statement) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -88,27 +79,24 @@ struct FlowBuilderInferenceTests {
         import kotlinx.coroutines.flow.*
         fun result() = flow { emit(1) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == KnownCompilerNames(interner: ctx.interner).flow
-            }
-            let call = try #require(calls.first)
-            #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
-            let type = try #require(sema.bindings.exprType(for: call))
-            guard case let .classType(classType) = sema.types.kind(of: type) else {
-                Issue.record("Expected Flow<Int>, got \(sema.types.renderType(type))")
-                return
-            }
-            #expect(classType.args == [.invariant(sema.types.intType)])
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).flow
         }
+        let call = try #require(calls.first)
+        #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
+        let type = try #require(sema.bindings.exprType(for: call))
+        guard case let .classType(classType) = sema.types.kind(of: type) else {
+            Issue.record("Expected Flow<Int>, got \(sema.types.renderType(type))")
+            return
+        }
+        #expect(classType.args == [.invariant(sema.types.intType)])
     }
 
     @Test(arguments: [
@@ -117,7 +105,7 @@ struct FlowBuilderInferenceTests {
         "flow { emit(1); emit(\"value\") }.collect { acceptAny(it) }",
     ])
     func infersNonIntAndNullableElements(_ statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun acceptString(value: String) {}
@@ -125,7 +113,6 @@ struct FlowBuilderInferenceTests {
         fun acceptAny(value: Any) {}
         fun main() = runBlocking { \(statement) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -137,19 +124,18 @@ struct FlowBuilderInferenceTests {
         "flow { emit(1); emit(\"wrong\") }.collect { accept(it) }",
     ])
     func rejectsIncompatibleElements(_ statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun accept(value: Int) {}
         fun main() = runBlocking { \(statement); Unit }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected incompatible Flow element diagnostic")
     }
 
     @Test
     func explicitElementTypeContextualizesIntegerLiteral() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun accept(value: Long) {}
@@ -157,7 +143,6 @@ struct FlowBuilderInferenceTests {
             flow<Long> { emit(1) }.collect { accept(it) }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -171,21 +156,18 @@ struct FlowBuilderInferenceTests {
             fun f() = flow { emit(1) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == KnownCompilerNames(interner: ctx.interner).flow
-            }
-            let call = try #require(calls.first)
-            #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).flow
         }
+        let call = try #require(calls.first)
+        #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
     }
 
     @Test
@@ -200,35 +182,32 @@ struct FlowBuilderInferenceTests {
             result.collect { accept(it) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let flowCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == KnownCompilerNames(interner: ctx.interner).flow
-            }
-            let flowCall = try #require(flowCalls.first)
-            #expect(sema.bindings.flowElementType(forExpr: flowCall) == sema.types.intType)
-
-            let emitCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return ctx.interner.resolve(name) == "emit"
-            }
-            let owners = emitCalls.compactMap { call -> String? in
-                guard let binding = sema.bindings.callBinding(for: call),
-                      let symbol = sema.symbols.symbol(binding.chosenCallee)
-                else { return nil }
-                return symbol.fqName.dropLast().map(ctx.interner.resolve).joined(separator: ".")
-            }
-            #expect(owners == ["Sink"])
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let flowCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).flow
         }
+        let flowCall = try #require(flowCalls.first)
+        #expect(sema.bindings.flowElementType(forExpr: flowCall) == sema.types.intType)
+
+        let emitCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return ctx.interner.resolve(name) == "emit"
+        }
+        let owners = emitCalls.compactMap { call -> String? in
+            guard let binding = sema.bindings.callBinding(for: call),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee)
+            else { return nil }
+            return symbol.fqName.dropLast().map(ctx.interner.resolve).joined(separator: ".")
+        }
+        #expect(owners == ["Sink"])
     }
 
     @Test
@@ -246,35 +225,32 @@ struct FlowBuilderInferenceTests {
             fun g() = flow { this@S.emit(100); emit(3) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let flowCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == KnownCompilerNames(interner: ctx.interner).flow
-            }
-            #expect(flowCalls.count == 2)
-            for flowCall in flowCalls {
-                #expect(sema.bindings.flowElementType(forExpr: flowCall) == sema.types.intType)
-            }
-            // Bare `emit` calls inside the builders are FlowCollector
-            // emissions and carry no resolved callee; only the explicit
-            // `this@S.emit` member call binds the class member.
-            let bareEmitCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return ctx.interner.resolve(name) == "emit"
-            }
-            #expect(bareEmitCalls.count == 3)
-            for emitCall in bareEmitCalls {
-                #expect(sema.bindings.callBinding(for: emitCall) == nil)
-            }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let flowCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).flow
+        }
+        #expect(flowCalls.count == 2)
+        for flowCall in flowCalls {
+            #expect(sema.bindings.flowElementType(forExpr: flowCall) == sema.types.intType)
+        }
+        // Bare `emit` calls inside the builders are FlowCollector
+        // emissions and carry no resolved callee; only the explicit
+        // `this@S.emit` member call binds the class member.
+        let bareEmitCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return ctx.interner.resolve(name) == "emit"
+        }
+        #expect(bareEmitCalls.count == 3)
+        for emitCall in bareEmitCalls {
+            #expect(sema.bindings.callBinding(for: emitCall) == nil)
         }
     }
 
@@ -285,21 +261,18 @@ struct FlowBuilderInferenceTests {
         fun emit(v: Int) {}
         fun f() = flow { emit(1) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == KnownCompilerNames(interner: ctx.interner).flow
-            }
-            let call = try #require(calls.first)
-            #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).flow
         }
+        let call = try #require(calls.first)
+        #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
     }
 }
 #endif

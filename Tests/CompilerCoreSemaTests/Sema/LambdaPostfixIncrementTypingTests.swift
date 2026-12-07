@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct LambdaPostfixIncrementTypingTests {
     @Test func testPostfixIncrementRemainsTheLambdaResult() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun functionValue(): () -> Int {
                 var counter = 1
@@ -34,8 +34,6 @@ struct LambdaPostfixIncrementTypingTests {
             }
             """,
         ])
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let ast = try #require(ctx.ast)

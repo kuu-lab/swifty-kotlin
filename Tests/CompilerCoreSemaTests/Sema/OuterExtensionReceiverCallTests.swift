@@ -28,7 +28,7 @@ struct OuterExtensionReceiverCallTests {
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Unexpected diagnostics: \(errors)")
         #expect(declaration.hasPrefix("expect") ? errors.count == 1 : errors.isEmpty)
         let sema = try #require(ctx.sema)
-        let callee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("decodeImpl")]))
+        let callee = try #require(ctx.symbol("decodeImpl"))
         let call = try #require(sema.bindings.callBindings.first { $0.value.chosenCallee == callee }?.key)
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: call) != nil)
     }
@@ -47,8 +47,8 @@ struct OuterExtensionReceiverCallTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let callee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("decodeImpl")]))
-        let caller = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("decode")]))
+        let callee = try #require(ctx.symbol("decodeImpl"))
+        let caller = try #require(ctx.symbol("decode"))
         let call = try #require(sema.bindings.callBindings.first { $0.value.chosenCallee == callee }?.key)
         let receiver = try #require(sema.bindings.implicitReceiverOuterReceiver(for: call))
         #expect(receiver == SyntheticSymbolScheme.receiverParameterSymbol(for: caller))
@@ -99,8 +99,8 @@ struct OuterExtensionReceiverCallTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let decoder = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Decoder")]))
-        let callee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("decodeImpl")]))
+        let decoder = try #require(ctx.symbol("Decoder"))
+        let callee = try #require(ctx.symbol("decodeImpl"))
         let calls = findAllKIRFunctions(in: module).flatMap(\.body).compactMap { instruction -> [KIRExprID]? in
             guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
                   symbol == callee else { return nil }
@@ -144,7 +144,7 @@ struct OuterExtensionReceiverCallTests {
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError, "DSL-hidden receiver access must be rejected")
         let sema = try #require(ctx.sema)
-        let callee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("decodeImpl")]))
+        let callee = try #require(ctx.symbol("decodeImpl"))
         #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == callee })
     }
 
@@ -157,7 +157,7 @@ struct OuterExtensionReceiverCallTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let decoder = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Decoder")]))
+        let decoder = try #require(ctx.symbol("Decoder"))
         let candidates = try ["Left", "Right"].map { owner in
             try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(owner), ctx.interner.intern("decodeImpl")]))
         }
@@ -196,8 +196,8 @@ struct OuterExtensionReceiverCallTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let callee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("firstCode")]))
-        let caller = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("viaNullable")]))
+        let callee = try #require(ctx.symbol("firstCode"))
+        let caller = try #require(ctx.symbol("viaNullable"))
         let expectedReceiver = SyntheticSymbolScheme.receiverParameterSymbol(for: caller)
         #expect(sema.bindings.callBindings.contains { binding in
             binding.value.chosenCallee == callee
