@@ -7,7 +7,7 @@ import Testing
 struct LocalClassInterfaceDelegationTests {
     @Test
     func localClassDelegationSatisfiesInheritedAbstractMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Callback { fun foo() }
         interface SuccessCallback<in T> { fun onSuccess(value: T) }
         interface MaybeCallbacks<in T> : SuccessCallback<T>, Callback
@@ -45,8 +45,7 @@ struct LocalClassInterfaceDelegationTests {
         fun incomplete(delegate: P) {
             class Partial : P by delegate, Required
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")

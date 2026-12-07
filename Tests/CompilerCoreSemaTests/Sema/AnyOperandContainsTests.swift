@@ -6,14 +6,13 @@ import Testing
 @Suite
 struct AnyOperandContainsTests {
     @Test func viableContainsMemberShadowsMoreSpecificIterableExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Bucket : Iterable<Int> {
             override fun iterator(): Iterator<Int> = listOf(1).iterator()
             operator fun contains(x: Any?): Boolean = false
         }
         fun check(values: Bucket): Boolean = 1 in values
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -33,7 +32,7 @@ struct AnyOperandContainsTests {
     }
 
     @Test func inapplicableUserExtensionDoesNotHideIterableContains() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun IntRange.contains(x: String): Boolean = true
         fun check(x: Any?) {
             x in 1..3
@@ -45,24 +44,22 @@ struct AnyOperandContainsTests {
             "custom" in 1..3
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func sameElementRangeAndPrimitiveArrayMembershipRetainsScalarPaths() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun check(value: Char, chars: CharArray, range: CharRange) {
             value in chars
             value in range
             value in 'a'..'z'
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func customContainsContextualizesIntegerLiteralPerCandidate() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class LongR {
             operator fun contains(value: Long): Boolean = value == 5L
         }
@@ -78,7 +75,6 @@ struct AnyOperandContainsTests {
         fun explicitInt(value: Int): Boolean = value in IntOrLong()
         fun directCall(): Boolean = LongR().contains(5)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -107,29 +103,27 @@ struct AnyOperandContainsTests {
     }
 
     @Test func customLongContainsDoesNotWidenTypedIntOperand() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class LongR {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(value: Int): Boolean = value in LongR()
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
     @Test func customLongContainsRejectsDoubleLiteralOperand() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class LongR {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(): Boolean = 5.0 in LongR()
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
     @Test func anyOperandsResolveIterableContains() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun check(x: Any, nullable: Any?, range: IntRange, values: Iterable<Int>) {
             x in 1..3
             x !in range
@@ -143,7 +137,6 @@ struct AnyOperandContainsTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -174,8 +167,7 @@ struct AnyOperandContainsTests {
             "fun bad(x: String): Boolean = x in listOf(1, 2, 3)",
             "fun bad(x: String): Boolean = when (x) { in 1..3 -> true; else -> false }"
         ] {
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
             #expect(ctx.diagnostics.hasError, "\(source)")
         }
     }
