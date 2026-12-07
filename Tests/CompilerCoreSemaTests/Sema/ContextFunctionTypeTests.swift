@@ -13,11 +13,8 @@ struct ContextFunctionTypeTests {
 
         fun callWithLambda() = callWithContext { s -> s }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func contextualFunctionConversionMovesLeadingParametersToContexts() throws {
@@ -64,11 +61,8 @@ struct ContextFunctionTypeTests {
         fun withContext(f: context(String) () -> String) = f("OK")
         fun invalid(f: (Int) -> String) = withContext(f)
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     // KUU-4098: constraint decomposition must fold context receivers into the
@@ -91,11 +85,8 @@ struct ContextFunctionTypeTests {
             this.withError(transform, block)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func contextFunctionArgumentMatchesLeadingParameterThroughTypeVariables() throws {
@@ -113,11 +104,8 @@ struct ContextFunctionTypeTests {
             this.withError(transform, block)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func extensionFunctionArgumentMatchesContextReceiverParameterThroughTypeVariables() throws {
@@ -135,11 +123,8 @@ struct ContextFunctionTypeTests {
             this.withError(transform, block)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func rejectsContextFunctionValueWithIncompatibleArity() throws {
@@ -157,11 +142,8 @@ struct ContextFunctionTypeTests {
             this.withError(transform, block)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func testFunctionSubtypingContextReceiverCountMismatch() {

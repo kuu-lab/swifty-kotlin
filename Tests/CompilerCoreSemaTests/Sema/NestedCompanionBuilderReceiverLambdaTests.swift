@@ -12,7 +12,7 @@ struct NestedCompanionBuilderReceiverLambdaTests {
     @Test
     func nestedCompanionBuilderResolvesAddInDirectAndElseBranchLambdas() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class JSONObject {
             class Builder { fun add(key: String, value: Int?) {} }
             companion object {
@@ -28,8 +28,6 @@ struct NestedCompanionBuilderReceiverLambdaTests {
         fun useSameLine(flag: Boolean): JSONObject =
             if (flag) JSONObject() else JSONObject.build(size = 1) { add("key", null) }
         """, allowDefaultStdlibLibrary: true)
-
-        try runSema(ctx)
 
         let sema = try #require(ctx.sema)
         let jsonObjectName = ctx.interner.intern("JSONObject")

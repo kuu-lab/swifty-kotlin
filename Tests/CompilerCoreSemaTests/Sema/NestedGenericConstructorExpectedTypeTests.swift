@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct NestedGenericConstructorExpectedTypeTests {
     @Test func nestedConstructorUsesOuterParameterExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package lib
             interface Thing
@@ -21,15 +21,14 @@ struct NestedGenericConstructorExpectedTypeTests {
             fun main() { box(Box(Thing())) }
             """,
         ])
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let boxCall = try #require(nameRefCallExprID(named: "Box", in: ast, interner: ctx.interner))
-        let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("lib"), ctx.interner.intern("Box")]))
-        let thingSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("lib"), ctx.interner.intern("Thing")]))
+        let boxSymbol = try #require(ctx.symbol("lib.Box"))
+        let thingSymbol = try #require(ctx.symbol("lib.Thing"))
         let thingType = sema.types.make(.classType(ClassType(
             classSymbol: thingSymbol,
             args: [],
@@ -44,15 +43,13 @@ struct NestedGenericConstructorExpectedTypeTests {
     }
 
     @Test func incompatibleNestedConstructorArgumentStillFails() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Thing
         class Other
         class Box<T>(val value: T)
         fun accept(value: Box<Thing>) {}
         fun test() { accept(Box(Other())) }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }

@@ -35,8 +35,7 @@ extension BuildKIRRegressionTests {
     @Test
     func classOverrideOmittedArgumentRoutesThroughBaseStubOnly() throws {
         let source = KotlinSourceFixtures.classOverrideInheritedDefaultArgument
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let functions = findAllKIRFunctions(in: module)
@@ -62,8 +61,7 @@ extension BuildKIRRegressionTests {
     @Test
     func interfaceOverrideOmittedArgumentGetsADefaultStub() throws {
         let source = KotlinSourceFixtures.interfaceOverrideInheritedDefaultArgument
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let functions = findAllKIRFunctions(in: module)

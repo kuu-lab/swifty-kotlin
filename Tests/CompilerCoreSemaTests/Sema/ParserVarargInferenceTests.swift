@@ -40,25 +40,22 @@ struct ParserVarargInferenceTests {
         let source = declarations + "\n" + (extensionFirst
             ? stringExtension + "\n" + consumer
             : consumer + "\n" + stringExtension)
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { exprID, expression in
-                guard case let .call(callee, _, _, _) = expression,
-                      case let .nameRef(name, _) = ast.arena.expr(callee),
-                      sema.bindings.callBinding(for: exprID) != nil
-                else { return false }
-                return ctx.interner.resolve(name) == "any"
-            }
-            #expect(calls.count == 1)
-            let call = try #require(calls.first)
-            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { exprID, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  sema.bindings.callBinding(for: exprID) != nil
+            else { return false }
+            return ctx.interner.resolve(name) == "any"
         }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [sema.types.stringType])
     }
 
     @Test
@@ -124,7 +121,7 @@ struct ParserVarargInferenceTests {
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError == (argument == "7"), "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let identity = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("identity")]))
+        let identity = try #require(ctx.symbol("identity"))
         let signature = try #require(sema.symbols.functionSignature(for: identity))
         #expect(signature.typeParameterUpperBoundsList.count == 1)
         #expect(signature.typeParameterUpperBoundsList[0].count == 1)
