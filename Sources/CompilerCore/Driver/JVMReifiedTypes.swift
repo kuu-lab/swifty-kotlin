@@ -20,30 +20,59 @@ extension JVMProgramBuilder {
         }
     }
     func validReifiedArgument(_ id: TypeID) -> Bool {
-        let actual = specialized(id)
-        switch sema.types.kind(of: actual) {
-        case .typeParam: return isReifiedParameter(actual)
-        case let .classType(t) where (try? className(t.classSymbol)) == "kotlin/Array":
-            guard let arg = t.args.first else { return false }
-            switch arg { case let .invariant(t), let .out(t): return validReifiedArgument(t); case .in, .star: return true }
-        default: return true
-        }
+        let result = reifiedTypeLeaf(specialized(id), specializeElement: { specialized($0) })
+        return result.step != .reject
     }
+
     func isReifiedParameter(_ id: TypeID) -> Bool {
         if case let .typeParam(t) = sema.types.kind(of: id) { return sema.symbols.symbol(t.symbol)?.flags.contains(.reifiedTypeParameter) == true }
         return false
     }
+
     func reifiedUse(_ id: TypeID) -> String? {
         let actual = specialized(id)
-        func name(_ type: TypeID) -> String? {
-            switch sema.types.kind(of: type) {
-            case let .typeParam(t) where isReifiedParameter(type): return context.interner.resolve(sema.symbols.symbol(t.symbol)!.name)
-            case let .classType(t) where (try? className(t.classSymbol)) == "kotlin/Array":
-                guard let arg = t.args.first else { return nil }
-                switch arg { case let .invariant(element), let .out(element): return name(element).map { "[" + $0 }; default: return nil }
-            default: return nil
+        let result = reifiedTypeLeaf(actual, specializeElement: { $0 })
+        guard result.step == .useParameter,
+              case let .typeParam(parameter) = sema.types.kind(of: result.type),
+              let symbol = sema.symbols.symbol(parameter.symbol)
+        else { return nil }
+        let name = context.interner.resolve(symbol.name)
+        let suffix = sema.types.nullability(of: actual) == .nullable ? "?" : ""
+        return String(repeating: "[", count: result.arrayDepth) + name + suffix
+    }
+
+    private func reifiedTypeLeaf(
+        _ root: TypeID,
+        specializeElement: (TypeID) -> TypeID
+    ) -> (step: LeanParser.JVMReifiedTypeStep, type: TypeID, arrayDepth: Int) {
+        var type = root
+        var arrayDepth = 0
+        while true {
+            let (shape, element) = reifiedTypeShape(type)
+            let step = LeanParser.jvmReifiedTypeStep(for: shape)
+            guard step == .visitElement else { return (step, type, arrayDepth) }
+            guard let element else {
+                preconditionFailure("A reified array traversal requires an element type.")
             }
+            type = specializeElement(element)
+            arrayDepth += 1
         }
-        return name(actual).map { $0 + (sema.types.nullability(of: actual) == .nullable ? "?" : "") }
+    }
+
+    private func reifiedTypeShape(_ type: TypeID) -> (LeanParser.JVMReifiedTypeShape, TypeID?) {
+        switch sema.types.kind(of: type) {
+        case .typeParam:
+            return (isReifiedParameter(type) ? .reifiedParameter : .plainParameter, nil)
+        case let .classType(classType) where (try? className(classType.classSymbol)) == "kotlin/Array":
+            switch classType.args.first {
+            case nil: return (.arrayWithoutArgument, nil)
+            case let .invariant(element)?: return (.invariantArray, element)
+            case let .out(element)?: return (.outArray, element)
+            case let .in(element)?: return (.inArray, element)
+            case .star?: return (.starArray, nil)
+            }
+        default:
+            return (.concrete, nil)
+        }
     }
 }
