@@ -6,14 +6,13 @@ import Testing
 struct MemberExtensionMutationTests {
     @Test
     func tokenHandlerResolvesReceiverMutationAndCalls() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class B { var seconds: Int = 0 }
         class P {
             fun B.handleToken(chunk: String) { seconds = chunk.toInt() }
             fun go(b: B) = b.handleToken("5")
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let handler = try findKIRFunction(named: "handleToken", in: module, interner: ctx.interner)
@@ -70,10 +69,7 @@ struct MemberExtensionMutationTests {
         }
         fun outside(b: B) = b.handleToken()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 }
