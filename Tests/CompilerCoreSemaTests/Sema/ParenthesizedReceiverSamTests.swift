@@ -39,7 +39,7 @@ struct ParenthesizedReceiverSamTests {
         try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
-        let method = try #require(sema.symbols.lookup(fqName: [context.interner.intern("S"), context.interner.intern("accept")]))
+        let method = try #require(context.symbol("S.accept"))
         #expect(sema.symbols.symbol(method)?.flags.contains(.abstractType) == true)
         #expect(sema.symbols.memberExtensionOwnerSymbol(for: method) != nil)
         #expect(sema.symbols.functionSignature(for: method)?.receiverType != nil)
@@ -78,7 +78,7 @@ struct ParenthesizedReceiverSamTests {
 
     @Test
     func samConstructorAndExtensionCallResolve() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         fun interface S { fun (Int.() -> String).accept(): String }
         fun makeS(): S = S { this(42) }
         fun callS(s: S): String {
@@ -86,7 +86,6 @@ struct ParenthesizedReceiverSamTests {
             return with(s) { receiver.accept() }
         }
         """, allowDefaultStdlibLibrary: false)
-        try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
