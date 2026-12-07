@@ -81,12 +81,11 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func speculativeMemberCheckingRetainsDependencyWarnings() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Caller { fun call() = wrapped() }
         @Deprecated("old") fun old(): Int = 1
         fun wrapped() = old()
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .warning && $0.message.contains("old")
@@ -112,8 +111,7 @@ struct CrossFileInferredExtensionReturnTests {
         class Caller { fun call() = broken() }
         fun broken() = missing()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("missing") })
     }
@@ -236,11 +234,10 @@ struct CrossFileInferredExtensionReturnTests {
         package sample
         fun Int.isSafe() = 1
         """
-        let ctx = makeContextFromSources(sources(declaration: declaration, use: use, declarationFirst: declarationFirst))
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources(declaration: declaration, use: use, declarationFirst: declarationFirst), expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(fqName: ["sample", "isSafe"].map(ctx.interner.intern)))
+        let symbol = try #require(ctx.symbol("sample.isSafe"))
         #expect(sema.symbols.functionSignature(for: symbol)?.returnType == sema.types.intType)
     }
 
@@ -250,8 +247,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun Int.first() = \(mutual ? "this.second()" : "this.first()")
         \(mutual ? "fun Int.second() = this.first()" : "")
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
@@ -270,13 +266,10 @@ struct CrossFileInferredExtensionReturnTests {
         fun Array<CharArray>.isSafe(at:Point)\(explicitReturn ? ": Boolean" : "") = at.y in this.indices && at.x in this[at.y].indices
         """
         let sources = sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["sample", "isSafe"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("sample.isSafe"))
         #expect(sema.symbols.functionSignature(for: symbol)?.returnType == sema.types.booleanType)
         let ast = try #require(ctx.ast)
         // The arena also retains discarded parse alternatives. Check the call
