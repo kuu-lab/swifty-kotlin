@@ -33,6 +33,18 @@ private def readField (bytes : ByteArray) (offset : Nat) : Option (Option Entry 
     pure (some ⟨key, utf8⟩, finish)
   | _ => none
 
+private def encodeTableFast (table : Table) : ByteArray := Id.run do
+  let mut total := 0
+  for utf8 in table.entries do
+    total := total + 4 + utf8.size
+  let mut bytes := ByteArray.emptyWithCapacity total
+  for utf8 in table.entries do
+    for byte in lengthPrefix utf8.size do
+      bytes := bytes.push byte
+    for byte in utf8 do
+      bytes := bytes.push byte
+  return bytes
+
 private def scan (input : ScanInput) : Option (Array UInt64) := do
   let mut table := initial
   let mut indices := #[]
@@ -44,7 +56,7 @@ private def scan (input : ScanInput) : Option (Array UInt64) := do
     indices := indices.push (wireIndex index).toUInt64
     offset := next
   guard (offset == input.bytes.size && table.entries.size < 2^32)
-  let bytes := encodeTable table
+  let bytes := encodeTableFast table
   guard (bytes.size < 2^32)
   let mut words := #[table.entries.size.toUInt64, bytes.size.toUInt64] ++ indices
   for chunk in [:(bytes.size + 7) / 8] do
