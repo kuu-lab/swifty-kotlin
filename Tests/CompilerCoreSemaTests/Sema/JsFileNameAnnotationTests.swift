@@ -81,7 +81,7 @@
             }, "File annotation validation should not re-resolve the qualified package name: \(diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let jsFileName = try #require(sema.symbols.lookup(fqName: ["kotlin", "js", "JsFileName"].map(ctx.interner.intern)))
+            let jsFileName = try #require(ctx.symbol("kotlin.js.JsFileName"))
             #expect(sema.symbols.annotations(for: jsFileName).contains {
                 $0.annotationFQName == "kotlin.annotation.Target" && $0.arguments.contains { $0.contains("FILE") }
             })
@@ -96,7 +96,7 @@
             #expect(sourceFile.annotations.contains {
                 $0.name == "kotlin.js.JsFileName" && $0.arguments.contains { $0.contains("JsAnnotationsCase") }
             })
-            let validPackage = sema.symbols.lookup(fqName: ["validfile"].map(ctx.interner.intern))
+            let validPackage = ctx.symbol("validfile")
             #expect(validPackage.map { packageID in
                 !sema.symbols.annotations(for: packageID).contains { $0.annotationFQName == "kotlin.js.JsFileName" }
             } ?? true)
@@ -113,16 +113,13 @@
         @Test
         func auditedAlternativeFixtureUsesJsFileNameOnTheFile() throws {
             // Kotlin 2.3.10 rejects the original marker-with-argument file use; this is the valid replacement.
-            let ctx = makeContextFromSource(
-                """
+            let ctx = try semaContext(from: """
                 @file:OptIn(kotlin.js.ExperimentalJsFileName::class)
                 @file:kotlin.js.JsFileName("JsAnnotationsCase")
                 package jsannotations
 
                 class FileNamedDeclaration
-                """
-            )
-            try runSema(ctx)
+                """)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(ctx.diagnostics.diagnostics)")
@@ -132,12 +129,8 @@
                 $0.name == "kotlin.js.JsFileName" && $0.arguments.contains { $0.contains("JsAnnotationsCase") }
             })
             let sema = try #require(ctx.sema)
-            let marker = try #require(sema.symbols.lookup(
-                fqName: ["kotlin", "js", "ExperimentalJsFileName"].map(ctx.interner.intern)
-            ))
-            let fileName = try #require(sema.symbols.lookup(
-                fqName: ["kotlin", "js", "JsFileName"].map(ctx.interner.intern)
-            ))
+            let marker = try #require(ctx.symbol("kotlin.js.ExperimentalJsFileName"))
+            let fileName = try #require(ctx.symbol("kotlin.js.JsFileName"))
             #expect(sema.symbols.annotations(for: marker).contains { $0.annotationFQName == "kotlin.RequiresOptIn" })
             #expect(!sema.symbols.annotations(for: marker).contains { $0.annotationFQName == "kotlin.js.JsFileName" })
             #expect(!sema.symbols.annotations(for: fileName).contains { $0.annotationFQName == "kotlin.js.ExperimentalJsFileName" })

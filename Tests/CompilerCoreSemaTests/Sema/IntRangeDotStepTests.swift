@@ -6,14 +6,13 @@ import Testing
 @Suite
 struct IntRangeDotStepTests {
     @Test func dotStepInfersProgressionType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(range: IntRange) {
             (1..10).step(3)
             range.step(3)
             (1..10).step(3).step(2)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -34,13 +33,12 @@ struct IntRangeDotStepTests {
     }
 
     @Test func longRangeDotStepInfersLongProgressionType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             val stepped: LongProgression = (1L..10L).step(3)
             val steppedByLong: LongProgression = (1L..10L).step(3L)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

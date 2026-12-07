@@ -17,8 +17,7 @@ struct AbstractDoubleTimeSourceConstructorTests {
         @OptIn(ExperimentalTime::class)
         abstract class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let sema = try #require(ctx.sema)

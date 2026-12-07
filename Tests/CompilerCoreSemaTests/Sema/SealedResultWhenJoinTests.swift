@@ -27,7 +27,7 @@ struct SealedResultWhenJoinTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let path = try #require(ctx.options.inputs.first)
-        let result = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Result")]))
+        let result = try #require(ctx.symbol("Result"))
         let expressions = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
             if case .whenExpr = expression { return true }
             return false
