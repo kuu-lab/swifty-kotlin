@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.JVMConstantPoolSeeding
@@ -19,16 +21,16 @@ def seedEntry (entry : PoolEntry) : PoolEntry :=
 def seedEntries (entries : List PoolEntry) : List PoolEntry :=
   entries.map seedEntry
 
-def markFirstLoop (seen : List PoolEntry) : List PoolEntry → List Bool → List Bool
-  | [], acc => acc.reverse
-  | entry :: rest, acc =>
+def firstOccurrenceFlags (entries : List PoolEntry) : List Bool := Id.run do
+  let mut seen : Std.HashSet PoolEntry := {}
+  let mut reversed := []
+  for entry in entries do
     if entry == [] || seen.contains entry then
-      markFirstLoop seen rest (false :: acc)
+      reversed := false :: reversed
     else
-      markFirstLoop (entry :: seen) rest (true :: acc)
-
-def firstOccurrenceFlags (entries : List PoolEntry) : List Bool :=
-  markFirstLoop [] entries []
+      seen := seen.insert entry
+      reversed := true :: reversed
+  return reversed.reverse
 
 def seedPlan (entries : List PoolEntry) : Option (List PoolEntry × List Bool) :=
   if entries.length + 1 <= maximumPoolCount then
