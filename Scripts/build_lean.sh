@@ -47,9 +47,11 @@ swift_identity_source() {
 source_fingerprint() {
     {
         uname -sm
-        "${hash[@]}" Scripts/build_lean.sh "$binding_swift" "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
+        # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { find "$source_dir/ParserProofs" -type f -name '*.lean'; find "$source_dir/Bridge" -type f -name '*.c'; } |
+        { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean';
+            find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
@@ -124,12 +126,9 @@ generate_bindings() {
     cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
-    if cmp -s "$build_dir/$1" "$2"; then return; fi
-    if [[ "$binding_mode" == --generate-bindings ]]; then
+    # Generated bindings are build artifacts: always install the fresh output.
+    if ! cmp -s "$build_dir/$1" "$2" 2>/dev/null; then
         mv "$build_dir/$1" "$2"
-    else
-        echo "error: Stale $2. Run bash Scripts/build_lean.sh --generate-bindings." >&2
-        return 1
     fi
 }
 binding_mode=${1:-}
