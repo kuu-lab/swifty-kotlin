@@ -254,9 +254,12 @@ enum DiffCaseExecutionManifest {
             return expected
         }
 
-        let defaultURL = caseURL.deletingPathExtension().appendingPathExtension("expected")
-        if let expected = try? String(contentsOf: defaultURL, encoding: .utf8) {
-            return expected
+        let baseURL = caseURL.deletingPathExtension()
+        for suffix in ["swift-test.expected", "expected"] {
+            let defaultURL = baseURL.appendingPathExtension(suffix)
+            if let expected = try? String(contentsOf: defaultURL, encoding: .utf8) {
+                return expected
+            }
         }
 
         var lines: [String] = []

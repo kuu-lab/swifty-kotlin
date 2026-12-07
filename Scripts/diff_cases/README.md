@@ -48,10 +48,13 @@ SwiftPM test driver can opt into `DiffCaseExecutionTests` with one header line:
 // KSWIFTK_EXECUTION_TEST: module=MyRegression artifact=shared
 ```
 
-The runner reads the sibling `<name>.expected` file (or a file named by
-`expected=<relative-path>`; ordered `EXPECT-STDOUT:` / `DIFF_EXPECT_STDOUT:`
-lines are a fallback) and compares exact stdout. By default it runs the
-bundled-source and precompiled-artifact stdlib surfaces at O0 and O2. Keys:
+The runner reads the sibling `<name>.swift-test.expected` file, then
+`<name>.expected` (or a file named by `expected=<relative-path>`; ordered
+`EXPECT-STDOUT:` / `DIFF_EXPECT_STDOUT:` lines are a fallback) and compares
+exact stdout. Prefer `.swift-test.expected` for new cases: a plain `.expected`
+file also enrolls the case in `run_candidate_only.sh` directory sweeps. By
+default the runner covers the bundled-source and precompiled-artifact stdlib
+surfaces at O0 and O2. Keys:
 
 - `module=<name>`: module name (default: sanitized case basename)
 - `surfaces=source,artifact` and `opt=O0,O2`: Cartesian matrix
