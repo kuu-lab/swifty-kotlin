@@ -14,6 +14,42 @@ private let runtimeFlowBorrowerNames: Set<String> = [
 private let runtimeFlowTerminalNames: Set<String> = ["collect", "collectLatest", "toList", "first", "single", "collectCold"]
 
 extension CoroutineLoweringPass {
+    private enum FlowCallOwnership {
+        case fresh
+        case inferred(SymbolID)
+        case borrowed
+    }
+
+    private func flowCallOwnership(
+        _ symbol: SymbolID?,
+        _ callee: InternedString,
+        arguments: [KIRExprID],
+        constants: [KIRExprID: Int64],
+        module: KIRModule,
+        ctx: KIRContext
+    ) -> FlowCallOwnership {
+        let name = ctx.interner.resolve(callee)
+        let linkName = symbol.flatMap { ctx.sema?.symbols.externalLinkName(for: $0) }
+        if name == "kk_flow_emit" || linkName == "kk_flow_emit" {
+            guard arguments.count == 3 else { return .borrowed }
+            let tagExpr = arguments[2]
+            let tag: Int64? = if case let .intLiteral(value)? = module.arena.expr(tagExpr) {
+                value
+            } else {
+                constants[tagExpr]
+            }
+            guard let tag, tag != RuntimeFlowTag.emit.rawValue, RuntimeFlowTag(rawValue: tag) != nil else {
+                return .borrowed
+            }
+            return .fresh
+        }
+        if runtimeFlowFactoryNames.contains(name) || linkName.map(runtimeFlowFactoryNames.contains) == true
+            || (name == "flow" && !hasRealDeclaration(symbol, in: ctx)) {
+            return .fresh
+        }
+        return symbol.map(FlowCallOwnership.inferred) ?? .borrowed
+    }
+
     private func isFreshFlowCall(
         _ instruction: KIRInstruction,
         freshFunctions: Set<SymbolID>,
@@ -21,26 +57,12 @@ extension CoroutineLoweringPass {
         module: KIRModule,
         ctx: KIRContext
     ) -> KIRExprID? {
-        guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction else { return nil }
-        let name = ctx.interner.resolve(callee)
-        let linkName = symbol.flatMap { ctx.sema?.symbols.externalLinkName(for: $0) }
-        if name == "kk_flow_emit" || linkName == "kk_flow_emit" {
-            guard arguments.count == 3 else { return nil }
-            let tagExpr = arguments[2]
-            let tag: Int64? = if case let .intLiteral(value)? = module.arena.expr(tagExpr) {
-                value
-            } else {
-                constants[tagExpr]
-            }
-            guard let tag, tag != RuntimeFlowTag.emit.rawValue, RuntimeFlowTag(rawValue: tag) != nil else { return nil }
-            return result
+        guard case let .call(symbol, callee, arguments, result?, _, _, _, _) = instruction else { return nil }
+        switch flowCallOwnership(symbol, callee, arguments: arguments, constants: constants, module: module, ctx: ctx) {
+        case .fresh: return result
+        case let .inferred(symbol): return freshFunctions.contains(symbol) ? result : nil
+        case .borrowed: return nil
         }
-        if runtimeFlowFactoryNames.contains(name) || linkName.map(runtimeFlowFactoryNames.contains) == true
-            || (name == "flow" && !hasRealDeclaration(symbol, in: ctx))
-            || symbol.map(freshFunctions.contains) == true {
-            return result
-        }
-        return nil
     }
 
     private func flowIntegerConstants(_ body: [KIRInstruction]) -> [KIRExprID: Int64] {
@@ -63,84 +85,102 @@ extension CoroutineLoweringPass {
             guard case let .function(function) = declaration else { return nil }
             return function
         }
+        guard !functions.isEmpty else { return [] }
         var functionsBySymbol: [SymbolID: KIRFunction] = [:]
-        var constantsBySymbol: [SymbolID: [KIRExprID: Int64]] = [:]
         var callersBySymbol: [SymbolID: Set<SymbolID>] = [:]
         for function in functions {
             functionsBySymbol[function.symbol] = function
-            constantsBySymbol[function.symbol] = flowIntegerConstants(function.body)
         }
         for function in functions {
             for instruction in function.body {
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction,
-                      let symbol,
+                guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction,
                       functionsBySymbol[symbol] != nil
                 else { continue }
                 callersBySymbol[symbol, default: []].insert(function.symbol)
             }
         }
 
-        var fresh: Set<SymbolID> = []
-        var pending = functions.map(\.symbol)
-        var queued = Set(pending)
-        while let symbol = pending.popLast() {
-            queued.remove(symbol)
-            guard !fresh.contains(symbol),
-                  let function = functionsBySymbol[symbol],
-                  let constants = constantsBySymbol[symbol]
-            else { continue }
-            let freshCallResultsByInstruction = function.body.map {
-                isFreshFlowCall($0, freshFunctions: fresh, constants: constants, module: module, ctx: ctx)
-            }
-            let freshCallResults = Set(freshCallResultsByInstruction.compactMap { $0 })
-            var values = freshCallResults
-            var propagated = true
-            while propagated {
-                propagated = false
-                for instruction in function.body {
-                    if case let .copy(from, to) = instruction, values.contains(from), values.insert(to).inserted {
-                        propagated = true
+        let symbols = Array(functionsBySymbol.keys)
+        let indices = Dictionary(uniqueKeysWithValues: symbols.enumerated().map { ($1, UInt64($0)) })
+        var words = [UInt64(symbols.count), UInt64(functions.count)]
+        words.append(contentsOf: functions.map { indices[$0.symbol]! })
+        for symbol in symbols {
+            let callers = callersBySymbol[symbol, default: []]
+            words.append(UInt64(callers.count))
+            words.append(contentsOf: callers.map { indices[$0]! })
+            appendFreshFlowFacts(
+                for: functionsBySymbol[symbol]!, indices: indices, module: module, ctx: ctx, to: &words
+            )
+        }
+        guard let result = LeanParser.runScan(FreshFlowOwnershipInput(words: words)),
+              result.valid == 1,
+              result.functions.allSatisfy({ $0 < UInt64(symbols.count) })
+        else {
+            preconditionFailure("Lean fresh Flow ownership inference is unavailable")
+        }
+        return Set(result.functions.map { symbols[Int($0)] })
+    }
+
+    private func appendFreshFlowFacts(
+        for function: KIRFunction,
+        indices: [SymbolID: UInt64],
+        module: KIRModule,
+        ctx: KIRContext,
+        to words: inout [UInt64]
+    ) {
+        var values: [KIRExprID: UInt64] = [:]
+        func valueIndex(_ expression: KIRExprID) -> UInt64 {
+            if let index = values[expression] { return index }
+            let index = UInt64(values.count)
+            values[expression] = index
+            return index
+        }
+
+        let header = words.count
+        words.append(contentsOf: [0, 0])
+        let constants = flowIntegerConstants(function.body)
+        for instruction in function.body {
+            switch instruction {
+            case let .call(symbol, callee, arguments, result, _, _, _, _):
+                if let result {
+                    let value = valueIndex(result)
+                    switch flowCallOwnership(
+                        symbol, callee, arguments: arguments, constants: constants, module: module, ctx: ctx
+                    ) {
+                    case .fresh:
+                        words.append(contentsOf: [0, value])
+                    case let .inferred(callee) where indices[callee] != nil:
+                        words.append(contentsOf: [1, value, indices[callee]!])
+                    default:
+                        words.append(contentsOf: [2, value])
                     }
                 }
-            }
-            let returns = function.body.compactMap { instruction -> KIRExprID? in
-                if case let .returnValue(value) = instruction { return value }
-                return nil
-            }
-            let hasOtherReturn = function.body.contains {
-                switch $0 {
-                case .returnUnit, .returnIfEqual, .nonLocalReturn: true
-                default: false
+                for argument in escapingFlowArguments(symbol, callee, arguments, ctx: ctx) {
+                    words.append(contentsOf: [6, valueIndex(argument)])
                 }
-            }
-            let hasBorrowedWrite = function.body.enumerated().contains { index, instruction in
-                switch instruction {
-                case let .copy(from, to): values.contains(to) && !values.contains(from)
-                case let .constValue(result, _), let .loadGlobal(result, _): values.contains(result)
-                case let .call(_, _, _, result, _, _, _, _):
-                    result.map { values.contains($0) && freshCallResultsByInstruction[index] == nil } == true
-                default: false
+            case let .constValue(value, _), let .loadGlobal(value, _):
+                words.append(contentsOf: [2, valueIndex(value)])
+            case let .copy(from, to):
+                words.append(contentsOf: [3, valueIndex(from), valueIndex(to)])
+            case let .returnValue(value):
+                words.append(contentsOf: [4, valueIndex(value)])
+            case .returnUnit, .returnIfEqual, .nonLocalReturn:
+                words.append(5)
+            case let .storeGlobal(value, _):
+                words.append(contentsOf: [6, valueIndex(value)])
+            case let .virtualCall(symbol, callee, receiver, arguments, _, _, _, _):
+                if !isFlowBorrowingCall(symbol, callee, ctx: ctx) {
+                    words.append(contentsOf: [6, valueIndex(receiver)])
+                    for argument in arguments {
+                        words.append(contentsOf: [6, valueIndex(argument)])
+                    }
                 }
-            }
-            let hasEscapingWrite = function.body.contains { instruction in
-                switch instruction {
-                case let .storeGlobal(value, _): values.contains(value)
-                case let .call(symbol, callee, arguments, _, _, _, _, _):
-                    !values.isDisjoint(with: escapingFlowArguments(symbol, callee, arguments, ctx: ctx))
-                case let .virtualCall(symbol, callee, receiver, arguments, _, _, _, _):
-                    !isFlowBorrowingCall(symbol, callee, ctx: ctx) && !values.isDisjoint(with: [receiver] + arguments)
-                default: false
-                }
-            }
-            if !returns.isEmpty, !hasOtherReturn, !hasBorrowedWrite, !hasEscapingWrite,
-               returns.allSatisfy(values.contains) {
-                fresh.insert(symbol)
-                for caller in callersBySymbol[symbol, default: []] where !fresh.contains(caller) {
-                    if queued.insert(caller).inserted { pending.append(caller) }
-                }
+            default:
+                break
             }
         }
-        return fresh
+        words[header] = UInt64(values.count)
+        words[header + 1] = UInt64(words.count - header - 2)
     }
 
     private func isFlowBorrowingCall(_ symbol: SymbolID?, _ callee: InternedString, ctx: KIRContext) -> Bool {
