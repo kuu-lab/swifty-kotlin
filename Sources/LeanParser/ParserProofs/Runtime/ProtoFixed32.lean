@@ -1,0 +1,64 @@
+import ParserProofs.ProtoFields
+
+namespace ParserProofs.Runtime.ProtoFixed32
+
+structure ScanInput where
+  bytes : ByteArray
+
+structure ScanResult where
+  success : Bool
+  consumed : UInt8
+  value : UInt32
+
+private def asFieldInput (bytes : ByteArray) : ProtoFields.Input :=
+  ⟨bytes.size, fun index => (bytes.get! index).toNat⟩
+
+def run (input : ScanInput) : ScanResult :=
+  match ProtoFields.parseValue (asFieldInput input.bytes) (afterTag := 0) (field := 0) (wire := 5) with
+  | .ok field => ⟨true, UInt8.ofNat field.entryEnd, UInt32.ofNat field.value⟩
+  | .error _ => ⟨false, 0, 0⟩
+
+def littleEndian32 (read : Nat → Nat) (position : Nat) : Nat :=
+  let digit := fun index => read (position + index) * 256 ^ index
+  digit 0 + digit 1 + digit 2 + digit 3
+
+private theorem foldFour (digit : Nat → Nat) :
+    (List.range 4).foldl (fun value index => value + digit index) 0 =
+      digit 0 + digit 1 + digit 2 + digit 3 := by
+  rw [show List.range 4 = [0, 1, 2, 3] by decide]
+  simp only [List.foldl_cons, List.foldl_nil, Nat.zero_add]
+
+theorem parse_fixed32 (input : ProtoFields.Input) (position field : Nat) :
+    ProtoFields.parseValue input position field 5 =
+      if position + 4 ≤ input.count then
+        .ok ⟨littleEndian32 input.read position, position, 4, position + 4⟩
+      else .error .truncatedFixed32 := by
+  simp only [ProtoFields.parseValue, show (5 : Nat) ≠ 0 by decide,
+    show (5 : Nat) ≠ 1 by decide, show (5 : Nat) ≠ 2 by decide, if_false, if_true]
+  split
+  · let parsed (value : Nat) : Except ProtoFields.ScanError ProtoFields.ParsedValue :=
+      .ok ⟨value, position, 4, position + 4⟩
+    exact congrArg parsed
+      (foldFour (fun index => input.read (position + index) * 256 ^ index))
+  · rfl
+
+theorem run_success (input : ScanInput) (fits : 4 ≤ input.bytes.size) :
+    (run input).success = true ∧ (run input).consumed = 4 ∧
+      (run input).value.toNat =
+        littleEndian32 (fun index => (input.bytes.get! index).toNat) 0 := by
+  have b0 := UInt8.toNat_lt (input.bytes.get! 0)
+  have b1 := UInt8.toNat_lt (input.bytes.get! 1)
+  have b2 := UInt8.toNat_lt (input.bytes.get! 2)
+  have b3 := UInt8.toNat_lt (input.bytes.get! 3)
+  have valueBound : littleEndian32 (asFieldInput input.bytes).read 0 < 2 ^ 32 := by
+    simp [littleEndian32, asFieldInput]
+    omega
+  rw [run, parse_fixed32, if_pos (show 0 + 4 ≤ (asFieldInput input.bytes).count from fits)]
+  exact ⟨rfl, rfl, UInt32.toNat_ofNat_of_lt' valueBound⟩
+
+theorem run_truncated (input : ScanInput) (short : input.bytes.size < 4) :
+    run input = ⟨false, 0, 0⟩ := by
+  rw [run, parse_fixed32, if_neg (show ¬ 0 + 4 ≤ (asFieldInput input.bytes).count
+    from Nat.not_le.mpr short)]
+
+end ParserProofs.Runtime.ProtoFixed32
