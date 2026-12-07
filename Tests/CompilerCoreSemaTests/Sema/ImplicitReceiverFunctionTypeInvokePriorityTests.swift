@@ -27,16 +27,13 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val check: Unit = r
         }
         """
-        try withTemporaryFiles(contents: [scope, use]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-            #expect(sema.bindings.callableValueCallBinding(for: call)?.implicitInvokeReceiverExpr != nil)
-        }
+        let ctx = try semaContext(from: [scope, use], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
+        #expect(sema.bindings.callableValueCallBinding(for: call)?.implicitInvokeReceiverExpr != nil)
     }
 
     @Test
@@ -49,15 +46,12 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val check: Unit = r
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
     /// The receiver-tier candidate only wins while it is applicable: an
@@ -78,15 +72,12 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val check: String = r
         }
         """
-        try withTemporaryFiles(contents: [scope, use]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-        }
+        let ctx = try semaContext(from: [scope, use], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 
     /// kotlinc keeps the receiver-tier candidate even when its return type
@@ -105,15 +96,12 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val s: String = invoke(5)
         }
         """
-        try withTemporaryFiles(contents: [scope, use]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-        }
+        let ctx = try semaContext(from: [scope, use], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
     /// A local function named `invoke` occupies a nearer tower level than
@@ -128,15 +116,12 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val check: String = r
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 
     /// A local function-typed value named `invoke` shadows the receiver
@@ -151,15 +136,12 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             val check: String = r
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 
     /// KUU-4209: inside a nested lambda that supplies its own receiver, an
@@ -179,22 +161,19 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             return result
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
-            let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
-            let receiverExpr = try #require(binding.implicitInvokeReceiverExpr)
-            guard case let .thisRef(label, _) = ast.arena.expr(receiverExpr) else {
-                Issue.record("expected synthesized thisRef, got \(String(describing: ast.arena.expr(receiverExpr)))")
-                return
-            }
-            #expect(label != nil)
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
+        let receiverExpr = try #require(binding.implicitInvokeReceiverExpr)
+        guard case let .thisRef(label, _) = ast.arena.expr(receiverExpr) else {
+            Issue.record("expected synthesized thisRef, got \(String(describing: ast.arena.expr(receiverExpr)))")
+            return
         }
+        #expect(label != nil)
     }
 
     /// The innermost function-typed receiver still wins when the tower
@@ -211,31 +190,28 @@ struct ImplicitReceiverFunctionTypeInvokePriorityTests {
             return result
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      let calleeExpr = ast.arena.expr(callee),
-                      case let .nameRef(name, _) = calleeExpr
-                else { return false }
-                return ctx.interner.resolve(name) == "invoke"
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  let calleeExpr = ast.arena.expr(callee),
+                  case let .nameRef(name, _) = calleeExpr
+            else { return false }
+            return ctx.interner.resolve(name) == "invoke"
+        }
+        #expect(calls.count == 2)
+        for call in calls {
+            let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
+            let receiverExpr = try #require(binding.implicitInvokeReceiverExpr)
+            // Both invokes target the lambda's own `() -> Int` receiver,
+            // so the synthesized this must be unlabeled.
+            guard case let .thisRef(label, _) = ast.arena.expr(receiverExpr) else {
+                Issue.record("expected synthesized thisRef")
+                return
             }
-            #expect(calls.count == 2)
-            for call in calls {
-                let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
-                let receiverExpr = try #require(binding.implicitInvokeReceiverExpr)
-                // Both invokes target the lambda's own `() -> Int` receiver,
-                // so the synthesized this must be unlabeled.
-                guard case let .thisRef(label, _) = ast.arena.expr(receiverExpr) else {
-                    Issue.record("expected synthesized thisRef")
-                    return
-                }
-                #expect(label == nil)
-            }
+            #expect(label == nil)
         }
     }
 }

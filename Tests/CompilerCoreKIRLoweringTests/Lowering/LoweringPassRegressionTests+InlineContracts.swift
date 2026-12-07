@@ -14,36 +14,33 @@ extension LoweringPassRegressionTests {
             choose(2L)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(context)
-            #expect(!context.diagnostics.hasError)
-            let module = try #require(context.kir)
-            let before = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-            let calls = before.body.compactMap { instruction -> SymbolID? in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      callee == context.interner.intern("choose") else { return nil }
-                return symbol
-            }
-            #expect(calls.count == 2)
-            let sema = try #require(context.sema)
-            let regularSymbol = try #require(calls.first {
-                sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == false
-            })
-            let inlineSymbol = try #require(calls.first {
-                sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == true
-            })
-
-            try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
-
-            let after = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-            let survivingSymbols = after.body.compactMap { instruction -> SymbolID? in
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
-                return symbol
-            }
-            #expect(survivingSymbols.contains(regularSymbol))
-            #expect(!survivingSymbols.contains(inlineSymbol))
+        let context = try kirContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let before = try findKIRFunction(named: "caller", in: module, interner: context.interner)
+        let calls = before.body.compactMap { instruction -> SymbolID? in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  callee == context.interner.intern("choose") else { return nil }
+            return symbol
         }
+        #expect(calls.count == 2)
+        let sema = try #require(context.sema)
+        let regularSymbol = try #require(calls.first {
+            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == false
+        })
+        let inlineSymbol = try #require(calls.first {
+            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == true
+        })
+
+        try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
+
+        let after = try findKIRFunction(named: "caller", in: module, interner: context.interner)
+        let survivingSymbols = after.body.compactMap { instruction -> SymbolID? in
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
+            return symbol
+        }
+        #expect(survivingSymbols.contains(regularSymbol))
+        #expect(!survivingSymbols.contains(inlineSymbol))
     }
 
     @Test(arguments: [false, true])
@@ -170,27 +167,24 @@ extension LoweringPassRegressionTests {
             fun throughInline(): String = inlineLeft()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(context)
-            #expect(!context.diagnostics.hasError)
-            let module = try #require(context.kir)
-            let sema = try #require(context.sema)
-            let left = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Left")]))
-            let before = try findKIRFunction(named: "inlineLeft", in: module, interner: context.interner)
-            #expect(before.body.contains {
-                guard case let .call(_, _, _, _, _, _, isSuper, superType) = $0 else { return false }
-                return isSuper && superType == left
-            })
+        let context = try kirContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let sema = try #require(context.sema)
+        let left = try #require(context.symbol("Left"))
+        let before = try findKIRFunction(named: "inlineLeft", in: module, interner: context.interner)
+        #expect(before.body.contains {
+            guard case let .call(_, _, _, _, _, _, isSuper, superType) = $0 else { return false }
+            return isSuper && superType == left
+        })
 
-            try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
+        try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
 
-            let expanded = try findKIRFunction(named: "throughInline", in: module, interner: context.interner)
-            #expect(expanded.body.contains {
-                guard case let .call(_, _, _, _, _, _, isSuper, superType) = $0 else { return false }
-                return isSuper && superType == left
-            })
-        }
+        let expanded = try findKIRFunction(named: "throughInline", in: module, interner: context.interner)
+        #expect(expanded.body.contains {
+            guard case let .call(_, _, _, _, _, _, isSuper, superType) = $0 else { return false }
+            return isSuper && superType == left
+        })
     }
 
     @Test

@@ -100,12 +100,9 @@ struct SequenceMemberAvailabilityTests {
             val reducedIndexedOrNull: Int? = s.reduceIndexedOrNull { i, acc, v -> acc + v + i }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected valid calls: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected valid calls: \(errors)")
     }
 
     @Test
@@ -122,11 +119,8 @@ struct SequenceMemberAvailabilityTests {
             val zipped: Int = s.zip(listOf("a"))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected user extensions: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected user extensions: \(errors)")
     }
 }
