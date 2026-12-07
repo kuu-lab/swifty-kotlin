@@ -17,11 +17,10 @@ extension BuildKIRRegressionTests {
     @Test
     func valueClassHashCodeCallsTaggedAnyBridgeNotVtable() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         @JvmInline value class VC(val v: Int)
         fun probe(): Int = VC(5).hashCode()
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(
@@ -43,11 +42,10 @@ extension BuildKIRRegressionTests {
     @Test
     func valueClassEqualsCallsTaggedAnyBridgeNotVtable() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         @JvmInline value class VC(val v: Int)
         fun probe(): Boolean = VC(5).equals(VC(5))
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(
@@ -69,11 +67,10 @@ extension BuildKIRRegressionTests {
     @Test
     func objectBackedValueClassHashCodeSkipsVtableDispatch() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         @JvmInline value class WS(val s: String)
         fun probe(): Int = WS("a").hashCode()
         """, allowDefaultStdlibLibrary: true)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(
