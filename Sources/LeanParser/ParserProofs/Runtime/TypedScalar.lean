@@ -1,3 +1,6 @@
+import ParserProofs.Runtime.FunctionValueBoxReturn
+import ParserProofs.Runtime.FunctionValueBoxParameter
+import ParserProofs.Runtime.FunctionValueBoxShape
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -7,14 +10,16 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.JVMReifiedType
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.DiagnosticOverflow
 import ParserProofs.Runtime.PoolPlacement
-import ParserProofs.Runtime.FunctionValueBoxReturn
-import ParserProofs.Runtime.FunctionValueBoxParameter
-import ParserProofs.Runtime.FunctionValueBoxShape
+import ParserProofs.Runtime.EnumEntriesRewrite
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -213,36 +218,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
-namespace ParserProofs.Runtime.FunctionValueBoxShape
-@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxShape.ShapeResult) : UInt16 :=
-  result.compatible.toUInt16
-@[export kswiftk_scalar_02537d676f7d5db0_compute]
-def scalar (boxIsSuspend : UInt8) (expectedIsSuspend : UInt8) (boxContextCount : UInt64) (expectedContextCount : UInt64) (boxHasReceiver : UInt8) (expectedHasReceiver : UInt8) (boxParameterCount : UInt64) (expectedParameterCount : UInt64) : UInt16 :=
-  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxShape.run { boxIsSuspend := boxIsSuspend, expectedIsSuspend := expectedIsSuspend, boxContextCount := boxContextCount, expectedContextCount := expectedContextCount, boxHasReceiver := boxHasReceiver, expectedHasReceiver := expectedHasReceiver, boxParameterCount := boxParameterCount, expectedParameterCount := expectedParameterCount })} from by
-    unfold ParserProofs.Runtime.FunctionValueBoxShape.run
+namespace ParserProofs.Runtime.EnumEntriesRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumEntriesRewrite.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_1c915984274bedb4_compute]
+def scalar (isProperty : UInt8) (hasEntriesName : UInt8) (isSynthetic : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumEntriesRewrite.run { isProperty := isProperty, hasEntriesName := hasEntriesName, isSynthetic := isSynthetic })} from by
+    unfold ParserProofs.Runtime.EnumEntriesRewrite.run
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
-end ParserProofs.Runtime.FunctionValueBoxShape
-namespace ParserProofs.Runtime.FunctionValueBoxParameter
-@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxParameter.ParameterResult) : UInt16 :=
-  result.compatible.toUInt16
-@[export kswiftk_scalar_4b820750f09d654f_compute]
-def scalar (expectedIsErased : UInt8) (boxTypeID : UInt32) (expectedTypeID : UInt32) : UInt16 :=
-  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxParameter.run { expectedIsErased := expectedIsErased, boxTypeID := boxTypeID, expectedTypeID := expectedTypeID })} from by
-    unfold ParserProofs.Runtime.FunctionValueBoxParameter.run
-    try dsimp only
-    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
-end ParserProofs.Runtime.FunctionValueBoxParameter
-namespace ParserProofs.Runtime.FunctionValueBoxReturn
-@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxReturn.ReturnResult) : UInt32 :=
-  result.compatibleWithoutBox.toUInt32 ||| (result.compatibleWithBox.toUInt32 <<< 8)
-@[export kswiftk_scalar_f1aa733034170c1d_compute]
-def scalar (boxIsNonNullValue : UInt8) : UInt32 :=
-  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxReturn.run { boxIsNonNullValue := boxIsNonNullValue })} from by
-    unfold ParserProofs.Runtime.FunctionValueBoxReturn.run
-    try dsimp only
-    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
-end ParserProofs.Runtime.FunctionValueBoxReturn
+end ParserProofs.Runtime.EnumEntriesRewrite
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)
@@ -253,6 +238,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.DiagnosticOverflow
+@[inline] private def packScalar (result : ParserProofs.Runtime.DiagnosticOverflow.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_11055e562f16a978_compute]
+def scalar (hasNotice : UInt8) (noticeIsError : UInt8) (droppedIsError : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.DiagnosticOverflow.run { hasNotice := hasNotice, noticeIsError := noticeIsError, droppedIsError := droppedIsError })} from by
+    unfold ParserProofs.Runtime.DiagnosticOverflow.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.DiagnosticOverflow
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16
@@ -263,6 +258,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.JVMReifiedType
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMReifiedType.DecisionResult) : UInt16 :=
+  result.step.toUInt16
+@[export kswiftk_scalar_9c02b17ea4dbc018_compute]
+def scalar (shape : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMReifiedType.run { shape := shape })} from by
+    unfold ParserProofs.Runtime.JVMReifiedType.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMReifiedType
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32
@@ -283,6 +288,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMAnnotationPrimitive
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMAnnotationPrimitive.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_a97fa3441ed64440_compute]
+def scalar (sourceTag : UInt8) (targetTag : UInt8) (isTaggedIntegral : UInt8) (intBits : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMAnnotationPrimitive.run { sourceTag := sourceTag, targetTag := targetTag, isTaggedIntegral := isTaggedIntegral, intBits := intBits })} from by
+    unfold ParserProofs.Runtime.JVMAnnotationPrimitive.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMAnnotationPrimitive
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
@@ -293,6 +308,16 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.JVMMetadataMemberSignature
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataMemberSignature.Result) : UInt16 :=
+  result.eligibility.toUInt16
+@[export kswiftk_scalar_fead6aa751eadcd5_compute]
+def scalar (flags : UInt32) (hasReceiver : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMMetadataMemberSignature.run { flags := flags, hasReceiver := hasReceiver })} from by
+    unfold ParserProofs.Runtime.JVMMetadataMemberSignature.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataMemberSignature
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
   result.comparison.toUInt16
@@ -383,3 +408,33 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.FunctionValueBoxShape
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxShape.ShapeResult) : UInt16 :=
+  result.compatible.toUInt16
+@[export kswiftk_scalar_02537d676f7d5db0_compute]
+def scalar (boxIsSuspend : UInt8) (expectedIsSuspend : UInt8) (boxContextCount : UInt64) (expectedContextCount : UInt64) (boxHasReceiver : UInt8) (expectedHasReceiver : UInt8) (boxParameterCount : UInt64) (expectedParameterCount : UInt64) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxShape.run { boxIsSuspend := boxIsSuspend, expectedIsSuspend := expectedIsSuspend, boxContextCount := boxContextCount, expectedContextCount := expectedContextCount, boxHasReceiver := boxHasReceiver, expectedHasReceiver := expectedHasReceiver, boxParameterCount := boxParameterCount, expectedParameterCount := expectedParameterCount })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxShape.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxShape
+namespace ParserProofs.Runtime.FunctionValueBoxParameter
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxParameter.ParameterResult) : UInt16 :=
+  result.compatible.toUInt16
+@[export kswiftk_scalar_4b820750f09d654f_compute]
+def scalar (expectedIsErased : UInt8) (boxTypeID : UInt32) (expectedTypeID : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxParameter.run { expectedIsErased := expectedIsErased, boxTypeID := boxTypeID, expectedTypeID := expectedTypeID })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxParameter.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxParameter
+namespace ParserProofs.Runtime.FunctionValueBoxReturn
+@[inline] private def packScalar (result : ParserProofs.Runtime.FunctionValueBoxReturn.ReturnResult) : UInt32 :=
+  result.compatibleWithoutBox.toUInt32 ||| (result.compatibleWithBox.toUInt32 <<< 8)
+@[export kswiftk_scalar_f1aa733034170c1d_compute]
+def scalar (boxIsNonNullValue : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.FunctionValueBoxReturn.run { boxIsNonNullValue := boxIsNonNullValue })} from by
+    unfold ParserProofs.Runtime.FunctionValueBoxReturn.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.FunctionValueBoxReturn
