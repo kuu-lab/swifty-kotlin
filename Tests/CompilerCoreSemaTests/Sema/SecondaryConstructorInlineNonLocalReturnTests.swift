@@ -6,7 +6,7 @@ import Testing
 struct SecondaryConstructorInlineNonLocalReturnTests {
     @Test
     func inlineLambdaReturnTargetsSecondaryConstructor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         inline fun run2(block: () -> Unit) = block()
 
         class Box {
@@ -34,8 +34,6 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
             }
         }
         """, allowDefaultStdlibLibrary: false)
-
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -51,29 +49,25 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
 
     @Test
     func nonInlineLambdaReturnCannotTargetConstructor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun runPlain(block: () -> Unit) = block()
 
         class Box {
             constructor() { runPlain { return } }
         }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
     @Test(arguments: ["42", "Unit"])
     func constructorRejectsReturnValues(value: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun run2(block: () -> Unit) = block()
 
         class Box {
             constructor() { run2 { return \(value) } }
         }
-        """, allowDefaultStdlibLibrary: false)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
