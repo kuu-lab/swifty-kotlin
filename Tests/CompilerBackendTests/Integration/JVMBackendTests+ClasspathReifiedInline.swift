@@ -117,11 +117,7 @@ extension JVMBackendTests {
             let expected = try kotlincOutput(Self.reifiedConsumer, library: library, runtime: runtime, root: root)
             #expect(!expected.isEmpty)
 
-            let compiled = try compile(Self.reifiedConsumer, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let run = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path + ":" + runtime, "HelloKt"])
-            #expect(run.stdout == expected)
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(Self.reifiedConsumer, root: root, expected: expected, classpath: [library.path], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 
@@ -136,11 +132,7 @@ extension JVMBackendTests {
             import fixture.reifiedTypeName
             fun main() { println(reifiedTypeName<String>()) }
             """
-            let compiled = try compile(consumer, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let run = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path + ":" + (try m11Runtime()), "HelloKt"])
-            #expect(run.stdout == "class kotlin.String\n")
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(consumer, root: root, expected: "class kotlin.String\n", classpath: [library.path], runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 
@@ -180,11 +172,7 @@ extension JVMBackendTests {
             """
             let runtime = try m11Runtime()
             let expected = try kotlincOutput(consumer, library: library, runtime: runtime, root: root)
-            let compiled = try compile(consumer, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let run = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path + ":" + runtime, "HelloKt"])
-            #expect(run.stdout == expected)
-            #expect(run.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(consumer, root: root, expected: expected, classpath: [library.path], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 

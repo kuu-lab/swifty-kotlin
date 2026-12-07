@@ -32,33 +32,30 @@ extension LoweringPassRegressionTests {
             println(render(Box(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ClassInterpolation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let sema = try #require(ctx.sema)
-            let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
-            let boxType = sema.types.make(.classType(ClassType(classSymbol: boxSymbol, args: [], nullability: .nonNull)))
-            let ownToString = try #require(
-                resolveClassOwnToStringCallee(for: boxType, sema: sema, interner: ctx.interner),
-                "Box's synthesized toString() must be resolvable"
-            )
+        let sema = try #require(ctx.sema)
+        let boxSymbol = try #require(ctx.symbol("Box"))
+        let boxType = sema.types.make(.classType(ClassType(classSymbol: boxSymbol, args: [], nullability: .nonNull)))
+        let ownToString = try #require(
+            resolveClassOwnToStringCallee(for: boxType, sema: sema, interner: ctx.interner),
+            "Box's synthesized toString() must be resolvable"
+        )
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
 
-            let callsOwnToString = body.contains { instruction in
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                return symbol == ownToString.symbol
-            }
-            #expect(callsOwnToString, "the interpolated data class must call its own toString(); body: \(body)")
-
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "a class-typed value must not reach the generic Any conversion; callees: \(callees)")
+        let callsOwnToString = body.contains { instruction in
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+            return symbol == ownToString.symbol
         }
+        #expect(callsOwnToString, "the interpolated data class must call its own toString(); body: \(body)")
+
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "a class-typed value must not reach the generic Any conversion; callees: \(callees)")
     }
 
     @Test
@@ -75,33 +72,30 @@ extension LoweringPassRegressionTests {
             println(render(Meters(5)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ValueClassConcat", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ValueClassConcat", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let sema = try #require(ctx.sema)
-            let metersSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Meters")]))
-            let metersType = sema.types.make(.classType(ClassType(classSymbol: metersSymbol, args: [], nullability: .nonNull)))
-            let ownToString = try #require(
-                resolveClassOwnToStringCallee(for: metersType, sema: sema, interner: ctx.interner),
-                "Meters's user-defined toString() must be resolvable"
-            )
+        let sema = try #require(ctx.sema)
+        let metersSymbol = try #require(ctx.symbol("Meters"))
+        let metersType = sema.types.make(.classType(ClassType(classSymbol: metersSymbol, args: [], nullability: .nonNull)))
+        let ownToString = try #require(
+            resolveClassOwnToStringCallee(for: metersType, sema: sema, interner: ctx.interner),
+            "Meters's user-defined toString() must be resolvable"
+        )
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
 
-            let callsOwnToString = body.contains { instruction in
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                return symbol == ownToString.symbol
-            }
-            #expect(callsOwnToString, "the concatenated value class must call its own toString(); body: \(body)")
-
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "a value class's raw primitive must not reach the generic Any conversion; callees: \(callees)")
+        let callsOwnToString = body.contains { instruction in
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+            return symbol == ownToString.symbol
         }
+        #expect(callsOwnToString, "the concatenated value class must call its own toString(); body: \(body)")
+
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "a value class's raw primitive must not reach the generic Any conversion; callees: \(callees)")
     }
 
     // A data class property that is itself class-typed or value-class-typed must
@@ -120,42 +114,39 @@ extension LoweringPassRegressionTests {
             println(Distance(Meters(5)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "DataClassFieldToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "DataClassFieldToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let sema = try #require(ctx.sema)
-            let metersSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Meters")]))
-            let metersType = sema.types.make(.classType(ClassType(classSymbol: metersSymbol, args: [], nullability: .nonNull)))
-            let ownToString = try #require(
-                resolveClassOwnToStringCallee(for: metersType, sema: sema, interner: ctx.interner),
-                "Meters's user-defined toString() must be resolvable"
-            )
-            let distanceSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Distance")]))
-            let distanceToStringSymbol = try #require(
-                sema.symbols.lookupAll(fqName: [ctx.interner.intern("Distance"), ctx.interner.intern("toString")]).first
-            )
-            _ = distanceSymbol
+        let sema = try #require(ctx.sema)
+        let metersSymbol = try #require(ctx.symbol("Meters"))
+        let metersType = sema.types.make(.classType(ClassType(classSymbol: metersSymbol, args: [], nullability: .nonNull)))
+        let ownToString = try #require(
+            resolveClassOwnToStringCallee(for: metersType, sema: sema, interner: ctx.interner),
+            "Meters's user-defined toString() must be resolvable"
+        )
+        let distanceSymbol = try #require(ctx.symbol("Distance"))
+        let distanceToStringSymbol = try #require(
+            sema.symbols.lookupAll(fqName: [ctx.interner.intern("Distance"), ctx.interner.intern("toString")]).first
+        )
+        _ = distanceSymbol
 
-            let module = try #require(ctx.kir)
-            let synthesizedToString = try #require(
-                findAllKIRFunctions(in: module).first { $0.symbol == distanceToStringSymbol },
-                "Distance's synthesized toString() KIR function must exist"
-            )
+        let module = try #require(ctx.kir)
+        let synthesizedToString = try #require(
+            findAllKIRFunctions(in: module).first { $0.symbol == distanceToStringSymbol },
+            "Distance's synthesized toString() KIR function must exist"
+        )
 
-            let callsFieldOwnToString = synthesizedToString.body.contains { instruction in
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                return symbol == ownToString.symbol
-            }
-            #expect(callsFieldOwnToString,
-                    "the synthesized toString() must render a value-class field via its own toString(); body: \(synthesizedToString.body)")
-
-            let callees = extractCallees(from: synthesizedToString.body, interner: ctx.interner)
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "a value-class field must not be rendered via the generic Any conversion; callees: \(callees)")
+        let callsFieldOwnToString = synthesizedToString.body.contains { instruction in
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+            return symbol == ownToString.symbol
         }
+        #expect(callsFieldOwnToString,
+                "the synthesized toString() must render a value-class field via its own toString(); body: \(synthesizedToString.body)")
+
+        let callees = extractCallees(from: synthesizedToString.body, interner: ctx.interner)
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "a value-class field must not be rendered via the generic Any conversion; callees: \(callees)")
     }
 
     // A class receiver with no toString of its own (only the inherited
@@ -173,26 +164,23 @@ extension LoweringPassRegressionTests {
             println(render(Holder(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ClassNoOwnToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ClassNoOwnToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let sema = try #require(ctx.sema)
-            let holderSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Holder")]))
-            let holderType = sema.types.make(.classType(ClassType(classSymbol: holderSymbol, args: [], nullability: .nonNull)))
-            #expect(resolveClassOwnToStringCallee(for: holderType, sema: sema, interner: ctx.interner) == nil,
-                    "Holder has no toString of its own, only the inherited kotlin.Any placeholder")
+        let sema = try #require(ctx.sema)
+        let holderSymbol = try #require(ctx.symbol("Holder"))
+        let holderType = sema.types.make(.classType(ClassType(classSymbol: holderSymbol, args: [], nullability: .nonNull)))
+        #expect(resolveClassOwnToStringCallee(for: holderType, sema: sema, interner: ctx.interner) == nil,
+                "Holder has no toString of its own, only the inherited kotlin.Any placeholder")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            // Object-typed conversions go through the throwing variant so a
-            // throwing toString can propagate; both are the generic Any path.
-            #expect(callees.contains(RuntimeCall.anyToString.name)
-                    || callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "a class with no toString of its own must keep the generic Any conversion; callees: \(callees)")
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        // Object-typed conversions go through the throwing variant so a
+        // throwing toString can propagate; both are the generic Any path.
+        #expect(callees.contains(RuntimeCall.anyToString.name)
+                || callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "a class with no toString of its own must keep the generic Any conversion; callees: \(callees)")
     }
 }
 #endif
