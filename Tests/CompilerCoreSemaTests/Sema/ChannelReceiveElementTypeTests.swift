@@ -25,11 +25,8 @@ struct ChannelReceiveElementTypeTests {
         suspend fun alias(ch: ReceiveChannel<String>): String = ch.receive()
         suspend fun <T> generic(ch: Channel<T>): T = ch.receive()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])

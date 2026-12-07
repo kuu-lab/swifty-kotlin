@@ -36,7 +36,7 @@ struct AnnotationRetentionMetadataTests {
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
-            let tagged = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Tagged")]))
+            let tagged = try #require(context.symbol("Tagged"))
             let sourceAnnotations = sema.symbols.annotations(for: tagged)
             #expect(Set(sourceAnnotations.map(\.annotationFQName)) == ["SourceMark", "BinaryMark", "DefaultMark", "Hidden", "kotlin.Metadata"])
             let encoder = MetadataEncoder()

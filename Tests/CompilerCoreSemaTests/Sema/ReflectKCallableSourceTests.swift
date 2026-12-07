@@ -75,18 +75,19 @@ struct ReflectKCallableSourceTests {
     /// KUU-4088 parity: a plain lambda still cannot satisfy `F : KCallable<R>`
     /// — lambdas carry no reflective contract, so kotlinc rejects them too.
     @Test func lambdaDoesNotSatisfyKCallableTypeParameterBound() throws {
-        try withTemporaryFiles(contents: ["""
+        let ctx = try semaContext(
+            from: ["""
         import kotlin.reflect.KCallable
         fun <R, F> useK(c: F): String where F : KCallable<R> = c.name
         fun check() { useK { x: Int -> x + 1 } }
-        """]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.contains { $0.code == "KSWIFTK-TYPE-0001" },
-                "Expected KSWIFTK-TYPE-0001 for a lambda against a KCallable bound, got: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        """],
+            expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)],
+            allowDefaultStdlibLibrary: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.contains { $0.code == "KSWIFTK-TYPE-0001" },
+            "Expected KSWIFTK-TYPE-0001 for a lambda against a KCallable bound, got: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 }
