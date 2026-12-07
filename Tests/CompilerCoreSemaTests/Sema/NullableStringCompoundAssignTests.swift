@@ -20,7 +20,7 @@ struct NullableStringCompoundAssignTests {
         }
         fun test(holder: Holder, slots: Slots) { \(operation) }
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)],
+            expecting: elementType == "String?" ? [] : [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)],
             includeStdlib: false
         )
         #expect(ctx.diagnostics.hasError == (elementType != "String?"), "\(ctx.diagnostics.diagnostics)")

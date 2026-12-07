@@ -119,7 +119,7 @@ struct BundledDeclarationIndexTests {
                     values.all { it >= 0 } &&
                     joined.isNotEmpty()
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0102", atLeast: true)], allowDefaultStdlibLibrary: false)
+            """, allowDefaultStdlibLibrary: false)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -280,7 +280,7 @@ struct BundledDeclarationIndexTests {
             fun useBundledHandleCoroutineException(context: CoroutineContext, exception: Throwable) {
                 handleCoroutineException(context, exception)
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0102", atLeast: true)], allowDefaultStdlibLibrary: false)
+            """, allowDefaultStdlibLibrary: false)
 
         let duplicateStubDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("handleCoroutineException")
