@@ -19,16 +19,16 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteAt (bytes : List UInt8) (index : Nat) : Nat :=
-  (bytes.getD index 0).toNat
+def byteAt (bytes : ByteArray) (index : Nat) : Nat :=
+  (bytes.data.getD index 0).toNat
 
-def wordAt (bytes : List UInt8) (index : Nat) : Nat := Id.run do
+def wordAt (bytes : ByteArray) (index : Nat) : Nat := Id.run do
   let mut result := 0
   for byteIndex in [0:8] do
     result := result + byteAt bytes (index + byteIndex) * 2 ^ (byteIndex * 8)
   return result
 
-def decodeArgument (bytes : List UInt8) (row : Nat) : ParserProofs.AnnotationTypeArgumentPlan.ArgumentInput :=
+def decodeArgument (bytes : ByteArray) (row : Nat) : ParserProofs.AnnotationTypeArgumentPlan.ArgumentInput :=
   let offset := row * rowWidth
   { variance := byteAt bytes offset
     bodyState := byteAt bytes (offset + 1)
@@ -37,18 +37,20 @@ def decodeArgument (bytes : List UInt8) (row : Nat) : ParserProofs.AnnotationTyp
     rangeStart := wordAt bytes (offset + 4)
     rangeEnd := wordAt bytes (offset + 12) }
 
-def decodeArguments (bytes : List UInt8) (count row : Nat) : List ParserProofs.AnnotationTypeArgumentPlan.ArgumentInput :=
-  if row >= count then [] else decodeArgument bytes row :: decodeArguments bytes count (row + 1)
-termination_by count - row
+def decodeArguments (bytes : ByteArray) (count : Nat) : List ParserProofs.AnnotationTypeArgumentPlan.ArgumentInput := Id.run do
+  let mut reversed := []
+  for row in [0:count] do
+    reversed := decodeArgument bytes row :: reversed
+  return reversed.reverse
 
 def encodeDecision (decision : ParserProofs.AnnotationTypeArgumentPlan.ArgumentDecision) : List UInt64 :=
   [UInt64.ofNat decision.action, UInt64.ofNat (if decision.hasRange then 1 else 0),
     UInt64.ofNat decision.rangeStart, UInt64.ofNat decision.rangeEnd]
 
 def run (input : ScanInput) : ScanResult :=
-  let bytes := input.bytes.toList
+  let bytes := input.bytes
   let count := input.argumentCount.toNat
-  if bytes.length != count * rowWidth || input.constructorKind > 1 then
+  if bytes.size != count * rowWidth || input.constructorKind > 1 then
     ⟨#[]⟩
   else
     let plan := ParserProofs.AnnotationTypeArgumentPlan.plan {
@@ -57,7 +59,7 @@ def run (input : ScanInput) : ScanResult :=
       nominalParameterCount := input.nominalParameterCount.toNat
       lessThanStart := input.lessThanStart.toNat
       lessThanEnd := input.lessThanEnd.toNat
-      arguments := decodeArguments bytes count 0
+      arguments := decodeArguments bytes count
     }
     let header := [UInt64.ofNat plan.expectedCount,
       UInt64.ofNat (if plan.hasArityMismatch then 1 else 0),
