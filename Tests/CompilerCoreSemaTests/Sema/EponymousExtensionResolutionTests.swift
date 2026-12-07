@@ -17,13 +17,10 @@ struct EponymousExtensionResolutionTests {
             try { cancel(null) } catch (cause: Throwable) { cancel(cause) }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected implicit member calls: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let member = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Chan"), ctx.interner.intern("cancel"),
-        ]))
+        let member = try #require(ctx.symbol("Chan.cancel"))
         let calls = sema.bindings.callBindings.filter { $0.value.chosenCallee == member }
         #expect(calls.count == 3)
         #expect(calls.keys.allSatisfy { sema.bindings.implicitReceiverMemberNames[$0] == ctx.interner.intern("cancel") })
@@ -38,8 +35,7 @@ struct EponymousExtensionResolutionTests {
         interface ChannelJob { val job: Job }
         fun ChannelJob.getCancellationException(): CancellationException = job.getCancellationException()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected extension delegation: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -51,7 +47,7 @@ struct EponymousExtensionResolutionTests {
         let call = try #require(calls.first)
         let binding = try #require(sema.bindings.callBinding(for: call))
         let receiver = try #require(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType)
-        let job = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Job")]))
+        let job = try #require(ctx.symbol("Job"))
         guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
             Issue.record("Expected a nominal Job extension receiver")
             return
@@ -68,13 +64,10 @@ struct EponymousExtensionResolutionTests {
         class Chan : BaseChan()
         fun Chan.cancel(): Int = cancel(null)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected inherited member delegation: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let member = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("BaseChan"), ctx.interner.intern("cancel"),
-        ]))
+        let member = try #require(ctx.symbol("BaseChan.cancel"))
         let call = try #require(sema.bindings.callBindings.first { $0.value.chosenCallee == member }?.key)
         #expect(sema.bindings.implicitReceiverMemberNames[call] == ctx.interner.intern("cancel"))
     }
@@ -93,14 +86,11 @@ struct EponymousExtensionResolutionTests {
         interface ChannelJob { val job: Job }
         fun ChannelJob.getCancellationException(): Int = job.getCancellationException()
         """
-        let ctx = makeContextFromSources([declarations, usage])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [declarations, usage], expecting: importExtension ? [] : [.error(count: 1)])
         if importExtension {
             #expect(!ctx.diagnostics.hasError, "Expected imported delegation: \(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let delegate = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("library"), ctx.interner.intern("getCancellationException"),
-            ]))
+            let delegate = try #require(ctx.symbol("library.getCancellationException"))
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == delegate })
         } else {
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
