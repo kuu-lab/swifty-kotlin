@@ -71,14 +71,9 @@ struct ExplicitGenericIntegerLiteralTests {
             arrayOf<Short>(1L)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : []
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 8, "\(errors.map { $0.message })")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(count: 8)], frontendFlags: useCache ? ["sema-cache"] : [])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 8, "\(errors.map { $0.message })")
     }
 
     @Test func explicitGenericVarargUsesMappedTypeParameter() throws {
