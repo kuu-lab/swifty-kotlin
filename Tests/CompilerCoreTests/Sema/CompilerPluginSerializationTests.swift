@@ -63,61 +63,49 @@ struct CompilerPluginSerializationTests {
 
     @Test
     func testGeneratesSerializerAndCompanion() throws {
-        try withTemporaryFiles(contents: [serializationStubSource, validSerializableSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "serialization plugin must not produce errors for valid @Serializable: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
+        let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "serialization plugin must not produce errors for valid @Serializable: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
 
-            // 1. Companion object synthesized
-            let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
-            let companionSym = try #require(sema.symbols.symbol(companionID))
-            #expect(companionSym.kind == .object)
+        // 1. Companion object synthesized
+        let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
+        let companionSym = try #require(sema.symbols.symbol(companionID))
+        #expect(companionSym.kind == .object)
 
-            // 2. serializer() on companion object
-            let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
-            #expect(serializerMethods.count == 1, "expected exactly one serializer() method on companion")
-            let serializerSig = try #require(sema.symbols.functionSignature(for: serializerMethods[0]))
-            #expect(serializerSig.parameterTypes.isEmpty)
+        // 2. serializer() on companion object
+        let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
+        #expect(serializerMethods.count == 1, "expected exactly one serializer() method on companion")
+        let serializerSig = try #require(sema.symbols.functionSignature(for: serializerMethods[0]))
+        #expect(serializerSig.parameterTypes.isEmpty)
 
-            // 3. Nested $serializer class
-            let genSerializerFQName = classFQName + [interner.intern("$serializer")]
-            let genSerializerSym = try #require(sema.symbols.lookup(fqName: genSerializerFQName))
-            #expect(sema.symbols.symbol(genSerializerSym)?.kind == .class)
-        }
+        // 3. Nested $serializer class
+        let genSerializerFQName = classFQName + [interner.intern("$serializer")]
+        let genSerializerSym = try #require(sema.symbols.lookup(fqName: genSerializerFQName))
+        #expect(sema.symbols.symbol(genSerializerSym)?.kind == .class)
     }
 
     @Test
     func testGeneratedSerializerReachesKIR() throws {
-        try withTemporaryFiles(contents: [serializationStubSource, validSerializableSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "KIR lowering must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
+        let ctx = try kirContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "KIR lowering must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
-            let kir = try #require(ctx.kir)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
-            let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
+        let kir = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
 
-            let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
-            #expect(serializerMethods.count == 1)
-            let serializerFunc = try #require(kir.arena.function(for: serializerMethods[0]))
-            #expect(serializerFunc.params.count == 1) // receiver
-        }
+        let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
+        #expect(serializerMethods.count == 1)
+        let serializerFunc = try #require(kir.arena.function(for: serializerMethods[0]))
+        #expect(serializerFunc.params.count == 1) // receiver
     }
 
     @Test
@@ -130,27 +118,21 @@ struct CompilerPluginSerializationTests {
         @Serializable
         class Box<T>(val item: T)
         """
-        try withTemporaryFiles(contents: [serializationStubSource, genericSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "generic @Serializable must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
+        let ctx = try semaContext(from: [serializationStubSource, genericSource], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "generic @Serializable must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("Box")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
-            let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("Box")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
 
-            let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
-            #expect(serializerMethods.count == 1)
-            let serializerSig = try #require(sema.symbols.functionSignature(for: serializerMethods[0]))
-            // 1 type parameter T -> serializer(typeSerial0: KSerializer<T>) takes 1 parameter
-            #expect(serializerSig.parameterTypes.count == 1)
-        }
+        let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
+        #expect(serializerMethods.count == 1)
+        let serializerSig = try #require(sema.symbols.functionSignature(for: serializerMethods[0]))
+        // 1 type parameter T -> serializer(typeSerial0: KSerializer<T>) takes 1 parameter
+        #expect(serializerSig.parameterTypes.count == 1)
     }
 
     @Test
@@ -160,18 +142,12 @@ struct CompilerPluginSerializationTests {
 
         class PlainUser(val name: String)
         """
-        try withTemporaryFiles(contents: [serializationStubSource, plainSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("PlainUser")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
-            #expect(sema.symbols.companionObjectSymbol(for: classSymbol) == nil)
-        }
+        let ctx = try semaContext(from: [serializationStubSource, plainSource], emit: .kirDump)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("PlainUser")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        #expect(sema.symbols.companionObjectSymbol(for: classSymbol) == nil)
     }
 
     @Test
@@ -187,16 +163,10 @@ struct CompilerPluginSerializationTests {
         @Serializable
         annotation class Bar
         """
-        try withTemporaryFiles(contents: [serializationStubSource, invalidKindSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            let kindErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0487" }
-            #expect(kindErrors.count >= 2, "expected KSWIFTK-SEMA-0487 for interface/annotation, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
-        }
+        let ctx = try semaContext(from: [serializationStubSource, invalidKindSource], expecting: [.anySeverity("KSWIFTK-SEMA-0487", atLeast: true)], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        let kindErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0487" }
+        #expect(kindErrors.count >= 2, "expected KSWIFTK-SEMA-0487 for interface/annotation, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
     }
 
     @Test
@@ -211,18 +181,12 @@ struct CompilerPluginSerializationTests {
             inner class InnerUser(val x: Int)
         }
         """
-        try withTemporaryFiles(contents: [serializationStubSource, innerSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(
-                errors.contains { $0.code == "KSWIFTK-SEMA-0488" },
-                "expected KSWIFTK-SEMA-0488 for inner class, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))"
-            )
-        }
+        let ctx = try semaContext(from: [serializationStubSource, innerSource], expecting: [.anySeverity("KSWIFTK-SEMA-0488", atLeast: true)], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(
+            errors.contains { $0.code == "KSWIFTK-SEMA-0488" },
+            "expected KSWIFTK-SEMA-0488 for inner class, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))"
+        )
     }
 
     @Test
@@ -239,28 +203,22 @@ struct CompilerPluginSerializationTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [serializationStubSource, existingCompanionSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty)
+        let ctx = try semaContext(from: [serializationStubSource, existingCompanionSource], emit: .kirDump)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty)
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
-            let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("User")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
 
-            // User-declared companion object should NOT be marked synthetic
-            #expect(!sema.symbols.symbol(companionID)!.flags.contains(.synthetic))
+        // User-declared companion object should NOT be marked synthetic
+        #expect(!sema.symbols.symbol(companionID)!.flags.contains(.synthetic))
 
-            // But it should have the synthesized serializer()
-            let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
-            #expect(serializerMethods.count == 1)
-        }
+        // But it should have the synthesized serializer()
+        let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
+        #expect(serializerMethods.count == 1)
     }
 
     @Test
@@ -328,25 +286,18 @@ struct CompilerPluginSerializationTests {
         class CustomUser(val id: Int)
         """
         let customFlag = "plugin:org.jetbrains.kotlinx.serialization:additionalAnnotation=com.example.MySerializable"
-        try withTemporaryFiles(contents: [serializationStubSource, customSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [customFlag]
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty)
+        let ctx = try semaContext(from: [serializationStubSource, customSource], emit: .kirDump, frontendFlags: [customFlag])
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty)
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("CustomUser")]
-            let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
-            let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("CustomUser")]
+        let classSymbol = try #require(sema.symbols.lookup(fqName: classFQName))
+        let companionID = try #require(sema.symbols.companionObjectSymbol(for: classSymbol))
 
-            let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
-            #expect(serializerMethods.count == 1)
-        }
+        let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
+        #expect(serializerMethods.count == 1)
     }
 }
 #endif

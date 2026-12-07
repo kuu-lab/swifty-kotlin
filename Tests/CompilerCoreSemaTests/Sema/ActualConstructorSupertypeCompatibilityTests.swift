@@ -7,7 +7,7 @@ import Testing
 struct ActualConstructorSupertypeCompatibilityTests {
     @Test
     func testActualConstructorKeywordPairsWhenExpectSupertypeIsPreserved() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect interface IP
@@ -28,8 +28,6 @@ struct ActualConstructorSupertypeCompatibilityTests {
             """,
         ])
 
-        try runSema(ctx)
-
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected all matching expect/actual classes to pair, got: \(errors)")
 
@@ -49,7 +47,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
 
     @Test
     func testActualConstructorSupertypeMismatchRemainsIncompatible() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.mismatch
             expect interface Marker
@@ -62,9 +60,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             actual interface Other
             actual class C actual constructor(message: String): Other
             """,
-        ])
-
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
 
         let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
             guard diagnostic.severity == .error else { return nil }

@@ -56,31 +56,25 @@ struct NullBranchMutableMapTypeArgumentTests {
             box.set("value")
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let putCall = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .memberCall(_, name, _, _, _) = expr else { return false }
-                return ctx.interner.resolve(name) == "put"
-            })
-            guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(putCall) else {
-                Issue.record("Expected MutableMap.put member call")
-                return
-            }
-            let receiverType = try #require(sema.bindings.exprType(for: receiver))
-            #expect(
-                sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner)
-                    == "MutableMap<String, String>",
-                "Receiver type was \(sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner))"
-            )
+        let ctx = try semaContext(from: source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let putCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(name) == "put"
+        })
+        guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(putCall) else {
+            Issue.record("Expected MutableMap.put member call")
+            return
         }
+        let receiverType = try #require(sema.bindings.exprType(for: receiver))
+        #expect(
+            sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner)
+                == "MutableMap<String, String>",
+            "Receiver type was \(sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner))"
+        )
     }
 }
 #endif
