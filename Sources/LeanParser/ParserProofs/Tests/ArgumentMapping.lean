@@ -9,7 +9,8 @@ private def positional : AMArg :=
     trailingExplicit := false, trailingMarker := false, bindsToLast := false, callable := false }
 private def named (res : Nat) : AMArg := { positional with labelPresent := true, valueParamRes := res }
 
-private def params (vararg hasDefault callableType : List Bool) : AMParams := { vararg, hasDefault, callableType }
+private def params (vararg hasDefault callableType : List Bool) : AMParams :=
+  { vararg := vararg.toArray, hasDefault := hasDefault.toArray, callableType := callableType.toArray }
 
 -- Two positional arguments bind the first two parameters in order.
 example : amScan (params [false, false] [false, false] [false, false]) 2 2 [positional, positional] =
