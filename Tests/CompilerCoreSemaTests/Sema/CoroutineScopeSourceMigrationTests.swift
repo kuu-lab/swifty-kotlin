@@ -31,7 +31,7 @@ struct CoroutineScopeSourceMigrationTests {
 
     @Test
     func scopeBuildersAcceptReceiverFunctionValuesAndLiterals() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.*
 
         suspend fun throughCoroutine(block: suspend CoroutineScope.() -> Int): Int =
@@ -54,7 +54,6 @@ struct CoroutineScopeSourceMigrationTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let scopeSymbol = try #require(sema.symbols.lookupAll(
@@ -88,7 +87,7 @@ struct CoroutineScopeSourceMigrationTests {
         // supervisorScope(block: suspend CoroutineScope.() -> R): R`; the
         // bundled declarations must match so explicit type arguments and the
         // block's result type flow through the signature.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.*
 
         suspend fun probe() {
@@ -98,7 +97,6 @@ struct CoroutineScopeSourceMigrationTests {
             val supervisedStrInferred = supervisorScope { "y" }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         for name in ["coroutineScope", "supervisorScope"] {
@@ -152,21 +150,20 @@ struct CoroutineScopeSourceMigrationTests {
             "val x: Int = supervisorScope<Int> { \"nope\" }",
             "val x: String = coroutineScope { 5 }",
         ] {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             import kotlinx.coroutines.*
 
             suspend fun probe() {
                 \(statement)
             }
-            """)
-            try runSema(ctx)
+            """, expecting: [.error(atLeast: true)])
             #expect(ctx.diagnostics.hasError, "Expected rejection of `\(statement)`")
         }
     }
 
     @Test
     func factoriesAndHelpersUseBundledDeclarations() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.EmptyCoroutineContext
         import kotlinx.coroutines.*
 
@@ -184,7 +181,6 @@ struct CoroutineScopeSourceMigrationTests {
             println(GlobalScope.isActive)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
@@ -212,7 +208,7 @@ struct CoroutineScopeSourceMigrationTests {
 
     @Test
     func extensionPropertiesWithDifferentReceiversKeepSeparateSymbols() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package sample
         class First
         class Second
@@ -223,7 +219,6 @@ struct CoroutineScopeSourceMigrationTests {
             println(second.active)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let properties = sema.symbols.lookupAll(fqName: ["sample", "active"].map(ctx.interner.intern))

@@ -11,19 +11,18 @@ struct ImplicitReceiverSmartCastPropertyTests {
         "return when (this) { is Names -> names; else -> original }",
     ])
     func extensionGetterResolvesNarrowedReceiver(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Base { val original: String }
         interface Names { val names: String }
         val Base.read: String
             get() { \(body) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func objectInitializerUsesItsOwnReceiverBeforeOuterThis() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Outer(val value: Int) {
             fun read(): String {
                 val obj = object {
@@ -34,7 +33,6 @@ struct ImplicitReceiverSmartCastPropertyTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -45,18 +43,17 @@ struct ImplicitReceiverSmartCastPropertyTests {
         "if (this is Names && names == \"ok\") return names; return original",
     ])
     func narrowedThisResolvesBareProperties(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Base { val original: String }
         interface Names { val names: String }
         fun Base.read(): String { \(body) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func narrowedMemberThisResolvesBareTopLevelExtensionProperty() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Base {
             fun read(): String {
                 if (this is Child) return marker
@@ -66,20 +63,18 @@ struct ImplicitReceiverSmartCastPropertyTests {
         class Child : Base()
         val Child.marker: String get() = "OK"
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func bareTopLevelExtensionPropertyRejectsUnnarrowedMemberThis() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Base {
             fun read(): String = marker
         }
         class Child : Base()
         val Child.marker: String get() = "OK"
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.message.contains("marker")
         }, "Expected the un-narrowed Base receiver to reject marker: \(ctx.diagnostics.diagnostics)")
@@ -91,12 +86,11 @@ struct ImplicitReceiverSmartCastPropertyTests {
         "if (this is Names) return 1.run { this.names }; return original",
     ])
     func narrowingDoesNotLeakOutsideItsReceiver(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Base { val original: String }
         interface Names { val names: String }
         fun Base.read(): String { \(body) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error && $0.message.contains("names") }, "\(ctx.diagnostics.diagnostics)")
     }
@@ -142,8 +136,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func outerClassValMemberSmartCastsInsideReceiverLambda(body: String) throws {
-        let ctx = makeContextFromSource(body)
-        try runSema(ctx)
+        let ctx = try semaContext(from: body)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -174,8 +167,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func unstableOuterMemberDoesNotSmartCastInsideReceiverLambda(body: String) throws {
-        let ctx = makeContextFromSource(body)
-        try runSema(ctx)
+        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -187,7 +179,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         "fun g(): String { return p }",
     ])
     func outerClassValMemberSmartCastsInsideLocalFunction(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             val p: String? = "ok"
             fun f() {
@@ -198,13 +190,12 @@ struct ImplicitReceiverSmartCastPropertyTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func topLevelValPropertySmartCastsInsideLocalFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val top: String? = "ok"
         fun f() {
             if (top != null) {
@@ -213,7 +204,6 @@ struct ImplicitReceiverSmartCastPropertyTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -244,8 +234,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func unstableOuterMemberDoesNotSmartCastInsideLocalFunction(body: String) throws {
-        let ctx = makeContextFromSource(body)
-        try runSema(ctx)
+        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -253,7 +242,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
     // inherit a declaration-site null check inside a local function.
     @Test
     func delegatedLocalValMemberDoesNotSmartCastInsideLocalFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box(val s: String?)
         fun f() {
             val x by lazy { Box("ok") }
@@ -262,8 +251,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 g()
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -271,7 +259,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
     // stability analysis that allows member smart casts inside local functions.
     @Test
     func reassignmentAfterSameNamedLocalFunctionDoesNotSmartCastInsideLocalFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box(val s: String?)
         fun f() {
             var b = Box("ok")
@@ -282,8 +270,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 b = Box(null)
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
