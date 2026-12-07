@@ -57,12 +57,11 @@ struct OperatorExtensionScopeTests {
 
     @Test
     func memberOperatorKeepsPriorityOverExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Counter { operator fun plusAssign(value: Int) {} }
         operator fun Counter.plusAssign(value: Int) {}
         fun main() { val scope = Counter(); scope += 1 }
         """)
-        try runSema(ctx)
         try requireNoErrors(ctx)
         let (sema, callee) = try compoundAssignmentCallee(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -71,7 +70,7 @@ struct OperatorExtensionScopeTests {
 
     @Test
     func unrelatedLocalExtensionFallsThroughToPackageBeforeDefaultImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Counter
         operator fun MutableMap<String, Boolean>.plusAssign(value: Pair<String, Boolean>) {
             put(value.first, value.second)
@@ -82,7 +81,6 @@ struct OperatorExtensionScopeTests {
             scope += "x" to true
         }
         """)
-        try runSema(ctx)
         try requireNoErrors(ctx)
         let (sema, callee) = try compoundAssignmentCallee(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -96,29 +94,30 @@ struct OperatorExtensionScopeTests {
         "operator fun Counter.plus(value: Int): String = \"wrong\"",
     ])
     func invalidAssignmentRemainsRejected(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Counter
         \(declaration)
         fun main() { val scope = Counter(); scope += 1 }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected invalid compound assignment to be rejected")
     }
 
     @Test
     func extensionWithoutImportIsNotRecoveredByShortName() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package other; operator fun MutableMap<String, Boolean>.plusAssign(value: Int) {}",
             """
             class Counter
             operator fun Counter.plusAssign(value: Int) {}
             fun main() { val scope = mutableMapOf<String, Boolean>(); scope += 1 }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .executable, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "An unimported extension must not become an operator candidate")
-        }
+        ],
+            expecting: [.error(atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(ctx.diagnostics.hasError, "An unimported extension must not become an operator candidate")
     }
 
     @Test(arguments: [false, true])
@@ -155,7 +154,7 @@ struct OperatorExtensionScopeTests {
 
     @Test
     func applicableUserPlusExtensionKeepsPriorityOverStdlib() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class M(val name: String)
         operator fun List<M>.plus(module: M): List<M> = this + listOf(module)
         fun main() {
@@ -164,7 +163,6 @@ struct OperatorExtensionScopeTests {
             println(single.map { it.name })
         }
         """)
-        try runSema(ctx)
         try requireNoErrors(ctx)
         let sema = try #require(ctx.sema)
         // `ms + M("b")` is the only `+` whose RHS is not a `listOf` call: the

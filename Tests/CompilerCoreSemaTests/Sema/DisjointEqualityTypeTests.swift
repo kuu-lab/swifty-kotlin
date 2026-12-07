@@ -5,7 +5,8 @@ import Testing
 @Suite
 struct DisjointEqualityTypeTests {
     @Test func receiverFunctionCallResultUsesReturnTypeInEquality() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun box(): String {
             val f: Int.(Int) -> String = { "15" }
             return if ("15" == 5.f(10)) "OK" else "FAIL"
@@ -17,27 +18,27 @@ struct DisjointEqualityTypeTests {
         }
 
         fun directComparison(value: Int) = value == "text"
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1 && errors.first?.code == "KSWIFTK-SEMA-0471",
-                "Only the unrelated direct Int/String comparison should be rejected: \(errors)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let invocationIndex = try #require(ast.arena.exprs.enumerated().first { _, expr in
-                guard case let .memberCall(_, name, _, args, _) = expr,
-                      args.count == 1
-                else { return false }
-                return ctx.interner.resolve(name) == "f"
-            }?.offset)
-            let invocation = ExprID(rawValue: Int32(invocationIndex))
-            #expect(sema.bindings.exprType(for: invocation) == sema.types.stringType)
-            #expect(sema.bindings.callableValueCallBinding(for: invocation) != nil)
-            #expect(sema.bindings.identifierSymbol(for: invocation) != nil,
-                "Capture analysis must retain the receiver-function value's symbol on its call")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1 && errors.first?.code == "KSWIFTK-SEMA-0471",
+            "Only the unrelated direct Int/String comparison should be rejected: \(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let invocationIndex = try #require(ast.arena.exprs.enumerated().first { _, expr in
+            guard case let .memberCall(_, name, _, args, _) = expr,
+                  args.count == 1
+            else { return false }
+            return ctx.interner.resolve(name) == "f"
+        }?.offset)
+        let invocation = ExprID(rawValue: Int32(invocationIndex))
+        #expect(sema.bindings.exprType(for: invocation) == sema.types.stringType)
+        #expect(sema.bindings.callableValueCallBinding(for: invocation) != nil)
+        #expect(sema.bindings.identifierSymbol(for: invocation) != nil,
+            "Capture analysis must retain the receiver-function value's symbol on its call")
     }
 
     @Test func matchesKotlinBuiltinEqualityCompatibility() throws {
@@ -87,15 +88,12 @@ struct DisjointEqualityTypeTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
 
-            let invalid = diagnosticsForPath(paths[0], in: ctx)
-            #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 6)
-            let valid = diagnosticsForPath(paths[1], in: ctx)
-            #expect(valid.isEmpty, "Compatible equality operands should remain accepted: \(valid)")
-        }
+        let invalid = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 6)
+        let valid = diagnosticsForPath(ctx.inputPath(1), in: ctx)
+        #expect(valid.isEmpty, "Compatible equality operands should remain accepted: \(valid)")
     }
 
     @Test func zeroArgumentCollectionFactoryRequiresInferenceEvidence() throws {
@@ -114,8 +112,7 @@ struct DisjointEqualityTypeTests {
         fun contextualSet(): Set<Int> = emptySet()
         fun contextualMap(): Map<Int, String> = emptyMap()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 9, "Only untyped equality operands should be rejected: \(errors)")
@@ -151,15 +148,12 @@ struct DisjointEqualityTypeTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
 
-            let valid = diagnosticsForPath(paths[0], in: ctx)
-            #expect(valid.isEmpty, "Smart-cast lambda parameters should use their declared types: \(valid)")
-            let invalid = diagnosticsForPath(paths[1], in: ctx)
-            #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 4)
-        }
+        let valid = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        #expect(valid.isEmpty, "Smart-cast lambda parameters should use their declared types: \(valid)")
+        let invalid = diagnosticsForPath(ctx.inputPath(1), in: ctx)
+        #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 4)
     }
 
     @Test func rangeOperandsUseSourceLevelTypes() throws {
@@ -191,14 +185,11 @@ struct DisjointEqualityTypeTests {
             fun floatingRange() = (1.0..2.0) == 1.0
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
 
-            let valid = diagnosticsForPath(paths[0], in: ctx)
-            #expect(valid.isEmpty, "Range operands should use their source-level types: \(valid)")
-            let invalid = diagnosticsForPath(paths[1], in: ctx)
-            #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 6)
-        }
+        let valid = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        #expect(valid.isEmpty, "Range operands should use their source-level types: \(valid)")
+        let invalid = diagnosticsForPath(ctx.inputPath(1), in: ctx)
+        #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 6)
     }
 }
