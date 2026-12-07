@@ -170,16 +170,20 @@ extension TypeCheckHelpers {
         }
 
         let severity: DeprecatedSeverity
-        switch parsed.level {
-        case .error:
-            severity = .error
-        case .hidden:
-            severity = .hidden
-        case .warning:
-            if let sinceArguments {
-                severity = deprecatedSeverity(for: sinceArguments)
-            } else {
-                severity = .warning
+        if let leanSeverity = deprecationSeverityWithLean(level: parsed.level, sinceArguments: sinceArguments) {
+            severity = leanSeverity
+        } else {
+            switch parsed.level {
+            case .error:
+                severity = .error
+            case .hidden:
+                severity = .hidden
+            case .warning:
+                if let sinceArguments {
+                    severity = deprecatedSeverity(for: sinceArguments)
+                } else {
+                    severity = .warning
+                }
             }
         }
         guard severity != .none else {
@@ -362,6 +366,41 @@ extension TypeCheckHelpers {
             return nil
         }
         return KotlinCompilerVersion(rawValue: stringValue(raw))
+    }
+
+    private func deprecationSeverityWithLean(
+        level: DeprecatedLevel,
+        sinceArguments: DeprecatedSinceKotlinArguments?
+    ) -> DeprecatedSeverity? {
+        func packed(_ version: KotlinCompilerVersion?) -> UInt64 {
+            guard let version else { return 0 }
+            return UInt64(version.major * 1_000_000 + version.minor * 1_000 + version.patch)
+        }
+        func bit(_ version: KotlinCompilerVersion?, _ value: UInt64) -> UInt64 {
+            version == nil ? 0 : value
+        }
+        let explicitLevel: UInt64 = switch level {
+        case .warning: 0
+        case .error: 1
+        case .hidden: 2
+        }
+        let arguments = sinceArguments ?? DeprecatedSinceKotlinArguments(warningSince: nil, errorSince: nil, hiddenSince: nil)
+        let present = bit(arguments.warningSince, 1) + bit(arguments.errorSince, 2) + bit(arguments.hiddenSince, 4)
+        guard let word = LeanParser.deprecationSeverity(
+            apiVersion: packed(kotlinApiVersion),
+            explicitLevel: explicitLevel,
+            thresholdsPresent: present,
+            warningSince: packed(arguments.warningSince),
+            errorSince: packed(arguments.errorSince),
+            hiddenSince: packed(arguments.hiddenSince)
+        ) else { return nil }
+        return switch word {
+        case 0: .none
+        case 1: .warning
+        case 2: .error
+        case 3: .hidden
+        default: nil
+        }
     }
 
     private func deprecatedSeverity(for arguments: DeprecatedSinceKotlinArguments) -> DeprecatedSeverity {
