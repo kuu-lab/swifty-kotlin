@@ -76,11 +76,7 @@ extension JVMBackendTests {
 
     @Test
     func intArraySliceArrayRejectsNonRangeArgument() throws {
-        try withWorkspace { root in
-            let result = try compile("fun main() { intArrayOf(1, 2, 3).sliceArray(1) }", root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error })
-        }
+        try assertJVMDiagnostics("fun main() { intArrayOf(1, 2, 3).sliceArray(1) }", severity: .error)
     }
 }
 #endif

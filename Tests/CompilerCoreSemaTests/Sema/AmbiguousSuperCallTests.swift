@@ -69,7 +69,7 @@ import Testing
         class C : A<Int>(), I { override fun f(x: Int) = super.f(x) }
         """,
     ]
-    private static let rejected = Result { try semaContext(for: rejectSources) }
+    private static let rejected = Result { try semaContext(from: rejectSources, expecting: [.error(atLeast: true)]) }
 
     @Test func rejectsEachAmbiguousSuperCallWithoutCascadingErrors() throws {
         let ctx = try Self.rejected.get()
@@ -123,7 +123,7 @@ import Testing
         class AnyChild : Left, Right { override fun toString() = super.toString() }
         fun ordinaryCall() = Qualified().f()
         """
-        let ctx = try semaContext(for: [source])
+        let ctx = try semaContext(from: [source])
         #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -162,7 +162,7 @@ import Testing
             fun fallback(): Int = super.next()
         }
         """
-        let ctx = try semaContext(for: [source])
+        let ctx = try semaContext(from: [source])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -178,7 +178,7 @@ import Testing
         }
         #expect(owners.filter { $0 == "Base" }.count == 3)
         #expect(owners.filter { $0 == "Iterator" }.count == 1)
-        let bridge = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "Iterator", "next"].map(ctx.interner.intern)))
+        let bridge = try #require(ctx.symbol("kotlin.collections.Iterator.next"))
         #expect(sema.symbols.symbol(bridge)?.flags.contains(.abstractType) == false)
         #expect(sema.symbols.externalLinkName(for: bridge) == "kk_iterator_next")
     }
@@ -197,7 +197,7 @@ import Testing
             fun removeFrom(elements: Collection<E>) = super.removeAll(elements)
         }
         """
-        let ctx = try semaContext(for: [source])
+        let ctx = try semaContext(from: [source])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -231,7 +231,7 @@ import Testing
             fun retainFrom(elements: Collection<E>) = super.retainAll(elements)
         }
         """
-        let ctx = try semaContext(for: [source])
+        let ctx = try semaContext(from: [source])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

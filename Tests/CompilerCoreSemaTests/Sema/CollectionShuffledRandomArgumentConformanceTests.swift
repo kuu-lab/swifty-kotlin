@@ -7,7 +7,7 @@ import Testing
 struct CollectionShuffledRandomArgumentConformanceTests {
     @Test
     func nonRandomArgumentsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val ints = listOf(1, 2, 3)
             val strings = listOf("a", "b")
@@ -20,8 +20,7 @@ struct CollectionShuffledRandomArgumentConformanceTests {
             println(mutableListOf(1, 2, 3).shuffled(42))
             println(setOf(1, 2, 3).shuffled(42))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 8)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 8, "\(ctx.diagnostics.diagnostics)")
@@ -29,7 +28,7 @@ struct CollectionShuffledRandomArgumentConformanceTests {
 
     @Test
     func randomArgumentsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.random.Random
 
         fun List<Int>.shuffled(seed: Int): String = "user-$seed"
@@ -47,7 +46,6 @@ struct CollectionShuffledRandomArgumentConformanceTests {
             println(ints.shuffled(42))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
