@@ -43,7 +43,7 @@ private def protoInput (input : Input) : ProtoVarint.Input :=
   ⟨input.count, input.read⟩
 
 private def readVarint (input : Input) (position : Nat) : Except ScanError (Nat × Nat) :=
-  match ProtoVarint.decodeFrom (protoInput input) position 9 with
+  match ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
   | .success value next => .ok (value, next)
   | .truncated _ => .error .truncatedVarint
   | .overflow _ => .error .overflowVarint
@@ -120,9 +120,9 @@ def EntryBounded (input : Input) (entry : Entry) : Prop :=
 
 private theorem decodeFrom_success_bounds (input : ProtoVarint.Input) (offset slots value next : Nat)
     (start : offset ≤ input.count)
-    (success : ProtoVarint.decodeFrom input offset slots = .success value next) :
+    (success : ProtoVarint.decodeFrom input 2 offset slots = .success value next) :
     offset < next ∧ next ≤ input.count := by
-  have specification := ProtoVarint.decodeFrom_spec input offset slots start
+  have specification := ProtoVarint.decodeFrom_spec input 2 offset slots (by decide) (by decide) start
   rw [success] at specification
   obtain ⟨continuedBytes, last, path, _, _, _, _, _, atNext⟩ := specification
   have bytesEnd := path.endInBounds start
@@ -134,7 +134,7 @@ private theorem readVarint_success_bounds (input : Input) (position value next :
     (success : readVarint input position = .ok (value, next)) :
     position < next ∧ next ≤ input.count := by
   unfold readVarint at success
-  cases decoded : ProtoVarint.decodeFrom (protoInput input) position 9 with
+  cases decoded : ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
   | success decodedValue decodedNext =>
     simp only [decoded] at success
     injection success with resultEquality
