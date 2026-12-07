@@ -142,9 +142,7 @@ struct LinkedExpectActualSuperConstructorTests {
         #expect(!errors.isEmpty, "A linked constructor still requires a compatible argument")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0003" })
         let sema = try #require(ctx.sema)
-        let constructor = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("x"), ctx.interner.intern("Sub"), ctx.interner.intern("<init>"),
-        ]))
+        let constructor = try #require(ctx.symbol("x.Sub.<init>"))
         #expect(sema.bindings.constructorDelegationCallBinding(for: constructor) == nil)
     }
 
@@ -186,9 +184,7 @@ struct LinkedExpectActualSuperConstructorTests {
         #expect(errors.isEmpty, "Secondary delegation must use actual owners and type arguments: \(errors)")
         try expectActualDelegation(from: "Sub", to: "Generic", ctx: ctx, parameterCount: 1)
         let sema = try #require(ctx.sema)
-        let constructor = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("x"), ctx.interner.intern("Sub"), ctx.interner.intern("<init>"),
-        ]))
+        let constructor = try #require(ctx.symbol("x.Sub.<init>"))
         let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: constructor))
         #expect(binding.substitutedTypeArguments == [sema.types.stringType])
     }

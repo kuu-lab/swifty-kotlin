@@ -7,11 +7,10 @@ import Testing
 struct ImportedNestedSupertypeCollisionTests {
     @Test
     func rootDeclarationsDoNotShadowBundledCoroutineImports() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Key(val id: Int) {}
         class Element {}
         """)
-        try runSema(ctx)
 
         #expect(
             ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
