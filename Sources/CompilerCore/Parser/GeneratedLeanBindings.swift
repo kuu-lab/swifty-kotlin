@@ -2340,6 +2340,27 @@ struct JVMInverseBranchInput: Equatable {
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
 }
+struct BundledStdlibPackageSelectionInput: Equatable {
+    let words: [UInt64]
+}
+struct BundledStdlibPackageSelectionResult: Equatable {
+    let valid: UInt64
+    let kind: UInt64
+    let importIndexPlusOne: UInt64
+}
+extension BundledStdlibPackageSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 11369265837365647944
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> BundledStdlibPackageSelectionResult {
+        BundledStdlibPackageSelectionResult(valid: words[start + 0], kind: words[start + 1], importIndexPlusOne: words[start + 2])
+    }
+}
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
     private let entry: Entry
