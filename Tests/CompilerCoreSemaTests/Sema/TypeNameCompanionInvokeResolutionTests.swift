@@ -61,8 +61,8 @@ struct TypeNameCompanionInvokeResolutionTests {
         """, kind: .function, owner: ["Box", "Companion"])
 
         let sema = try #require(ctx.sema)
-        let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
-        let payloadSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Payload")]))
+        let boxSymbol = try #require(ctx.symbol("Box"))
+        let payloadSymbol = try #require(ctx.symbol("Payload"))
         let payloadType = sema.types.make(.classType(ClassType(
             classSymbol: payloadSymbol,
             args: [],

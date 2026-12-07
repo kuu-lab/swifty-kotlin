@@ -14,15 +14,13 @@ import Testing
 struct UIntConversionMemberCallTests {
     @Test
     func uintResidualConversionsTypeCheck() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(u: UInt) {
             val a: Int = u.toInt()
             val b: Double = u.toDouble()
             val c: Long = u.toLong()
         }
         """)
-
-        try runSema(ctx)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected UInt.toInt()/toDouble()/toLong() to type-check, got: \(ctx.diagnostics.diagnostics)"
@@ -31,11 +29,9 @@ struct UIntConversionMemberCallTests {
 
     @Test
     func uintToCharIsUnresolved() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(u: UInt) = u.toChar()
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(
             ctx.diagnostics.hasError,
             "Expected UInt.toChar() to be rejected: Kotlin has no such member"

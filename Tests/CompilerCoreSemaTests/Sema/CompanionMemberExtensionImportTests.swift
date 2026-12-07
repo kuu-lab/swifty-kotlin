@@ -23,11 +23,8 @@ struct CompanionMemberExtensionImportTests {
             fun use(t: Token): Int = t.wrapCause()
             fun useWithArgument(t: Token): Int = t.wrapCause { it + 1 }
             """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try kirContext(from: [declaration, usage])
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testUnimportedCompanionMemberExtensionIsNotGloballyVisible() throws {
@@ -37,11 +34,8 @@ struct CompanionMemberExtensionImportTests {
 
             fun use(t: Token): Int = t.wrapCause()
             """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
     @Test(arguments: [false, true])
@@ -111,22 +105,19 @@ struct CompanionMemberExtensionImportTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: [declaration, usage])
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(memberCallExprIDs(
-                named: "wrapCause",
-                in: ast,
-                path: paths[1],
-                ctx: ctx,
-                interner: ctx.interner
-            ).first)
-            #expect(sema.bindings.callBinding(for: call)?.chosenCallee != nil)
-        }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(memberCallExprIDs(
+            named: "wrapCause",
+            in: ast,
+            path: ctx.inputPath(1),
+            ctx: ctx,
+            interner: ctx.interner
+        ).first)
+        #expect(sema.bindings.callBinding(for: call)?.chosenCallee != nil)
     }
 
     @Test
@@ -202,11 +193,8 @@ struct CompanionMemberExtensionImportTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [byteChannel, closeToken, sinkByteWriteChannel]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [byteChannel, closeToken, sinkByteWriteChannel])
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     private let companionExtensionDeclaration = """
@@ -241,31 +229,28 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        try withTemporaryFiles(contents: [companionExtensionDeclaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage])
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let reference = try #require(callableReferenceExprID(
-                named: "make",
-                in: ast,
-                path: paths[1],
-                ctx: ctx
-            ))
-            let binding = try #require(sema.bindings.callableReferenceBinding(for: reference))
-            let dispatchReceiver = try #require(binding.dispatchReceiverSymbol)
-            #expect(sema.symbols.symbol(dispatchReceiver)?.kind == .object)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let reference = try #require(callableReferenceExprID(
+            named: "make",
+            in: ast,
+            path: ctx.inputPath(1),
+            ctx: ctx
+        ))
+        let binding = try #require(sema.bindings.callableReferenceBinding(for: reference))
+        let dispatchReceiver = try #require(binding.dispatchReceiverSymbol)
+        #expect(sema.symbols.symbol(dispatchReceiver)?.kind == .object)
 
-            let referenceType = try #require(sema.bindings.exprType(for: reference))
-            guard case let .functionType(function) = sema.types.kind(of: referenceType) else {
-                Issue.record("Expected a function type for the callable reference.")
-                return
-            }
-            #expect(function.receiver == nil)
-            #expect(function.params.count == 1)
+        let referenceType = try #require(sema.bindings.exprType(for: reference))
+        guard case let .functionType(function) = sema.types.kind(of: referenceType) else {
+            Issue.record("Expected a function type for the callable reference.")
+            return
         }
+        #expect(function.receiver == nil)
+        #expect(function.params.count == 1)
     }
 
     @Test
@@ -280,21 +265,18 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        try withTemporaryFiles(contents: [companionExtensionDeclaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage])
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let reference = try #require(callableReferenceExprID(
-                named: "buildBox",
-                in: ast,
-                path: paths[1],
-                ctx: ctx
-            ))
-            #expect(sema.bindings.callableReferenceBinding(for: reference)?.dispatchReceiverSymbol != nil)
-        }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let reference = try #require(callableReferenceExprID(
+            named: "buildBox",
+            in: ast,
+            path: ctx.inputPath(1),
+            ctx: ctx
+        ))
+        #expect(sema.bindings.callableReferenceBinding(for: reference)?.dispatchReceiverSymbol != nil)
     }
 
     @Test
@@ -308,11 +290,8 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        try withTemporaryFiles(contents: [companionExtensionDeclaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0022", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: [companionExtensionDeclaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        assertHasDiagnostic("KSWIFTK-SEMA-0022", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 }
 #endif
