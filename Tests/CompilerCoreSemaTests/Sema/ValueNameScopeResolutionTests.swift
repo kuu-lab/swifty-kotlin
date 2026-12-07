@@ -38,25 +38,22 @@ struct ValueNameScopeResolutionTests {
             fun value(): Any = FunctionName
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let symbolPaths = [
-                ["Pick"], ["ParentTwo", "HasCompanion"],
-                ["ParentThree", "InnerObject"], ["Actual"], ["T"], ["FunctionName"],
-            ]
-            let expected = try symbolPaths.map { path in
-                try #require(sema.symbols.lookup(fqName: path.map(context.interner.intern)))
-            }
-            let referencedSymbols = Set(ast.arena.exprs.indices.compactMap { index in
-                sema.bindings.identifierSymbol(for: ExprID(rawValue: Int32(index)))
-            })
-            for symbol in expected {
-                #expect(referencedSymbols.contains(symbol))
-            }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let symbolPaths = [
+            ["Pick"], ["ParentTwo", "HasCompanion"],
+            ["ParentThree", "InnerObject"], ["Actual"], ["T"], ["FunctionName"],
+        ]
+        let expected = try symbolPaths.map { path in
+            try #require(sema.symbols.lookup(fqName: path.map(context.interner.intern)))
+        }
+        let referencedSymbols = Set(ast.arena.exprs.indices.compactMap { index in
+            sema.bindings.identifierSymbol(for: ExprID(rawValue: Int32(index)))
+        })
+        for symbol in expected {
+            #expect(referencedSymbols.contains(symbol))
         }
     }
 
@@ -68,11 +65,8 @@ struct ValueNameScopeResolutionTests {
         open class Parent { interface Wrong }
         class Child : Parent() { val picked: Marker = Wrong }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0468" })
-        }
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: false)
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0468" })
     }
 
     @Test
@@ -82,11 +76,8 @@ struct ValueNameScopeResolutionTests {
         open class Parent { interface Pick }
         class Child : Parent() { fun answer() = Pick.answer }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-        }
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 
     /// KUU-4192: Kotlin ranks an explicit single-name import above

@@ -18,13 +18,12 @@ struct AssertionHelperRegressionTests {
             return a == null || b == null
         }
         """
-        let ctx = makeContextFromSource(declarations)
-        try runSema(ctx)
+        let ctx = try semaContext(from: declarations)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func disjunctiveContractsDoNotNarrowBothArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.contracts.*
         @OptIn(ExperimentalContracts::class)
         fun either(a: String?, b: String?) {
@@ -34,13 +33,12 @@ struct AssertionHelperRegressionTests {
             either(a, b)
             println(a.length + b.length)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" })
     }
 
     @Test func genericExtensionReferencesInferFromExplicitReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> probe(array: Array<T>, value: T) {
             val contains: (Array<T>, T) -> Boolean = Array<T>::contains
             val stringify: (Array<*>?) -> String = Array<*>?::contentToString
@@ -50,17 +48,15 @@ struct AssertionHelperRegressionTests {
             equal(array, null)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func lexicalExtensionFunctionValueOutranksPackageExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <R, V> probe(array: R, element: V, contains: R.(V) -> Boolean): Boolean {
             return array.contains(element)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -74,7 +70,7 @@ struct AssertionHelperRegressionTests {
     }
 
     @Test func callableReferencesKeepFunctionTypeForExplicitInvoke() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun increment(value: Int): Int = value + 1
         fun probe() {
             println(::increment.invoke(1))
@@ -82,12 +78,11 @@ struct AssertionHelperRegressionTests {
             println(arrayOf(42)::get.invoke(0))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func expectedFunctionTypeCanWidenCovariantReceiverParameter() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> List<T>.choose(value: T): T = value
         fun probe() {
             val bound: (Any) -> Any = listOf("a")::choose
@@ -96,32 +91,29 @@ struct AssertionHelperRegressionTests {
             unbound(listOf("a"), 42)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func invariantReceiverParameterCannotBeWidened() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> Array<T>.choose(value: T): T = value
         fun probe() { val bound: (Any) -> Any = arrayOf("a")::choose }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func starProjectionUsesInstantiatedDependentUpperBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Dep<A, B : A>
         class Bounded<T : Number>
         fun widen(value: Dep<String, *>): Dep<String, out String> = value
         fun bound(value: Bounded<*>): Bounded<out Number> = value
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func starProjectionUpperBoundSurvivesCovariantSupertypeLifting() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface B<out S : Any, out T : Any> {
             val x: S
             fun foo(): String
@@ -135,12 +127,11 @@ struct AssertionHelperRegressionTests {
             return b.foo()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func starProjectionSupertypeLiftingKeepsNarrowUpperBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Base<out T> { val value: T }
         interface Marker
         class Narrow<out T : Marker>(override val value: T) : Base<T>
@@ -151,53 +142,48 @@ struct AssertionHelperRegressionTests {
         }
         class MarkerImpl : Marker
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func starProjectionDoesNotCaptureAnUnrelatedTypeParameter() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Dep<A, B : A> {
             fun bad(value: Dep<Any?, *>): Dep<Any?, out A> = value
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func starProjectionDoesNotUseALowerBoundAsAnUpperBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Dep<A, B : A>
         fun bad(value: Dep<in String, *>): Dep<in String, out String> = value
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func inapplicableLexicalFunctionValueKeepsPackageExtensionAvailable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun wrongReceiver(contains: String.(Int) -> Boolean) = intArrayOf(1).contains(1)
         fun wrongArity(contains: IntArray.() -> Boolean) = intArrayOf(1).contains(1)
         fun wrongArgument(contains: IntArray.(String) -> Boolean) = intArrayOf(1).contains(1)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func inapplicableLexicalLambdaShapeKeepsPackageExtensionAvailable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String.pick(block: (Int, Int) -> Int) = block(2, 3)
         fun probe() {
             val pick: String.((Int) -> Int) -> Int = { it(7) }
             println("a".pick { a, b -> a + b })
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func precollectionDoesNotDuplicateCallsInPlaceMetadata() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.contracts.*
         @OptIn(ExperimentalContracts::class)
         inline fun once(block: () -> Unit) {
@@ -205,22 +191,20 @@ struct AssertionHelperRegressionTests {
             block()
         }
         """)
-        try runSema(ctx)
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("once")]))
+        let symbol = try #require(ctx.symbol("once"))
         #expect(sema.symbols.contractCallsInPlaceEffects(for: symbol).count == 1)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func assertIsNotDoesNotIntroduceAnUpstreamAbsentContract() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.test.*
         fun probe(value: Any?) {
             assertIsNot<Int>(value)
             println(value.length)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols.lookupAll(fqName: [
@@ -231,7 +215,7 @@ struct AssertionHelperRegressionTests {
     }
 
     @Test func contractNarrowingInElseBranchSurvivesInterveningCheckCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface S
         interface B : S
         class RB : B
@@ -245,12 +229,11 @@ struct AssertionHelperRegressionTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func contractNarrowingInElseBranchSurvivesSecondContractCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface S
         interface B : S
         class RB : B
@@ -264,12 +247,11 @@ struct AssertionHelperRegressionTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func contractNarrowingInElseBranchSurvivesNestedIf() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface S
         interface B : S
         class RB : B
@@ -284,12 +266,11 @@ struct AssertionHelperRegressionTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func mutableLocalReassignmentStillDropsContractNarrowing() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface S
         interface B : S
         class RB : B
@@ -303,8 +284,7 @@ struct AssertionHelperRegressionTests {
                 x.p = 1
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
     }
 }

@@ -6,11 +6,8 @@ import Testing
 @Suite
 struct EqualitySmartCastTests {
     private func expectClean(_ source: String, _ comment: String = "") throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(comment) got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(comment) got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -58,14 +55,11 @@ struct EqualitySmartCastTests {
             return Node()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(
-                ctx.diagnostics.hasError,
-                "`prev === other` must not narrow `prev` to Node"
-            )
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(
+            ctx.diagnostics.hasError,
+            "`prev === other` must not narrow `prev` to Node"
+        )
     }
 
     @Test
@@ -105,11 +99,8 @@ struct EqualitySmartCastTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "one-sided narrowing must not leak past the join")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "one-sided narrowing must not leak past the join")
     }
 }
 #endif

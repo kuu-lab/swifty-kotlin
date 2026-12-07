@@ -36,7 +36,7 @@ struct DefinitelyNullMemberCallDiagnosticTests {
     }
 
     @Test func validNullableExtensionStillResolvesAfterNullAssignment() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Buf {
             fun write(c: Long) {}
         }
@@ -48,7 +48,6 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf.writeX(1L)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 

@@ -21,7 +21,7 @@
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE" })
 
             let sema = try #require(ctx.sema)
-            let exportedBox = try #require(sema.symbols.lookup(fqName: ["jscontract", "ExportedBox"].map(ctx.interner.intern)))
+            let exportedBox = try #require(ctx.symbol("jscontract.ExportedBox"))
             #expect(sema.symbols.annotations(for: exportedBox).contains { $0.annotationFQName == "kotlin.js.JsExport" })
 
             let jsExport = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "js", "JsExport"].map(ctx.interner.intern)).first {
@@ -51,8 +51,7 @@
 
         @Test
         func fileAndDeclarationExportTargetsAreAccepted() throws {
-            let ctx = makeContextFromSource(
-                """
+            let ctx = try semaContext(from: """
                 @file:OptIn(kotlin.js.ExperimentalJsExport::class)
                 @file:kotlin.js.JsExport
                 package jscontract
@@ -67,26 +66,18 @@
                 val exportedProperty: Int = 2
 
                 class ExportedByFile
-                """
-            )
-            try runSema(ctx)
+                """)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(ctx.diagnostics.diagnostics)")
             let file = try #require(ctx.ast?.files.first)
             #expect(file.annotations.contains { $0.name == "kotlin.js.JsExport" })
             let sema = try #require(ctx.sema)
-            let explicit = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "ExplicitlyExported"].map(ctx.interner.intern)
-            ))
+            let explicit = try #require(ctx.symbol("jscontract.ExplicitlyExported"))
             #expect(sema.symbols.annotations(for: explicit).contains { $0.annotationFQName == "kotlin.js.JsExport" })
-            let exportedFunction = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "exportedFunction"].map(ctx.interner.intern)
-            ))
+            let exportedFunction = try #require(ctx.symbol("jscontract.exportedFunction"))
             #expect(sema.symbols.annotations(for: exportedFunction).contains { $0.annotationFQName == "kotlin.js.JsExport" })
-            let exportedProperty = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "exportedProperty"].map(ctx.interner.intern)
-            ))
+            let exportedProperty = try #require(ctx.symbol("jscontract.exportedProperty"))
             #expect(sema.symbols.annotations(for: exportedProperty).contains { $0.annotationFQName == "kotlin.js.JsExport" })
         }
 
@@ -129,7 +120,7 @@
 
         @Test
         func markerUsageAndExportAnnotationHaveSeparateEffects() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             package jscontract
 
             @kotlin.js.ExperimentalJsExport
@@ -144,8 +135,7 @@
             fun useMarkerWithoutOptIn(value: MarkerOnly) {}
 
             fun useExportedWithoutOptIn(value: ExportedWithoutOptIn) {}
-            """)
-            try runSema(ctx)
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)])
 
             let optInWarnings = ctx.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
@@ -154,8 +144,8 @@
             #expect(optInWarnings.count == 2, "Expected a warning for @JsExport itself and the unopted marker-only API use: \(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let markerOnly = try #require(sema.symbols.lookup(fqName: ["jscontract", "MarkerOnly"].map(ctx.interner.intern)))
-            let exportedWithoutOptIn = try #require(sema.symbols.lookup(fqName: ["jscontract", "ExportedWithoutOptIn"].map(ctx.interner.intern)))
+            let markerOnly = try #require(ctx.symbol("jscontract.MarkerOnly"))
+            let exportedWithoutOptIn = try #require(ctx.symbol("jscontract.ExportedWithoutOptIn"))
             #expect(sema.symbols.annotations(for: markerOnly).contains { $0.annotationFQName == "kotlin.js.ExperimentalJsExport" })
             #expect(!sema.symbols.annotations(for: markerOnly).contains { $0.annotationFQName == "kotlin.js.JsExport" })
             #expect(sema.symbols.annotations(for: exportedWithoutOptIn).contains { $0.annotationFQName == "kotlin.js.JsExport" })
@@ -163,8 +153,7 @@
 
         @Test
         func fileOptInCoversMarkerUsesThroughoutTheFile() throws {
-            let ctx = makeContextFromSource(
-                """
+            let ctx = try semaContext(from: """
                 @file:OptIn(kotlin.js.ExperimentalJsExport::class)
                 package optedfile
 
@@ -172,9 +161,7 @@
                 class ExperimentalApi
 
                 fun use(value: ExperimentalApi) {}
-                """
-            )
-            try runSema(ctx)
+                """)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains {
@@ -184,15 +171,14 @@
 
         @Test
         func classOptInMarkerAlsoAppliesToMemberPropertyAccess() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             package jscontract
 
             @kotlin.js.ExperimentalJsExport
             class ExportedBox(val value: Int = 7)
 
             fun readExportedValue(): Int = ExportedBox().value
-            """)
-            try runSema(ctx)
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)])
 
             let warnings = ctx.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
@@ -202,13 +188,12 @@
 
         @Test
         func markerWithoutExplicitTargetCannotAnnotateFile() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             @file:kotlin.js.ExperimentalJsExport
             package jscontract
 
             class FileMarkerUse
-            """)
-            try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
 
             #expect(ctx.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" && $0.severity == .error
@@ -220,7 +205,7 @@
         // `import kotlin.js.JsExport.Ignore` (e.g. pbandk commonMain).
         @Test
         func nestedIgnoreAndDefaultAnnotationsResolve() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             package jscontract
             import kotlin.js.JsExport
 
@@ -240,26 +225,19 @@
             @JsExport.Default
             fun defaultExported(): Int = 2
             """)
-            try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let hidden = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "ExportedBox", "hidden"].map(ctx.interner.intern)
-            ))
+            let hidden = try #require(ctx.symbol("jscontract.ExportedBox.hidden"))
             #expect(sema.symbols.annotations(for: hidden).contains {
                 $0.annotationFQName == "kotlin.js.JsExport.Ignore"
             })
-            let hiddenBox = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "HiddenBox"].map(ctx.interner.intern)
-            ))
+            let hiddenBox = try #require(ctx.symbol("jscontract.HiddenBox"))
             #expect(sema.symbols.annotations(for: hiddenBox).contains {
                 $0.annotationFQName == "kotlin.js.JsExport.Ignore"
             })
-            let defaultExported = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "defaultExported"].map(ctx.interner.intern)
-            ))
+            let defaultExported = try #require(ctx.symbol("jscontract.defaultExported"))
             #expect(sema.symbols.annotations(for: defaultExported).contains {
                 $0.annotationFQName == "kotlin.js.JsExport.Default"
             })
@@ -290,7 +268,7 @@
 
         @Test
         func nestedIgnoreResolvesViaImport() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             package jscontract
             import kotlin.js.JsExport.Ignore
 
@@ -301,13 +279,10 @@
                 fun hidden(): Int = 0
             }
             """)
-            try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let hidden = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "ExportedBox", "hidden"].map(ctx.interner.intern)
-            ))
+            let hidden = try #require(ctx.symbol("jscontract.ExportedBox.hidden"))
             #expect(sema.symbols.annotations(for: hidden).contains {
                 $0.annotationFQName == "kotlin.js.JsExport.Ignore"
             })
