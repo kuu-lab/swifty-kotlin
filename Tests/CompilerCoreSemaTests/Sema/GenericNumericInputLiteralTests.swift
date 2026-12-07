@@ -280,9 +280,7 @@ struct GenericNumericInputLiteralTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let function = try #require(sema.symbols.lookup(
-            fqName: ["markercontrol", "ordinary"].map(ctx.interner.intern)
-        ))
+        let function = try #require(ctx.symbol("markercontrol.ordinary"))
         let signature = try #require(sema.symbols.functionSignature(for: function))
         let parameter = try #require(signature.typeParameterSymbols.first)
         #expect(sema.symbols.annotations(for: parameter).contains {

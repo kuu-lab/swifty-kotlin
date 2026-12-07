@@ -172,15 +172,15 @@ struct LoopBreakDefiniteAssignmentTests {
     }
 
     private func check(_ source: String, expectedErrorCode: String?) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            if let expectedErrorCode {
-                #expect(errors.contains { $0.code == expectedErrorCode }, "\(source): \(errors)")
-            } else {
-                #expect(errors.isEmpty, "\(source): \(errors)")
-            }
+        let expectations: [ExpectedDiagnostic] = expectedErrorCode.map {
+            [.error($0, atLeast: true)]
+        } ?? []
+        let ctx = try semaContext(from: source, expecting: expectations, includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if let expectedErrorCode {
+            #expect(errors.contains { $0.code == expectedErrorCode }, "\(source): \(errors)")
+        } else {
+            #expect(errors.isEmpty, "\(source): \(errors)")
         }
     }
 }

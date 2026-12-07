@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct ObjectLiteralInterfaceDelegationTests {
     @Test func anonymousObjectDelegationPreservesAndBindsTheDelegate() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Greeter { fun greet(): String }
         class Impl : Greeter { override fun greet() = "hi" }
         fun main() {
@@ -13,7 +13,6 @@ import Testing
             println(o.greet())
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -38,7 +37,7 @@ import Testing
     }
 
     @Test func capturingOuterLocalsDoesNotMakeDelegatedAbstractMembersMissing() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface A { fun foo(): Int }
         class B1 : A { override fun foo() = 10 }
         class B2(val z: Int) : A { override fun foo() = z }
@@ -61,13 +60,12 @@ import Testing
             return o.foo()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
     }
 
     @Test func inheritedGenericMembersAndExplicitOverridesAreBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Parent<T> { fun read(): T; var value: T }
         interface Child<T> : Parent<T>
         class Impl : Child<Int> {
@@ -82,7 +80,6 @@ import Testing
             o.value = value + o.read()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -118,7 +115,7 @@ import Testing
     }
 
     @Test func sameArityOverloadsRetainAllForwardersWhenNotOverridden() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Parent<T> { fun echo(value: T): T; fun echo(value: String): String }
         interface Child<T> : Parent<T>
         class Impl : Child<Int> {
@@ -131,7 +128,6 @@ import Testing
             val text: String = o.echo("x")
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -148,7 +144,7 @@ import Testing
     }
 
     @Test func sameArityOverloadsOmitForwarderForLocallyOverriddenMethod() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Parent<T> { fun echo(value: T): T; fun echo(value: String): String }
         interface Child<T> : Parent<T>
         class Impl : Child<Int> {
@@ -163,7 +159,6 @@ import Testing
             val text: String = o.echo("x")
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -180,7 +175,7 @@ import Testing
     }
 
     @Test func comparisonInDelegateDoesNotConsumeOtherSupertypesOrMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Left { fun left(): Int }
         interface Right { fun right(): Int }
         class L : Left { override fun left(): Int = 8 }
@@ -193,7 +188,6 @@ import Testing
             return o.left() + o.right() + o.marker()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in

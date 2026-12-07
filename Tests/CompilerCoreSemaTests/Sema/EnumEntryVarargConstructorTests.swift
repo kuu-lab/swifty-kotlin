@@ -38,7 +38,7 @@ struct EnumEntryVarargConstructorTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let owner = try #require(sema.symbols.lookup(fqName: ["E"].map(ctx.interner.intern)))
+        let owner = try #require(ctx.symbol("E"))
         let ownerInfo = try #require(sema.symbols.symbol(owner))
         let constructorName = ctx.interner.intern("<init>")
         let constructors = sema.symbols.lookupAll(fqName: ownerInfo.fqName + [constructorName]).filter {

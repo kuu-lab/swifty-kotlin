@@ -13,8 +13,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         of name: String,
         in source: String
     ) throws -> (TypeID, SemaModule, CompilationContext) {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let sema = try #require(ctx.sema)
         let fqName = [ctx.interner.intern(name)]
         let symbol = try #require(sema.symbols.lookupAll(fqName: fqName).first)
