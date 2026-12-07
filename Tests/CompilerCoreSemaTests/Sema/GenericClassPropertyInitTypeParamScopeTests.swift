@@ -11,23 +11,20 @@ import Testing
 @Suite
 struct GenericClassPropertyInitTypeParamScopeTests {
     @Test func nullableReceiverFunctionPropertyWithExplicitClassTypeArgument() throws {
-        try withTemporaryFile(contents: KotlinSourceFixtures.genericClassPropertyInitializerTypeArgument) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let property = try #require(memberProperty(named: "instance", ofClass: "P", in: ast, interner: ctx.interner))
-            let initializer = try #require(property.initializer)
-            let type = try #require(sema.bindings.exprType(for: initializer))
-            guard case let .functionType(function) = sema.types.kind(of: type) else {
-                Issue.record("Expected a function type, not Boolean")
-                return
-            }
-            let receiver = try #require(function.receiver)
-            #expect(sema.types.nullability(of: receiver) == .nullable)
-            #expect(function.returnType == sema.types.intType)
+        let ctx = try semaContext(from: KotlinSourceFixtures.genericClassPropertyInitializerTypeArgument, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let property = try #require(memberProperty(named: "instance", ofClass: "P", in: ast, interner: ctx.interner))
+        let initializer = try #require(property.initializer)
+        let type = try #require(sema.bindings.exprType(for: initializer))
+        guard case let .functionType(function) = sema.types.kind(of: type) else {
+            Issue.record("Expected a function type, not Boolean")
+            return
         }
+        let receiver = try #require(function.receiver)
+        #expect(sema.types.nullability(of: receiver) == .nullable)
+        #expect(function.returnType == sema.types.intType)
     }
 
     @Test func unresolvedNullableReceiverIsDiagnosedAsAType() throws {
@@ -64,11 +61,9 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("P")]))
+        let owner = try #require(ctx.symbol("P"))
         let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
-        let property = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("P"), ctx.interner.intern("instance"),
-        ]))
+        let property = try #require(ctx.symbol("P.instance"))
         let propertyType = try #require(sema.symbols.propertyType(for: property))
         #expect(sema.types.kind(of: propertyType) == .typeParam(TypeParamType(
             symbol: parameter, nullability: .nullable
