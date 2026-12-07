@@ -77,42 +77,42 @@ def continuesGraphemeCluster (currentRev : List Char) (char : Char) : Bool :=
         isRegionalIndicator char.toNat && isRegionalIndicator previous.toNat &&
           (currentRev.filter fun item => isRegionalIndicator item.toNat).length % 2 == 1
 
-def appendGraphemeCluster (clusters : List (List Char)) (currentRev : List Char) : List (List Char) :=
-  if currentRev == [] then clusters else clusters ++ [currentRev.reverse]
+def prependGraphemeCluster (clustersRev : List (List Char)) (currentRev : List Char) : List (List Char) :=
+  if currentRev == [] then clustersRev else currentRev.reverse :: clustersRev
 
 def graphemeClusterLoop : List Char → List Char → List (List Char) → List (List Char)
-  | [], currentRev, clusters => appendGraphemeCluster clusters currentRev
-  | char :: rest, currentRev, clusters =>
+  | [], currentRev, clustersRev => prependGraphemeCluster clustersRev currentRev
+  | char :: rest, currentRev, clustersRev =>
     if currentRev == [] then
-      graphemeClusterLoop rest [char] clusters
+      graphemeClusterLoop rest [char] clustersRev
     else if continuesGraphemeCluster currentRev char then
-      graphemeClusterLoop rest (char :: currentRev) clusters
+      graphemeClusterLoop rest (char :: currentRev) clustersRev
     else
-      graphemeClusterLoop rest [char] (appendGraphemeCluster clusters currentRev)
+      graphemeClusterLoop rest [char] (prependGraphemeCluster clustersRev currentRev)
 
 def graphemeClusters (text : String) : List (List Char) :=
-  graphemeClusterLoop text.data [] []
+  (graphemeClusterLoop text.data [] []).reverse
 
-def appendVersionToken (tokens : List VersionToken) (chars : List Char) (isDigit : Bool) : List VersionToken :=
-  if chars == [] then tokens else tokens ++ [⟨chars, isDigit⟩]
+def prependVersionToken (tokensRev : List VersionToken) (charsRev : List Char) (isDigit : Bool) : List VersionToken :=
+  if charsRev == [] then tokensRev else ⟨charsRev.reverse, isDigit⟩ :: tokensRev
 
 def scanVersionClusters :
     List (List Char) → List Char → Bool → List VersionToken → List VersionToken
-  | [], current, isDigit, tokens => appendVersionToken tokens current isDigit
-  | cluster :: rest, current, currentIsDigit, tokens =>
+  | [], currentRev, isDigit, tokensRev => prependVersionToken tokensRev currentRev isDigit
+  | cluster :: rest, currentRev, currentIsDigit, tokensRev =>
     if isVersionSeparatorCluster cluster then
-      scanVersionClusters rest [] false (appendVersionToken tokens current currentIsDigit)
+      scanVersionClusters rest [] false (prependVersionToken tokensRev currentRev currentIsDigit)
     else
       let isDigit := clusterIsAsciiDigit cluster
-      if current == [] then
-        scanVersionClusters rest cluster isDigit tokens
+      if currentRev == [] then
+        scanVersionClusters rest cluster.reverse isDigit tokensRev
       else if isDigit == currentIsDigit then
-        scanVersionClusters rest (current ++ cluster) currentIsDigit tokens
+        scanVersionClusters rest (cluster.reverse ++ currentRev) currentIsDigit tokensRev
       else
-        scanVersionClusters rest cluster isDigit (appendVersionToken tokens current currentIsDigit)
+        scanVersionClusters rest cluster.reverse isDigit (prependVersionToken tokensRev currentRev currentIsDigit)
 
 def versionTokens (version : String) : List VersionToken :=
-  scanVersionClusters (graphemeClusters version) [] false []
+  (scanVersionClusters (graphemeClusters version) [] false []).reverse
 
 def lowerNFCC (chars : List Char) : List Char :=
   normalizeNFCChars (chars.flatMap lowerScalars)
