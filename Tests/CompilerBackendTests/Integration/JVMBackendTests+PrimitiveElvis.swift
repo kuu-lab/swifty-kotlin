@@ -5,22 +5,17 @@ import Testing
 extension JVMBackendTests {
     @Test
     func elvisOnNonNullPrimitiveSkipsFallback() throws {
-        try withWorkspace { root in
-            let source = """
-            fun left(): Boolean { println("left"); return true }
-            fun right(): Boolean { println("right"); return false }
-            fun maybe(value: Boolean?): Boolean = value ?: right()
-            fun main() {
-                println(left() ?: right())
-                println(maybe(null))
-                println(maybe(true))
-            }
-            """
-            let (app, status, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar")
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path, "MainKt"])
-            #expect(run.stdout == "left\ntrue\nright\nfalse\ntrue\n")
+        let source = """
+        fun left(): Boolean { println("left"); return true }
+        fun right(): Boolean { println("right"); return false }
+        fun maybe(value: Boolean?): Boolean = value ?: right()
+        fun main() {
+            println(left() ?: right())
+            println(maybe(null))
+            println(maybe(true))
         }
+        """
+        try assertJVMOutput(source, expected: "left\ntrue\nright\nfalse\ntrue\n", moduleName: "M22", inputName: "Main.kt", mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
 }
 #endif

@@ -19,18 +19,14 @@ struct CoroutineContextElementKeySourceTests {
             override val key: CoroutineContext.Key<*> = Wrong
         }
         """
-        let context = makeContextFromSource(
-            source, emit: useLibrary ? .executable : .kirDump,
-            allowDefaultStdlibLibrary: useLibrary
-        )
-        try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: useLibrary)
         if useLibrary { #expect(context.options.stdlibLibraryPath != nil) }
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468")
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
-        let keyObject = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Key")]))
+        let keyObject = try #require(context.symbol("Key"))
         let boundKeyReferences = ast.arena.exprs.enumerated().compactMap { index, expression -> SymbolID? in
             guard case let .nameRef(name, range) = expression,
                   context.interner.resolve(name) == "Key",
@@ -42,7 +38,7 @@ struct CoroutineContextElementKeySourceTests {
 
     @Test
     func baseContextBridgeSlotsAndSignatures() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.CoroutineContext
         object Key : CoroutineContext.Key<Element>
         class Element : CoroutineContext.Element {
@@ -55,12 +51,9 @@ struct CoroutineContextElementKeySourceTests {
             val combined: CoroutineContext = context.plus(Element())
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let context = try #require(sema.symbols.lookup(
-            fqName: ["kotlin", "coroutines", "CoroutineContext"].map(ctx.interner.intern)
-        ))
+        let context = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext"))
         let layout = try #require(sema.symbols.nominalLayout(for: context))
         let members: [(String, Int, SemaRuntimeFunction)] = [
             ("get", 0, .contextGetDispatch), ("plus", 2, .contextPlusDispatch), ("minusKey", 3, .contextMinusKeyDispatch),
@@ -107,8 +100,7 @@ struct CoroutineContextElementKeySourceTests {
             val explicitId: CoroutineId? = coroutineContext[CoroutineId.Key]
         }
         """
-        let ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: useLibrary)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: useLibrary)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -148,8 +140,7 @@ struct CoroutineContextElementKeySourceTests {
         }
         fun lookup(value: Lookup): Item? = value[Item]
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -165,8 +156,7 @@ struct CoroutineContextElementKeySourceTests {
         }
         fun lookup(value: Lookup): Item? = value[Item]
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -182,8 +172,7 @@ struct CoroutineContextElementKeySourceTests {
         ElementMemberExpectation(name: "minusKey", expectedKind: .function),
     ])
     func elementMembersHaveOneSourceOwner(expectation: ElementMemberExpectation) throws {
-        let ctx = makeContextFromSource("import kotlin.coroutines.CoroutineContext")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "import kotlin.coroutines.CoroutineContext")
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "CoroutineContext", "Element", expectation.name].map(ctx.interner.intern)
@@ -213,8 +202,7 @@ struct CoroutineContextElementKeySourceTests {
 
         fun key(item: AbstractCoroutineContextElement): CoroutineContext.Key<*> = item.key
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "AbstractCoroutineContextElement", "key"].map(ctx.interner.intern)
@@ -247,12 +235,11 @@ struct CoroutineContextElementKeySourceTests {
         class Item : \(testCase.qualifier).Marker
         fun marker(): \(testCase.qualifier).Marker = Item()
         """
-        let ctx = makeContextFromSources([declaration, source])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [declaration, source])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let marker = try #require(sema.symbols.lookup(fqName: ["nested", "Outer", "Marker"].map(ctx.interner.intern)))
-        let item = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Item")]))
+        let marker = try #require(ctx.symbol("nested.Outer.Marker"))
+        let item = try #require(ctx.symbol("Item"))
         #expect(sema.symbols.directSupertypes(for: item).contains(marker))
     }
 
@@ -271,13 +258,12 @@ struct CoroutineContextElementKeySourceTests {
         class Item : collision.Marker
         fun marker(): collision.Marker = Item()
         """
-        let ctx = makeContextFromSources([imported, qualified, source])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [imported, qualified, source])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let marker = try #require(sema.symbols.lookup(fqName: ["collision", "Marker"].map(ctx.interner.intern)))
-        let unrelated = try #require(sema.symbols.lookup(fqName: ["imported", "collision", "Marker"].map(ctx.interner.intern)))
-        let item = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Item")]))
+        let marker = try #require(ctx.symbol("collision.Marker"))
+        let unrelated = try #require(ctx.symbol("imported.collision.Marker"))
+        let item = try #require(ctx.symbol("Item"))
         let supertypes = sema.symbols.directSupertypes(for: item)
         #expect(supertypes.contains(marker))
         #expect(!supertypes.contains(unrelated))
