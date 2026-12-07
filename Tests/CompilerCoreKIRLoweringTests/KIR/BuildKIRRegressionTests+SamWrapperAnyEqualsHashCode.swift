@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func samWrapperEqualsHashCodeRegisterErasedOverrides() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun interface E {
             override fun equals(other: Any?): Boolean
         }
@@ -21,7 +21,6 @@ extension BuildKIRRegressionTests {
             println(b.hashCode())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -56,7 +55,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func nonAnySamWrapperDoesNotRegisterErasedEqualsHashCode() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun interface F {
             fun invoke(): Int
         }
@@ -65,7 +64,6 @@ extension BuildKIRRegressionTests {
             println(f.invoke())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
