@@ -8,6 +8,12 @@ import Testing
 struct CompilerPluginParcelizeSerializationBodiesTests {
     @Test
     func parcelizeSynthesizesCreatorAndFieldWriteReadInKIR() throws {
+        #expect(LeanParser.parcelMethodSelection(typeTag: 2, isRead: false, availabilityBits: 1 << 2) == 2)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 5, isRead: true, availabilityBits: 1 << 9) == 9)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: (1 << 6) | (1 << 7)) == 6)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: 1 << 7) == 7)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: true, availabilityBits: 0) == 0)
+
         let androidStub = """
         package android.os
 
