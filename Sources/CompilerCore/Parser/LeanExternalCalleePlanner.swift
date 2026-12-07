@@ -1,6 +1,8 @@
 import Foundation
 
 public enum LeanExternalCalleePlanner {
+    package static let canonicalStringLengthName = "__kk_string_struct_get_length"
+
     public enum CalleeKind: UInt64 {
         case ordinary = 0
         case stringLength = 1
@@ -94,6 +96,42 @@ public enum LeanExternalCalleePlanner {
         case 1: .canonicalStringLength
         default: nil
         }
+    }
+
+    package static func maxArgumentCounts(
+        for calls: some Sequence<(name: String, argumentCount: Int)>
+    ) -> [String: Int]? {
+        var names = [canonicalStringLengthName]
+        var entries = [canonicalStringLengthName: (key: UInt64(0), kind: CalleeKind.stringLength)]
+        var input: [UInt64] = []
+        for (name, argumentCount) in calls where !name.isEmpty {
+            guard let count = UInt64(exactly: argumentCount) else { return nil }
+            let entry: (key: UInt64, kind: CalleeKind)
+            if let existing = entries[name] {
+                entry = existing
+            } else {
+                entry = (UInt64(names.count), kind(for: name))
+                entries[name] = entry
+                names.append(name)
+            }
+            input.append(entry.key)
+            input.append(entry.kind.rawValue)
+            input.append(count)
+        }
+        guard !input.isEmpty else { return [:] }
+        guard let output = LeanParser.externalCalleeMaxArgumentCounts(input, outputCapacity: names.count * 2)
+        else { return nil }
+
+        var maxima: [String: Int] = [:]
+        maxima.reserveCapacity(output.count / 2)
+        for index in stride(from: 0, to: output.count, by: 2) {
+            guard output[index] < UInt64(names.count),
+                  let count = Int(exactly: output[index + 1])
+            else { return nil }
+            let name = names[Int(output[index])]
+            maxima[name] = count
+        }
+        return maxima
     }
 
     public static func primitiveAlias(
