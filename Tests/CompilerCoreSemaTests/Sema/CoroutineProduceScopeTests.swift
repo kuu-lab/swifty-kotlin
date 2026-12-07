@@ -16,11 +16,7 @@ struct CoroutineProduceScopeTests {
             for (i in from..to) send(i)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library,
-                                             allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "The unimported builder must remain unavailable")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+        #expect(ctx.diagnostics.hasError, "The unimported builder must remain unavailable")
     }
 }
