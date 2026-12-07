@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.NativeDirectCallSymbolSelection
 import ParserProofs.Runtime.JVMInverseBranch
 import ParserProofs.Runtime.AccessorVisibility
 import ParserProofs.Runtime.ThrownChannelPlan
@@ -7,12 +8,16 @@ import ParserProofs.Runtime.BinaryPrecedence
 import ParserProofs.Runtime.BinaryOperator
 import ParserProofs.Runtime.ExpressionStart
 import ParserProofs.Runtime.OverrideVisibility
+import ParserProofs.Runtime.JVMMetadataMemberSignature
 import ParserProofs.Runtime.JVMNarrowingOpcode
+import ParserProofs.Runtime.JVMAnnotationPrimitive
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.IntegerNarrowing
+import ParserProofs.Runtime.JVMReifiedType
 import ParserProofs.Runtime.ReifiedPatchPlan
+import ParserProofs.Runtime.DiagnosticOverflow
 import ParserProofs.Runtime.PoolPlacement
-import ParserProofs.Runtime.NativeDirectCallSymbolSelection
+import ParserProofs.Runtime.EnumEntriesRewrite
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ValueClassReadPlan
@@ -211,16 +216,16 @@ def scalar (kind : UInt8) (hasValidResolvedSymbol : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ExternalCalleeNames
-namespace ParserProofs.Runtime.NativeDirectCallSymbolSelection
-@[inline] private def packScalar (result : ParserProofs.Runtime.NativeDirectCallSymbolSelection.SelectionResult) : UInt32 :=
-  result.calleeNamesSymbol.toUInt32 ||| (result.normalizedSymbol.toUInt32 <<< 8)
-@[export kswiftk_scalar_bf3850910eb3774a_compute]
-def scalar (isRuntimeName : UInt8) (hasValidSymbol : UInt8) (symbolNameMatchesCallee : UInt8) (functionLinkNameMatchesCallee : UInt8) (internalLookupMatchesSymbol : UInt8) (calleeHasRealTarget : UInt8) (isFunctionValueInvoke : UInt8) (isSequenceBuilderRuntimeCall : UInt8) : UInt32 :=
-  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NativeDirectCallSymbolSelection.run { isRuntimeName := isRuntimeName, hasValidSymbol := hasValidSymbol, symbolNameMatchesCallee := symbolNameMatchesCallee, functionLinkNameMatchesCallee := functionLinkNameMatchesCallee, internalLookupMatchesSymbol := internalLookupMatchesSymbol, calleeHasRealTarget := calleeHasRealTarget, isFunctionValueInvoke := isFunctionValueInvoke, isSequenceBuilderRuntimeCall := isSequenceBuilderRuntimeCall })} from by
-    unfold ParserProofs.Runtime.NativeDirectCallSymbolSelection.run
+namespace ParserProofs.Runtime.EnumEntriesRewrite
+@[inline] private def packScalar (result : ParserProofs.Runtime.EnumEntriesRewrite.Result) : UInt16 :=
+  result.eligible.toUInt16
+@[export kswiftk_scalar_1c915984274bedb4_compute]
+def scalar (isProperty : UInt8) (hasEntriesName : UInt8) (isSynthetic : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.EnumEntriesRewrite.run { isProperty := isProperty, hasEntriesName := hasEntriesName, isSynthetic := isSynthetic })} from by
+    unfold ParserProofs.Runtime.EnumEntriesRewrite.run
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
-end ParserProofs.Runtime.NativeDirectCallSymbolSelection
+end ParserProofs.Runtime.EnumEntriesRewrite
 namespace ParserProofs.Runtime.PoolPlacement
 @[inline] private def packScalar (result : ParserProofs.Runtime.PoolPlacement.Result) : UInt32 :=
   result.index.toUInt32 ||| (result.slots.toUInt32 <<< 16)
@@ -231,6 +236,16 @@ def scalar (occupied : UInt16) (existing : UInt16) (tag : UInt8) : UInt32 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.PoolPlacement
+namespace ParserProofs.Runtime.DiagnosticOverflow
+@[inline] private def packScalar (result : ParserProofs.Runtime.DiagnosticOverflow.Result) : UInt16 :=
+  result.action.toUInt16
+@[export kswiftk_scalar_11055e562f16a978_compute]
+def scalar (hasNotice : UInt8) (noticeIsError : UInt8) (droppedIsError : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.DiagnosticOverflow.run { hasNotice := hasNotice, noticeIsError := noticeIsError, droppedIsError := droppedIsError })} from by
+    unfold ParserProofs.Runtime.DiagnosticOverflow.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.DiagnosticOverflow
 namespace ParserProofs.Runtime.ReifiedPatchPlan
 @[inline] private def packScalar (result : ParserProofs.Runtime.ReifiedPatchPlan.DecisionResult) : UInt16 :=
   result.action.toUInt16
@@ -241,6 +256,16 @@ def scalar (operation : UInt8) (placeholderOpcode : UInt8) (dimensions : UInt8) 
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.ReifiedPatchPlan
+namespace ParserProofs.Runtime.JVMReifiedType
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMReifiedType.DecisionResult) : UInt16 :=
+  result.step.toUInt16
+@[export kswiftk_scalar_9c02b17ea4dbc018_compute]
+def scalar (shape : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMReifiedType.run { shape := shape })} from by
+    unfold ParserProofs.Runtime.JVMReifiedType.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMReifiedType
 namespace ParserProofs.Runtime.IntegerNarrowing
 @[inline] private def packScalar (result : ParserProofs.Runtime.IntegerNarrowing.Result) : UInt32 :=
   result.plan.toUInt32
@@ -261,6 +286,16 @@ def scalar (sourceTag : UInt8) (targetTag : UInt8) : UInt64 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNumericConversion
+namespace ParserProofs.Runtime.JVMAnnotationPrimitive
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMAnnotationPrimitive.Result) : UInt16 :=
+  result.decision.toUInt16
+@[export kswiftk_scalar_a97fa3441ed64440_compute]
+def scalar (sourceTag : UInt8) (targetTag : UInt8) (isTaggedIntegral : UInt8) (intBits : UInt32) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMAnnotationPrimitive.run { sourceTag := sourceTag, targetTag := targetTag, isTaggedIntegral := isTaggedIntegral, intBits := intBits })} from by
+    unfold ParserProofs.Runtime.JVMAnnotationPrimitive.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMAnnotationPrimitive
 namespace ParserProofs.Runtime.JVMNarrowingOpcode
 @[inline] private def packScalar (result : ParserProofs.Runtime.JVMNarrowingOpcode.Result) : UInt16 :=
   result.opcode.toUInt16
@@ -271,6 +306,16 @@ def scalar (tag : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMNarrowingOpcode
+namespace ParserProofs.Runtime.JVMMetadataMemberSignature
+@[inline] private def packScalar (result : ParserProofs.Runtime.JVMMetadataMemberSignature.Result) : UInt16 :=
+  result.eligibility.toUInt16
+@[export kswiftk_scalar_fead6aa751eadcd5_compute]
+def scalar (flags : UInt32) (hasReceiver : UInt8) : UInt16 :=
+  (show {word : UInt16 // word = packScalar (ParserProofs.Runtime.JVMMetadataMemberSignature.run { flags := flags, hasReceiver := hasReceiver })} from by
+    unfold ParserProofs.Runtime.JVMMetadataMemberSignature.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.JVMMetadataMemberSignature
 namespace ParserProofs.Runtime.OverrideVisibility
 @[inline] private def packScalar (result : ParserProofs.Runtime.OverrideVisibility.Result) : UInt16 :=
   result.comparison.toUInt16
@@ -361,3 +406,13 @@ def scalar (opcode : UInt8) : UInt16 :=
     try dsimp only
     first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
 end ParserProofs.Runtime.JVMInverseBranch
+namespace ParserProofs.Runtime.NativeDirectCallSymbolSelection
+@[inline] private def packScalar (result : ParserProofs.Runtime.NativeDirectCallSymbolSelection.SelectionResult) : UInt32 :=
+  result.calleeNamesSymbol.toUInt32 ||| (result.normalizedSymbol.toUInt32 <<< 8)
+@[export kswiftk_scalar_bf3850910eb3774a_compute]
+def scalar (isRuntimeName : UInt8) (hasValidSymbol : UInt8) (symbolNameMatchesCallee : UInt8) (functionLinkNameMatchesCallee : UInt8) (internalLookupMatchesSymbol : UInt8) (calleeHasRealTarget : UInt8) (isFunctionValueInvoke : UInt8) (isSequenceBuilderRuntimeCall : UInt8) : UInt32 :=
+  (show {word : UInt32 // word = packScalar (ParserProofs.Runtime.NativeDirectCallSymbolSelection.run { isRuntimeName := isRuntimeName, hasValidSymbol := hasValidSymbol, symbolNameMatchesCallee := symbolNameMatchesCallee, functionLinkNameMatchesCallee := functionLinkNameMatchesCallee, internalLookupMatchesSymbol := internalLookupMatchesSymbol, calleeHasRealTarget := calleeHasRealTarget, isFunctionValueInvoke := isFunctionValueInvoke, isSequenceBuilderRuntimeCall := isSequenceBuilderRuntimeCall })} from by
+    unfold ParserProofs.Runtime.NativeDirectCallSymbolSelection.run
+    try dsimp only
+    first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val
+end ParserProofs.Runtime.NativeDirectCallSymbolSelection
