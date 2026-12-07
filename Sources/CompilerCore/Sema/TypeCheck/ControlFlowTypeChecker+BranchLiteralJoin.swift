@@ -139,19 +139,31 @@ extension ControlFlowTypeChecker {
         ctx: TypeInferenceContext
     ) -> [TypeID] {
         let sema = ctx.sema
-        guard types.contains(where: { sema.types.makeNonNullable($0) == sema.types.longType }) else {
+        let branchKinds: [LeanParser.LongBranchKind] = types.map { type in
+            switch sema.types.makeNonNullable(type) {
+            case sema.types.longType: .long
+            case sema.types.nothingType: .nothing
+            case _ where type == sema.types.intType: .int
+            default: .other
+            }
+        }
+        guard let candidateIndices = LeanParser.longBranchLiteralCandidates(
+            branchKinds,
+            pairedCount: min(expressions.count, types.count)
+        ) else {
+            sema.diagnostics.error(
+                "KSWIFTK-SEMA-0499",
+                "Lean Long branch literal candidate selection is unavailable.",
+                range: nil
+            )
             return types
         }
-        var literalNodes: [Int: [ExprID]] = [:]
-        for (index, pair) in zip(expressions, types).enumerated() {
-            let nonNullType = sema.types.makeNonNullable(pair.1)
-            if nonNullType == sema.types.longType || nonNullType == sema.types.nothingType {
-                continue
+        var literalNodes: [(index: Int, nodes: [ExprID])] = []
+        for index in candidateIndices {
+            guard let nodes = integerBranchLiteralNodes(expressions[index], ctx: ctx) else {
+                return types
             }
-            guard pair.1 == sema.types.intType,
-                  let nodes = integerBranchLiteralNodes(pair.0, ctx: ctx)
-            else { return types }
-            literalNodes[index] = nodes
+            literalNodes.append((index, nodes))
         }
         var contextualized = types
         for (index, nodes) in literalNodes {
