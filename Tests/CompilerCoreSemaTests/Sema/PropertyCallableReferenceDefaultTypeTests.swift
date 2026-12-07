@@ -22,7 +22,7 @@ import Testing
 @Suite
 struct PropertyCallableReferenceDefaultTypeTests {
     @Test func nullableExtensionPropertyReferences() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A
         val A?.foo: String get() = "O"
         var <T> T.bar: T get() = this; set(v) {}
@@ -32,7 +32,6 @@ struct PropertyCallableReferenceDefaultTypeTests {
             String?::bar.set(null, null)
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -53,13 +52,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
     private enum TestFailure: Error { case unexpectedShape }
 
     @Test func testUnboundImmutablePropertyReferenceInfersKProperty1WithoutExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val v: Int)
         fun main() {
             val ref = C::v
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -78,13 +76,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
     }
 
     @Test func testClassNameCompanionPropertyReferenceInfersKProperty0() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KProperty0
         class Sample { companion object { const val value = 1 } }
         fun take(property: KProperty0<Int>): Int = property.get()
         fun main() { take(Sample::value) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -103,11 +100,10 @@ struct PropertyCallableReferenceDefaultTypeTests {
     }
 
     @Test func classNameReferenceToMissingCompanionPropertyRemainsUnresolved() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Sample { companion object { const val value = 1 } }
         fun main() { val ref = Sample::missing }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error
                 && $0.code == "KSWIFTK-SEMA-0022"
@@ -116,7 +112,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
     }
 
     @Test func testInheritedGenericPropertyReferenceSubstitutesValueType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Parent<T>(val value: T)
         class Child<T>(value: T) : Parent<T>(value)
         fun main() {
@@ -124,7 +120,6 @@ struct PropertyCallableReferenceDefaultTypeTests {
             val value: Int = ref.get(Child(42))
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
@@ -148,13 +143,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
     }
 
     @Test func testBoundImmutablePropertyReferenceInfersKProperty0WithoutExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val v: Int)
         fun main(c: C) {
             val ref = c::v
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -174,7 +168,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
     @Test func testBoundGenericMemberPropertyReferenceSpecializesCapturedReceiverType() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             var methodVar = "OK"
 
@@ -191,7 +185,6 @@ struct PropertyCallableReferenceDefaultTypeTests {
         class ConcreteBox(val value: String)
         fun nonGenericBoundReference(): String = ConcreteBox("OK")::value.get()
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -224,26 +217,24 @@ struct PropertyCallableReferenceDefaultTypeTests {
     ])
     func rejectsIncompatibleBoundGenericPropertyReference(declaration: String) throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KProperty0
         import kotlin.reflect.KProperty1
         class Box<T>(val value: T)
         fun main() { \(declaration) }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468"
         })
     }
 
     @Test func testUnboundMutablePropertyReferenceInfersKMutableProperty1WithoutExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(var v: Int)
         fun main() {
             val ref = C::v
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -261,13 +252,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
     }
 
     @Test func testBareTopLevelPropertyReferenceInfersKProperty0WithoutExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val answer: Int = 42
         fun main() {
             val ref = ::answer
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -289,14 +279,13 @@ struct PropertyCallableReferenceDefaultTypeTests {
     /// pre-existing behavior — this test just pins it so a future change to
     /// the default-inference path doesn't accidentally start overriding it).
     @Test func testExplicitExpectedTypeStillWinsOverDefaultInference() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KProperty1
         class C(val v: Int)
         fun main() {
             val ref: KProperty1<C, Int> = C::v
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -320,13 +309,12 @@ struct PropertyCallableReferenceDefaultTypeTests {
     /// separately in TODO.md (a pre-existing, unrelated bug — reproducible
     /// on stock master with no dependency on this fix).
     @Test func testExplicitFunctionTypeExpectedTypeStillWinsOverKPropertyDefault() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val v: Int)
         fun main() {
             val f: (C) -> Int = C::v
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
