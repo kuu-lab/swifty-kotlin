@@ -718,31 +718,6 @@ enum LeanParser {
         return bindings.recognizeIdentifier(base, source.count)
     }
 
-    enum TriviaKind: UInt8 {
-        case stop = 0
-        case spaces = 1
-        case tabs = 2
-        case newline = 3
-        case shebang = 4
-        case lineComment = 5
-        case blockComment = 6
-    }
-
-    static func scanTrivia(_ source: Data, at start: Int) -> (kind: TriviaKind, end: Int)? {
-        guard start >= 0, start <= source.count else { return nil }
-        let slice = [UInt8](source)
-        guard let result = runScan(LexerTriviaInput(bytes: slice, start: UInt64(start))),
-              let kind = TriviaKind(rawValue: result.kind) else { return nil }
-        let end = Int(result.endOffset)
-        switch kind {
-        case .stop, .blockComment:
-            guard end == start else { return nil }
-        default:
-            guard start < end, end <= source.count else { return nil }
-        }
-        return (kind, end)
-    }
-
     static func gcRootFrameSlots(
         parameterIndices: [Int],
         expressionIDs: [Int32]
