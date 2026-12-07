@@ -28,9 +28,7 @@ struct FactoryClassifierResolutionTests {
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let thing = try #require(sema.symbols.lookup(
-                fqName: ["lib", "Thing"].map(ctx.interner.intern)
-            ))
+            let thing = try #require(ctx.symbol("lib.Thing"))
             for name in ["useType", "ext", "makeIt"] {
                 let function = try #require(sema.symbols.lookup(
                     fqName: ["app", name].map(ctx.interner.intern)
@@ -67,11 +65,8 @@ struct FactoryClassifierResolutionTests {
         let classifier = "class Foo(val x: Int) { fun tag() = x }"
         let factory = "fun Foo() = 0"
         let declarations = factoryFirst ? factory + "\n" + classifier : classifier + "\n" + factory
-        try withTemporaryFile(contents: "package dup\n" + declarations + "\nfun invalid() = dup.Foo.tag()") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: "package dup\n" + declarations + "\nfun invalid() = dup.Foo.tag()", expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test(arguments: ["wildcard", "explicit", "alias", "default"])
@@ -109,42 +104,39 @@ struct FactoryClassifierResolutionTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let sink = try #require(sema.symbols.lookup(
-                fqName: [importedPackage, "Sink"].map { ctx.interner.intern($0) }
-            ))
-            let memberCalls = allExprIDs(in: ast, path: paths[2], ctx: ctx) { _, expr in
-                if case .memberCall = expr { return true }
-                return false
-            }
-            #expect(memberCalls.count == 4)
-            for call in memberCalls {
-                guard case let .memberCall(receiver, name, _, _, _) = ast.arena.expr(call) else { continue }
-                #expect(sema.bindings.identifierSymbol(for: receiver) == sink)
-                let binding = try #require(sema.bindings.callBinding(for: call))
-                let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-                let memberName = ctx.interner.resolve(name)
-                if memberName == "marker" {
-                    #expect(sema.symbols.parentSymbol(for: callee.id) == sema.symbols.companionObjectSymbol(for: sink))
-                } else {
-                    #expect(callee.kind == .constructor)
-                    #expect(callee.fqName.map { ctx.interner.resolve($0) } == [importedPackage, "Sink", memberName, "<init>"])
-                }
-            }
-            let factoryCall = try #require(firstExprID(in: ast, path: paths[2], ctx: ctx) { _, expr in
-                if case .call = expr { return true }
-                return false
-            })
-            let factoryBinding = try #require(sema.bindings.callBinding(for: factoryCall))
-            let factory = try #require(sema.symbols.symbol(factoryBinding.chosenCallee))
-            #expect(factory.kind == .function)
-            #expect(factory.fqName.map { ctx.interner.resolve($0) } == ["pkg", typeName])
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let sink = try #require(sema.symbols.lookup(
+            fqName: [importedPackage, "Sink"].map { ctx.interner.intern($0) }
+        ))
+        let memberCalls = allExprIDs(in: ast, path: ctx.inputPath(2), ctx: ctx) { _, expr in
+            if case .memberCall = expr { return true }
+            return false
         }
+        #expect(memberCalls.count == 4)
+        for call in memberCalls {
+            guard case let .memberCall(receiver, name, _, _, _) = ast.arena.expr(call) else { continue }
+            #expect(sema.bindings.identifierSymbol(for: receiver) == sink)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let memberName = ctx.interner.resolve(name)
+            if memberName == "marker" {
+                #expect(sema.symbols.parentSymbol(for: callee.id) == sema.symbols.companionObjectSymbol(for: sink))
+            } else {
+                #expect(callee.kind == .constructor)
+                #expect(callee.fqName.map { ctx.interner.resolve($0) } == [importedPackage, "Sink", memberName, "<init>"])
+            }
+        }
+        let factoryCall = try #require(firstExprID(in: ast, path: ctx.inputPath(2), ctx: ctx) { _, expr in
+            if case .call = expr { return true }
+            return false
+        })
+        let factoryBinding = try #require(sema.bindings.callBinding(for: factoryCall))
+        let factory = try #require(sema.symbols.symbol(factoryBinding.chosenCallee))
+        #expect(factory.kind == .function)
+        #expect(factory.fqName.map { ctx.interner.resolve($0) } == ["pkg", typeName])
     }
 
     @Test(arguments: ["parameter", "local", "property", "member", "callable"])
@@ -167,23 +159,20 @@ struct FactoryClassifierResolutionTests {
             \(use)
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(firstExprID(in: ast, path: paths[1], ctx: ctx) { _, expr in
-                if case .memberCall = expr { return true }
-                return false
-            })
-            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
-            if shadowKind != "callable" {
-                let binding = try #require(sema.bindings.callBinding(for: call))
-                let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-                #expect(callee.kind == .function)
-                #expect(callee.fqName.map { ctx.interner.resolve($0) } == ["pkg", "Value", "Nested"])
-            }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(1), ctx: ctx) { _, expr in
+            if case .memberCall = expr { return true }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        if shadowKind != "callable" {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(callee.kind == .function)
+            #expect(callee.fqName.map { ctx.interner.resolve($0) } == ["pkg", "Value", "Nested"])
         }
     }
 
@@ -198,18 +187,15 @@ struct FactoryClassifierResolutionTests {
             fun use(Sink: Int) = Sink.Nested()
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(firstExprID(in: ast, path: paths[1], ctx: ctx) { _, expr in
-                if case .memberCall = expr { return true }
-                return false
-            })
-            #expect(sema.bindings.callBinding(for: call) == nil)
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(1), ctx: ctx) { _, expr in
+            if case .memberCall = expr { return true }
+            return false
+        })
+        #expect(sema.bindings.callBinding(for: call) == nil)
     }
 
     @Test
@@ -224,20 +210,17 @@ struct FactoryClassifierResolutionTests {
             fun create(): Sink.Nested = Sink.Nested()
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(firstExprID(in: ast, path: paths[1], ctx: ctx) { _, expr in
-                if case .memberCall = expr { return true }
-                return false
-            })
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(callee.fqName.map { ctx.interner.resolve($0) } == ["pkg", "Sink", "Nested", "<init>"])
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(1), ctx: ctx) { _, expr in
+            if case .memberCall = expr { return true }
+            return false
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(callee.fqName.map { ctx.interner.resolve($0) } == ["pkg", "Sink", "Nested", "<init>"])
     }
 
     @Test(arguments: ["wildcard", "explicit", "alias", "default"])
@@ -286,29 +269,26 @@ struct FactoryClassifierResolutionTests {
             fun nested(value: \(typeName).Nested): \(typeName).Nested = value
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let sink = try #require(sema.symbols.lookup(
-                fqName: [importedPackage, "Sink"].map { ctx.interner.intern($0) }
-            ))
-            let nested = try #require(sema.symbols.lookup(
-                fqName: [importedPackage, "Sink", "Nested"].map { ctx.interner.intern($0) }
-            ))
-            for name in ["sameFile", "use", "preview", "nested"] {
-                let function = try #require(sema.symbols.lookupAll(
-                    fqName: ["pkg", name].map { ctx.interner.intern($0) }
-                ).first)
-                let signature = try #require(sema.symbols.functionSignature(for: function))
-                let type = try #require(name == "preview" ? signature.receiverType : signature.parameterTypes.first)
-                guard case let .classType(nominal) = sema.types.kind(of: type) else {
-                    Issue.record("Expected imported classifier in \(name)")
-                    continue
-                }
-                #expect(nominal.classSymbol == (name == "nested" ? nested : sink))
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let sink = try #require(sema.symbols.lookup(
+            fqName: [importedPackage, "Sink"].map { ctx.interner.intern($0) }
+        ))
+        let nested = try #require(sema.symbols.lookup(
+            fqName: [importedPackage, "Sink", "Nested"].map { ctx.interner.intern($0) }
+        ))
+        for name in ["sameFile", "use", "preview", "nested"] {
+            let function = try #require(sema.symbols.lookupAll(
+                fqName: ["pkg", name].map { ctx.interner.intern($0) }
+            ).first)
+            let signature = try #require(sema.symbols.functionSignature(for: function))
+            let type = try #require(name == "preview" ? signature.receiverType : signature.parameterTypes.first)
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected imported classifier in \(name)")
+                continue
             }
+            #expect(nominal.classSymbol == (name == "nested" ? nested : sink))
         }
     }
 
@@ -342,60 +322,53 @@ struct FactoryClassifierResolutionTests {
             public fun f8(x: Any): Thing = x as Thing
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let thing = try #require(sema.symbols.lookup(
-                fqName: ["lib", "Thing"].map(ctx.interner.intern)
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let thing = try #require(ctx.symbol("lib.Thing"))
+        let box = try #require(ctx.symbol("lib.Box"))
+        func signature(of name: String) throws -> FunctionSignature {
+            let function = try #require(sema.symbols.lookup(
+                fqName: ["app", name].map(ctx.interner.intern)
             ))
-            let box = try #require(sema.symbols.lookup(
-                fqName: ["lib", "Box"].map(ctx.interner.intern)
-            ))
-            func signature(of name: String) throws -> FunctionSignature {
-                let function = try #require(sema.symbols.lookup(
-                    fqName: ["app", name].map(ctx.interner.intern)
-                ))
-                return try #require(sema.symbols.functionSignature(for: function))
-            }
-            func expectThing(_ type: TypeID, _ label: String) {
-                guard case let .classType(nominal) = sema.types.kind(of: type) else {
-                    Issue.record("Expected imported Thing in \(label)")
-                    return
-                }
-                #expect(nominal.classSymbol == thing)
-            }
-            expectThing(try signature(of: "f1").parameterTypes[0], "f1")
-            guard case let .classType(boxNominal) = sema.types.kind(
-                of: try signature(of: "f2").parameterTypes[0]
-            ), boxNominal.classSymbol == box, case let .invariant(boxArg) = boxNominal.args.first else {
-                Issue.record("Expected Box<Thing> in f2")
+            return try #require(sema.symbols.functionSignature(for: function))
+        }
+        func expectThing(_ type: TypeID, _ label: String) {
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected imported Thing in \(label)")
                 return
             }
-            expectThing(boxArg, "f2 Box<T> argument")
-            guard case let .functionType(functionType) = sema.types.kind(
-                of: try signature(of: "f3").parameterTypes[0]
-            ), let functionParam = functionType.params.first else {
-                Issue.record("Expected (Thing) -> Unit in f3")
-                return
-            }
-            expectThing(functionParam, "f3 function type parameter")
-            expectThing(
-                try #require(try signature(of: "f4").typeParameterUpperBounds.first ?? nil),
-                "f4 type parameter bound"
+            #expect(nominal.classSymbol == thing)
+        }
+        expectThing(try signature(of: "f1").parameterTypes[0], "f1")
+        guard case let .classType(boxNominal) = sema.types.kind(
+            of: try signature(of: "f2").parameterTypes[0]
+        ), boxNominal.classSymbol == box, case let .invariant(boxArg) = boxNominal.args.first else {
+            Issue.record("Expected Box<Thing> in f2")
+            return
+        }
+        expectThing(boxArg, "f2 Box<T> argument")
+        guard case let .functionType(functionType) = sema.types.kind(
+            of: try signature(of: "f3").parameterTypes[0]
+        ), let functionParam = functionType.params.first else {
+            Issue.record("Expected (Thing) -> Unit in f3")
+            return
+        }
+        expectThing(functionParam, "f3 function type parameter")
+        expectThing(
+            try #require(try signature(of: "f4").typeParameterUpperBounds.first ?? nil),
+            "f4 type parameter bound"
+        )
+        expectThing(try signature(of: "f5").parameterTypes[0], "f5")
+        expectThing(try signature(of: "f6").parameterTypes[0], "f6 typealias")
+        for name in ["Sub", "Obj"] {
+            let nominal = try #require(sema.symbols.lookup(
+                fqName: ["app", name].map(ctx.interner.intern)
+            ))
+            #expect(
+                sema.symbols.directSupertypes(for: nominal).contains(thing),
+                "Expected lib.Thing supertype on \(name)"
             )
-            expectThing(try signature(of: "f5").parameterTypes[0], "f5")
-            expectThing(try signature(of: "f6").parameterTypes[0], "f6 typealias")
-            for name in ["Sub", "Obj"] {
-                let nominal = try #require(sema.symbols.lookup(
-                    fqName: ["app", name].map(ctx.interner.intern)
-                ))
-                #expect(
-                    sema.symbols.directSupertypes(for: nominal).contains(thing),
-                    "Expected lib.Thing supertype on \(name)"
-                )
-            }
         }
     }
 
@@ -418,31 +391,26 @@ struct FactoryClassifierResolutionTests {
             public fun makeIt(): Thing = Thing
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let thing = try #require(sema.symbols.lookup(
-                fqName: ["lib", "Thing"].map(ctx.interner.intern)
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let thing = try #require(ctx.symbol("lib.Thing"))
+        for name in ["useType", "ext", "makeIt"] {
+            let function = try #require(sema.symbols.lookup(
+                fqName: ["app", name].map(ctx.interner.intern)
             ))
-            for name in ["useType", "ext", "makeIt"] {
-                let function = try #require(sema.symbols.lookup(
-                    fqName: ["app", name].map(ctx.interner.intern)
-                ))
-                let signature = try #require(sema.symbols.functionSignature(for: function))
-                let type: TypeID
-                switch name {
-                case "useType": type = try #require(signature.parameterTypes.first)
-                case "ext": type = try #require(signature.receiverType)
-                default: type = signature.returnType
-                }
-                guard case let .classType(nominal) = sema.types.kind(of: type) else {
-                    Issue.record("Expected imported Thing in \(name)")
-                    continue
-                }
-                #expect(nominal.classSymbol == thing)
+            let signature = try #require(sema.symbols.functionSignature(for: function))
+            let type: TypeID
+            switch name {
+            case "useType": type = try #require(signature.parameterTypes.first)
+            case "ext": type = try #require(signature.receiverType)
+            default: type = signature.returnType
             }
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected imported Thing in \(name)")
+                continue
+            }
+            #expect(nominal.classSymbol == thing)
         }
     }
 
@@ -462,24 +430,21 @@ struct FactoryClassifierResolutionTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let sink = try #require(sema.symbols.lookupAll(
-                fqName: ["pkg", "Sink"].map { ctx.interner.intern($0) }
-            ).first { sema.symbols.symbol($0)?.kind == .interface })
-            let use = try #require(sema.symbols.lookup(
-                fqName: ["pkg", "use"].map { ctx.interner.intern($0) }
-            ))
-            let signature = try #require(sema.symbols.functionSignature(for: use))
-            guard case let .classType(parameter) = sema.types.kind(of: signature.parameterTypes[0]) else {
-                Issue.record("Expected same-package classifier")
-                return
-            }
-            #expect(parameter.classSymbol == sink)
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let sink = try #require(sema.symbols.lookupAll(
+            fqName: ["pkg", "Sink"].map { ctx.interner.intern($0) }
+        ).first { sema.symbols.symbol($0)?.kind == .interface })
+        let use = try #require(sema.symbols.lookup(
+            fqName: ["pkg", "use"].map { ctx.interner.intern($0) }
+        ))
+        let signature = try #require(sema.symbols.functionSignature(for: use))
+        guard case let .classType(parameter) = sema.types.kind(of: signature.parameterTypes[0]) else {
+            Issue.record("Expected same-package classifier")
+            return
         }
+        #expect(parameter.classSymbol == sink)
     }
 
     @Test(arguments: [false, true])
@@ -507,36 +472,33 @@ struct FactoryClassifierResolutionTests {
             : [declarations,
                "package pkg\nimport lib.Sink\ninterface Sink { fun other(): Int }\n" + uses]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let sink = try #require(sema.symbols.lookup(
-                fqName: ["lib", "Sink"].map { ctx.interner.intern($0) }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let sink = try #require(sema.symbols.lookup(
+            fqName: ["lib", "Sink"].map { ctx.interner.intern($0) }
+        ))
+        func signature(of name: String) throws -> FunctionSignature {
+            let function = try #require(sema.symbols.lookup(
+                fqName: ["pkg", name].map { ctx.interner.intern($0) }
             ))
-            func signature(of name: String) throws -> FunctionSignature {
-                let function = try #require(sema.symbols.lookup(
-                    fqName: ["pkg", name].map { ctx.interner.intern($0) }
-                ))
-                return try #require(sema.symbols.functionSignature(for: function))
-            }
-            func expectSink(_ type: TypeID, _ label: String) {
-                guard case let .classType(nominal) = sema.types.kind(of: type) else {
-                    Issue.record("Expected imported Sink in \(label)")
-                    return
-                }
-                #expect(nominal.classSymbol == sink, "Expected lib.Sink in \(label)")
-            }
-            expectSink(try signature(of: "use").parameterTypes[0], "use parameter")
-            expectSink(try signature(of: "make").returnType, "make return type")
-            let buffer = try #require(sema.symbols.lookup(
-                fqName: ["pkg", "Buffer"].map { ctx.interner.intern($0) }
-            ))
-            #expect(
-                sema.symbols.directSupertypes(for: buffer).contains(sink),
-                "Expected lib.Sink supertype on Buffer"
-            )
+            return try #require(sema.symbols.functionSignature(for: function))
         }
+        func expectSink(_ type: TypeID, _ label: String) {
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected imported Sink in \(label)")
+                return
+            }
+            #expect(nominal.classSymbol == sink, "Expected lib.Sink in \(label)")
+        }
+        expectSink(try signature(of: "use").parameterTypes[0], "use parameter")
+        expectSink(try signature(of: "make").returnType, "make return type")
+        let buffer = try #require(sema.symbols.lookup(
+            fqName: ["pkg", "Buffer"].map { ctx.interner.intern($0) }
+        ))
+        #expect(
+            sema.symbols.directSupertypes(for: buffer).contains(sink),
+            "Expected lib.Sink supertype on Buffer"
+        )
     }
 }

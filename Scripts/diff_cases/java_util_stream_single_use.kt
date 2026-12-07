@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=JavaStreamSingleUse artifact=fresh opt=O0 stderr=any
 import java.util.function.Function
 import java.util.function.Predicate
 import java.util.stream.IntStream
