@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU2189JavaClassToString artifact=fresh stderr=any
 package ch03.javaClassNameMapping
 
 fun main() {
