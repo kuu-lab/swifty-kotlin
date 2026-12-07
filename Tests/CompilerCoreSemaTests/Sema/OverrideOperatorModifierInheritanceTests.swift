@@ -18,8 +18,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class B : A() { override fun plus(n: Int) = n * 2 }
         fun probe(): Int = B() + 1
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -37,8 +36,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class C : B() { override fun contains(x: Int) = x % 2 == 0 }
         fun probe(): Boolean = 4 in C() && 1 in B()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -64,8 +62,7 @@ struct OverrideOperatorModifierInheritanceTests {
         }
         fun lookup(): Item? = Empty()[Item]
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -81,8 +78,7 @@ struct OverrideOperatorModifierInheritanceTests {
         open class A { open fun plus(n: Int) = n }
         class B : A() { override fun plus(n: Int) = n * 2 }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let bPlus = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("B"), ctx.interner.intern("plus")]).first)

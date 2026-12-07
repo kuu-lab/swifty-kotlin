@@ -6,7 +6,7 @@ import Testing
 struct InfixCallLambdaImplicitLabelSemaTests {
     @Test
     func infixLambdaReturnUsesImplicitCalleeLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(x: Int): Int {
             x myMap { return@myMap }
             return 0
@@ -26,23 +26,19 @@ struct InfixCallLambdaImplicitLabelSemaTests {
         }
         """)
 
-        try runSema(ctx)
-
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected both infix lambda returns to resolve locally, got: \(errors)")
     }
 
     @Test
     func infixLambdaStillRejectsReturnToNonInlineEnclosingFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         infix fun Int.myMap(block: () -> Unit) {}
 
         fun enclosing() {
             0 myMap { return@enclosing }
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
 
         let diagnostic = ctx.diagnostics.diagnostics.first {
             $0.code == "KSWIFTK-SEMA-0042"
@@ -53,15 +49,13 @@ struct InfixCallLambdaImplicitLabelSemaTests {
 
     @Test
     func explicitLambdaLabelStillOverridesInfixCalleeLabel() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         infix fun Int.myMap(block: () -> Unit) {}
 
         fun explicitLabelControl() {
             0 myMap action@{ return@action }
         }
         """)
-
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected the explicit lambda label to remain valid, got: \(errors)")
