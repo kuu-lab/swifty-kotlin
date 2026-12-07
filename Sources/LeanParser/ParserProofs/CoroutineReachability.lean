@@ -16,7 +16,7 @@ private def Marked (visited : Array Bool) (block : Nat) : Prop :=
 private def Covered (pending : List Nat) (visited : Array Bool) (block : Nat) : Prop :=
   Marked visited block ∨ block ∈ pending
 
-private theorem mark_decreases {visited : Array Bool} {block : Nat}
+theorem mark_decreases {visited : Array Bool} {block : Nat}
     (bound : block < visited.size) (unseen : visited[block] = false) :
     (visited.set block true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
@@ -174,27 +174,28 @@ theorem firstDepthFirstMatch_selected {graph : Graph} {accepts : Nat → Bool} {
     Reachable graph selected ∧ accepts selected = true :=
   visit_selected graph accepts [0] (initial graph) selected (initial_invariant graph) found
 
-private def reachableMarks (graph : Graph) : Array Bool :=
-  (visit graph (fun _ => false) [0] (initial graph)).1
+def reachableMask (graph : Graph) (roots : List Nat) : Array Bool :=
+  (visit graph (fun _ => false) roots (initial graph)).1
+
 
 -- Resume labels follow the original CFG numbering.
 def blockOrder (graph : Graph) : List Nat :=
-  let visited := reachableMarks graph
+  let visited := reachableMask graph [0]
   (List.range graph.size).filter fun block => visited[block]?.getD false
 
 theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder graph ↔ Reachable graph block := by
   have inv := visit_invariant graph [0] (initial graph) (initial_invariant graph)
   have mark_iff {i : Nat} (valid : i < graph.size) :
-      (reachableMarks graph)[i]?.getD false = true ↔
-      Marked (reachableMarks graph) i := by
-    simp [Marked, show i < (reachableMarks graph).size from inv.size.symm ▸ valid]
-  simp only [blockOrder, List.mem_filter, List.mem_range]
+      (reachableMask graph [0])[i]?.getD false = true ↔
+      Marked (reachableMask graph [0]) i := by
+    simp [Marked, show i < (reachableMask graph [0]).size from inv.size.symm ▸ valid]
+  simp only [blockOrder, reachableMask, List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨valid, mark⟩
     exact inv.sound (Or.inl ((mark_iff valid).mp mark)) valid
   · intro reached
     have closed {i : Nat} (h : Reachable graph i) :
-        i < graph.size ∧ Marked (reachableMarks graph) i := by
+        i < graph.size ∧ Marked (reachableMask graph [0]) i := by
       induction h with
       | entry valid => exact ⟨valid, by simpa [Covered] using inv.entry valid⟩
       | edge _ edge valid ih => exact ⟨valid, by simpa [Covered] using inv.closed ih.2 edge valid⟩
