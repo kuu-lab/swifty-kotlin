@@ -16,7 +16,7 @@ struct KUU4735DependentBoundInferenceTests {
         }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let foldLike = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("foldLike")]))
+        let foldLike = try #require(ctx.symbol("foldLike"))
         let binding = try #require(sema.bindings.callBindings.values.first { $0.chosenCallee == foldLike })
         let inferredValueType = try #require(binding.substitutedTypeArguments.first)
         #expect(inferredValueType == sema.types.makeNullable(sema.types.intType))
@@ -36,7 +36,7 @@ struct KUU4735DependentBoundInferenceTests {
         }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let build = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("build")]))
+        let build = try #require(ctx.symbol("build"))
         let binding = try #require(sema.bindings.callBindings.values.first { $0.chosenCallee == build })
         let inferredValueType = try #require(binding.substitutedTypeArguments.first)
         #expect(inferredValueType == sema.types.stringType)

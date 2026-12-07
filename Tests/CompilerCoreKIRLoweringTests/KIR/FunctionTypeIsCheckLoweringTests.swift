@@ -13,8 +13,7 @@ struct FunctionTypeIsCheckLoweringTests {
         case "when-!is": expression = "when (x) { !is \(target) -> true; else -> false }"
         default: expression = "x \(context) \(target)"
         }
-        let ctx = makeContextFromSource("fun check(x: ((Int) -> Int)?): Boolean = \(expression)")
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: "fun check(x: ((Int) -> Int)?): Boolean = \(expression)")
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
@@ -44,11 +43,10 @@ struct FunctionTypeIsCheckLoweringTests {
 
     @Test
     func testErasedSuspendFunctionCheckUsesSuspendAndArityToken() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         @Suppress("CANNOT_CHECK_FOR_ERASED")
         fun check(value: Any): Boolean = value is suspend () -> Int
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
 
         let module = try #require(ctx.kir)
@@ -66,11 +64,10 @@ struct FunctionTypeIsCheckLoweringTests {
 
     @Test
     func testSuspendFunctionInterfaceCheckEncodesSuspendFlagAndArity() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlin.coroutines.SuspendFunction0
         fun check(value: Any): Boolean = value is SuspendFunction0<*>
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
