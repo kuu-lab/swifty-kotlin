@@ -1,8 +1,8 @@
-import Foundation
 @testable import CompilerCore
-@testable import CompilerTestSupport
+import Foundation
 import TestStdlibCache
 import Testing
+@testable import CompilerTestSupport
 
 @Suite(.serialized)
 struct TypedAnnotationMetadataTests {
@@ -281,5 +281,222 @@ struct TypedAnnotationMetadataTests {
         #expect(invalidContext.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }.count >= 2)
         #expect(invalidContext.diagnostics.diagnostics.contains { $0.message.contains("Unresolved type 'Missing'") })
         #expect(invalidContext.diagnostics.diagnostics.contains { $0.message.contains("Unresolved type 'T'") })
+    }
+}
+
+@Suite(.serialized)
+struct AnnotationRetentionMetadataTests {
+    @Test
+    func optionalRetentionMetadataRoundTripsAlongsideLegacyRecords() throws {
+        let annotations = [
+            MetadataAnnotationRecord(annotationFQName: "Legacy"),
+            MetadataAnnotationRecord(annotationFQName: "Hidden", arguments: ["value=1"], useSiteTarget: "field", retention: .binary),
+        ]
+        let encoder = MetadataEncoder()
+        let decoded = MetadataDecoder().decode(encoder.serialize([
+            MetadataRecord(kind: .class, fqName: "Tagged", annotations: annotations),
+        ]))
+        #expect(decoded.first?.annotations == annotations)
+    }
+
+    @Test
+    func exportPreservesBinaryAndCanonicalizesProducerAliases() throws {
+        TestStdlibCache.shared.prepare()
+        let source = """
+        import kotlin.annotation.Retention as Keep
+        import kotlin.annotation.AnnotationRetention.BINARY as Bin
+        import kotlin.annotation.AnnotationRetention.SOURCE as SourceOnly
+        @Keep(((SourceOnly))) annotation class SourceMark
+        @Keep(value = (Bin)) annotation class BinaryMark
+        @Keep(Bin) private annotation class Hidden
+        annotation class DefaultMark
+        @SourceMark @BinaryMark @DefaultMark @Hidden class Tagged
+        """
+        try withTemporaryFiles(contents: [source]) { paths in
+            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let tagged = try #require(context.symbol("Tagged"))
+            let sourceAnnotations = sema.symbols.annotations(for: tagged)
+            #expect(Set(sourceAnnotations.map(\.annotationFQName)) == ["SourceMark", "BinaryMark", "DefaultMark", "Hidden", "kotlin.Metadata"])
+            let encoder = MetadataEncoder()
+            let records = encoder.buildRecords(
+                symbols: sema.symbols, types: sema.types, moduleName: "RetentionProducer",
+                interner: context.interner, functionLinkNames: [:]
+            )
+            let decoded = MetadataDecoder().decode(encoder.serialize(records))
+            let exported = try #require(decoded.first { $0.fqName == "Tagged" })
+            #expect(Set(exported.annotations.map(\.annotationFQName)) == ["BinaryMark", "DefaultMark", "Hidden", "kotlin.Metadata"])
+            #expect(!decoded.contains { $0.fqName == "Hidden" })
+            let hidden = try #require(exported.annotations.first { $0.annotationFQName == "Hidden" })
+            #expect(hidden.retention == .binary)
+            #expect(resolvedAnnotationRetention(hidden, symbols: SymbolTable(), interner: context.interner) == .binary)
+            let binary = try #require(decoded.first { $0.fqName == "BinaryMark" })
+            let retention = try #require(binary.annotations.first { $0.annotationFQName == "kotlin.annotation.Retention" })
+            #expect(retention.arguments.count == 1)
+            #expect(retention.arguments.first?.hasSuffix("kotlin.annotation.AnnotationRetention.BINARY") == true)
+            #expect(exported.annotations.first { $0.annotationFQName == "BinaryMark" }?.retention == .binary)
+        }
+    }
+
+    @Test
+    func nestedClassifiersPrecedeImportsAndRootPackages() throws {
+        TestStdlibCache.shared.prepare()
+        let root = """
+        package Holder
+        @Retention(AnnotationRetention.BINARY) annotation class Mark
+        """
+        let imported = """
+        package other
+        @Retention(AnnotationRetention.BINARY) annotation class Mark
+        """
+        let source = """
+        package p
+        import other.Mark
+        import kotlin.annotation.AnnotationRetention.BINARY as RUNTIME
+        class Holder { annotation class Mark }
+        @Holder.Mark class Relative
+        class Shadow {
+            @Mark class Tagged
+            annotation class Mark
+        }
+        @Retention(AnnotationRetention.RUNTIME) annotation class Visible
+        @Visible class RuntimeTagged
+        """
+        try withTemporaryFiles(contents: [root, imported, source]) { paths in
+            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            for (name, annotation) in [("p.Relative", "p.Holder.Mark"), ("p.Shadow.Tagged", "p.Shadow.Mark"), ("p.RuntimeTagged", "p.Visible")] {
+                let symbol = try #require(sema.symbols.lookup(fqName: name.split(separator: ".").map { context.interner.intern(String($0)) }))
+                let metadata = try #require(sema.symbols.annotations(for: symbol).first)
+                #expect(metadata.annotationFQName == annotation)
+                #expect(resolvedAnnotationRetention(metadata, symbols: sema.symbols, interner: context.interner) == .runtime)
+            }
+        }
+    }
+}
+
+@Suite
+struct AnnotationMemberTypeLeanMigrationTests {
+    private func makeNoStdlibContext(_ source: String) -> CompilationContext {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        return context
+    }
+
+    private func annotationDiagnostics(_ source: String) throws -> [Diagnostic] {
+        let context = makeNoStdlibContext(source)
+        try runSema(context)
+        return context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0411" }
+    }
+
+    private func annotationOffset(in source: String) throws -> Int {
+        let range = try #require(source.range(of: "annotation class"))
+        return source.distance(from: source.startIndex, to: range.lowerBound)
+    }
+
+    @Test
+    func enumArrayPrimitiveArrayAndNonNullScalarsAreLegal() throws {
+        let source = """
+        enum class Direction { NORTH }
+        annotation class Meta(val value: Int)
+        annotation class Valid(
+            val primitive: Int,
+            val text: String,
+            val enumValue: Direction,
+            val annotationValue: Meta,
+            val reflected: KClass<Direction>,
+            val values: Array<Direction>,
+            val ints: IntArray
+        )
+        """
+        let context = makeNoStdlibContext("import kotlin.reflect.KClass\n" + source)
+        try runSema(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        #expect(context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0411" }.isEmpty)
+    }
+
+    @Test
+    func nullableScalarIsRejectedAtAnnotationDeclaration() throws {
+        let source = """
+annotation class InvalidNullable(val value: String?)
+"""
+        let diagnostics = try annotationDiagnostics(source)
+        #expect(diagnostics.count == 1)
+        let expectedOffset = try annotationOffset(in: source)
+        #expect(diagnostics.first?.primaryRange?.start.offset == expectedOffset)
+    }
+
+    @Test
+    func starAndProjectedArrayElementsAreRejectedAtAnnotationDeclaration() throws {
+        for type in ["Array<*>", "Array<out Direction>", "Array<in Direction>"] {
+            let source = """
+enum class Direction { NORTH }
+annotation class InvalidProjection(val value: \(type))
+"""
+            let diagnostics = try annotationDiagnostics(source)
+            #expect(diagnostics.count == 1, "\(type): \(diagnostics)")
+            let expectedOffset = try annotationOffset(in: source)
+            #expect(diagnostics.first?.primaryRange?.start.offset == expectedOffset, "\(type)")
+        }
+    }
+
+    @Test
+    func userTypeWithSameShortNameAsKotlinArrayIsRejected() throws {
+        let source = """
+class Array<T>
+enum class Direction { NORTH }
+annotation class InvalidSameName(val value: Array<Direction>)
+"""
+        let diagnostics = try annotationDiagnostics(source)
+        #expect(diagnostics.count == 1)
+        let expectedOffset = try annotationOffset(in: source)
+        #expect(diagnostics.first?.primaryRange?.start.offset == expectedOffset)
+    }
+}
+
+@Suite
+struct AnnotationFactoryResolvedClassifierTests {
+    @Test(arguments: [false, true], ["BINARY", "RUNTIME"])
+    func qualifiedPrivateAnnotationRespectsVisibilityAndSuppression(useArtifact: Bool, retention: String) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let definition = """
+        package hidden
+        @Retention(AnnotationRetention.\(retention))
+        private annotation class Hidden
+        """
+        let usage = """
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        @hidden.Hidden fun allowed() {}
+        @hidden.Hidden fun forbidden() {}
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE") @hidden.Hidden val allowedProperty = 1
+        @hidden.Hidden val forbiddenProperty = 2
+        class Allowed @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE") @hidden.Hidden constructor(value: Int) {
+            @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE") @hidden.Hidden constructor() : this(1)
+        }
+        class Forbidden @hidden.Hidden constructor(value: Int) {
+            @hidden.Hidden constructor() : this(1)
+        }
+        """
+        let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let usageFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(1)))
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errorLines = errors.compactMap { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        }
+        #expect(errors.count == 4, "\(errors)")
+        #expect(Set(errorLines) == [3, 5, 9, 10], "\(errors)")
+        #expect(errors.allSatisfy {
+            $0.code == "KSWIFTK-SEMA-0040"
+                && $0.message.contains("'Hidden'")
+                && !$0.message.contains("$annotationResolved")
+                && $0.primaryRange?.start.file == usageFile
+        }, "\(errors)")
     }
 }
