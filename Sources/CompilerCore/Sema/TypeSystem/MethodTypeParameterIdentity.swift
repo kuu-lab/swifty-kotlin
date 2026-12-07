@@ -1,13 +1,44 @@
 /// Method binders are alpha-equivalent, but their upper bounds are part of
 /// overload/override identity. Class binders must be specialized first.
 func methodTypeParameterBounds(_ signature: FunctionSignature, types: TypeSystem) -> [[TypeID]] {
-    signature.typeParameterSymbols.indices.dropFirst(signature.classTypeParameterCount).map { index in
+    let symbols = signature.typeParameterSymbols
+    guard !symbols.isEmpty else { return [] }
+
+    func encode(_ bound: TypeID) -> UInt64 {
+        UInt64(UInt32(bitPattern: bound.rawValue))
+    }
+
+    var words: [UInt64] = []
+    for (index, symbol) in symbols.enumerated() {
         let declared = index < signature.typeParameterUpperBoundsList.count
             ? signature.typeParameterUpperBoundsList[index] : []
-        let stored = types.symbolTable?.typeParameterUpperBounds(for: signature.typeParameterSymbols[index]) ?? []
-        let bounds = declared + stored.filter { !declared.contains($0) }
-        return bounds.isEmpty ? [types.nullableAnyType] : bounds
+        let stored = types.symbolTable?.typeParameterUpperBounds(for: symbol) ?? []
+        words.append(UInt64(declared.count))
+        words.append(UInt64(stored.count))
+        words.append(contentsOf: declared.lazy.map(encode))
+        words.append(contentsOf: stored.lazy.map(encode))
     }
+
+    let input = MethodTypeParameterBoundsInput(
+        words: words,
+        binderCount: UInt64(symbols.count),
+        classBinderCount: UInt64(signature.classTypeParameterCount),
+        defaultBound: encode(types.nullableAnyType)
+    )
+    guard let result = LeanParser.runScan(input), result.valid else {
+        preconditionFailure("Lean method type parameter bounds did not return a valid result")
+    }
+
+    var bounds: [[TypeID]] = []
+    var cursor = result.bounds.startIndex
+    while cursor < result.bounds.endIndex {
+        let start = cursor + 1
+        let count = Int(result.bounds[cursor])
+        precondition(count > 0 && count <= result.bounds.endIndex - start)
+        cursor = start + count
+        bounds.append(result.bounds[start..<cursor].map { TypeID(rawValue: Int32(bitPattern: UInt32($0))) })
+    }
+    return bounds
 }
 
 func alphaAlignedMethodType(
