@@ -68,7 +68,7 @@ struct NullableUnitTests {
 
     @Test
     func nullableUnitInitializersAndReturnsAreAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun empty(): Unit? = null
         fun present(): Unit? = Unit
         fun main() {
@@ -80,17 +80,15 @@ struct NullableUnitTests {
             val value: Unit = unit ?: Unit
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableUnitExpectActualSignaturesMatch() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "expect fun empty(): Unit?",
             "actual fun empty(): Unit? = null"
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 

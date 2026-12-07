@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=EnumValuesLexicalLookup artifact=fresh
 // Based on Kotlin compiler testData/codegen/box/enum/companionObjectInEnum.kt
 // at 679366a83f99851b42f64795f10ed803ff011c73.
 enum class Game {

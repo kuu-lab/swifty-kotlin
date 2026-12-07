@@ -10,20 +10,18 @@ struct BundledStdlibExtensionVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.channels.ChannelResult
 
         public val ChannelResult<*>.holdsValue: Boolean get() = false
 
         fun probe(result: ChannelResult<Int>): Boolean = result.holdsValue
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -31,27 +29,27 @@ struct BundledStdlibExtensionVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.channels.Channel
 
         fun probe(ch: Channel<Int>): Boolean {
             val result = ch.trySend(1)
             return result.holdsValue
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
-                    "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
+                "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func internalExtensionVarWriteReportsInvisibleAccess() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlin.native.ref.WeakReference
 
         @OptIn(ExperimentalNativeApi::class)
@@ -59,12 +57,12 @@ struct BundledStdlibExtensionVisibilityTests {
             val ref = WeakReference(Any())
             ref.pointer = null
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .executable)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
-                    "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
+            emit: .executable
+        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
+                "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -72,30 +70,28 @@ struct BundledStdlibExtensionVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.channels.Channel
 
         fun probe(): Int = Channel.CONFLATED
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func sameModuleInternalExtensionPropertyRemainsAccessible() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "internal val String.secretTag: Int get() = length",
             "fun probe(): Int = \"ab\".secretTag",
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .executable)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            emit: .executable
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -137,7 +133,8 @@ struct BundledStdlibExtensionVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun probe(a: Int, b: Int): Boolean {
             var zzAttributes = a and b
             if (zzAttributes and 1 == 1) {
@@ -145,13 +142,10 @@ struct BundledStdlibExtensionVisibilityTests {
             }
             return zzAttributes and 1 == 1
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
