@@ -17,8 +17,7 @@ struct NestedWithContextLoweringTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: useArtifact)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)

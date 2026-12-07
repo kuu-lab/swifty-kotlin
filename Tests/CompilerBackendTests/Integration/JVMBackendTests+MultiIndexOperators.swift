@@ -140,17 +140,15 @@ extension JVMBackendTests {
 
     @Test
     func m11MalformedMultiIndexSyntaxIsRejected() throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            class Grid {
-                operator fun get(row: Int, column: Int): Int = row + column
-            }
-            fun main() { println(Grid()[1,, 2]) }
-            """, root: root, mode: .jvmJar)
-
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0001" })
+        try assertJVMDiagnostics(
+            """
+        class Grid {
+            operator fun get(row: Int, column: Int): Int = row + column
         }
+        fun main() { println(Grid()[1,, 2]) }
+        """,
+            code: "KSWIFTK-JVM-0001"
+        )
     }
 }
 #endif

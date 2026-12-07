@@ -13,7 +13,7 @@ struct NothingOperandPrimitiveMemberCallTests {
 
     @Test
     func nothingOperandResolvesUniquePrimitiveOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun sample(
             b: Byte, s: Short, i: Int, l: Long,
             f: Float, d: Double, c: Char,
@@ -66,15 +66,13 @@ struct NothingOperandPrimitiveMemberCallTests {
             val ush2: Long = l.ushr(TODO())
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
     @Test
     func nothingOperandKeepsAmbiguousPrimitiveCallsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun reject(
             b: Byte, s: Short, i: Int, l: Long,
             f: Float, d: Double, c: Char
@@ -93,9 +91,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             d.minus(TODO())
             c.minus(TODO())
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 13,
@@ -105,15 +101,13 @@ struct NothingOperandPrimitiveMemberCallTests {
 
     @Test
     func nullableNothingOperandStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun reject(i: Int, ui: UInt) {
             i.mod(null)
             ui.plus(null)
             i.floorDiv(null)
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 3,
@@ -127,7 +121,7 @@ struct NothingOperandPrimitiveMemberCallTests {
 
     @Test
     func nothingOperandResolvesUniqueOperatorOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun n(): Nothing = TODO()
         fun sample(c: Char, ub: UByte, us: UShort, ui: UInt, ul: ULong, s: String) {
             val p1: Char = c + n()
@@ -147,15 +141,13 @@ struct NothingOperandPrimitiveMemberCallTests {
             val m3: Int = ul.compareTo(n())
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
     @Test
     func nothingOperandKeepsAmbiguousOperatorCallsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun n(): Nothing = TODO()
         fun reject(i: Int, l: Long, f: Float, d: Double, b: Byte, s: Short, c: Char) {
             i + n()
@@ -177,9 +169,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             d.compareTo(n())
             l.compareTo(n())
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 18,
