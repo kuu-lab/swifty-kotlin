@@ -8,12 +8,10 @@ struct BufferedWriterSourceOwnershipTests {
     @Test(arguments: [false, true])
     func sourceAndImportedWriterKeepTheirPublicSourceOwner(libraryMode: Bool) throws {
         if libraryMode { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.io.bufferedWriter
         fun writer(out: java.io.OutputStream) = out.bufferedWriter()
-        """, emit: libraryMode ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: libraryMode)
-        try runSema(ctx)
+        """, emit: libraryMode ? .executable : .kirDump, allowDefaultStdlibLibrary: libraryMode)
         #expect(!ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
         let sema = try #require(ctx.sema)

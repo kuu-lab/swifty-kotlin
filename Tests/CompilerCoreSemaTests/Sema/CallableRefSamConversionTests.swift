@@ -21,8 +21,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -44,8 +43,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -67,8 +65,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -97,8 +94,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -121,8 +117,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -142,8 +137,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             !errors.isEmpty,
@@ -167,8 +161,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 

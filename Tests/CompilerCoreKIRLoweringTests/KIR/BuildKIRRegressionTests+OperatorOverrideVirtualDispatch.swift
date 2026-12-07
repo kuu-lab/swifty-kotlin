@@ -17,8 +17,7 @@ extension BuildKIRRegressionTests {
         fun compareProbe(x: A): Boolean = x < A(2)
         fun equalsProbe(x: E): Boolean = x == E()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         for (probe, callee) in [("plusProbe", "plus"), ("compareProbe", "compareTo"), ("equalsProbe", "equals")] {
@@ -36,8 +35,7 @@ extension BuildKIRRegressionTests {
         fun inProbe(c: Bag): Boolean = 4 in c
         fun notInProbe(c: Bag): Boolean = 3 !in c
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         for probe in ["inProbe", "notInProbe"] {
@@ -58,8 +56,7 @@ extension BuildKIRRegressionTests {
         fun indexProbe(l: BaseStringList): String = l[0]
         fun directProbe(l: ArrayList<String>): String = l.get(0)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         for probe in ["probe", "indexProbe", "directProbe"] {
@@ -80,8 +77,7 @@ extension BuildKIRRegressionTests {
         fun declProbe(p: P): Int { val (x, y) = p; return x + y }
         fun loopProbe(ps: List<P>): Int { var s = 0; for ((x, y) in ps) s += x + y; return s }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         for probe in ["declProbe", "loopProbe"] {
