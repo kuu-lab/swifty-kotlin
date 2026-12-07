@@ -30,6 +30,7 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.KlibIrFlags
 import ParserProofs.Runtime.ProtoFixed32
 import ParserProofs.Runtime.JVMBranchPatch
 import ParserProofs.Runtime.ProjectionComposition
@@ -560,6 +561,42 @@ def compute (ctx : USize) (size : UInt64) : IO UInt64 := do
       writeWord ctx (i * 7 + 5).toUInt64 result.projectionOrdinal
       writeWord ctx (i * 7 + 6).toUInt64 result.projectionTypeIndex
     return (count * 7).toUInt64
+  | 552485400858194049 =>
+    if (size.toNat - 1) % 1 != 0 then return 0xffffffffffffffff
+    let count := (size.toNat - 1) / 1
+    for i in [0:count] do
+      let result := ParserProofs.Runtime.KlibIrFlags.run {
+        raw := (readWord ctx (1 + i * 1 + 0).toUInt64)
+      }
+      writeWord ctx (i * 28 + 0).toUInt64 result.visibility
+      writeWord ctx (i * 28 + 1).toUInt64 result.modality
+      writeWord ctx (i * 28 + 2).toUInt64 result.classKind
+      writeWord ctx (i * 28 + 3).toUInt64 result.memberKind
+      writeWord ctx (i * 28 + 4).toUInt64 result.typeParameterVariance
+      writeWord ctx (i * 28 + 5).toUInt64 (if result.isData then 1 else 0)
+      writeWord ctx (i * 28 + 6).toUInt64 (if result.isExpectClass then 1 else 0)
+      writeWord ctx (i * 28 + 7).toUInt64 (if result.isValueClass then 1 else 0)
+      writeWord ctx (i * 28 + 8).toUInt64 (if result.isFunInterface then 1 else 0)
+      writeWord ctx (i * 28 + 9).toUInt64 (if result.isOperator then 1 else 0)
+      writeWord ctx (i * 28 + 10).toUInt64 (if result.isInfix then 1 else 0)
+      writeWord ctx (i * 28 + 11).toUInt64 (if result.isInline then 1 else 0)
+      writeWord ctx (i * 28 + 12).toUInt64 (if result.isTailrec then 1 else 0)
+      writeWord ctx (i * 28 + 13).toUInt64 (if result.isExternalFunction then 1 else 0)
+      writeWord ctx (i * 28 + 14).toUInt64 (if result.isSuspend then 1 else 0)
+      writeWord ctx (i * 28 + 15).toUInt64 (if result.isExpectFunction then 1 else 0)
+      writeWord ctx (i * 28 + 16).toUInt64 (if result.hasNonStableParameterNames then 1 else 0)
+      writeWord ctx (i * 28 + 17).toUInt64 (if result.isPrimaryConstructor then 1 else 0)
+      writeWord ctx (i * 28 + 18).toUInt64 (if result.isVar then 1 else 0)
+      writeWord ctx (i * 28 + 19).toUInt64 (if result.isConst then 1 else 0)
+      writeWord ctx (i * 28 + 20).toUInt64 (if result.isExpectProperty then 1 else 0)
+      writeWord ctx (i * 28 + 21).toUInt64 (if result.isInlineAccessor then 1 else 0)
+      writeWord ctx (i * 28 + 22).toUInt64 (if result.isReified then 1 else 0)
+      writeWord ctx (i * 28 + 23).toUInt64 (if result.isActual then 1 else 0)
+      writeWord ctx (i * 28 + 24).toUInt64 (if result.isFinalField then 1 else 0)
+      writeWord ctx (i * 28 + 25).toUInt64 (if result.isStaticField then 1 else 0)
+      writeWord ctx (i * 28 + 26).toUInt64 (if result.isFakeOverrideField then 1 else 0)
+      writeWord ctx (i * 28 + 27).toUInt64 (if result.isLocalVar then 1 else 0)
+    return (count * 28).toUInt64
   | 6805157903309526678 =>
     let byteCount := (readWord ctx 1).toNat
     let packedWords := (byteCount + 7) / 8

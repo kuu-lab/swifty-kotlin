@@ -936,6 +936,50 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct KlibIrFlagsInput: Equatable {
+    let raw: UInt64
+}
+struct KlibIrFlagsResult: Equatable {
+    let visibility: UInt64
+    let modality: UInt64
+    let classKind: UInt64
+    let memberKind: UInt64
+    let typeParameterVariance: UInt64
+    let isData: Bool
+    let isExpectClass: Bool
+    let isValueClass: Bool
+    let isFunInterface: Bool
+    let isOperator: Bool
+    let isInfix: Bool
+    let isInline: Bool
+    let isTailrec: Bool
+    let isExternalFunction: Bool
+    let isSuspend: Bool
+    let isExpectFunction: Bool
+    let hasNonStableParameterNames: Bool
+    let isPrimaryConstructor: Bool
+    let isVar: Bool
+    let isConst: Bool
+    let isExpectProperty: Bool
+    let isInlineAccessor: Bool
+    let isReified: Bool
+    let isActual: Bool
+    let isFinalField: Bool
+    let isStaticField: Bool
+    let isFakeOverrideField: Bool
+    let isLocalVar: Bool
+}
+extension KlibIrFlagsInput: LeanWordRequest {
+    static let key: UInt64 = 552485400858194049
+    static let inputWidth = 1
+    static let outputWidth = 28
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.raw)
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> KlibIrFlagsResult {
+        KlibIrFlagsResult(visibility: words[start + 0], modality: words[start + 1], classKind: words[start + 2], memberKind: words[start + 3], typeParameterVariance: words[start + 4], isData: words[start + 5] == 1, isExpectClass: words[start + 6] == 1, isValueClass: words[start + 7] == 1, isFunInterface: words[start + 8] == 1, isOperator: words[start + 9] == 1, isInfix: words[start + 10] == 1, isInline: words[start + 11] == 1, isTailrec: words[start + 12] == 1, isExternalFunction: words[start + 13] == 1, isSuspend: words[start + 14] == 1, isExpectFunction: words[start + 15] == 1, hasNonStableParameterNames: words[start + 16] == 1, isPrimaryConstructor: words[start + 17] == 1, isVar: words[start + 18] == 1, isConst: words[start + 19] == 1, isExpectProperty: words[start + 20] == 1, isInlineAccessor: words[start + 21] == 1, isReified: words[start + 22] == 1, isActual: words[start + 23] == 1, isFinalField: words[start + 24] == 1, isStaticField: words[start + 25] == 1, isFakeOverrideField: words[start + 26] == 1, isLocalVar: words[start + 27] == 1)
+    }
+}
 struct ProtoFixed32Input: Equatable {
     let bytes: [UInt8]
 }
