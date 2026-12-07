@@ -260,4 +260,208 @@ struct MapHOFLoweringRoutingTests {
         )
     }
 }
+
+@Suite
+struct MapCountLoweringRoutingTests {
+    private static let mapCountSource = """
+    fun main() {
+        val m = mapOf("a" to 1, "b" to 2, "c" to 3)
+        println(m.count { it.value > 1 })
+
+        val hm = hashMapOf("a" to 1, "b" to 2, "c" to 3)
+        println(hm.count { it.value > 1 })
+
+        val mm = mutableMapOf("a" to 1, "b" to 2)
+        println(mm.count { it.value > 1 })
+
+        val chained = mapOf("a" to 1, "b" to 2, "c" to 3).filterValues { it > 1 }
+        println(chained.count { it.value > 1 })
+
+        val asInterface: Map<String, Int> = mapOf("a" to 1, "b" to 2)
+        println(asInterface.count { it.value > 1 })
+    }
+    """
+
+    private static func countCalls(
+        in body: [KIRInstruction],
+        interner: StringInterner
+    ) -> [(argumentCount: Int, symbol: SymbolID?)] {
+        body.compactMap { instruction in
+            guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction,
+                  callee == KnownCompilerNames(interner: interner).count
+            else { return nil }
+            return (arguments.count, symbol)
+        }
+    }
+
+    @Test
+    func mapCountPredicateSurvivesAsSourceCallOnEveryMapReceiverShape() throws {
+        let ctx = try kirContext(from: Self.mapCountSource, moduleName: "MapCountRouting", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let sema = try #require(ctx.sema)
+        let initialModule = try #require(ctx.kir)
+        let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
+        let initialCalls = Self.countCalls(in: initialBody, interner: ctx.interner)
+        #expect(initialCalls.count == 5, "expected 5 count(predicate) calls; got \(initialCalls.count)")
+        for call in initialCalls {
+            let symbolID = try #require(call.symbol, "every count(predicate) call must resolve to a symbol")
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "count(predicate) must be source-backed")
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "missing source file")
+            #expect(
+                ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/MapHOF.kt",
+                "count(predicate) must resolve to MapHOF.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
+            )
+        }
+
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+
+        let countCalls = Self.countCalls(in: body, interner: ctx.interner)
+        #expect(countCalls.count == 5, "expected 5 count(predicate) calls; got \(countCalls.count)")
+        for call in countCalls {
+            #expect(call.symbol != nil, "every Map.count(predicate) call must carry a resolved symbol")
+        }
+
+        let callees = Set(extractCallees(from: body, interner: ctx.interner))
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_count"),
+            "The retired Map count bridge must never be emitted; callees: \(callees.sorted())"
+        )
+
+        let brokenCountRewrites = body.filter { instruction in
+            guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbol == nil
+                && callee == KnownCompilerNames(interner: ctx.interner).count
+                && arguments.count == 3
+        }
+        #expect(
+            brokenCountRewrites.isEmpty,
+            "the legacy Map count(predicate) rewrite must stay deleted; found \(brokenCountRewrites.count)"
+        )
+    }
+}
+
+@Suite
+struct StdlibDelegateKindDetectionTests {
+    private func module(_ arena: ASTArena) -> ASTModule {
+        ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+    }
+
+    private func detect(_ exprID: ExprID?, arena: ASTArena, interner: StringInterner) -> StdlibDelegateKind {
+        StdlibDelegateKind.detect(delegateExpr: exprID, ast: module(arena), interner: interner)
+    }
+
+    @Test func testNilDelegateExprIsCustom() {
+        let interner = StringInterner()
+        #expect(StdlibDelegateKind.detect(delegateExpr: nil, ast: module(ASTArena()), interner: interner) == .custom)
+    }
+
+    @Test func testBareNameRefLazyIsLazy() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let exprID = arena.appendExpr(.nameRef(interner.intern("lazy"), makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .lazy)
+    }
+
+    @Test func testBareNameRefObservableIsCustomNotObservable() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let exprID = arena.appendExpr(.nameRef(interner.intern("observable"), makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .custom)
+    }
+
+    @Test func testBareNameRefUnrelatedIsCustom() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let exprID = arena.appendExpr(.nameRef(interner.intern("someVariable"), makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .custom)
+    }
+
+    @Test func testMemberCallObservableIsObservable() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("Delegates"), makeRange()))
+        let exprID = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("observable"), typeArgs: [], args: [], range: makeRange()
+        ))
+        #expect(detect(exprID, arena: arena, interner: interner) == .observable)
+    }
+
+    @Test func testMemberCallVetoableIsVetoable() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("Delegates"), makeRange()))
+        let exprID = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("vetoable"), typeArgs: [], args: [], range: makeRange()
+        ))
+        #expect(detect(exprID, arena: arena, interner: interner) == .vetoable)
+    }
+
+    @Test func testMemberCallNotNullIsNotNull() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("Delegates"), makeRange()))
+        let exprID = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("notNull"), typeArgs: [], args: [], range: makeRange()
+        ))
+        #expect(detect(exprID, arena: arena, interner: interner) == .notNull)
+    }
+
+    @Test func testMemberCallNamedLazyIsCustomNotLazy() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("someObject"), makeRange()))
+        let exprID = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("lazy"), typeArgs: [], args: [], range: makeRange()
+        ))
+        #expect(detect(exprID, arena: arena, interner: interner) == .custom)
+    }
+
+    @Test func testCallOfNameRefLazyIsLazy() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let callee = arena.appendExpr(.nameRef(interner.intern("lazy"), makeRange()))
+        let exprID = arena.appendExpr(.call(callee: callee, typeArgs: [], args: [], range: makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .lazy)
+    }
+
+    @Test func testCallOfNameRefObservableIsObservable() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let callee = arena.appendExpr(.nameRef(interner.intern("observable"), makeRange()))
+        let exprID = arena.appendExpr(.call(callee: callee, typeArgs: [], args: [], range: makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .observable)
+    }
+
+    @Test func testCallOfMemberCallVetoableIsVetoable() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("Delegates"), makeRange()))
+        let callee = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("vetoable"), typeArgs: [], args: [], range: makeRange()
+        ))
+        let exprID = arena.appendExpr(.call(callee: callee, typeArgs: [], args: [], range: makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .vetoable)
+    }
+
+    @Test func testCallOfMemberCallNamedLazyIsCustomNotLazy() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let receiver = arena.appendExpr(.nameRef(interner.intern("someObject"), makeRange()))
+        let callee = arena.appendExpr(.memberCall(
+            receiver: receiver, callee: interner.intern("lazy"), typeArgs: [], args: [], range: makeRange()
+        ))
+        let exprID = arena.appendExpr(.call(callee: callee, typeArgs: [], args: [], range: makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .custom)
+    }
+
+    @Test func testCallOfNameRefUnrelatedIsCustom() {
+        let arena = ASTArena()
+        let interner = StringInterner()
+        let callee = arena.appendExpr(.nameRef(interner.intern("someFactory"), makeRange()))
+        let exprID = arena.appendExpr(.call(callee: callee, typeArgs: [], args: [], range: makeRange()))
+        #expect(detect(exprID, arena: arena, interner: interner) == .custom)
+    }
+}
 #endif
