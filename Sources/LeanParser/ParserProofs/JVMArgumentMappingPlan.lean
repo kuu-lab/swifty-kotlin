@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.JVMArgumentMappingPlan
@@ -31,11 +33,10 @@ structure Decision where
 
 structure State where
   positionalCursor : Nat
-  suppliedParameters : List Nat
-  suppliedContexts : List Nat
-  deriving Repr, DecidableEq
+  suppliedParameters : Std.HashSet Nat
+  suppliedContexts : Std.HashSet Nat
 
-def initialState : State := { positionalCursor := 0, suppliedParameters := [], suppliedContexts := [] }
+def initialState : State := { positionalCursor := 0, suppliedParameters := {}, suppliedContexts := {} }
 
 def select (configuration : Configuration) (argument : ArgumentInput) (state : State) : Decision × State :=
   if argument.hasContextMapping then
@@ -44,7 +45,7 @@ def select (configuration : Configuration) (argument : ArgumentInput) (state : S
       ({ action := actionInvalidContext, index := argument.contextIndex }, state)
     else
       ({ action := actionContext, index := argument.contextIndex },
-        { state with suppliedContexts := argument.contextIndex :: state.suppliedContexts })
+        { state with suppliedContexts := state.suppliedContexts.insert argument.contextIndex })
   else
     let usesPositional :=
       !argument.hasParameterMapping && !argument.hasLabelParameter
@@ -68,7 +69,7 @@ def select (configuration : Configuration) (argument : ArgumentInput) (state : S
       ({ action := actionValue, index },
         { selectedState with
           positionalCursor := max selectedState.positionalCursor (index + 1)
-          suppliedParameters := index :: selectedState.suppliedParameters })
+          suppliedParameters := selectedState.suppliedParameters.insert index })
 
 def selectLoop (configuration : Configuration) : List ArgumentInput → State → List Decision
   | [], _ => []
