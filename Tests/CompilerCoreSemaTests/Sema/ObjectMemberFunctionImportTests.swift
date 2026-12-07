@@ -12,7 +12,8 @@ struct ObjectMemberFunctionImportTests {
         ("import views.Factories as Views", "Views.freeze"),
     ])
     func genericObjectMemberAcrossFiles(importAndCall: (String, String)) throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package views
             object Factories {
@@ -24,16 +25,16 @@ struct ObjectMemberFunctionImportTests {
             fun frozen(values: List<String>): List<String> = \(importAndCall.1)(values)
             fun main() {}
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func sameFileObjectMemberImportsResolveAlongsideOverloads() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package views
 
@@ -63,16 +64,16 @@ struct ObjectMemberFunctionImportTests {
             fun numberWithTransform(): Int = convert(3) { it + 1 }
             fun wordWithTransform(): String = convert("ok") { it + "!" }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func importedOverloadsUseEachObjectReceiver() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package views
             object Numbers { fun convert(value: Int): Int = value }
@@ -86,32 +87,33 @@ struct ObjectMemberFunctionImportTests {
             class Reader { fun read(): String = convert("reader") }
             fun Int.read(): String = convert("extension")
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
     func instanceMemberImportStillRequiresReceiver(aliased: Bool) throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package views\nclass Factory { fun freeze(value: Int): Int = value }",
             """
             import views.Factory.freeze\(aliased ? " as frozenCopy" : "")
             fun frozen(): Int = \(aliased ? "frozenCopy" : "freeze")(1)
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)],
+            includeStdlib: false
+        )
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
     }
 
     @Test
     func importedOverloadsContextualizeImplicitLambdaParameters() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package views
             object Numbers {
@@ -128,16 +130,16 @@ struct ObjectMemberFunctionImportTests {
             fun word(): String = convert("word") { it + "!" }
             class Reader { fun read(): Int = convert(2) { it + 2 } }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func equallyApplicableImportsRemainAmbiguous() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package views
             object First { fun freeze(value: Int): Int = value }
@@ -148,27 +150,28 @@ struct ObjectMemberFunctionImportTests {
             import views.Second.freeze
             fun frozen(): Int = freeze(1)
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" },
-                    "\(ctx.diagnostics.diagnostics)")
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" },
+                "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func objectMemberExtensionImportStillRequiresExtensionReceiver() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package views\nobject Factory { fun Int.freeze(): Int = this }",
             """
             import views.Factory.freeze as frozenCopy
             fun frozen(): Int = frozenCopy()
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "Expected a missing extension receiver diagnostic")
-        }
+        ],
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError, "Expected a missing extension receiver diagnostic")
     }
 
     @Test(arguments: [false, true])
@@ -185,7 +188,8 @@ struct ObjectMemberFunctionImportTests {
 
     @Test
     func bareImportDoesNotCacheSuccessForNullableExplicitReceiver() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package views\nobject Factory { fun value(): Int = 1 }",
             """
             import views.Factory
@@ -195,39 +199,40 @@ struct ObjectMemberFunctionImportTests {
                 return this.value()
             }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0002", "\(errors)")
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)],
+            includeStdlib: false
+        )
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0002", "\(errors)")
     }
 
     @Test
     func nullableImplicitObjectReceiverWithoutImportIsRejected() throws {
-        try withTemporaryFiles(contents: ["""
+        let ctx = try semaContext(
+            from: ["""
             object Factory { fun value(): Int = 1 }
             fun Factory?.read(): Int = value()
-            """]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+            """],
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func smartCastImplicitObjectReceiverWithoutImportStillWorks() throws {
-        try withTemporaryFiles(contents: ["""
+        let ctx = try semaContext(
+            from: ["""
             object Factory { fun value(): Int = 1 }
             fun Factory?.read(): Int {
                 if (this == null) return 0
                 return value()
             }
-            """]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+            """],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

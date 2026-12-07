@@ -9,7 +9,7 @@ extension BuildKIRRegressionTests {
     @Test
     func suspendLambdaWithValueClassSpilledFieldPassesVerifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         import kotlin.coroutines.*
         import kotlin.coroutines.intrinsics.*
 
@@ -49,14 +49,13 @@ extension BuildKIRRegressionTests {
 
         fun main() { println(box()) }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func externalLoopJumpAnonymousFunctionStaysInlineOnlyPassesVerifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         inline fun foo(block: () -> Unit) = block()
         inline fun useBoth(a: () -> Unit, b: () -> Unit) { a(); b() }
 
@@ -70,7 +69,6 @@ extension BuildKIRRegressionTests {
             println("done i=" + i)
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         var markerCount = 0
@@ -92,7 +90,7 @@ extension BuildKIRRegressionTests {
     @Test
     func headMemberCallsOnSequenceAndLazyListPassesVerifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun <T> Sequence<T>.head(): T = this.iterator().next()
         fun <T> List<T>.headOrNull(): T? = this.firstOrNull()
 
@@ -117,7 +115,6 @@ extension BuildKIRRegressionTests {
             println(cakes.tail().head())
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for function in findAllKIRFunctions(in: module) {
@@ -133,7 +130,7 @@ extension BuildKIRRegressionTests {
     @Test
     func reflectInvokeConstructorWithDefaultsPassesVerifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         import kotlin.reflect.*
 
         class Cake(val layers: Int = 2, val filling: String = "cream") {
@@ -147,14 +144,13 @@ extension BuildKIRRegressionTests {
             println(k.callBy(mapOf(k.parameters[0] to 5)).describe())
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func suspendCoroutineInsideNestedSuspendLambdaPassesVerifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         import kotlin.coroutines.*
 
         object EmptyContinuation : Continuation<Unit> {
@@ -179,7 +175,6 @@ extension BuildKIRRegressionTests {
             println(res)
         }
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for function in findAllKIRFunctions(in: module) {

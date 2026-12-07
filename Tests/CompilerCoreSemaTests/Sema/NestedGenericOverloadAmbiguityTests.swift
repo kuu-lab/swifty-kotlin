@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct NestedGenericOverloadAmbiguityTests {
     @Test func nestedConstructorKeepsEachOverloadCandidateContext() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Thing
         class Impl : Thing
         class Box<T>(val value: T)
@@ -17,16 +17,14 @@ struct NestedGenericOverloadAmbiguityTests {
             choose(Box(Impl()), tag)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let boxCall = try #require(nameRefCallExprID(named: "Box", in: ast, interner: ctx.interner))
-        let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
-        let thingSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Thing")]))
+        let boxSymbol = try #require(ctx.symbol("Box"))
+        let thingSymbol = try #require(ctx.symbol("Thing"))
         let thingType = sema.types.make(.classType(ClassType(
             classSymbol: thingSymbol,
             args: [],

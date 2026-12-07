@@ -50,8 +50,7 @@ extension BuildKIRRegressionTests {
         fun sum(vararg items: Int): Int = 0
         fun main() = sum(1, 2, 3)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -69,8 +68,7 @@ extension BuildKIRRegressionTests {
         fun greet(prefix: String = "Hi", vararg names: Int): Int = 0
         fun main() = greet("Hello", 1, 2)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -87,8 +85,7 @@ extension BuildKIRRegressionTests {
         fun noArgs(vararg items: Int): Int = 0
         fun main() = noArgs()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -104,8 +101,7 @@ extension BuildKIRRegressionTests {
         fun greetUser(name: String, greeting: String = "Hello"): String = greeting
         fun main() = greetUser("Alice")
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let allFunctions = findAllKIRFunctions(in: module)
@@ -119,8 +115,7 @@ extension BuildKIRRegressionTests {
         fun add(a: Int, b: Int = 10): Int = a + b
         fun main() = add(5)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -133,8 +128,7 @@ extension BuildKIRRegressionTests {
         fun compute(x: Int, y: Int = 1, z: Int = 2): Int = x + y + z
         fun main() = compute(10)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let stubSymbol = try defaultStubSymbol(named: "compute", in: ctx)
@@ -155,8 +149,7 @@ extension BuildKIRRegressionTests {
         fun ordered(a: Int = 1, b: Int = 2, c: Int = 3): Int = a + b + c
         fun main() = ordered()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let stubSymbol = try defaultStubSymbol(named: "ordered", in: ctx)
