@@ -6,7 +6,7 @@ import Testing
 struct CallableIntersectionInvocationTests {
     @Test
     func functionInterfaceImplementationsRemainCallableThroughFunctionTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun interface KRunnable {
             fun invoke()
         }
@@ -45,14 +45,13 @@ struct CallableIntersectionInvocationTests {
             useSubtype(OK)
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func functionTypeRemainsCallableAfterKFunctionCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun render(value: Boolean): String = value.toString()
         fun applyOp(op: (Int) -> Int): Int = op(1)
         fun main() {
@@ -67,13 +66,12 @@ struct CallableIntersectionInvocationTests {
             val higherName = higherReflected.name
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func multiBoundTypeParameterSatisfiesFunctionBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable
 
         class Assert<T>(val v: T)
@@ -84,20 +82,18 @@ struct CallableIntersectionInvocationTests {
 
         fun checked(): Assert<Int> = Assert(1).having(Int::inc)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func multiBoundTypeParameterRejectsMismatchedFunctionShape() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable
 
         fun <T, R> takesPair(callable: (T, T) -> R) = Unit
         fun <T, R, F> use(callable: F) where F : (T) -> R, F : KCallable<R> =
             takesPair(callable)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "(T) -> R bound must not satisfy (T, T) -> R")
     }
 
@@ -118,8 +114,7 @@ struct CallableIntersectionInvocationTests {
         """,
     ])
     func rejectsInvalidInvocationAfterCast(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected rejection: \(source)")
     }
 }

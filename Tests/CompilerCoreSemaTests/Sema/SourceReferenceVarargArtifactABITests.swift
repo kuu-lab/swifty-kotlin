@@ -42,7 +42,7 @@ struct SourceReferenceVarargArtifactABITests {
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let symbol = try #require(sema.symbols.lookup(fqName: ["abi", "probe"].map(ctx.interner.intern)))
+            let symbol = try #require(ctx.symbol("abi.probe"))
             let signature = try #require(sema.symbols.functionSignature(for: symbol))
             #expect(signature.valueParameterIsVararg == [!reified], "public metadata retains the declaration element and vararg flag")
             if reified {
@@ -110,7 +110,7 @@ struct SourceReferenceVarargArtifactABITests {
             try runSema(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let symbol = try #require(sema.symbols.lookup(fqName: ["abi", "inlineTokens"].map(ctx.interner.intern)))
+            let symbol = try #require(ctx.symbol("abi.inlineTokens"))
             let function = try #require(sema.importedInlineFunctions.function(for: symbol, arena: KIRArena()))
             #expect(function.params.count == count)
             #expect(function.params.suffix(hidden).allSatisfy { $0.type == sema.types.intType }, "every class/component descriptor stays a raw word")
