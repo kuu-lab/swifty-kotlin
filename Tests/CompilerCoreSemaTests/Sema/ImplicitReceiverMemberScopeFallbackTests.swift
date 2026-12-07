@@ -31,17 +31,14 @@ import Testing
             return "a"
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "require", in: ast, interner: ctx.interner))
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "require"])
-            #expect(sema.bindings.implicitReceiverMemberNames[call] == nil)
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "require", in: ast, interner: ctx.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "require"])
+        #expect(sema.bindings.implicitReceiverMemberNames[call] == nil)
     }
 
     @Test(arguments: ["require", "acquire"])
@@ -202,7 +199,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let call = try #require(nameRefCallExprID(named: "choose", in: ast, interner: ctx.interner))
-        let topLevel = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("choose")]))
+        let topLevel = try #require(ctx.symbol("choose"))
         let chosen = sema.bindings.callBinding(for: call)?.chosenCallee
         #expect(chosen != topLevel)
         if let chosen {

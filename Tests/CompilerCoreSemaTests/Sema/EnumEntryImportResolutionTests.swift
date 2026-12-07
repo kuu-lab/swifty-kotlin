@@ -28,7 +28,7 @@ struct EnumEntryImportResolutionTests {
 
     @Test
     func wildcardImportsEntriesIntoOnlyTheConsumerFile() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             enumSource,
             """
             import tokens.Kind.*
@@ -36,7 +36,6 @@ struct EnumEntryImportResolutionTests {
             """,
             "package unrelated\nfun marker() = 0",
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -63,8 +62,7 @@ struct EnumEntryImportResolutionTests {
         "import tokens.Kind\nfun choose() = when(Kind.PLUS){Kind.PLUS->3;Kind.MINUS->-3}",
     ])
     func explicitAliasedAndQualifiedEntriesRemainValid(consumer: String) throws {
-        let ctx = makeContextFromSources([enumSource, consumer])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [enumSource, consumer])
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -76,8 +74,7 @@ struct EnumEntryImportResolutionTests {
         "import tokens.Kind.PLUS as positive\nfun choose() = PLUS",
     ])
     func entriesRequireAnEntryImport(consumer: String) throws {
-        let ctx = makeContextFromSources([enumSource, consumer])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [enumSource, consumer], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0022" && $0.message.contains("Unresolved reference")
         }, "\(ctx.diagnostics.diagnostics)")
@@ -85,14 +82,13 @@ struct EnumEntryImportResolutionTests {
 
     @Test
     func wildcardImportDoesNotMakeIncompleteWhenExhaustive() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             enumSource,
             """
             import tokens.Kind.*
             fun choose(value: tokens.Kind): Int = when(value){PLUS->3}
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0004")
@@ -100,7 +96,7 @@ struct EnumEntryImportResolutionTests {
 
     @Test
     func sameNameEntriesFromTwoWildcardImportsAreAmbiguous() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             enumSource,
             "package other\nenum class Kind { PLUS, OTHER }",
             """
@@ -108,8 +104,7 @@ struct EnumEntryImportResolutionTests {
             import other.Kind.*
             fun choose(): tokens.Kind = PLUS
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0003" && $0.message == "Ambiguous reference 'PLUS'."
         }, "\(ctx.diagnostics.diagnostics)")
@@ -117,7 +112,7 @@ struct EnumEntryImportResolutionTests {
 
     @Test
     func explicitAndLocalBindingsKeepPriorityOverWildcardEntries() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             enumSource,
             "package other\nenum class Kind { PLUS, OTHER }",
             """
@@ -128,17 +123,15 @@ struct EnumEntryImportResolutionTests {
             fun local(): Int { val PLUS = 7; return PLUS }
             """,
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func wildcardImportDoesNotExposeEntriesOfPrivateEnum() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "package tokens\nprivate enum class Secret { HIDDEN }",
             "import tokens.Secret.*\nfun choose() = HIDDEN",
-        ])
-        try runSema(ctx)
+        ], expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let scopes = TypeCheckScopeBuilder().buildFileScopes(
