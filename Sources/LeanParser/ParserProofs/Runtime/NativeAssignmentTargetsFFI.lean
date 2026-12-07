@@ -61,13 +61,18 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let instructions ← readInstructions context instructionCount
   let assignments := instructions.map assignedTargets
   let firstSeenTargets := plan instructions
-  let assignmentWords := assignments.flatMap fun targets =>
-    UInt64.ofNat targets.length :: targets.map (fun target => UInt64.ofNat target.toNat)
-  let output := [UInt64.ofNat instructionCount] ++ assignmentWords ++
-    [UInt64.ofNat firstSeenTargets.length] ++
-      firstSeenTargets.map (fun target => UInt64.ofNat target.toNat)
-  for pair in output.zipIdx do
-    writeOutput context (UInt64.ofNat pair.2) pair.1
-  return UInt64.ofNat output.length
+  let mut output := #[UInt64.ofNat instructionCount]
+  for targets in assignments do
+    output := output.push (UInt64.ofNat targets.length)
+    for target in targets do
+      output := output.push (UInt64.ofNat target.toNat)
+  output := output.push (UInt64.ofNat firstSeenTargets.length)
+  for target in firstSeenTargets do
+    output := output.push (UInt64.ofNat target.toNat)
+  let mut index : UInt64 := 0
+  for word in output do
+    writeOutput context index word
+    index := index + 1
+  return UInt64.ofNat output.size
 
 end ParserProofs.Runtime.NativeAssignmentTargetsFFI
