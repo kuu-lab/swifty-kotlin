@@ -6,7 +6,7 @@ import Testing
 struct MutableCollectionDispatchContractTests {
     @Test
     func sourceMutationMembersKeepBridgeSlotsAndBindings() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(values: MutableCollection<Int>) {
             values.add(1)
             values.addAll(listOf(2))
@@ -17,7 +17,6 @@ struct MutableCollectionDispatchContractTests {
             values.iterator()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ownerFQName = ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)

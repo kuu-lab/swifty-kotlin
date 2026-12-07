@@ -34,73 +34,66 @@ struct EnumCompanionCallableReferenceTests {
             val ordinaryCompanion: (Int) -> Plain = Plain.Companion::from
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let exprID = ExprID(rawValue: Int32(index))
-                guard case .callableRef? = ast.arena.expr(exprID) else { return nil }
-                return exprID
-            }
-            try #require(references.count == 5)
-
-            let enumType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("E")]))
-            let shadowedType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Shadowed")]))
-            let plainType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Plain")]))
-            let enumValueOf = references[0]
-            let enumLabel = references[1]
-            let shadowedValueOf = references[2]
-            let explicitCompanionValueOf = references[3]
-            let plainCompanionFrom = references[4]
-
-            let enumValueOfType = try functionType(of: enumValueOf, sema: sema)
-            #expect(enumValueOfType.params == [sema.types.stringType])
-            #expect(enumValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: enumType,
-                args: [],
-                nullability: .nonNull
-            ))))
-            #expect(!sema.bindings.isUnboundCallableRef(enumValueOf))
-            let enumValueOfTarget = try #require(sema.bindings.identifierSymbol(for: enumValueOf))
-            #expect(sema.symbols.parentSymbol(for: enumValueOfTarget) == sema.symbols.companionObjectSymbol(for: enumType))
-
-            let enumLabelType = try functionType(of: enumLabel, sema: sema)
-            #expect(enumLabelType.params.count == 1)
-            #expect(enumLabelType.returnType == sema.types.stringType)
-            #expect(sema.bindings.isUnboundCallableRef(enumLabel))
-
-            let shadowedValueOfType = try functionType(of: shadowedValueOf, sema: sema)
-            #expect(shadowedValueOfType.params == [sema.types.stringType])
-            #expect(shadowedValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: shadowedType,
-                args: [],
-                nullability: .nonNull
-            ))))
-            #expect(!sema.bindings.isUnboundCallableRef(shadowedValueOf))
-
-            let explicitCompanionType = try functionType(of: explicitCompanionValueOf, sema: sema)
-            #expect(explicitCompanionType.params == [sema.types.stringType])
-            #expect(!sema.bindings.isUnboundCallableRef(explicitCompanionValueOf))
-
-            let plainCompanionType = try functionType(of: plainCompanionFrom, sema: sema)
-            #expect(plainCompanionType.params == [sema.types.make(.primitive(.int, .nonNull))])
-            #expect(plainCompanionType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: plainType,
-                args: [],
-                nullability: .nonNull
-            ))))
-            #expect(!sema.bindings.isUnboundCallableRef(plainCompanionFrom))
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard case .callableRef? = ast.arena.expr(exprID) else { return nil }
+            return exprID
         }
+        try #require(references.count == 5)
+
+        let enumType = try #require(ctx.symbol("E"))
+        let shadowedType = try #require(ctx.symbol("Shadowed"))
+        let plainType = try #require(ctx.symbol("Plain"))
+        let enumValueOf = references[0]
+        let enumLabel = references[1]
+        let shadowedValueOf = references[2]
+        let explicitCompanionValueOf = references[3]
+        let plainCompanionFrom = references[4]
+
+        let enumValueOfType = try functionType(of: enumValueOf, sema: sema)
+        #expect(enumValueOfType.params == [sema.types.stringType])
+        #expect(enumValueOfType.returnType == sema.types.make(.classType(ClassType(
+            classSymbol: enumType,
+            args: [],
+            nullability: .nonNull
+        ))))
+        #expect(!sema.bindings.isUnboundCallableRef(enumValueOf))
+        let enumValueOfTarget = try #require(sema.bindings.identifierSymbol(for: enumValueOf))
+        #expect(sema.symbols.parentSymbol(for: enumValueOfTarget) == sema.symbols.companionObjectSymbol(for: enumType))
+
+        let enumLabelType = try functionType(of: enumLabel, sema: sema)
+        #expect(enumLabelType.params.count == 1)
+        #expect(enumLabelType.returnType == sema.types.stringType)
+        #expect(sema.bindings.isUnboundCallableRef(enumLabel))
+
+        let shadowedValueOfType = try functionType(of: shadowedValueOf, sema: sema)
+        #expect(shadowedValueOfType.params == [sema.types.stringType])
+        #expect(shadowedValueOfType.returnType == sema.types.make(.classType(ClassType(
+            classSymbol: shadowedType,
+            args: [],
+            nullability: .nonNull
+        ))))
+        #expect(!sema.bindings.isUnboundCallableRef(shadowedValueOf))
+
+        let explicitCompanionType = try functionType(of: explicitCompanionValueOf, sema: sema)
+        #expect(explicitCompanionType.params == [sema.types.stringType])
+        #expect(!sema.bindings.isUnboundCallableRef(explicitCompanionValueOf))
+
+        let plainCompanionType = try functionType(of: plainCompanionFrom, sema: sema)
+        #expect(plainCompanionType.params == [sema.types.make(.primitive(.int, .nonNull))])
+        #expect(plainCompanionType.returnType == sema.types.make(.classType(ClassType(
+            classSymbol: plainType,
+            args: [],
+            nullability: .nonNull
+        ))))
+        #expect(!sema.bindings.isUnboundCallableRef(plainCompanionFrom))
     }
 
     private func functionType(of expression: ExprID, sema: SemaModule) throws -> FunctionType {

@@ -99,6 +99,7 @@ import ParserProofs.Runtime.BoxingDecision
 import ParserProofs.Runtime.PoolPlacement
 import ParserProofs.Runtime.ReifiedPatchPlan
 import ParserProofs.Runtime.JVMReifiedType
+import ParserProofs.Runtime.JVMNominalCaptureStorage
 import ParserProofs.Runtime.MangledTypeParameterIDs
 import ParserProofs.Runtime.JvmOverloadsPlan
 import ParserProofs.Runtime.MetroQualifierKey
@@ -117,6 +118,7 @@ import ParserProofs.Runtime.WatchIncremental
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.SignatureVariance
 
 open Lean Meta Elab Command
 
@@ -147,6 +149,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   IO.println schema.compress
 
 #describe scalar ParserProofs.Runtime.CaptureVariance.run
+#describe scalar ParserProofs.Runtime.SignatureVariance.run
 #describe scalar ParserProofs.Runtime.GlbDecision.run
 #describe scalar ParserProofs.Runtime.LubNullability.run
 #describe scalar ParserProofs.Runtime.NullabilitySubtype.run
@@ -189,6 +192,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.IntegerLiteral.run
 #describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
 #describe scalar ParserProofs.Runtime.JVMReifiedType.run
+#describe word ParserProofs.Runtime.JVMNominalCaptureStorage.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
 #describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
 #describe word ParserProofs.Runtime.LambdaBodyRanges.run

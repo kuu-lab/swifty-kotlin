@@ -12,7 +12,7 @@ struct SuspendExtensionCallableReferenceTests {
         "val body = TestScope::fnBody; runTest(testBody = body)",
     ])
     func acceptsRunTestReference(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.test.*
         @OptIn(ExperimentalCoroutinesApi::class)
@@ -23,7 +23,6 @@ struct SuspendExtensionCallableReferenceTests {
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() { \(body) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -34,13 +33,12 @@ struct SuspendExtensionCallableReferenceTests {
         "val ref = Scope::body; consume(ref)",
     ])
     func acceptsGenericExtensionReference(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Scope
         suspend fun <T> T.body() {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -50,14 +48,13 @@ struct SuspendExtensionCallableReferenceTests {
         let other = overloaded
             ? "fun consume(before: Int, body: suspend Scope.() -> Unit) {}"
             : ""
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Scope
         suspend fun <T> T.body() {}
         fun consume(before: () -> Unit = {}, body: suspend Scope.() -> Unit) {}
         \(other)
         fun main() { consume(body = Scope::body) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -70,7 +67,7 @@ struct SuspendExtensionCallableReferenceTests {
         "val ref: Scope.() -> Unit = Scope::body",
     ])
     func rejectsInvalidReference(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Scope
         class Other
         suspend fun Scope.body() {}
@@ -78,8 +75,7 @@ struct SuspendExtensionCallableReferenceTests {
         suspend fun Scope.withArgument(value: Int) {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }
