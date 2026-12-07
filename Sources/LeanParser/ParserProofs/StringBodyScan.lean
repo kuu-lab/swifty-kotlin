@@ -47,49 +47,54 @@ deriving Repr
 def sbIsIdStart (b : Nat) : Bool :=
   (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || b == 95 || b ≥ 128
 
+private def sbPendingSegment (pos segStart : Nat) (acc : List (Nat × Nat × Nat)) :
+    List (Nat × Nat × Nat) :=
+  if pos > segStart then (0, segStart, pos) :: acc else acc
+
 /-- One scan pass from a segment start. `skip` counts bytes that belong
-    to a multi-byte escape sequence and must not be interpreted. -/
+    to a multi-byte escape sequence and must not be interpreted. The event
+    accumulator is reversed while scanning and reversed once at termination. -/
 def sbScan (skip : Nat) : List Nat → Nat → Nat → List (Nat × Nat × Nat) → SBScanOutcome
   | [], pos, segStart, acc =>
-    let acc' := if pos > segStart then acc ++ [(0, segStart, pos)] else acc
-    ⟨acc' ++ [(7, pos, pos)], pos, false⟩
+    let acc' := sbPendingSegment pos segStart acc
+    ⟨((7, pos, pos) :: acc').reverse, pos, false⟩
   | w :: rest, pos, segStart, acc =>
     if skip > 0 then
       sbScan (skip - 1) rest (pos + 1) segStart acc
     else
       let b := sbByte w
       if b == 0x22 then
-        let acc' := if pos > segStart then acc ++ [(0, segStart, pos)] else acc
-        ⟨acc' ++ [(1, pos, pos + 1)], pos + 1, true⟩
+        let acc' := sbPendingSegment pos segStart acc
+        ⟨((1, pos, pos + 1) :: acc').reverse, pos + 1, true⟩
       else if b == 0x0A || b == 0x0D then
-        sbScan 0 rest (pos + 1) segStart (acc ++ [(4, pos, pos + 1)])
+        sbScan 0 rest (pos + 1) segStart ((4, pos, pos + 1) :: acc)
       else if b == 0x5C then
         match rest with
         | [] =>
-          sbScan 0 rest (pos + 1) segStart (acc ++ [(2, pos, pos + 1)])
+          sbScan 0 rest (pos + 1) segStart ((2, pos, pos + 1) :: acc)
         | next :: _ =>
           if sbByte next == 0x75 then
             if sbUniOracle w == 1 then
               let adv := Nat.max 2 (sbUniAdvance w)
-              sbScan (adv - 1) rest (pos + 1) segStart (acc ++ [(2, pos, pos + adv)])
+              sbScan (adv - 1) rest (pos + 1) segStart ((2, pos, pos + adv) :: acc)
             else
               let adv := if rest.length + 1 ≥ 6 then 6 else 2
-              sbScan (adv - 1) rest (pos + 1) (pos + adv) (acc ++ [(3, pos, pos + adv)])
+              sbScan (adv - 1) rest (pos + 1) (pos + adv) ((3, pos, pos + adv) :: acc)
           else
             if (LexerEscapes.simpleEscape (sbByte next)).isSome then
-              sbScan 1 rest (pos + 1) segStart (acc ++ [(2, pos, pos + 2)])
+              sbScan 1 rest (pos + 1) segStart ((2, pos, pos + 2) :: acc)
             else
               let adv := if rest.length + 1 ≥ 2 then 2 else 1
-              sbScan (adv - 1) rest (pos + 1) (pos + adv) (acc ++ [(3, pos, pos + adv)])
+              sbScan (adv - 1) rest (pos + 1) (pos + adv) ((3, pos, pos + adv) :: acc)
       else if b == 0x24 then
         match rest with
         | next :: _ =>
           if sbByte next == 0x7B then
-            let acc' := if pos > segStart then acc ++ [(0, segStart, pos)] else acc
-            ⟨acc' ++ [(5, pos, pos + 2)], pos, false⟩
+            let acc' := sbPendingSegment pos segStart acc
+            ⟨((5, pos, pos + 2) :: acc').reverse, pos, false⟩
           else if sbIsIdStart (sbByte next) then
-            let acc' := if pos > segStart then acc ++ [(0, segStart, pos)] else acc
-            ⟨acc' ++ [(6, pos, pos + 1)], pos, false⟩
+            let acc' := sbPendingSegment pos segStart acc
+            ⟨((6, pos, pos + 1) :: acc').reverse, pos, false⟩
           else
             sbScan 0 rest (pos + 1) segStart acc
         | [] =>
