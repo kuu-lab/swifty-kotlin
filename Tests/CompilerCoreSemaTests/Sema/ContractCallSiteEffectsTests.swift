@@ -190,25 +190,20 @@ struct ContractCallSiteEffectsTests {
             "package receivercase1\n" + declarations
                 + "\nfun probe(status: Status) { if (!status.isError()) println(status.detail) }",
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }.isEmpty)
-            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(paths[1], in: ctx))
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        #expect(diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }.isEmpty)
+        assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
 
-            let sema = try #require(ctx.sema)
-            let function = try #require(sema.symbols.lookup(
-                fqName: ["receivercase0", "isError"].map(ctx.interner.intern)
-            ))
-            #expect(sema.symbols.contractImplicationEffects(for: function).contains {
-                $0.target == .extensionReceiver
-            })
-            let metadata = try #require(MetadataEncoder().buildRecords(
-                symbols: sema.symbols, types: sema.types, moduleName: "ReceiverContracts",
-                interner: ctx.interner, functionLinkNames: [:]
-            ).first { $0.fqName == "receivercase0.isError" })
-            #expect(metadata.contractImplicationEffects.contains { $0.target == .extensionReceiver })
-        }
+        let sema = try #require(ctx.sema)
+        let function = try #require(ctx.symbol("receivercase0.isError"))
+        #expect(sema.symbols.contractImplicationEffects(for: function).contains {
+            $0.target == .extensionReceiver
+        })
+        let metadata = try #require(MetadataEncoder().buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "ReceiverContracts",
+            interner: ctx.interner, functionLinkNames: [:]
+        ).first { $0.fqName == "receivercase0.isError" })
+        #expect(metadata.contractImplicationEffects.contains { $0.target == .extensionReceiver })
     }
 
     @Test
@@ -257,9 +252,7 @@ struct ContractCallSiteEffectsTests {
             }
 
             let sema = try #require(ctx.sema)
-            let function = try #require(sema.symbols.lookup(
-                fqName: ["receivercase0", "isNullish"].map(ctx.interner.intern)
-            ))
+            let function = try #require(ctx.symbol("receivercase0.isNullish"))
             #expect(sema.symbols.contractImplicationEffects(for: function).contains {
                 $0.target == .extensionReceiver && $0.argumentCondition == .nonNull
             })
@@ -337,13 +330,10 @@ struct ContractCallSiteEffectsTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            let acceptedErrors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(acceptedErrors.isEmpty, "\(acceptedErrors)")
-            assertHasDiagnostic("KSWIFTK-SEMA-0031", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0031", atLeast: true)])
+        let acceptedErrors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(acceptedErrors.isEmpty, "\(acceptedErrors)")
+        assertHasDiagnostic("KSWIFTK-SEMA-0031", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
     @Test
@@ -388,14 +378,11 @@ struct ContractCallSiteEffectsTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let acceptedErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(acceptedErrors.isEmpty, "\(acceptedErrors)")
-            let rejectedErrors = diagnosticsForPath(paths[2], in: ctx).filter { $0.severity == .error }
-            #expect(rejectedErrors.contains { $0.code == "KSWIFTK-SEMA-0014" }, "\(rejectedErrors)")
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)], includeStdlib: false)
+        let acceptedErrors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(acceptedErrors.isEmpty, "\(acceptedErrors)")
+        let rejectedErrors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
+        #expect(rejectedErrors.contains { $0.code == "KSWIFTK-SEMA-0014" }, "\(rejectedErrors)")
     }
 
     @Test
@@ -461,7 +448,8 @@ struct ContractCallSiteEffectsTests {
             valueParameterNames: ["x"]
         )
         if isType {
-            try withTemporaryFile(contents: """
+            let ctx = try semaContext(
+                from: """
             package test
             import kotlin.contracts.*
             @OptIn(ExperimentalContracts::class)
@@ -469,17 +457,15 @@ struct ContractCallSiteEffectsTests {
                 contract { returns(true) implies (x is String) }
                 return x is String
             }
-            """) { path in
-                let ctx = makeCompilationContext(inputs: [path])
-                try runSema(ctx)
-                #expect(!ctx.diagnostics.hasError)
-                let sema = try #require(ctx.sema)
-                record = try #require(MetadataEncoder().buildRecords(
-                    symbols: sema.symbols, types: sema.types, moduleName: "Contracts",
-                    interner: ctx.interner, functionLinkNames: [:]
-                ).first { $0.fqName == "test.present" })
-                #expect(record.contractImplicationEffects.first?.targetTypeSignature != nil)
-            }
+            """
+            )
+            #expect(!ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            record = try #require(MetadataEncoder().buildRecords(
+                symbols: sema.symbols, types: sema.types, moduleName: "Contracts",
+                interner: ctx.interner, functionLinkNames: [:]
+            ).first { $0.fqName == "test.present" })
+            #expect(record.contractImplicationEffects.first?.targetTypeSignature != nil)
         }
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try MetadataEncoder().serialize([record]).write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
