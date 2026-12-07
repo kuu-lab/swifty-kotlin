@@ -21,8 +21,7 @@ import ParserProofs.Runtime.ValueClassReadPlan
 import ParserProofs.Runtime.SymbolRecognition
 import ParserProofs.Runtime.ExternalCalleeNames
 import ParserProofs.Runtime.EnumEntriesRewrite
-import ParserProofs.Runtime.BacktickedIdentifier
-import ParserProofs.Runtime.LexerTrivia
+
 import ParserProofs.Runtime.MethodUpperBoundSets
 import ParserProofs.Runtime.MethodTypeParameterBounds
 import ParserProofs.Runtime.SuppressionRange
@@ -167,8 +166,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe scalar ParserProofs.Runtime.SymbolRecognition.run
 #describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
 #describe scalar ParserProofs.Runtime.EnumEntriesRewrite.run
-#describe word ParserProofs.Runtime.BacktickedIdentifier.run
-#describe word ParserProofs.Runtime.LexerTrivia.run
+
 #describe word ParserProofs.Runtime.BoxingDecision.run
 #describe scalar ParserProofs.Runtime.PoolPlacement.run
 #describe word ParserProofs.Runtime.MethodUpperBoundSets.run

@@ -142,6 +142,14 @@ struct CharacterLiteralRecoveryTests {
         Diagnostic(severity: .error, code: problem.code, message: problem.message, primaryRange: range(offsets), secondaryRanges: [])
     }
 
+    @Test
+    func scansOffsetsInBorrowedDataSlice() throws {
+        let source = Data("zz'abc'x".utf8).dropFirst(2)
+        let outcome = try #require(LeanParser.recoverCharacterLiteral(source, at: 2))
+        #expect(outcome.end == 5)
+        #expect(outcome.closed)
+    }
+
     private func range(_ offsets: Range<Int>) -> SourceRange {
         let file = FileID(rawValue: 0)
         return SourceRange(
