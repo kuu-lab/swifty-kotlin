@@ -45,29 +45,21 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ObjectLiteralReifiedTypeTokenCaptureKIR",
-                emit: .kirDump,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let references = findAllKIRFunctions(in: module).filter {
-                ctx.interner.resolve($0.name) == "reference"
-            }
-            let tokenCapturingReferences = references.filter { function in
-                extractCallees(from: function.body, interner: ctx.interner).contains("__kk_pair_first")
-            }
-            #expect(tokenCapturingReferences.count == 2)
-            for function in tokenCapturingReferences {
-                let callees = extractCallees(from: function.body, interner: ctx.interner)
-                #expect(callees.contains("__kk_pair_second"))
-                let classTokenIndex = try #require(callees.firstIndex(of: "__kk_pair_first"))
-                let componentTokenIndex = try #require(callees.firstIndex(of: "__kk_pair_second"))
-                #expect(classTokenIndex < componentTokenIndex)
-            }
+        let ctx = try loweringContext(from: source, moduleName: "ObjectLiteralReifiedTypeTokenCaptureKIR", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let module = try #require(ctx.kir)
+        let references = findAllKIRFunctions(in: module).filter {
+            ctx.interner.resolve($0.name) == "reference"
+        }
+        let tokenCapturingReferences = references.filter { function in
+            extractCallees(from: function.body, interner: ctx.interner).contains("__kk_pair_first")
+        }
+        #expect(tokenCapturingReferences.count == 2)
+        for function in tokenCapturingReferences {
+            let callees = extractCallees(from: function.body, interner: ctx.interner)
+            #expect(callees.contains("__kk_pair_second"))
+            let classTokenIndex = try #require(callees.firstIndex(of: "__kk_pair_first"))
+            let componentTokenIndex = try #require(callees.firstIndex(of: "__kk_pair_second"))
+            #expect(classTokenIndex < componentTokenIndex)
         }
     }
 

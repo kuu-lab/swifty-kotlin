@@ -11,8 +11,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe(): Int = true \(op) true
             """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "true \(op) true should be rejected")
         }
@@ -24,8 +23,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(expr)
             """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(expr) should be rejected")
         }
@@ -38,8 +36,7 @@ struct BooleanOperatorOperandTests {
             class Foo
             fun probe() = \(expr)
             """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(expr) should be rejected")
         }
@@ -55,8 +52,7 @@ struct BooleanOperatorOperandTests {
         let source = """
         fun probe() = true..true
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -67,8 +63,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(op)true
             """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op)true should be rejected")
         }
@@ -80,8 +75,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(op)'a'
             """
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op)'a' should be rejected")
         }
@@ -97,8 +91,7 @@ struct BooleanOperatorOperandTests {
             return !a || b && c
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -120,8 +113,7 @@ struct BooleanOperatorOperandTests {
             return x + neg + pos
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -135,8 +127,7 @@ struct BooleanOperatorOperandTests {
             val d = 1.5 + 2.0f
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
