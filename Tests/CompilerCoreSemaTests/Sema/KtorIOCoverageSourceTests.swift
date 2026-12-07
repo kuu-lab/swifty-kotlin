@@ -6,7 +6,7 @@ import Testing
 struct KtorIOCoverageSourceTests {
     @Test
     func ktorPosixDispatcherImportsNativeIO() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package io.ktor.utils.io
             import kotlinx.coroutines.CoroutineDispatcher
@@ -28,7 +28,6 @@ struct KtorIOCoverageSourceTests {
             fun importedIODispatcher(): CoroutineDispatcher = IO
             """,
         ])
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -43,7 +42,7 @@ struct KtorIOCoverageSourceTests {
 
     @Test
     func ktorImportsResolveBundledAPIsAndOwnedDiscard() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package io.ktor.utils.io.core
             import kotlinx.io.Source
@@ -81,7 +80,6 @@ struct KtorIOCoverageSourceTests {
             }
             """,
         ])
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
