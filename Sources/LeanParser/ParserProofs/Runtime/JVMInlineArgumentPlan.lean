@@ -53,20 +53,19 @@ private def errorCode : ParserProofs.JVMInlineArgumentPlan.PlanError → UInt64
   | .duplicateArgumentMapping => 2
   | .missingDefaultExpression => 3
 
-private def encodeExplicit (steps : List ParserProofs.JVMInlineArgumentPlan.ExplicitStep) : List UInt64 :=
-  steps.foldl (fun words step =>
-    words ++ [explicitActionCode step.action, UInt64.ofNat step.sourceIndex, UInt64.ofNat step.parameterIndex]) []
-
-private def encodeDefaults (steps : List ParserProofs.JVMInlineArgumentPlan.DefaultStep) : List UInt64 :=
-  steps.foldl (fun words step =>
-    words ++ [defaultActionCode step.action, UInt64.ofNat step.parameterIndex]) []
-
 private def encodeResult (result : ParserProofs.JVMInlineArgumentPlan.PlanResult) : Array UInt64 :=
   match result with
   | .invalid error => #[0, errorCode error, 0, 0]
-  | .valid plan =>
-    ([1, 0, UInt64.ofNat plan.explicit.length, UInt64.ofNat plan.defaults.length] ++
-      encodeExplicit plan.explicit ++ encodeDefaults plan.defaults).toArray
+  | .valid plan => Id.run do
+    let mut words := #[1, 0, UInt64.ofNat plan.explicit.length, UInt64.ofNat plan.defaults.length]
+    for step in plan.explicit do
+      words := words.push (explicitActionCode step.action)
+      words := words.push (UInt64.ofNat step.sourceIndex)
+      words := words.push (UInt64.ofNat step.parameterIndex)
+    for step in plan.defaults do
+      words := words.push (defaultActionCode step.action)
+      words := words.push (UInt64.ofNat step.parameterIndex)
+    return words
 
 def run (input : Input) : Result :=
   let values := input.values
