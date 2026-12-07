@@ -1,3 +1,5 @@
+import Std.Data.HashMap
+
 set_option warningAsError true
 
 namespace ParserProofs.ErasedGenericReturnLambdaClaims
@@ -33,7 +35,24 @@ def substitutedReturnType (call : Call) (argument : Argument) (parameter : Param
     | none => if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
   else if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
 
+private def parameterIndexMap (symbols : Array UInt64) : Std.HashMap UInt64 Nat := Id.run do
+  let mut result : Std.HashMap UInt64 Nat := {}
+  for index in [0:symbols.size] do
+    let symbol := symbols.getD index 0
+    if !result.contains symbol then
+      result := result.insert symbol index
+  return result
+
+private def substitutedReturnTypeIndexed (indices : Std.HashMap UInt64 Nat)
+    (call : Call) (argument : Argument) (parameter : Parameter) : UInt64 :=
+  if call.substitutedTypes.size == call.typeParameterSymbols.size then
+    match indices[parameter.returnSymbol]? with
+    | some index => call.substitutedTypes.getD index parameter.returnType
+    | none => if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
+  else if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
+
 def collectCall (call : Call) : Array UInt64 := Id.run do
+  let indices := parameterIndexMap call.typeParameterSymbols
   let mut claims := #[]
   for mapping in call.mappings do
     if let some argument := call.arguments[mapping.1.toNat]? then
@@ -41,7 +60,7 @@ def collectCall (call : Call) : Array UInt64 := Id.run do
         if argument.isLambdaLiteral && parameter.returnKind == 2 then
           claims := claims.push argument.expression
           claims := claims.push parameter.returnSymbol
-          claims := claims.push (substitutedReturnType call argument parameter)
+          claims := claims.push (substitutedReturnTypeIndexed indices call argument parameter)
   return claims
 
 private def takeWords (words : Array UInt64) (cursor count : Nat) : Option (Array UInt64 × Nat) :=
@@ -123,7 +142,12 @@ private def parseCalls (words : Array UInt64) : Option (Array Call) := do
 def collectEncoded (words : Array UInt64) : Array UInt64 :=
   match parseCalls words with
   | none => #[UInt64.ofNat 18446744073709551615]
-  | some calls => calls.foldl (fun result call => result ++ collectCall call) #[]
+  | some calls => Id.run do
+    let mut result := #[]
+    for call in calls do
+      for word in collectCall call do
+        result := result.push word
+    return result
 
 private def namedCall : Call := {
   arguments := #[
