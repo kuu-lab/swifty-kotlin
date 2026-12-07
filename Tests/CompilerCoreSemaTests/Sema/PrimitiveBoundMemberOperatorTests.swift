@@ -6,21 +6,20 @@ import Testing
 struct PrimitiveBoundMemberOperatorTests {
     @Test
     func booleanComparableSupportsMemberCompareToAndRelationalOperators() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun compare(x: Boolean, y: Boolean): Int = x.compareTo(y)
         fun less(x: Boolean, y: Boolean): Boolean = x < y
         fun lessOrEqual(x: Boolean, y: Boolean): Boolean = x <= y
         fun greater(x: Boolean, y: Boolean): Boolean = x > y
         fun greaterOrEqual(x: Boolean, y: Boolean): Boolean = x >= y
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func numericBoundsSupportCompoundAndComparisonWithoutChangingUserOperators() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Int> shift(v: T): Char { var c = 'a'; c += v; return c }
         fun <T : Int> lower(v: T): Char { var c = 'b'; c -= v; return c }
         class Letters(var letter: Char)
@@ -41,13 +40,12 @@ struct PrimitiveBoundMemberOperatorTests {
         fun <T : Double> custom(v: T): Int { val c = Counter(0); c += v; return c.result }
         fun <T : Comparable<T>> generic(a: T, b: T): Int = a.compareTo(b)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nonNumericNullableAndUnsignedBoundariesRemainRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Any> anyCompound(v: T) { var result = 1.0; result += v }
         fun <T : Number> numberCompound(v: T) { var result = 1.0; result += v }
         fun <T : Double?> nullableCompound(v: T) { var result = 1.0; result += v }
@@ -56,8 +54,7 @@ struct PrimitiveBoundMemberOperatorTests {
         fun <T : Int> mixedCompare(v: T): Int = v.compareTo(3u)
         fun <T : Long> invalidCharLong(v: T) { var c = 'a'; c += v }
         fun <T : Byte> invalidCharByte(v: T) { var c = 'a'; c -= v }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 8)])
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 8,
                 "\(ctx.diagnostics.diagnostics)")
     }

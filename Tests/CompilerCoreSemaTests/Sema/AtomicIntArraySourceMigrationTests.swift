@@ -7,7 +7,7 @@ import Testing
 struct AtomicIntArraySourceMigrationTests {
     @Test
     func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
@@ -16,7 +16,6 @@ struct AtomicIntArraySourceMigrationTests {
         fun fromSize(size: Int): AtomicIntArray = AtomicIntArray(size)
         fun fromArray(values: IntArray): AtomicIntArray = AtomicIntArray(values)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
