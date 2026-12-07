@@ -16,14 +16,11 @@ struct CollectionCountPredicateResolutionTests {
             println(\(expression))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(!errors.isEmpty)
-            #expect(errors.contains {
-                $0.code.hasPrefix("KSWIFTK-SEMA-") || $0.code.hasPrefix("KSWIFTK-TYPE-")
-            })
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(!errors.isEmpty)
+        #expect(errors.contains {
+            $0.code.hasPrefix("KSWIFTK-SEMA-") || $0.code.hasPrefix("KSWIFTK-TYPE-")
+        })
     }
 }
