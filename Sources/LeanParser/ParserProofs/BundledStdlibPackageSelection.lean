@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.BundledStdlibPackageSelection
@@ -37,7 +39,7 @@ def candidatePackage (candidate : CandidateFact) : Option NamePath :=
 def validPackages (candidates : List CandidateFact) : List NamePath :=
   candidates.filterMap candidatePackage
 
-def selectImport (packages : List NamePath) : List ImportFact → Nat → Selection
+private def selectImportWithSet (packages : Std.HashSet NamePath) : List ImportFact → Nat → Selection
   | [], _ => .none
   | fact :: rest, index =>
     if packages.contains fact.path then
@@ -47,16 +49,21 @@ def selectImport (packages : List NamePath) : List ImportFact → Nat → Select
       if fact.path.length > 1 && packages.contains parentPackage && fact.receiverMatches then
         .parentImport index
       else
-        selectImport packages rest (index + 1)
+        selectImportWithSet packages rest (index + 1)
+
+def selectImport (packages : List NamePath) (imports : List ImportFact) (index : Nat) : Selection :=
+  selectImportWithSet (Std.HashSet.ofList packages) imports index
 
 def choose (input : PlanInput) : Selection :=
   let packages := validPackages input.candidates
   if packages.isEmpty then
     .none
-  else if packages.contains input.sourcePackage then
-    .sourcePackage
   else
-    selectImport packages input.imports 0
+    let packageSet := Std.HashSet.ofList packages
+    if packageSet.contains input.sourcePackage then
+      .sourcePackage
+    else
+      selectImportWithSet packageSet input.imports 0
 
 private def pkgA : NamePath := [1, 10]
 private def pkgB : NamePath := [2, 20]
