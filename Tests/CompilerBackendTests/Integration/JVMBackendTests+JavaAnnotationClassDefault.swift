@@ -28,24 +28,26 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Config.java", "Inspector.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            import fixture.Config
+                            import fixture.Inspector
+                            @Config class Defaulted
+                            @Config(target = String::class) class Explicit
+                            fun main() {
+                                println(Inspector.target(Defaulted::class.java))
+                                println(Inspector.target(Explicit::class.java))
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                import fixture.Config
-                import fixture.Inspector
-                @Config class Defaulted
-                @Config(target = String::class) class Explicit
-                fun main() {
-                    println(Inspector.target(Defaulted::class.java))
-                    println(Inspector.target(Explicit::class.java))
-                }
-                """)],
-                name: "app.jar", classpath: [classes]
+                expected: "fixture.DefaultTarget\njava.lang.String\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [classes],
+                mainClass: "MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "fixture.DefaultTarget\njava.lang.String\n")
         }
     }
 }
