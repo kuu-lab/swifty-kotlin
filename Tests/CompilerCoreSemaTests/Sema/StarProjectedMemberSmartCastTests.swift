@@ -17,12 +17,11 @@ struct StarProjectedMemberSmartCastTests {
                 """
             }
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T : Throwable> { fun createCopy(): T? }
         class Holder(val origin: Throwable?)
         \(functions)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -41,7 +40,7 @@ struct StarProjectedMemberSmartCastTests {
     }
 
     @Test func fBoundedCopyableStarProjectionOnIntersectionReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> where T : Throwable, T : Copyable<T> {
             fun createCopy(): T?
         }
@@ -51,7 +50,6 @@ struct StarProjectedMemberSmartCastTests {
         fun check(error: Throwable): Throwable? =
             if (error is Copyable<*>) error.createCopy() else error
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -82,18 +80,17 @@ struct StarProjectedMemberSmartCastTests {
     }
 
     @Test func fBoundedCopyableRejectsInvalidConcreteTypeArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> where T : Throwable, T : Copyable<T> {
             fun createCopy(): T?
         }
         fun invalid(value: Copyable<Throwable>) = value.createCopy()
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-BOUND", in: ctx)
     }
 
     @Test func unboundedCopyableLocal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> { fun createCopy(): T? }
         fun check(origin: Any?): Any? = when (origin) {
             null -> null
@@ -101,12 +98,11 @@ struct StarProjectedMemberSmartCastTests {
             else -> origin
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func unboundedCopyablePropertyReturnsAny() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> { fun createCopy(): T? }
         class Holder(val origin: Any?)
         fun Holder.check(): Any? = when (origin) {
@@ -115,7 +111,6 @@ struct StarProjectedMemberSmartCastTests {
             else -> origin
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -127,7 +122,7 @@ struct StarProjectedMemberSmartCastTests {
     }
 
     @Test func narrowingDoesNotLeakToAnotherReceiverOrLocal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> { fun createCopy(): T? }
         class Holder(val origin: Any?)
         fun Holder.check(other: Holder): Any? = when (origin) {
@@ -138,13 +133,12 @@ struct StarProjectedMemberSmartCastTests {
             }
             else -> origin
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
     }
 
     @Test func unboundedCopyableDoesNotBecomeThrowable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> { fun createCopy(): T? }
         class Holder(val origin: Throwable?)
         fun Holder.check(): Throwable? = when (origin) {
@@ -152,8 +146,7 @@ struct StarProjectedMemberSmartCastTests {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -162,12 +155,11 @@ struct StarProjectedMemberSmartCastTests {
     // property `R?` to the intersection `R & List<*>`; extension member calls
     // on the receiver must resolve against the `List` part.
     @Test func typeParameterPropertyNarrowsToIntersectionAndResolvesExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class D<R>(val defaultValue: R?)
         fun <R> check(d: D<R>): Boolean =
             d.defaultValue != null && (d.defaultValue is List<*> && d.defaultValue.isNotEmpty() || d.defaultValue !is List<*>)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -198,7 +190,7 @@ struct StarProjectedMemberSmartCastTests {
     // KUU-1463: a stable member property remains smart-castable when the `is`
     // check is inside a non-inline lambda, including a delegated `lazy` value.
     @Test func typeParameterPropertyNarrowsInsideNonInlineLambda() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class D<R>(val defaultValue: R?) {
             val defaultValueSet by lazy {
                 defaultValue != null && (defaultValue is List<*> && defaultValue.isNotEmpty() || defaultValue !is List<*>)
@@ -211,7 +203,6 @@ struct StarProjectedMemberSmartCastTests {
         }
         fun read(d: D<List<Int>>): Boolean = d.defaultValueSet && d.explicitDefaultValueSet
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -220,15 +211,14 @@ struct StarProjectedMemberSmartCastTests {
         "class Holder { val origin: Any? get() = null }"
     ])
     func unstableImplicitPropertyIsNotNarrowed(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> { fun createCopy(): T? }
         \(declaration)
         fun Holder.check(): Any? = when (origin) {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 }

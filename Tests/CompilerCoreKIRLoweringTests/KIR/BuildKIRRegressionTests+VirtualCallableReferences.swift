@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test(arguments: ["Float", "Double"])
     func testFloatingPointRangeReferencesProbeBeforeInterfaceDispatch(element: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun probe(range: ClosedFloatingPointRange<\(element)>, value: \(element)): Boolean {
             val unbound = ClosedRange<\(element)>::contains
             val bound = range::contains
@@ -15,7 +15,6 @@ extension BuildKIRRegressionTests {
             return unbound(range, value) && bound(value) && !empty() && less(value, value)
         }
         """)
-        try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let thunks = findAllKIRFunctions(in: module).filter { function in
@@ -47,16 +46,15 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testArrayExtensionReferenceKeepsStaticDispatch() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun <T> probe(array: Array<T>, value: T): Boolean {
             val contains = Array<T>::contains
             return contains(array, value)
         }
         """)
-        try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
-        let array = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Array")]))
+        let array = try #require(ctx.symbol("kotlin.Array"))
         for function in findAllKIRFunctions(in: module) {
             for instruction in function.body {
                 guard case let .virtualCall(target, _, _, _, _, _, _, _) = instruction,
@@ -74,7 +72,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testTopLevelExtensionStaysStaticBesideInterfaceMemberDispatch() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlin.text.Appendable
 
         fun <T, R : Comparable<R>, A : Appendable> largest(
@@ -86,7 +84,6 @@ extension BuildKIRRegressionTests {
             return xs.maxBy(selector)
         }
         """)
-        try runToKIR(ctx)
 
         let module = try #require(ctx.kir)
         let maxByCalls = findAllKIRFunctions(in: module).flatMap { function in
@@ -138,8 +135,7 @@ extension BuildKIRRegressionTests {
         class Person(override val label: String) : Named
         fun labels(people: List<Person>): List<String> = people.map(Named::label)
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)
@@ -162,8 +158,7 @@ extension BuildKIRRegressionTests {
             return ref.get(p)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)
@@ -183,8 +178,7 @@ extension BuildKIRRegressionTests {
         class Doubler : Transformer<Int, Int> { override fun apply(a: Int) = a * 2 }
         fun viaInterface(t: Transformer<Int, Int>): List<Int> = listOf(1, 2).map(t::apply)
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let applyDispatches = virtualCalls(named: "apply", in: module, interner: ctx.interner)
@@ -204,8 +198,7 @@ extension BuildKIRRegressionTests {
         class Derived : Base() { override val tag: String get() = "derived" }
         fun tags(items: List<Base>): List<String> = items.map(Base::tag)
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)
