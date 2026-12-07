@@ -6,31 +6,29 @@ import Testing
 struct ClassNameCompanionResultTests {
     @Test
     func tryFinallyResultResolvesCompanionMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             val r = try { ULong } finally { Unit }.MAX_VALUE
             return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func tryFinallyLocalAliasResolvesCompanionMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             val c = try { ULong } finally { Unit }
             return if (c.MAX_VALUE == ULong.MAX_VALUE) "OK" else "FAIL"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func kt47716PublicShapeResolvesCompanionMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             val r =
                 try {
@@ -41,13 +39,12 @@ struct ClassNameCompanionResultTests {
             return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func compoundExpressionResultsResolveCompanionMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             val fromIf = if (true) ULong else ULong
             val fromWhen = when (true) { true -> ULong; else -> ULong }
@@ -68,19 +65,17 @@ struct ClassNameCompanionResultTests {
             return if (results.all { it == ULong.MAX_VALUE }) "OK" else "FAIL"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func missingCompanionMemberStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun box(): String {
             val c = try { ULong } finally { Unit }
             return c.NOT_A_MEMBER
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 }
