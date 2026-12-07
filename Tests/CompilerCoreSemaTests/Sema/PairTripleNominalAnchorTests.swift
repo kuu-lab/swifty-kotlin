@@ -32,12 +32,8 @@ struct PairTripleNominalAnchorTests {
             #expect(!(ctx.diagnostics.hasError), "no-stdlib Pair/Triple usage should not error: \(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let pairSymbol = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("kotlin"), ctx.interner.intern("Pair"),
-            ]))
-            let tripleSymbol = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("kotlin"), ctx.interner.intern("Triple"),
-            ]))
+            let pairSymbol = try #require(ctx.symbol("kotlin.Pair"))
+            let tripleSymbol = try #require(ctx.symbol("kotlin.Triple"))
             #expect(sema.symbols.symbol(pairSymbol)?.kind == .class)
             #expect(sema.symbols.symbol(tripleSymbol)?.kind == .class)
 
@@ -57,63 +53,60 @@ struct PairTripleNominalAnchorTests {
         fun passThroughPair(p: Pair<Int, String>): Pair<Int, String> = p
         fun passThroughCharset(c: kotlin.text.Charset): kotlin.text.Charset = c
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            let sema = try #require(ctx.sema)
-            let expectations: [(names: [String], ownerFile: String, kind: SymbolKind)] = [
-                (["kotlin", "Pair"], "__bundled_kotlin/Pair/Stdlib.kt", .class),
-                (["kotlin", "Triple"], "__bundled_kotlin/Tuples.kt", .class),
-                // kotlin.text.Charset is a source typealias to the bundled
-                // java.nio.charset.Charset class (matching JVM).
-                (["kotlin", "text", "Charset"], "__bundled_kotlin/text/StringEncoding.kt", .typeAlias),
-                (["java", "nio", "charset", "Charset"], "__bundled_java/nio/charset/Charset.kt", .class),
-            ]
-            var pairSymbol: SymbolID?
-            var javaCharsetSymbol: SymbolID?
-            for (names, ownerFilePath, expectedKind) in expectations {
-                let fqName = names.map { ctx.interner.intern($0) }
-                let symbolID = try #require(
-                    sema.symbols.lookup(fqName: fqName),
-                    "\(names.joined(separator: ".")) should resolve"
-                )
-                let symbol = try #require(sema.symbols.symbol(symbolID))
-                #expect(symbol.kind == expectedKind, "\(names.joined(separator: ".")) should be a \(expectedKind)")
-                #expect(symbol.visibility == .public)
-                #expect(!symbol.flags.contains(.synthetic), "\(names.joined(separator: ".")) should be the real bundled declaration, not a shell")
-                let ownerFile = try #require(
-                    sema.symbols.sourceFileID(for: symbolID),
-                    "\(names.joined(separator: ".")) should track its owning file"
-                )
-                #expect(ctx.sourceManager.path(of: ownerFile) == ownerFilePath)
-                let declSite = try #require(symbol.declSite, "\(names.joined(separator: ".")) keeps its real declaration site")
-                #expect(declSite.start.file == ownerFile)
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID))
-                if names.last == "Pair" {
-                    pairSymbol = symbolID
-                } else if names == ["java", "nio", "charset", "Charset"] {
-                    javaCharsetSymbol = symbolID
-                }
+        let sema = try #require(ctx.sema)
+        let expectations: [(names: [String], ownerFile: String, kind: SymbolKind)] = [
+            (["kotlin", "Pair"], "__bundled_kotlin/Pair/Stdlib.kt", .class),
+            (["kotlin", "Triple"], "__bundled_kotlin/Tuples.kt", .class),
+            // kotlin.text.Charset is a source typealias to the bundled
+            // java.nio.charset.Charset class (matching JVM).
+            (["kotlin", "text", "Charset"], "__bundled_kotlin/text/StringEncoding.kt", .typeAlias),
+            (["java", "nio", "charset", "Charset"], "__bundled_java/nio/charset/Charset.kt", .class),
+        ]
+        var pairSymbol: SymbolID?
+        var javaCharsetSymbol: SymbolID?
+        for (names, ownerFilePath, expectedKind) in expectations {
+            let fqName = names.map { ctx.interner.intern($0) }
+            let symbolID = try #require(
+                sema.symbols.lookup(fqName: fqName),
+                "\(names.joined(separator: ".")) should resolve"
+            )
+            let symbol = try #require(sema.symbols.symbol(symbolID))
+            #expect(symbol.kind == expectedKind, "\(names.joined(separator: ".")) should be a \(expectedKind)")
+            #expect(symbol.visibility == .public)
+            #expect(!symbol.flags.contains(.synthetic), "\(names.joined(separator: ".")) should be the real bundled declaration, not a shell")
+            let ownerFile = try #require(
+                sema.symbols.sourceFileID(for: symbolID),
+                "\(names.joined(separator: ".")) should track its owning file"
+            )
+            #expect(ctx.sourceManager.path(of: ownerFile) == ownerFilePath)
+            let declSite = try #require(symbol.declSite, "\(names.joined(separator: ".")) keeps its real declaration site")
+            #expect(declSite.start.file == ownerFile)
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID))
+            if names.last == "Pair" {
+                pairSymbol = symbolID
+            } else if names == ["java", "nio", "charset", "Charset"] {
+                javaCharsetSymbol = symbolID
             }
-
-            // Type resolution binds user signatures to the same symbols.
-            let passThroughPairSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughPair")]).first)
-            let pairReturnType = try #require(sema.symbols.functionSignature(for: passThroughPairSymbol)?.returnType)
-            #expect(resolveClassTypeSymbol(pairReturnType, sema: sema)?.symbol.id == pairSymbol)
-
-            // The kotlin.text.Charset alias expands to the bundled
-            // java.nio.charset.Charset class, and signature types bind to the
-            // expanded class symbol rather than the alias symbol.
-            let charsetSymbol = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("kotlin"), ctx.interner.intern("text"), ctx.interner.intern("Charset"),
-            ]))
-            let charsetUnderlyingType = try #require(sema.symbols.typeAliasUnderlyingType(for: charsetSymbol))
-            #expect(resolveClassTypeSymbol(charsetUnderlyingType, sema: sema)?.symbol.id == javaCharsetSymbol)
-            let passThroughCharsetSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughCharset")]).first)
-            let charsetReturnType = try #require(sema.symbols.functionSignature(for: passThroughCharsetSymbol)?.returnType)
-            #expect(resolveClassTypeSymbol(charsetReturnType, sema: sema)?.symbol.id == javaCharsetSymbol)
         }
+
+        // Type resolution binds user signatures to the same symbols.
+        let passThroughPairSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughPair")]).first)
+        let pairReturnType = try #require(sema.symbols.functionSignature(for: passThroughPairSymbol)?.returnType)
+        #expect(resolveClassTypeSymbol(pairReturnType, sema: sema)?.symbol.id == pairSymbol)
+
+        // The kotlin.text.Charset alias expands to the bundled
+        // java.nio.charset.Charset class, and signature types bind to the
+        // expanded class symbol rather than the alias symbol.
+        let charsetSymbol = try #require(sema.symbols.lookup(fqName: [
+            ctx.interner.intern("kotlin"), ctx.interner.intern("text"), ctx.interner.intern("Charset"),
+        ]))
+        let charsetUnderlyingType = try #require(sema.symbols.typeAliasUnderlyingType(for: charsetSymbol))
+        #expect(resolveClassTypeSymbol(charsetUnderlyingType, sema: sema)?.symbol.id == javaCharsetSymbol)
+        let passThroughCharsetSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughCharset")]).first)
+        let charsetReturnType = try #require(sema.symbols.functionSignature(for: passThroughCharsetSymbol)?.returnType)
+        #expect(resolveClassTypeSymbol(charsetReturnType, sema: sema)?.symbol.id == javaCharsetSymbol)
     }
 }
 #endif

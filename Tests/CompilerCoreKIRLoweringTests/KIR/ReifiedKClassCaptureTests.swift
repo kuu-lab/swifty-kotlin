@@ -55,14 +55,13 @@ struct ReifiedKClassCaptureTests {
 
     @Test
     func standaloneClassLiteralUsesTokenRestoredFromLambdaCapture() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         private class OK2
         private inline fun invoke(block: () -> String): String = block()
         private inline fun <reified T : Any> name(): String =
             invoke { T::class.simpleName!! }
         fun main() { println(name<OK2>()) }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         // KUU-4018: reified `T::class` lowers to `__kk_kclass_create_array` —
