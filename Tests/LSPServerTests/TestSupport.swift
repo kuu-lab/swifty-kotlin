@@ -1,3 +1,4 @@
+@testable import CompilerCore
 import Foundation
 @testable import LSPServer
 
@@ -164,6 +165,34 @@ final class BlockingLSPAnalysisEvent: @unchecked Sendable {
 }
 
 enum LSPTestSupport {
+    static func makeEmptyStdlibArtifact() throws -> String {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LSPAnalyzer-\(UUID().uuidString).kklib")
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("inline-kir", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try Data().write(to: root.appendingPathComponent("metadata.bin"))
+        try Data().write(to: root.appendingPathComponent("stdlib.o"))
+
+        let target = TargetTriple.hostDefault()
+        let manifest: [String: Any] = [
+            "formatVersion": 1,
+            "moduleName": "KSwiftKStdlib",
+            "libraryKind": "stdlib",
+            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "kotlinLanguageVersion": "2.4.20",
+            "target": "\(target.arch)-\(target.vendor)-\(target.os)",
+            "compilerVersion": "0.1.0",
+            "metadata": "metadata.bin",
+            "inlineKIRDir": "inline-kir",
+            "objects": ["stdlib.o"],
+        ]
+        let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+        try manifestData.write(to: root.appendingPathComponent("manifest.json"))
+        return root.path
+    }
+
     static func message(id: Int? = nil, method: String? = nil, params: Any? = nil) -> [String: Any] {
         var message: [String: Any] = ["jsonrpc": "2.0"]
         if let id { message["id"] = id }
