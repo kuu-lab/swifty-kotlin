@@ -180,6 +180,14 @@ struct ExternalCalleeNamesInput: Equatable {
 struct ExternalCalleeNamesResult: Equatable {
     let alias: UInt8
 }
+struct EnumEntriesRewriteInput: Equatable {
+    let isProperty: UInt8
+    let hasEntriesName: UInt8
+    let isSynthetic: UInt8
+}
+struct EnumEntriesRewriteResult: Equatable {
+    let eligible: UInt8
+}
 struct CharacterLiteralRecoveryInput: Equatable {
     let bytes: [UInt8]
 }
@@ -300,49 +308,6 @@ extension BoxingDecisionInput: LeanWordRequest {
         BoxingDecisionResult(unbox: words[start + 0] == 1, boxForCopy: words[start + 1] == 1)
     }
 }
-struct SequenceBuilderCallRewritePlanInput: Equatable {
-    let callKind: UInt64
-    let argumentCount: UInt64
-    let fqNameCount: UInt64
-    let fqName0: UInt64
-    let fqName1: UInt64
-    let fqName2: UInt64
-    let fqName3: UInt64
-    let expectedFQName0: UInt64
-    let expectedFQName1: UInt64
-    let expectedFQName2: UInt64
-    let expectedFQName3: UInt64
-    let isSuspend: Bool
-    let canBoxYieldValue: Bool
-}
-struct SequenceBuilderCallRewritePlanResult: Equatable {
-    let action: UInt64
-    let boxYieldValue: Bool
-    let canThrow: Bool
-}
-extension SequenceBuilderCallRewritePlanInput: LeanWordRequest {
-    static let key: UInt64 = 3409911023061858309
-    static let inputWidth = 13
-    static let outputWidth = 3
-    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
-        words[start + 0] = UInt64(self.callKind)
-        words[start + 1] = UInt64(self.argumentCount)
-        words[start + 2] = UInt64(self.fqNameCount)
-        words[start + 3] = UInt64(self.fqName0)
-        words[start + 4] = UInt64(self.fqName1)
-        words[start + 5] = UInt64(self.fqName2)
-        words[start + 6] = UInt64(self.fqName3)
-        words[start + 7] = UInt64(self.expectedFQName0)
-        words[start + 8] = UInt64(self.expectedFQName1)
-        words[start + 9] = UInt64(self.expectedFQName2)
-        words[start + 10] = UInt64(self.expectedFQName3)
-        words[start + 11] = self.isSuspend ? 1 : 0
-        words[start + 12] = self.canBoxYieldValue ? 1 : 0
-    }
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SequenceBuilderCallRewritePlanResult {
-        SequenceBuilderCallRewritePlanResult(action: words[start + 0], boxYieldValue: words[start + 1] == 1, canThrow: words[start + 2] == 1)
-    }
-}
 struct PoolPlacementInput: Equatable {
     let occupied: UInt16
     let existing: UInt16
@@ -372,6 +337,32 @@ extension MethodUpperBoundSetsInput: LeanScanRequest {
         MethodUpperBoundSetsResult(matched: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
 }
+struct MethodTypeParameterBoundsInput: Equatable {
+    let words: [UInt64]
+    let binderCount: UInt64
+    let classBinderCount: UInt64
+    let defaultBound: UInt64
+}
+struct MethodTypeParameterBoundsResult: Equatable {
+    let valid: Bool
+    let bounds: [UInt64]
+}
+extension MethodTypeParameterBoundsInput: LeanScanRequest {
+    static let key: UInt64 = 8762642886675331088
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.binderCount))
+        words.append(UInt64(self.classBinderCount))
+        words.append(UInt64(self.defaultBound))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> MethodTypeParameterBoundsResult {
+        MethodTypeParameterBoundsResult(valid: words[start + 0] == 1, bounds: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct SuppressionRangeInput: Equatable {
     let words: [UInt64]
 }
@@ -391,6 +382,14 @@ extension SuppressionRangeInput: LeanScanRequest {
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> SuppressionRangeResult {
         SuppressionRangeResult(suppressed: UInt8(words[start + 0]), valid: UInt8(words[start + 1]))
     }
+}
+struct DiagnosticOverflowInput: Equatable {
+    let hasNotice: UInt8
+    let noticeIsError: UInt8
+    let droppedIsError: UInt8
+}
+struct DiagnosticOverflowResult: Equatable {
+    let action: UInt8
 }
 struct LocalSlotAllocationInput: Equatable {
     let nextSlot: UInt64
@@ -707,6 +706,12 @@ struct ReifiedPatchPlanInput: Equatable {
 struct ReifiedPatchPlanResult: Equatable {
     let action: UInt8
 }
+struct JVMReifiedTypeInput: Equatable {
+    let shape: UInt8
+}
+struct JVMReifiedTypeResult: Equatable {
+    let step: UInt8
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
@@ -875,6 +880,37 @@ extension KlibIrIndexInput: LeanScanRequest {
         KlibIrIndexResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct KlibUVarintInput: Equatable {
+    let bytes: [UInt8]
+}
+struct KlibUVarintResult: Equatable {
+    let outcome: UInt8
+    let consumed: UInt64
+    let value: UInt32
+}
+extension KlibUVarintInput: LeanScanRequest {
+    static let key: UInt64 = 4059520099265529508
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> KlibUVarintResult {
+        KlibUVarintResult(outcome: UInt8(words[start + 0]), consumed: words[start + 1], value: UInt32(words[start + 2]))
+    }
+}
 struct KlibBinaryEncodingInput: Equatable {
     let code: UInt64
     let usesZigZag: UInt8
@@ -900,6 +936,37 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct ProtoFixed32Input: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoFixed32Result: Equatable {
+    let success: Bool
+    let consumed: UInt8
+    let value: UInt32
+}
+extension ProtoFixed32Input: LeanScanRequest {
+    static let key: UInt64 = 6805157903309526678
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed32Result {
+        ProtoFixed32Result(success: words[start + 0] == 1, consumed: UInt8(words[start + 1]), value: UInt32(words[start + 2]))
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -914,11 +981,27 @@ struct JVMNumericConversionInput: Equatable {
 struct JVMNumericConversionResult: Equatable {
     let plan: UInt32
 }
+struct JVMAnnotationPrimitiveInput: Equatable {
+    let sourceTag: UInt8
+    let targetTag: UInt8
+    let isTaggedIntegral: UInt8
+    let intBits: UInt32
+}
+struct JVMAnnotationPrimitiveResult: Equatable {
+    let decision: UInt8
+}
 struct JVMNarrowingOpcodeInput: Equatable {
     let tag: UInt8
 }
 struct JVMNarrowingOpcodeResult: Equatable {
     let opcode: UInt8
+}
+struct JVMMetadataMemberSignatureInput: Equatable {
+    let flags: UInt32
+    let hasReceiver: UInt8
+}
+struct JVMMetadataMemberSignatureResult: Equatable {
+    let eligibility: UInt8
 }
 struct OverrideVisibilityInput: Equatable {
     let child: UInt8
@@ -1286,6 +1369,26 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct FreshFlowOwnershipInput: Equatable {
+    let words: [UInt64]
+}
+struct FreshFlowOwnershipResult: Equatable {
+    let valid: UInt8
+    let functions: [UInt64]
+}
+extension FreshFlowOwnershipInput: LeanScanRequest {
+    static let key: UInt64 = 12448573159248661856
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FreshFlowOwnershipResult {
+        FreshFlowOwnershipResult(valid: UInt8(words[start + 0]), functions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct GCRootClearanceScanInput: Equatable {
     let values: [UInt64]
 }
@@ -1370,6 +1473,28 @@ extension WasmControlFlowIntervalsScanInput: LeanScanRequest {
         WasmControlFlowIntervalsScanResult(valid: UInt8(words[start + 0]), output: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
+struct WasmTypeImportFunctionScanInput: Equatable {
+    let words: [UInt64]
+    let sectionID: UInt8
+}
+struct WasmTypeImportFunctionScanResult: Equatable {
+    let valid: UInt8
+    let bytes: [UInt64]
+}
+extension WasmTypeImportFunctionScanInput: LeanScanRequest {
+    static let key: UInt64 = 3932378943695951840
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.sectionID))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WasmTypeImportFunctionScanResult {
+        WasmTypeImportFunctionScanResult(valid: UInt8(words[start + 0]), bytes: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct PropertyAccessorSlotsScanInput: Equatable {
     let values: [UInt64]
 }
@@ -1407,6 +1532,36 @@ extension StackMapFramesScanInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> StackMapFramesScanResult {
         StackMapFramesScanResult(output: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct JVMClassSignatureScanInput: Equatable {
+    let bytes: [UInt8]
+}
+struct JVMClassSignatureScanResult: Equatable {
+    let valid: UInt8
+    let spans: [UInt64]
+}
+extension JVMClassSignatureScanInput: LeanScanRequest {
+    static let key: UInt64 = 17940427228140854148
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMClassSignatureScanResult {
+        JVMClassSignatureScanResult(valid: UInt8(words[start + 0]), spans: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
 struct DoWhileScanInput: Equatable {
@@ -1936,6 +2091,38 @@ extension PluginOptionsInput: LeanScanRequest {
         PluginOptionsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WatchIncrementalInput: Equatable {
+    let bytes: [UInt8]
+    let isJVM: Bool
+}
+struct WatchIncrementalResult: Equatable {
+    let valid: Bool
+    let shouldAppend: Bool
+}
+extension WatchIncrementalInput: LeanScanRequest {
+    static let key: UInt64 = 5252126003937777924
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isJVM ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WatchIncrementalResult {
+        WatchIncrementalResult(valid: words[start + 0] == 1, shouldAppend: words[start + 1] == 1)
+    }
+}
 struct LombokPropertySelectionInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2060,6 +2247,35 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct ParcelMethodSelectionInput: Equatable {
+    let bytes: [UInt8]
+}
+struct ParcelMethodSelectionResult: Equatable {
+    let words: [UInt64]
+}
+extension ParcelMethodSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 15033606114387024505
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ParcelMethodSelectionResult {
+        ParcelMethodSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
 struct AllOpenSelectionInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2123,6 +2339,49 @@ struct JVMInverseBranchInput: Equatable {
 }
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
+}
+struct SequenceBuilderCallRewritePlanInput: Equatable {
+    let callKind: UInt64
+    let argumentCount: UInt64
+    let fqNameCount: UInt64
+    let fqName0: UInt64
+    let fqName1: UInt64
+    let fqName2: UInt64
+    let fqName3: UInt64
+    let expectedFQName0: UInt64
+    let expectedFQName1: UInt64
+    let expectedFQName2: UInt64
+    let expectedFQName3: UInt64
+    let isSuspend: Bool
+    let canBoxYieldValue: Bool
+}
+struct SequenceBuilderCallRewritePlanResult: Equatable {
+    let action: UInt64
+    let boxYieldValue: Bool
+    let canThrow: Bool
+}
+extension SequenceBuilderCallRewritePlanInput: LeanWordRequest {
+    static let key: UInt64 = 3409911023061858309
+    static let inputWidth = 13
+    static let outputWidth = 3
+    func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+        words[start + 0] = UInt64(self.callKind)
+        words[start + 1] = UInt64(self.argumentCount)
+        words[start + 2] = UInt64(self.fqNameCount)
+        words[start + 3] = UInt64(self.fqName0)
+        words[start + 4] = UInt64(self.fqName1)
+        words[start + 5] = UInt64(self.fqName2)
+        words[start + 6] = UInt64(self.fqName3)
+        words[start + 7] = UInt64(self.expectedFQName0)
+        words[start + 8] = UInt64(self.expectedFQName1)
+        words[start + 9] = UInt64(self.expectedFQName2)
+        words[start + 10] = UInt64(self.expectedFQName3)
+        words[start + 11] = self.isSuspend ? 1 : 0
+        words[start + 12] = self.canBoxYieldValue ? 1 : 0
+    }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> SequenceBuilderCallRewritePlanResult {
+        SequenceBuilderCallRewritePlanResult(action: words[start + 0], boxYieldValue: words[start + 1] == 1, canThrow: words[start + 2] == 1)
+    }
 }
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
@@ -2358,6 +2617,19 @@ struct ExternalCalleeNamesScalar: Sendable {
         return ExternalCalleeNamesResult(alias: UInt8(truncatingIfNeeded: raw))
     }
 }
+struct EnumEntriesRewriteScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_1c915984274bedb4") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: EnumEntriesRewriteInput) -> EnumEntriesRewriteResult? {
+        let raw = entry(row.isProperty, row.hasEntriesName, row.isSynthetic)
+        guard raw != .max else { return nil }
+        return EnumEntriesRewriteResult(eligible: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct PoolPlacementScalar: Sendable {
     private typealias Entry = @convention(c) (UInt16, UInt16, UInt8) -> UInt32
     private let entry: Entry
@@ -2371,6 +2643,19 @@ struct PoolPlacementScalar: Sendable {
         return PoolPlacementResult(index: UInt16(truncatingIfNeeded: raw), slots: UInt8(truncatingIfNeeded: raw >> 16))
     }
 }
+struct DiagnosticOverflowScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_11055e562f16a978") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: DiagnosticOverflowInput) -> DiagnosticOverflowResult? {
+        let raw = entry(row.hasNotice, row.noticeIsError, row.droppedIsError)
+        guard raw != .max else { return nil }
+        return DiagnosticOverflowResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct ReifiedPatchPlanScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt16
     private let entry: Entry
@@ -2382,6 +2667,19 @@ struct ReifiedPatchPlanScalar: Sendable {
         let raw = entry(row.operation, row.placeholderOpcode, row.dimensions, row.hasTypeArgument, row.typeNullable, row.markerNullable, row.classCheckSupported, row.stackMapHasNull)
         guard raw != .max else { return nil }
         return ReifiedPatchPlanResult(action: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMReifiedTypeScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_9c02b17ea4dbc018") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMReifiedTypeInput) -> JVMReifiedTypeResult? {
+        let raw = entry(row.shape)
+        guard raw != .max else { return nil }
+        return JVMReifiedTypeResult(step: UInt8(truncatingIfNeeded: raw))
     }
 }
 struct IntegerNarrowingScalar: Sendable {
@@ -2410,6 +2708,19 @@ struct JVMNumericConversionScalar: Sendable {
         return JVMNumericConversionResult(plan: UInt32(truncatingIfNeeded: raw))
     }
 }
+struct JVMAnnotationPrimitiveScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt32) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_a97fa3441ed64440") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMAnnotationPrimitiveInput) -> JVMAnnotationPrimitiveResult? {
+        let raw = entry(row.sourceTag, row.targetTag, row.isTaggedIntegral, row.intBits)
+        guard raw != .max else { return nil }
+        return JVMAnnotationPrimitiveResult(decision: UInt8(truncatingIfNeeded: raw))
+    }
+}
 struct JVMNarrowingOpcodeScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8) -> UInt16
     private let entry: Entry
@@ -2421,6 +2732,19 @@ struct JVMNarrowingOpcodeScalar: Sendable {
         let raw = entry(row.tag)
         guard raw != .max else { return nil }
         return JVMNarrowingOpcodeResult(opcode: UInt8(truncatingIfNeeded: raw))
+    }
+}
+struct JVMMetadataMemberSignatureScalar: Sendable {
+    private typealias Entry = @convention(c) (UInt32, UInt8) -> UInt16
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_scalar_fead6aa751eadcd5") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ row: JVMMetadataMemberSignatureInput) -> JVMMetadataMemberSignatureResult? {
+        let raw = entry(row.flags, row.hasReceiver)
+        guard raw != .max else { return nil }
+        return JVMMetadataMemberSignatureResult(eligibility: UInt8(truncatingIfNeeded: raw))
     }
 }
 struct OverrideVisibilityScalar: Sendable {
@@ -2560,11 +2884,16 @@ struct LeanScalarBindings: Sendable {
     let valueClassReadPlan: ValueClassReadPlanScalar
     let symbolRecognition: SymbolRecognitionScalar
     let externalCalleeNames: ExternalCalleeNamesScalar
+    let enumEntriesRewrite: EnumEntriesRewriteScalar
     let poolPlacement: PoolPlacementScalar
+    let diagnosticOverflow: DiagnosticOverflowScalar
     let reifiedPatchPlan: ReifiedPatchPlanScalar
+    let jVMReifiedType: JVMReifiedTypeScalar
     let integerNarrowing: IntegerNarrowingScalar
     let jVMNumericConversion: JVMNumericConversionScalar
+    let jVMAnnotationPrimitive: JVMAnnotationPrimitiveScalar
     let jVMNarrowingOpcode: JVMNarrowingOpcodeScalar
+    let jVMMetadataMemberSignature: JVMMetadataMemberSignatureScalar
     let overrideVisibility: OverrideVisibilityScalar
     let expressionStart: ExpressionStartScalar
     let binaryOperator: BinaryOperatorScalar
@@ -2611,16 +2940,26 @@ struct LeanScalarBindings: Sendable {
         self.symbolRecognition = symbolRecognition
         guard let externalCalleeNames = ExternalCalleeNamesScalar(resolve: resolve) else { return nil }
         self.externalCalleeNames = externalCalleeNames
+        guard let enumEntriesRewrite = EnumEntriesRewriteScalar(resolve: resolve) else { return nil }
+        self.enumEntriesRewrite = enumEntriesRewrite
         guard let poolPlacement = PoolPlacementScalar(resolve: resolve) else { return nil }
         self.poolPlacement = poolPlacement
+        guard let diagnosticOverflow = DiagnosticOverflowScalar(resolve: resolve) else { return nil }
+        self.diagnosticOverflow = diagnosticOverflow
         guard let reifiedPatchPlan = ReifiedPatchPlanScalar(resolve: resolve) else { return nil }
         self.reifiedPatchPlan = reifiedPatchPlan
+        guard let jVMReifiedType = JVMReifiedTypeScalar(resolve: resolve) else { return nil }
+        self.jVMReifiedType = jVMReifiedType
         guard let integerNarrowing = IntegerNarrowingScalar(resolve: resolve) else { return nil }
         self.integerNarrowing = integerNarrowing
         guard let jVMNumericConversion = JVMNumericConversionScalar(resolve: resolve) else { return nil }
         self.jVMNumericConversion = jVMNumericConversion
+        guard let jVMAnnotationPrimitive = JVMAnnotationPrimitiveScalar(resolve: resolve) else { return nil }
+        self.jVMAnnotationPrimitive = jVMAnnotationPrimitive
         guard let jVMNarrowingOpcode = JVMNarrowingOpcodeScalar(resolve: resolve) else { return nil }
         self.jVMNarrowingOpcode = jVMNarrowingOpcode
+        guard let jVMMetadataMemberSignature = JVMMetadataMemberSignatureScalar(resolve: resolve) else { return nil }
+        self.jVMMetadataMemberSignature = jVMMetadataMemberSignature
         guard let overrideVisibility = OverrideVisibilityScalar(resolve: resolve) else { return nil }
         self.overrideVisibility = overrideVisibility
         guard let expressionStart = ExpressionStartScalar(resolve: resolve) else { return nil }

@@ -289,7 +289,7 @@ final class InlineExpansionIndex {
             }
         }
         let candidates = inlineFunctionsByName[callee] ?? []
-        if let decision = LeanParser.inlineMandatoryExpansion(
+        return requireLeanResult(LeanParser.inlineMandatoryExpansion(
             hasKnownSymbol: hasKnownSymbol,
             knownSymbolIsBodyless: knownSymbolIsBodyless,
             declaredNameExists: declaredNameExists,
@@ -298,62 +298,14 @@ final class InlineExpansionIndex {
             candidateCount: candidates.count,
             uniqueCandidateIsBodyless: candidates.count == 1
                 && bodylessInlineSymbols.contains(candidates[0])
-        ) {
-            return decision
-        }
-        return legacyIsMandatoryExpansionCall(
-            callSymbol: callSymbol,
-            callee: callee,
-            inlineFunctionsByName: inlineFunctionsByName,
-            interner: interner,
-            externalLinkName: externalLinkName
-        )
-    }
-
-    /// Legacy binding rule retained as a fallback and regression oracle for
-    /// the Lean mandatory-residue decision.
-    func legacyIsMandatoryExpansionCall(
-        callSymbol: SymbolID?,
-        callee: InternedString,
-        inlineFunctionsByName: [InternedString: [SymbolID]],
-        interner: StringInterner,
-        externalLinkName: (SymbolID) -> String?
-    ) -> Bool {
-        if let callSymbol {
-            guard bodylessInlineSymbols.contains(callSymbol) else {
-                return false
-            }
-            let declaredName = allFunctionsBySymbol[callSymbol]?.name
-                ?? inlineFunctionsBySymbol[callSymbol]?.name
-                ?? importedStore.descriptors[callSymbol]?.name
-            if callee == declaredName || declaredName == nil {
-                return true
-            }
-            if let linkName = externalLinkName(callSymbol),
-               interner.intern(linkName) == callee {
-                return true
-            }
-        }
-        guard let candidates = inlineFunctionsByName[callee], candidates.count == 1 else {
-            return false
-        }
-        return bodylessInlineSymbols.contains(candidates[0])
+        ))
     }
 
     func recursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
         let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        if let positions = leanRecursivePositions(symbols: graph.symbols, edges: graph.edges),
-           positions.count == Set(positions).count {
-            return Set(positions.map { graph.symbols[$0] })
-        }
-        return Self.legacyRecursiveCallees(edges: graph.edges)
-    }
-
-    /// Legacy cycle search retained as a fallback and as a regression oracle
-    /// for the Lean graph calculation.
-    func legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
-        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        return Self.legacyRecursiveCallees(edges: graph.edges)
+        let positions = requireLeanResult(leanRecursivePositions(symbols: graph.symbols, edges: graph.edges))
+        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
+        return Set(positions.map { graph.symbols[$0] })
     }
 
     private func recursiveCallGraph(
@@ -405,36 +357,6 @@ final class InlineExpansionIndex {
             adjacency.append(row.sorted())
         }
         return LeanParser.inlineRecursiveCallees(in: adjacency)
-    }
-
-    private static func legacyRecursiveCallees(edges: [SymbolID: Set<SymbolID>]) -> Set<SymbolID> {
-        var cyclic: Set<SymbolID> = []
-        for (symbol, targets) in edges {
-            var visited: Set<SymbolID> = []
-            var stack = Array(targets)
-            while let next = stack.popLast() {
-                if next == symbol {
-                    cyclic.insert(symbol)
-                    break
-                }
-                guard visited.insert(next).inserted else { continue }
-                stack.append(contentsOf: edges[next] ?? [])
-            }
-        }
-        var reaching = cyclic
-        var reverseEdges: [SymbolID: [SymbolID]] = [:]
-        for (from, targets) in edges {
-            for to in targets {
-                reverseEdges[to, default: []].append(from)
-            }
-        }
-        var stack = Array(cyclic)
-        while let node = stack.popLast() {
-            for predecessor in reverseEdges[node] ?? [] where reaching.insert(predecessor).inserted {
-                stack.append(predecessor)
-            }
-        }
-        return reaching
     }
 
     func recordExpansion(of symbol: SymbolID, to function: KIRFunction) {
