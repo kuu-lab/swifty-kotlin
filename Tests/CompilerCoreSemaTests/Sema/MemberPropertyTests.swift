@@ -1,5 +1,6 @@
 @testable import CompilerCore
 import Foundation
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -240,5 +241,249 @@ struct MemberPropertyAssignmentTests {
             guard case let .memberAssign(_, _, value, _) = ast.arena.expr(assignment) else { continue }
             #expect(sema.bindings.exprType(for: value) == type)
         }
+    }
+}
+
+/// KUU-3904: reading a member property whose backing field is not yet
+/// initialized reports `KSWIFTK-SEMA-0031` ("Variable must be initialized
+/// before use") instead of silently observing a zeroed or null field at
+/// runtime — kotlinc rejects the same programs with
+/// `variable 'x' must be initialized`.
+@Suite
+struct MemberPropertyReadBeforeInitializationTests {
+    static let rejected = [
+        // Property initializer reading a property declared later.
+        "class Box { val x = TARGET; val value = 1 }",
+        "class Box { val x = TARGET; var value = 1 }",
+        "class Box { val x = this.TARGET; val value = 1 }",
+        "class Box { val x = this@Box.TARGET; val value = 1 }",
+        // Invoking a function-typed property declared later.
+        "class Box { val x = TARGET(); val value: () -> Int = { 3 } }",
+        "class Box { val x = this.TARGET(); val value: () -> Int = { 3 } }",
+        // A custom accessor that touches `field` still reads real storage.
+        "class Box { val x = TARGET; val value: Int get() = field }",
+        // Read before a definite assignment inside an init block.
+        "class Box { var value: Int; init { val z = TARGET; value = 1 } }",
+        // Init block running before the property's own initializer.
+        "class Box { init { val z = TARGET }; var value = 1 }",
+        // Secondary constructor bodies follow the same definite-init flow.
+        "class Box { var value: Int; constructor() { val z = TARGET; value = 1 } }",
+        // A compound assignment reads the field before writing it back.
+        "class Box { var value: Int; init { TARGET += 1 } }",
+        "class Box { var value: Int; init { this.TARGET += 1 } }",
+        // Virtual dispatch still reads this class's unwritten backing field.
+        "open class Box { val x = TARGET; open val value = 1 }",
+        "open class Base { open val value = 1 }; class Box : Base() { val x = TARGET; override val value = 2 }",
+        // A property's own initializer reading itself.
+        "class Box { val value: Int = TARGET }",
+        // Objects and local classes follow the same initialization order.
+        "object Box { val x = TARGET; val value = 1 }",
+        "fun make() { class Box { val x = TARGET; val value = 1 } }",
+    ]
+
+    static let accepted = [
+        // Reading a property whose initializer already ran.
+        "class Box { val value = 1; val x = TARGET + 1 }",
+        // Primary-constructor properties are initialized before the body.
+        "class Box(val value: Int) { val x = TARGET }",
+        // Member functions may be forward-referenced, even when their body
+        // reads a later-declared property (kotlinc does not analyze calls).
+        "class Box { val x = pick(); val value = 1; fun pick() = 2 }",
+        "class Box { val x = pick(); val value = 1; fun pick() = TARGET }",
+        // Lambdas run after construction completes, even as inline arguments.
+        "class Box { val cb = { TARGET }; val value = 1 }",
+        """
+        inline fun <T> runIt(block: () -> T): T = block()
+        class Box { var value: Int; init { runIt { val z = TARGET }; value = 1 } }
+        """,
+        // Accessor-only properties have no backing field to read.
+        "class Box { val x = TARGET; val value: Int get() = 3 }",
+        // `lateinit` deliberately defers initialization to a runtime check.
+        "class Box { val x = TARGET; lateinit var value: String }",
+        // `const val` reads are compile-time constants.
+        "object Box { val x = TARGET; const val value = 1 }",
+        // Properties of other instances are not this instance's init state.
+        "class Box { val x = other.TARGET; lateinit var other: Box; val value = 1 }",
+        // Inherited fields are initialized by the super constructor first.
+        "open class Base { val value = 1 }; class Box : Base() { val x = TARGET }",
+        // Write-then-read inside the same init block.
+        "class Box { var value: Int; init { TARGET = 1; val z = TARGET } }",
+        "class Box { var value = 1; init { TARGET += 1 } }",
+        // `plusAssign` mutates an initialized `val` in place; it is no reassignment.
+        "class Acc { operator fun plusAssign(x: Int) {} }; class Box { val value = Acc(); init { TARGET += 1 } }",
+        "class Acc { operator fun plusAssign(x: Int) {} }; class Box { val value = Acc(); init { this.TARGET += 1 } }",
+        // Companion members belong to a different receiver.
+        "class Box { val x = TARGET; companion object { val value = 1 } }",
+        "class Acc { operator fun plusAssign(x: Int) {} }; object Box { val value = Acc(); init { TARGET += 1 } }",
+        "class Acc { operator fun plusAssign(x: Int) {} }; class Box { companion object { val value = Acc(); init { TARGET += 1 } } }",
+    ]
+
+    @Test(arguments: rejected)
+    func rejectsUninitializedRead(source: String) throws {
+        try check(
+            source.replacingOccurrences(of: "TARGET", with: "value"),
+            expectedReadErrors: 1
+        )
+    }
+
+    @Test(arguments: accepted)
+    func acceptsInitializedOrDeferredRead(source: String) throws {
+        try check(
+            source.replacingOccurrences(of: "TARGET", with: "value"),
+            expectedReadErrors: 0
+        )
+    }
+
+    // Without a `plusAssign` operator, `+=` on an initialized `val` is still
+    // a reassignment.
+    @Test
+    func valCompoundAssignWithoutAssignOperatorStillReportsReassignment() throws {
+        let ctx = try semaContext(from: "class Box { val value = 1; init { value += 1 } }", expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })
+    }
+
+    private func check(_ source: String, expectedReadErrors: Int) throws {
+        let ctx = try semaContext(from: source, expecting: expectedReadErrors == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0031", count: expectedReadErrors, atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.filter { $0.code == "KSWIFTK-SEMA-0031" }.count == expectedReadErrors,
+            "\(source): \(errors)"
+        )
+        if expectedReadErrors == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
+    }
+}
+
+@Suite(.serialized)
+struct MemberPropertyUsageAnnotationTests {
+    @Test(arguments: [false, true], [false, true])
+    func implicitMutationsCheckPropertyAnnotations(optedIn: Bool, member: Bool) throws {
+        let prefix = optedIn ? "@file:OptIn(ExperimentalProperty::class)\n@file:Suppress(\"DEPRECATION_ERROR\")\n" : ""
+        let properties = """
+        @ExperimentalProperty var count: Int = 0
+        @Deprecated("use count", level = DeprecationLevel.ERROR) var old: Int = 0
+        """
+        let usage = """
+        fun use() {
+            count = 1; count += 1; ++count; count--
+            val before = count++; val after = --count
+            old = 1; old += 1; ++old; old--
+            val oldBefore = old++; val oldAfter = --old
+        }
+        """
+        let source = prefix + """
+        @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+        @Target(AnnotationTarget.PROPERTY)
+        annotation class ExperimentalProperty
+        """ + (member ? "\nopen class Api {\n\(properties)\n}\nclass Derived : Api() {\n\(usage)\n}" : "\n\(properties)\n\(usage)")
+        TestStdlibCache.shared.prepare()
+        try withTemporaryFiles(contents: [source]) { paths in
+            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            try runSema(context)
+            let diagnostics = context.diagnostics.diagnostics
+            let optIn = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+            let deprecated = diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            #expect(optIn.count == (optedIn ? 0 : 6), "\(diagnostics)")
+            #expect(deprecated.count == (optedIn ? 0 : 6), "\(diagnostics)")
+            #expect(diagnostics.count == optIn.count + deprecated.count, "\(diagnostics)")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func explicitReadsAndWritesCheckPropertyAnnotations(optedIn: Bool) throws {
+        let prefix = optedIn ? "@file:OptIn(ExperimentalProperty::class)\n@file:Suppress(\"DEPRECATION_ERROR\")\n" : ""
+        let source = prefix + """
+        @RequiresOptIn(level = RequiresOptIn.Level.WARNING)
+        @Target(AnnotationTarget.PROPERTY)
+        annotation class ExperimentalProperty
+        open class Api {
+            @ExperimentalProperty var count: Int = 0
+            @Deprecated("use count", level = DeprecationLevel.ERROR) var old: Int = 0
+        }
+        class Derived : Api()
+        fun use(api: Derived, nullable: Api?) {
+            println(api.count)
+            api.count = 1
+            api.count += 1
+            println(nullable?.count)
+            ++api.count
+            api.count--
+            val countBefore = api.count++
+            val countAfter = --api.count
+            println(api.old)
+            api.old = 2
+            api.old += 1
+            ++api.old
+            api.old--
+            val oldBefore = api.old++
+            val oldAfter = --api.old
+        }
+        """
+        TestStdlibCache.shared.prepare()
+        try withTemporaryFiles(contents: [source]) { paths in
+            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            try runSema(context)
+            let diagnostics = context.diagnostics.diagnostics
+            let optIn = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+            #expect(optIn.count == (optedIn ? 0 : 8), "\(diagnostics)")
+            #expect(optIn.allSatisfy { $0.severity == .warning })
+            let deprecated = diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+            #expect(deprecated.count == (optedIn ? 0 : 7), "\(diagnostics)")
+            #expect(deprecated.allSatisfy { $0.severity == .error && $0.message.contains("use count") })
+            #expect(diagnostics.count == optIn.count + deprecated.count, "\(diagnostics)")
+        }
+    }
+}
+
+@Suite
+struct MemberValReassignmentTests {
+    @Test
+    func readonlyCompanionAndInstancePropertiesRejectAssignment() throws {
+        let source = """
+        class Number {
+            val value: Int = 0
+            companion object { val ZERO: Number = Number() }
+        }
+        fun probe(number: Number) {
+            Number.ZERO = Number()
+            Number.Companion.ZERO = Number()
+            number.value = 1
+        }
+        class Consumer() {
+            init { Number.ZERO = Number() }
+            constructor(number: Number): this() { Number.Companion.ZERO = number }
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            do {
+                try runSema(ctx)
+            } catch {
+                // Require reassignment diagnostics rather than any pipeline failure.
+            }
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == 5, "\(errors)")
+            #expect(errors.allSatisfy {
+                $0.code == "KSWIFTK-SEMA-0014" && $0.message == "Val cannot be reassigned."
+            })
+        }
+    }
+
+    @Test
+    func mutableWritesAndValInitializationRemainAllowed() throws {
+        let source = """
+        class Number {
+            val value: Int
+            var mutable: Int = 0
+            init { this.value = 7; this.mutable = 8 }
+            companion object { var current: Number = Number() }
+        }
+        fun probe(number: Number) {
+            Number.current = Number()
+            Number.Companion.current = Number()
+            number.mutable = 1
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
