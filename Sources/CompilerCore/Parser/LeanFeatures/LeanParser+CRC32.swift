@@ -1,32 +1,30 @@
 import Foundation
 
-extension LeanParser {
-    static func crc32(_ input: [UInt64]) -> UInt32? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(CRC32Input(
-            bytes: input.dropFirst().map { UInt8(truncatingIfNeeded: $0) }
-        )) else { return nil }
-        return UInt32(truncatingIfNeeded: result.checksum)
-    }
-}
-
-/// Public facade: `LeanParser` is internal to CompilerCore.
 public enum LeanCRC32 {
+    private typealias Resume = @convention(c) (UnsafeRawPointer?, Int, UInt32) -> UInt64
+
+    private static let resume = LeanParser.featureSymbol("kswiftk_lean_parser_crc32_resume", as: Resume.self)
+    private static let chunkSize = 1 << 20
+
     public static func checksum(of bytes: [UInt8]) -> UInt32? {
-        var input: [UInt64] = [UInt64(bytes.count)]
-        input.reserveCapacity(1 + bytes.count)
-        for byte in bytes {
-            input.append(UInt64(byte))
-        }
-        return LeanParser.crc32(input)
+        bytes.withUnsafeBytes(checksum)
     }
 
     public static func checksum(of data: Data) -> UInt32? {
-        var input: [UInt64] = [UInt64(data.count)]
-        input.reserveCapacity(1 + data.count)
-        for byte in data {
-            input.append(UInt64(byte))
-        }
-        return LeanParser.crc32(input)
+        data.withUnsafeBytes(checksum)
+    }
+
+    private static func checksum(_ bytes: UnsafeRawBufferPointer) -> UInt32? {
+        guard let resume else { return nil }
+        var checksum: UInt32 = 0
+        var offset = 0
+        repeat {
+            let count = min(bytes.count - offset, chunkSize)
+            let result = resume(bytes.baseAddress?.advanced(by: offset), count, checksum)
+            guard let next = UInt32(exactly: result) else { return nil }
+            checksum = next
+            offset += count
+        } while offset < bytes.count
+        return checksum
     }
 }

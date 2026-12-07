@@ -1,3 +1,5 @@
+import Std.Data.HashMap.Lemmas
+
 set_option warningAsError true
 
 namespace ParserProofs.ExternalCalleeNames
@@ -92,6 +94,25 @@ theorem string_length_nonunary_keeps_raw_entry (rawKey canonicalStringLengthKey 
 theorem ordinary_entry_keeps_raw_key (rawKey canonicalStringLengthKey argumentCount : Nat) :
     effectiveEntryKey rawKey canonicalStringLengthKey .ordinary argumentCount = rawKey := by
   simp [effectiveEntryKey]
+
+def recordArgumentCount (counts : Std.HashMap Nat Nat) (rawKey canonicalStringLengthKey : Nat)
+    (kind : CalleeKind) (argumentCount : Nat) : Std.HashMap Nat Nat :=
+  let key := effectiveEntryKey rawKey canonicalStringLengthKey kind argumentCount
+  counts.insert key (max (counts.getD key 0) argumentCount)
+
+theorem record_argument_count_keeps_maximum (counts : Std.HashMap Nat Nat)
+    (rawKey canonicalStringLengthKey : Nat) (kind : CalleeKind) (argumentCount : Nat) :
+    let key := effectiveEntryKey rawKey canonicalStringLengthKey kind argumentCount
+    (recordArgumentCount counts rawKey canonicalStringLengthKey kind argumentCount)[key]? =
+      some (max (counts.getD key 0) argumentCount) := by
+  simp [recordArgumentCount]
+
+theorem record_argument_count_preserves_other_keys (counts : Std.HashMap Nat Nat)
+    (rawKey canonicalStringLengthKey other : Nat) (kind : CalleeKind) (argumentCount : Nat)
+    (distinct : effectiveEntryKey rawKey canonicalStringLengthKey kind argumentCount ≠ other) :
+    (recordArgumentCount counts rawKey canonicalStringLengthKey kind argumentCount)[other]? =
+      counts[other]? := by
+  simp [recordArgumentCount, Std.HashMap.getElem?_insert, distinct]
 
 theorem primitive_entry_keeps_raw_key (kind : CalleeKind)
     (primitive : unconditionalPrimitiveAlias kind ≠ .none)
