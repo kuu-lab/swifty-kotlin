@@ -7,7 +7,7 @@ import Testing
 struct CollectionContainsAllReceiverTests {
     @Test
     func iterableAndSequenceReceiversHaveNoContainsAll() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun sequenceParameter(values: Sequence<Int>): Boolean = values.containsAll(listOf(1))
         fun iterableParameter(values: Iterable<Int>): Boolean = values.containsAll(listOf(1))
         fun mutableIterableParameter(values: MutableIterable<Int>): Boolean = values.containsAll(listOf(1))
@@ -25,8 +25,7 @@ struct CollectionContainsAllReceiverTests {
             val widened: Iterable<Int> = listOf(1, 2, 3)
             println(widened.containsAll(listOf(1, 2)))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.count == 12, "\(ctx.diagnostics.diagnostics)")
@@ -39,7 +38,7 @@ struct CollectionContainsAllReceiverTests {
 
     @Test
     func collectionMembersAndExtensionsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun collection(values: Collection<Int>): Boolean = values.containsAll(listOf(1))
         fun list(values: List<Int>): Boolean = values.containsAll(listOf(1))
         fun set(values: Set<Int>): Boolean = values.containsAll(listOf(1))
@@ -53,7 +52,6 @@ struct CollectionContainsAllReceiverTests {
             println(setOf(1, 2).containsAll(emptyList<Int>()))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -69,7 +67,7 @@ struct CollectionContainsAllReceiverTests {
 
     @Test
     func bareEmptyListArgumentInfersReceiverElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(listOf(1, 2, 3).containsAll(emptyList()))
             println(setOf("a").containsAll(emptyList()))
@@ -77,7 +75,6 @@ struct CollectionContainsAllReceiverTests {
             println(ints.containsAll(emptyList()))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -91,7 +88,7 @@ struct CollectionContainsAllReceiverTests {
 
     @Test
     func userDefinedIterableAndSequenceExtensionsAndMembersStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun Iterable<Int>.containsAll(elements: Collection<Int>): Boolean = true
         fun Sequence<Int>.containsAll(elements: Collection<Int>): Boolean = false
         class Items : Iterable<Int> {
@@ -105,7 +102,6 @@ struct CollectionContainsAllReceiverTests {
             println(sequenceOf(1).containsAll(listOf(1)))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

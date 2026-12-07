@@ -6,16 +6,12 @@ import Testing
 struct UnresolvedAnnotationTests {
     @Test
     func unresolvedDeclarationAnnotationIsReported() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             @NonExistent
             fun f() = 1
 
             fun main() { println(f()) }
-            """,
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], allowDefaultStdlibLibrary: true)
 
         let unresolvedAnnotations = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0022" && $0.message == "Unresolved reference 'NonExistent'."
