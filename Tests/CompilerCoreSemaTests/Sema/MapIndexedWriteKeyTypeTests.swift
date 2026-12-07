@@ -24,8 +24,7 @@ struct MapIndexedWriteKeyTypeTests {
         "fun probe() { class Box(var v: Int); val b = Box(1); b[0] += 2 }",
     ])
     func wrongKeyTypeOrMissingSetIsRejected(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -34,7 +33,7 @@ struct MapIndexedWriteKeyTypeTests {
     /// mutable lists keep their member/intrinsic `set` path.
     @Test
     func matchingKeyTypeAndArrayWritesAreAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             val m = hashMapOf("a" to "b"); m["a"] = "c"; m["a"] += "d"
             val mm = mutableMapOf("a" to "b"); mm["a"] = "c"
@@ -43,7 +42,6 @@ struct MapIndexedWriteKeyTypeTests {
             val arr = arrayOf(1, 2); arr[1] += 4
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
