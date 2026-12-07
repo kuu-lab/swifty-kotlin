@@ -153,24 +153,6 @@ extension LoweringPassRegressionTests {
         #expect(!callees.contains(RuntimeCall.opEq.name), "`Long? == null` must not use raw kk_op_eq, got: \(callees)")
     }
 
-    private func loweredCallees(for source: String, function functionName: String, includeStdlib: Bool = true) throws -> [String] {
-        var callees: [String] = []
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .object, includeStdlib: includeStdlib)
-            try runToLowering(ctx)
-
-            for path in paths {
-                let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-                #expect(errors.isEmpty, "Unexpected errors for \(path): \(errors.map(\.message))")
-            }
-
-            let module: KIRModule = try #require(ctx.kir)
-            let interner = ctx.interner
-            let function = try findKIRFunction(named: functionName, in: module, interner: interner)
-            callees = extractCallees(from: function.body, interner: interner)
-        }
-        return callees
-    }
 }
 
 extension LoweringPassRegressionTests {
@@ -302,24 +284,6 @@ extension LoweringPassRegressionTests {
         #expect(!callees.contains(RuntimeCall.structuralNe.name))
     }
 
-    private func loweredCallees(for source: String, function functionName: String, includeStdlib: Bool = true) throws -> [String] {
-        var callees: [String] = []
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .object, includeStdlib: includeStdlib)
-            try runToLowering(ctx)
-
-            for path in paths {
-                let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-                #expect(errors.isEmpty, "Unexpected errors for \(path): \(errors.map(\.message))")
-            }
-
-            let module: KIRModule = try #require(ctx.kir)
-            let interner = ctx.interner
-            let function = try findKIRFunction(named: functionName, in: module, interner: interner)
-            callees = extractCallees(from: function.body, interner: interner)
-        }
-        return callees
-    }
 
     private func loweredValueClassPrimitiveBoxFlags(
         for source: String,
