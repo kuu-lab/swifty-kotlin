@@ -39,8 +39,8 @@ struct OverrideVisibilityComparisonTests {
         """, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
-        let function = try #require(sema.symbols.lookup(fqName: ["Child", "value"].map(ctx.interner.intern)))
-        let property = try #require(sema.symbols.lookup(fqName: ["Child", "count"].map(ctx.interner.intern)))
+        let function = try #require(ctx.symbol("Child.value"))
+        let property = try #require(ctx.symbol("Child.count"))
         #expect(sema.symbols.symbol(function)?.visibility == .public)
         #expect(sema.symbols.functionSignature(for: function)?.returnType == sema.types.intType)
         #expect(sema.symbols.symbol(property)?.visibility == .public)
