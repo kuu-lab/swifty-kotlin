@@ -143,17 +143,19 @@ struct TailrecDiagnosticTests {
 
     @Test(arguments: cases)
     func diagnosesResolvedTailCalls(testCase: Case) throws {
-        try withTemporaryFile(contents: testCase.source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: testCase.name, includeStdlib: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let warnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-TAILREC" && $0.severity == .warning
-            }
-            #expect(warnings.count == testCase.expectedWarningCount)
+        let ctx = try semaContext(
+            from: testCase.source,
+            expecting: testCase.expectedWarningCount == 0
+                ? []
+                : [.warning("KSWIFTK-SEMA-TAILREC", count: testCase.expectedWarningCount)],
+            moduleName: testCase.name,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let warnings = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-TAILREC" && $0.severity == .warning
         }
+        #expect(warnings.count == testCase.expectedWarningCount)
     }
 }
 #endif

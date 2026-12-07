@@ -96,23 +96,17 @@ struct MemberPropertyReadBeforeInitializationTests {
     // a reassignment.
     @Test
     func valCompoundAssignWithoutAssignOperatorStillReportsReassignment() throws {
-        try withTemporaryFile(contents: "class Box { val value = 1; init { value += 1 } }") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })
-        }
+        let ctx = try semaContext(from: "class Box { val value = 1; init { value += 1 } }", expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })
     }
 
     private func check(_ source: String, expectedReadErrors: Int) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.filter { $0.code == "KSWIFTK-SEMA-0031" }.count == expectedReadErrors,
-                "\(source): \(errors)"
-            )
-            if expectedReadErrors == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
-        }
+        let ctx = try semaContext(from: source, expecting: expectedReadErrors == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0031", count: expectedReadErrors, atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.filter { $0.code == "KSWIFTK-SEMA-0031" }.count == expectedReadErrors,
+            "\(source): \(errors)"
+        )
+        if expectedReadErrors == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
     }
 }
