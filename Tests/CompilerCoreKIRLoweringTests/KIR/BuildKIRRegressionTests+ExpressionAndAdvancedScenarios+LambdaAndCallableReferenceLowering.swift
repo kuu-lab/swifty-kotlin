@@ -14,8 +14,7 @@ extension BuildKIRRegressionTests {
             println(widen { it.toString() }(10))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -62,13 +61,12 @@ extension BuildKIRRegressionTests {
             println(ordinary(h, 6))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testBuildKIRMaterializesNominalPrimitiveOperatorReferences() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun apply(op: Function2<Int, Int, Int>): Int = op(2, 3)
         fun main() {
             val plus: Function2<Int, Int, Int> = Int::plus
@@ -78,7 +76,6 @@ extension BuildKIRRegressionTests {
             println(apply(Int::times))
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -101,17 +98,14 @@ extension BuildKIRRegressionTests {
             arrowValue.invoke(\(values))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let sema = try #require(ctx.sema)
-            let owner = try #require(sema.types.functionNInterfaceSymbols[arity])
-            let symbol = try #require(sema.symbols.symbol(owner))
-            let invoke = try #require(sema.symbols.lookup(fqName: symbol.fqName + [ctx.interner.intern("invoke")]))
-            let linkName = try runtime.functionInvoke(arity: arity)
-            #expect(sema.symbols.externalLinkName(for: invoke) == linkName)
-        }
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.types.functionNInterfaceSymbols[arity])
+        let symbol = try #require(sema.symbols.symbol(owner))
+        let invoke = try #require(sema.symbols.lookup(fqName: symbol.fqName + [ctx.interner.intern("invoke")]))
+        let linkName = try runtime.functionInvoke(arity: arity)
+        #expect(sema.symbols.externalLinkName(for: invoke) == linkName)
     }
 
     @Test(arguments: [1, 2, 22])
@@ -123,8 +117,7 @@ extension BuildKIRRegressionTests {
         fun invokeContext(block: context(\(contextTypes)) () -> Int, \(parameters)): Int = block(\(arguments))
         fun main() = 0
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -137,12 +130,11 @@ extension BuildKIRRegressionTests {
 
     @Test func testBuildKIRCompareValuesByVarargSelectorsAreMaterialized() throws {
         let runtime = try RuntimeNames()
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
         fun main(): Int = compareValuesBy(P("a", 1), P("a", 2), ::name, { it.a }, { it.n }, { it.a })
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -164,12 +156,11 @@ extension BuildKIRRegressionTests {
 
     @Test func testBuildKIRImportedCompareValuesByCallableReferenceIsMaterialized() throws {
         let runtime = try RuntimeNames()
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
         fun main(): Int = compareValuesBy(P("a", 1), P("a", 2), ::name, { it.a })
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -203,8 +194,7 @@ extension BuildKIRRegressionTests {
             visitPair("c", 3) { key, value -> println("$key$value") }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -242,8 +232,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -276,8 +265,7 @@ extension BuildKIRRegressionTests {
         """
 
         // An untyped `x` infers `Any`, which #11707 boxes; type it so the Int ABI is exercised.
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -336,13 +324,12 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let counterSymbol = try sourceSymbol(named: "Counter", kind: .class, in: ctx)
-        let stepSymbol = try #require(sema.symbols.lookup(fqName: ["Counter", "step"].map(ctx.interner.intern)))
+        let stepSymbol = try #require(ctx.symbol("Counter.step"))
         let lambdaFunction = try #require(findAllKIRFunctions(in: module).first { function in
             unboxedCallableSymbols(in: module).contains(function.symbol)
                 && callsSymbol(stepSymbol, in: function.body)
@@ -383,7 +370,7 @@ extension BuildKIRRegressionTests {
 
     @Test func testBuildKIRUnqualifiedInvokeUsesImplicitFunctionReceiver() throws {
         let runtime = try RuntimeNames()
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun <A, T> ((A) -> T).toProvider(arg: () -> A): () -> T = { invoke(arg()) }
 
         fun main() {
@@ -391,7 +378,6 @@ extension BuildKIRRegressionTests {
             println(f.toProvider { 3 }())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -430,8 +416,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -461,8 +446,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
@@ -499,8 +483,7 @@ extension BuildKIRRegressionTests {
         """
 
         // Untyped `a, b` infer `Any`, which #11707 boxes; type them so the Int ABI is exercised.
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let ast = try #require(ctx.ast)
@@ -560,8 +543,7 @@ extension BuildKIRRegressionTests {
         let runtime = try RuntimeNames()
         let source = KotlinSourceFixtures.nestedEscapingFunctionTypeBooleanComparison
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let innerLambda = try #require(findAllKIRFunctions(in: module).first { function in
@@ -616,8 +598,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -658,8 +639,7 @@ extension BuildKIRRegressionTests {
         fun flush(): Int = 7
         fun Writer.flushLater(): () -> Int = ::flush
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -706,8 +686,7 @@ extension BuildKIRRegressionTests {
         fun interface Action { fun run(): Int }
         fun Writer.asAction(): Action = Action(::flush)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -760,8 +739,7 @@ extension BuildKIRRegressionTests {
         fun interface Action { fun run(): Int }
         fun action(callback: () -> Int): Action = Action { callback() }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -797,8 +775,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError, "Local callable value should shadow Char.inc: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -826,8 +803,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -856,8 +832,7 @@ extension BuildKIRRegressionTests {
         let runtime = try RuntimeNames()
         let source = KotlinSourceFixtures.boundCallableReferenceReceiverTypeIdentity
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -960,8 +935,7 @@ extension BuildKIRRegressionTests {
             println(call(B::foo))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -992,8 +966,7 @@ extension BuildKIRRegressionTests {
             println(box())
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -1020,8 +993,7 @@ extension BuildKIRRegressionTests {
             println(m[g])
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)

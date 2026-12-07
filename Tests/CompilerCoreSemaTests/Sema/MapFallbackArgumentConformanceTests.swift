@@ -15,7 +15,7 @@ import Testing
 struct MapFallbackArgumentConformanceTests {
     @Test
     func mismatchedKeyAndValueArgumentsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val map = mutableMapOf(1 to "a", 2 to "b")
             println(map.contains(2..4))
@@ -33,8 +33,7 @@ struct MapFallbackArgumentConformanceTests {
             println(map.plus("x"))
             println(map.plus(1))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 14)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 14, "\(ctx.diagnostics.diagnostics)")
@@ -42,7 +41,7 @@ struct MapFallbackArgumentConformanceTests {
 
     @Test
     func conformingKeyValueAndCollectionArgumentsStillResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val map = mutableMapOf(1 to "a", 2 to "b")
             val longMap = mutableMapOf(1L to "a")
@@ -76,7 +75,6 @@ struct MapFallbackArgumentConformanceTests {
             println(map.getOrDefault(1, 2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

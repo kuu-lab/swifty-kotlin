@@ -229,125 +229,122 @@ import Testing
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
 
-            // testInterfaceDefaultMethodNotMarkedAbstract
-            do {
-                #expect(!ctx.diagnostics.hasError)
+        // testInterfaceDefaultMethodNotMarkedAbstract
+        do {
+            #expect(!ctx.diagnostics.hasError)
 
-                // The greet function should NOT have the abstractType flag
-                let greetIDs = sema.symbols.lookupAll(fqName: ["sample0", "Greeter", "greet"].map(interner.intern))
-                #expect(greetIDs.count == 1)
-                let greet = try #require(greetIDs.first.flatMap(sema.symbols.symbol))
-                #expect(greet.kind == .function)
-                #expect(!(greet.flags.contains(.abstractType)),
-                               "Interface default method should not be marked abstract")
-            }
+            // The greet function should NOT have the abstractType flag
+            let greetIDs = sema.symbols.lookupAll(fqName: ["sample0", "Greeter", "greet"].map(interner.intern))
+            #expect(greetIDs.count == 1)
+            let greet = try #require(greetIDs.first.flatMap(sema.symbols.symbol))
+            #expect(greet.kind == .function)
+            #expect(!(greet.flags.contains(.abstractType)),
+                           "Interface default method should not be marked abstract")
+        }
 
-            // testInterfaceAbstractMethodIsMarkedAbstract
-            do {
-                #expect(!ctx.diagnostics.hasError)
+        // testInterfaceAbstractMethodIsMarkedAbstract
+        do {
+            #expect(!ctx.diagnostics.hasError)
 
-                let greetIDs = sema.symbols.lookupAll(fqName: ["sample1", "Greeter", "greet"].map(interner.intern))
-                #expect(greetIDs.count == 1)
-                let greet = try #require(greetIDs.first.flatMap(sema.symbols.symbol))
-                #expect(greet.kind == .function)
-                #expect(greet.flags.contains(.abstractType),
-                              "Interface method without body should be marked abstract")
-            }
+            let greetIDs = sema.symbols.lookupAll(fqName: ["sample1", "Greeter", "greet"].map(interner.intern))
+            #expect(greetIDs.count == 1)
+            let greet = try #require(greetIDs.first.flatMap(sema.symbols.symbol))
+            #expect(greet.kind == .function)
+            #expect(greet.flags.contains(.abstractType),
+                          "Interface method without body should be marked abstract")
+        }
 
-            // testConcreteClassInheritsDefaultMethodWithoutOverride
-            do {
-                // No abstract override error: default method satisfies the requirement
-                assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testConcreteClassInheritsDefaultMethodWithoutOverride
+        do {
+            // No abstract override error: default method satisfies the requirement
+            assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testConcreteClassOverridesDefaultMethod
-            do {
-                assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testConcreteClassOverridesDefaultMethod
+        do {
+            assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testInterfaceWithMixedAbstractAndDefaultMethods
-            do {
-                // Dog overrides name() (abstract) and inherits sound() (default)
-                assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testInterfaceWithMixedAbstractAndDefaultMethods
+        do {
+            // Dog overrides name() (abstract) and inherits sound() (default)
+            assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testClassImplementsMultipleInterfacesWithDefaults
-            do {
-                assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testClassImplementsMultipleInterfacesWithDefaults
+        do {
+            assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testDefaultMethodWithBlockBody
-            do {
-                assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testDefaultMethodWithBlockBody
+        do {
+            assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testDefaultMethodCallableOnImplementingClass
-            do {
-                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-                #expect(errors.isEmpty,
-                              "Calling inherited default method should not produce errors. Got: \(errors.map(\.message))")
-            }
+        // testDefaultMethodCallableOnImplementingClass
+        do {
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.isEmpty,
+                          "Calling inherited default method should not produce errors. Got: \(errors.map(\.message))")
+        }
 
-            // testDefaultMethodCallableOnInterfaceTypedVariable
-            do {
-                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-                #expect(errors.isEmpty,
-                              "Calling default method on interface-typed var should not error. Got: \(errors.map(\.message))")
-            }
+        // testDefaultMethodCallableOnInterfaceTypedVariable
+        do {
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.isEmpty,
+                          "Calling default method on interface-typed var should not error. Got: \(errors.map(\.message))")
+        }
 
-            // testInterfaceAbstractProperty
-            do {
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testInterfaceAbstractProperty
+        do {
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testInterfaceConcreteProperty
-            do {
-                // Real kotlinc rejects property initializers in interfaces
-                // ("property initializers in interfaces are prohibited"), so default
-                // property values must be expressed via a getter (and a no-op setter
-                // for `var`), not `= expr`.
+        // testInterfaceConcreteProperty
+        do {
+            // Real kotlinc rejects property initializers in interfaces
+            // ("property initializers in interfaces are prohibited"), so default
+            // property values must be expressed via a getter (and a no-op setter
+            // for `var`), not `= expr`.
 
-                #expect(!ctx.diagnostics.hasError)
-            }
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testInterfaceComputedProperty
-            do {
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testInterfaceComputedProperty
+        do {
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testSuperQualifiedCall
-            do {
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testSuperQualifiedCall
+        do {
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testDiamondConflictResolutionUsesFullSignature
-            do {
-                #expect(!(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" })))
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testDiamondConflictResolutionUsesFullSignature
+        do {
+            #expect(!(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" })))
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testSignatureAwareInheritedOverloadsResolveCalls
-            do {
-                #expect(!(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0003" })))
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testSignatureAwareInheritedOverloadsResolveCalls
+        do {
+            #expect(!(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0003" })))
+            #expect(!ctx.diagnostics.hasError)
+        }
 
-            // testComplexInterfaceInheritance
-            do {
-                #expect(!ctx.diagnostics.hasError)
-            }
+        // testComplexInterfaceInheritance
+        do {
+            #expect(!ctx.diagnostics.hasError)
         }
     }
     // MARK: - Consolidated Interface Default Method SemaErrors tests
@@ -505,38 +502,35 @@ import Testing
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: sources)
 
-            _ = try #require(ctx.sema)
+        _ = try #require(ctx.sema)
 
-            // testInterfaceDefaultMethodKIREmission
-            do {
-                #expect(!ctx.diagnostics.hasError,
-                               "KIR lowering should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
-                let module = try #require(ctx.kir)
-                #expect(module.functionCount >= 1)
-            }
+        // testInterfaceDefaultMethodKIREmission
+        do {
+            #expect(!ctx.diagnostics.hasError,
+                           "KIR lowering should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
+            let module = try #require(ctx.kir)
+            #expect(module.functionCount >= 1)
+        }
 
-            // testOverriddenDefaultMethodKIREmission
-            do {
-                #expect(!ctx.diagnostics.hasError,
-                               "KIR lowering with override should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
-            }
+        // testOverriddenDefaultMethodKIREmission
+        do {
+            #expect(!ctx.diagnostics.hasError,
+                           "KIR lowering with override should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
+        }
 
-            // testDefaultMethodFullPipelineLowering
-            do {
-                #expect(!ctx.diagnostics.hasError,
-                               "Full pipeline lowering should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
-            }
+        // testDefaultMethodFullPipelineLowering
+        do {
+            #expect(!ctx.diagnostics.hasError,
+                           "Full pipeline lowering should succeed. Got: \(ctx.diagnostics.diagnostics.map(\.message))")
+        }
 
-            // testMixedMethodsFullPipelineLowering
-            do {
-                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-                #expect(errors.isEmpty,
-                              "Mixed abstract+default pipeline should succeed. Got: \(errors.map(\.message))")
-            }
+        // testMixedMethodsFullPipelineLowering
+        do {
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.isEmpty,
+                          "Mixed abstract+default pipeline should succeed. Got: \(errors.map(\.message))")
         }
     }
 }

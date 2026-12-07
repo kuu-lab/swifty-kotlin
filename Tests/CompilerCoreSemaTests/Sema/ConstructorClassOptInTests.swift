@@ -19,7 +19,7 @@ struct ConstructorClassOptInTests {
         expectedHasError: Bool
     ) throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         @RequiresOptIn(level = RequiresOptIn.Level.\(level))
         annotation class ConstructorMarker
         @ConstructorMarker class ExperimentalBox {
@@ -29,8 +29,7 @@ struct ConstructorClassOptInTests {
         @ConstructorMarker class PrimaryBox(val value: Int)
         \(optedIn ? "@OptIn(ConstructorMarker::class)" : "")
         fun caller() { ExperimentalBox(); ExperimentalBox(7); PrimaryBox(9) }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(context)
+        """, expecting: expectedCount == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
         let diagnostics = context.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("ConstructorMarker")
         }
