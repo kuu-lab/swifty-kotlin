@@ -156,4 +156,125 @@ extension LoweringABIAndPropertyRegressionTests {
         #expect(!members.contains(checkedGet))
     }
 }
+
+extension LoweringABIAndPropertyRegressionTests {
+    @Test(arguments: [PrimitiveType.float, .double])
+    func testABILoweringUnboxesErasedFloatingReturn(primitive: PrimitiveType) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let primitiveType = types.make(.primitive(primitive, .nonNull))
+        let genericType = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 2920))))
+        for sourceType in [types.anyType, types.nullableAnyType, genericType,
+                           types.makeNullable(primitiveType), primitiveType] {
+            let arena = KIRArena()
+            let sourceSymbol = SymbolID(rawValue: 2921)
+            let value = arena.appendExpr(.symbolRef(sourceSymbol), type: sourceType)
+            let callerID = arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 2922), name: interner.intern("caller"),
+                params: [KIRParameter(symbol: sourceSymbol, type: sourceType)],
+                returnType: primitiveType, body: [.returnValue(value)],
+                isSuspend: false, isInline: false
+            )))
+            let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: arena)
+            try runLowering(module: module, interner: interner, moduleName: "ABIReturn",
+                            sema: makeSemaModule(symbols: symbols, types: types).ctx)
+            let lowered = try findKIRFunction(named: "caller", in: module, interner: interner)
+            guard case let .returnValue(returned) = try #require(lowered.body.last) else {
+                Issue.record("Expected primitive return")
+                continue
+            }
+            if sourceType == primitiveType {
+                #expect(returned == value, "Raw floating bits must not be unboxed again")
+                #expect(lowered.body.count == 1)
+            } else {
+                #expect(returned != value)
+                #expect(arena.exprType(returned) == primitiveType)
+                let unbox = try #require(lowered.body.first { instruction in
+                    if case let .call(_, _, args, result, _, _, _, _) = instruction {
+                        return args == [value] && result == returned
+                    }
+                    return false
+                })
+                guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = unbox else { continue }
+                let expected = try loweringBoxingABI(.unbox, for: primitive, nonNull: true, staticPrimitive: true)
+                #expect(callee == interner.intern(expected.name))
+                #expect(!canThrow && thrownResult == nil)
+            }
+        }
+    }
+}
+
+extension LoweringABIAndPropertyRegressionTests {
+    @Test
+    func testSourceBackedDurationParsingDoesNotUseExternalBridges() throws {
+        let source = """
+        import kotlin.time.Duration
+
+        fun parseDuration(value: String): Duration = Duration.parse(value)
+
+        fun parseDurationOrNull(value: String): Duration? = Duration.parseOrNull(value)
+
+        fun parseDurationIso(value: String): Duration = Duration.parseIsoString(value)
+
+        fun parseDurationIsoOrNull(value: String): Duration? = Duration.parseIsoStringOrNull(value)
+        """
+        try withTemporaryFile(contents: source) { path in
+            // Executable KIR includes bundled source bodies, which is necessary
+            // to inspect the parser implementation reached through Duration.kt.
+            let context = makeCompilationContext(inputs: [path], emit: .executable)
+            try runToLowering(context)
+            let module = try #require(context.kir)
+            let sema = try #require(context.sema)
+            let removedBridgeNames: Set<String> = [
+                "kk_duration_parse",
+                "kk_duration_parseOrNull",
+                "kk_duration_parseIsoString",
+                "kk_duration_parseIsoStringOrNull",
+            ]
+            var parserCallees: Set<String> = []
+            var durationCallees: Set<String> = []
+            var externalDurationCalls: [String] = []
+
+            for function in findAllKIRFunctions(in: module) {
+                for instruction in function.body {
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
+                        continue
+                    }
+                    let calleeName = context.interner.resolve(callee)
+                    if calleeName.localizedCaseInsensitiveContains("duration") ||
+                        calleeName.localizedCaseInsensitiveContains("parse")
+                    {
+                        durationCallees.insert(calleeName)
+                    }
+                    if calleeName.contains("durationParseRawOrNull") {
+                        parserCallees.insert(calleeName)
+                    }
+                    if removedBridgeNames.contains(where: { calleeName.contains($0) }) {
+                        externalDurationCalls.append(calleeName)
+                    } else if let symbol = instructionCallSymbol(instruction),
+                              let linkName = sema.symbols.externalLinkName(for: symbol),
+                              removedBridgeNames.contains(linkName)
+                    {
+                        externalDurationCalls.append(linkName)
+                    }
+                }
+            }
+
+            #expect(
+                !parserCallees.isEmpty,
+                "Expected durationParseRawOrNull in lowered duration parsing; duration-related callees: \(durationCallees.sorted())"
+            )
+            #expect(
+                externalDurationCalls.isEmpty,
+                "Duration parsing must not use removed runtime bridges: \(externalDurationCalls)"
+            )
+        }
+    }
+
+    private func instructionCallSymbol(_ instruction: KIRInstruction) -> SymbolID? {
+        guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
+        return symbol
+    }
+}
 #endif
