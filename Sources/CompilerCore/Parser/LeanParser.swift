@@ -39,8 +39,6 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
-    typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
-    typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
     typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
@@ -53,9 +51,7 @@ enum LeanParser {
         UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
     ) -> UInt64
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
     typealias PropagateConstraintBounds = @convention(c) (
@@ -65,7 +61,7 @@ enum LeanParser {
     typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
-    typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+
     typealias Scan = @convention(c) (
         UnsafeMutableRawPointer, ReadToken, RecordCache, ReportBudget, Int, Int, UInt32
     ) -> UInt64
@@ -98,9 +94,7 @@ enum LeanParser {
         }
     }
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
+
 
 
     typealias WasmBranchDepth = @convention(c) (
@@ -628,31 +622,6 @@ enum LeanParser {
         return bindings.recognizeIdentifier(base, source.count)
     }
 
-    enum TriviaKind: UInt8 {
-        case stop = 0
-        case spaces = 1
-        case tabs = 2
-        case newline = 3
-        case shebang = 4
-        case lineComment = 5
-        case blockComment = 6
-    }
-
-    static func scanTrivia(_ source: Data, at start: Int) -> (kind: TriviaKind, end: Int)? {
-        guard start >= 0, start <= source.count else { return nil }
-        let slice = [UInt8](source)
-        guard let result = runScan(LexerTriviaInput(bytes: slice, start: UInt64(start))),
-              let kind = TriviaKind(rawValue: result.kind) else { return nil }
-        let end = Int(result.endOffset)
-        switch kind {
-        case .stop, .blockComment:
-            guard end == start else { return nil }
-        default:
-            guard start < end, end <= source.count else { return nil }
-        }
-        return (kind, end)
-    }
-
     static func gcRootFrameSlots(
         parameterIndices: [Int],
         expressionIDs: [Int32]
@@ -912,6 +881,7 @@ enum LeanParser {
             capacityBoost: input.count + 4
         ), result.valid != 0 else { return nil }
         return result.plan
+
     }
 
     static func virtualCallPlan(_ input: [UInt64], argumentCount: Int) -> [UInt64]? {
@@ -1150,6 +1120,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             capacityBoost: max(outputCapacity, 1) + 4
         ), result.valid != 0, result.output.count <= max(outputCapacity, 1) else { return nil }
         return result.output
+
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {

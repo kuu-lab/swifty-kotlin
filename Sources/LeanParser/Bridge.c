@@ -1030,6 +1030,7 @@ uint64_t kswiftk_lean_parser_tailrec(const uint64_t *input, size_t input_count,
 
 
 
+
 size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length, size_t *ends) {
     if (!prepare_thread()) return SIZE_MAX;
     lean_object *bytes = lean_alloc_sarray(1, length, length);
