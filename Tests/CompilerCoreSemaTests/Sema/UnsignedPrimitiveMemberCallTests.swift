@@ -70,34 +70,31 @@ struct UnsignedPrimitiveMemberCallTests {
             nl?.ushr(1)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 9, "Expected every unsigned ushr call to fail: \(errors)")
-            #expect(errors.allSatisfy { $0.message.contains("ushr") })
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            var checked = 0
-            for (index, expr) in ast.arena.exprs.enumerated() {
-                let name: InternedString
-                let range: SourceRange
-                switch expr {
-                case let .memberCall(_, callee, _, _, callRange),
-                     let .safeMemberCall(_, callee, _, _, callRange):
-                    name = callee
-                    range = callRange
-                default:
-                    continue
-                }
-                guard name == ctx.interner.intern(BinaryOp.ushr.kotlinFunctionName),
-                      ctx.sourceManager.path(of: range.start.file) == path
-                else { continue }
-                #expect(sema.bindings.exprType(for: ExprID(rawValue: Int32(index))) == sema.types.errorType)
-                checked += 1
+        let ctx = try semaContext(from: source, expecting: [.error(count: 9)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 9, "Expected every unsigned ushr call to fail: \(errors)")
+        #expect(errors.allSatisfy { $0.message.contains("ushr") })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var checked = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let name: InternedString
+            let range: SourceRange
+            switch expr {
+            case let .memberCall(_, callee, _, _, callRange),
+                 let .safeMemberCall(_, callee, _, _, callRange):
+                name = callee
+                range = callRange
+            default:
+                continue
             }
-            #expect(checked == 9)
+            guard name == ctx.interner.intern(BinaryOp.ushr.kotlinFunctionName),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { continue }
+            #expect(sema.bindings.exprType(for: ExprID(rawValue: Int32(index))) == sema.types.errorType)
+            checked += 1
         }
+        #expect(checked == 9)
     }
 
     @Test
@@ -114,36 +111,33 @@ struct UnsignedPrimitiveMemberCallTests {
             nl?.ushr(1)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            var checked = 0
-            for (index, expr) in ast.arena.exprs.enumerated() {
-                let name: InternedString
-                let range: SourceRange
-                switch expr {
-                case let .memberCall(_, callee, _, _, callRange),
-                     let .safeMemberCall(_, callee, _, _, callRange):
-                    name = callee
-                    range = callRange
-                default:
-                    continue
-                }
-                guard name == ctx.interner.intern(BinaryOp.ushr.kotlinFunctionName),
-                      ctx.sourceManager.path(of: range.start.file) == path
-                else { continue }
-                let id = ExprID(rawValue: Int32(index))
-                let binding = try #require(sema.bindings.callBindings[id])
-                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
-                #expect(signature.returnType == sema.types.intType)
-                #expect(sema.types.makeNonNullable(try #require(sema.bindings.exprType(for: id))) == sema.types.intType)
-                checked += 1
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var checked = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let name: InternedString
+            let range: SourceRange
+            switch expr {
+            case let .memberCall(_, callee, _, _, callRange),
+                 let .safeMemberCall(_, callee, _, _, callRange):
+                name = callee
+                range = callRange
+            default:
+                continue
             }
-            #expect(checked == 6)
+            guard name == ctx.interner.intern(BinaryOp.ushr.kotlinFunctionName),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBindings[id])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.returnType == sema.types.intType)
+            #expect(sema.types.makeNonNullable(try #require(sema.bindings.exprType(for: id))) == sema.types.intType)
+            checked += 1
         }
+        #expect(checked == 6)
     }
 
     @Test
@@ -223,24 +217,21 @@ struct UnsignedPrimitiveMemberCallTests {
             +1u
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            var checkedExpressions = 0
-            for (index, expr) in ast.arena.exprs.enumerated() {
-                guard case let .unaryExpr(op, _, _) = expr else { continue }
-                let id = ExprID(rawValue: Int32(index))
-                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
-                let call = try #require(sema.bindings.callBindings[id])
-                let symbol = try #require(sema.symbols.symbol(call.chosenCallee))
-                #expect(ctx.interner.resolve(symbol.name) == op.kotlinFunctionName)
-                checkedExpressions += 1
-            }
-            #expect(checkedExpressions == 8)
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var checkedExpressions = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .unaryExpr(op, _, _) = expr else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+            let call = try #require(sema.bindings.callBindings[id])
+            let symbol = try #require(sema.symbols.symbol(call.chosenCallee))
+            #expect(ctx.interner.resolve(symbol.name) == op.kotlinFunctionName)
+            checkedExpressions += 1
         }
+        #expect(checkedExpressions == 8)
     }
 
     @Test
@@ -249,13 +240,10 @@ struct UnsignedPrimitiveMemberCallTests {
         fun UInt.unaryMinus(): Int = 1
         fun rejected() { -1u }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains {
-                $0.code == "KSWIFTK-SEMA-0002" && $0.severity == .error
-            })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0002" && $0.severity == .error
+        })
     }
 
     @Test
@@ -443,204 +431,200 @@ struct UnsignedPrimitiveMemberCallTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
+        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)])
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
 
-            // === testUnsignedMemberCallsInferExpectedTypes ===
+        // === testUnsignedMemberCallsInferExpectedTypes ===
 
-            do {
+        do {
 
-                let sample0Path = paths[0]
+            let sample0Path = ctx.inputPath()
 
 
-                let expectedTypes: [String: TypeID] = [
-                    "and": sema.types.ubyteType,
-                    "xor": sema.types.ushortType,
-                    "shl": sema.types.uintType,
-                    "shr": sema.types.ulongType,
-                ]
+            let expectedTypes: [String: TypeID] = [
+                "and": sema.types.ubyteType,
+                "xor": sema.types.ushortType,
+                "shl": sema.types.uintType,
+                "shr": sema.types.ulongType,
+            ]
 
-                for (memberName, expectedType) in expectedTypes {
-                    let callExpr = try #require(
-                        firstExprID(in: ast, path: sample0Path, ctx: ctx) { _, expr in
-                            guard case let .memberCall(_, callee, _, _, _) = expr else {
-                                return false
-                            }
-                            return interner.resolve(callee) == memberName
-                        },
-                        "Expected a call expression for \(memberName)"
-                    )
-                    #expect(
-                        sema.bindings.exprTypes[callExpr] == expectedType,
-                        "\(memberName) should infer expected type"
-                    )
+            for (memberName, expectedType) in expectedTypes {
+                let callExpr = try #require(
+                    firstExprID(in: ast, path: sample0Path, ctx: ctx) { _, expr in
+                        guard case let .memberCall(_, callee, _, _, _) = expr else {
+                            return false
+                        }
+                        return interner.resolve(callee) == memberName
+                    },
+                    "Expected a call expression for \(memberName)"
+                )
+                #expect(
+                    sema.bindings.exprTypes[callExpr] == expectedType,
+                    "\(memberName) should infer expected type"
+                )
+            }
+
+        }
+
+        // === testUnsignedCoercionMemberCallsInferExpectedTypes ===
+
+        do {
+
+            let sample1Path = ctx.inputPath(1)
+
+
+            let checks: [(member: String, receiverType: TypeID, argumentCount: Int)] = [
+                ("coerceAtLeast", sema.types.ubyteType, 1),
+                ("coerceAtMost", sema.types.ushortType, 1),
+                ("coerceIn", sema.types.uintType, 2),
+                ("coerceIn", sema.types.uintType, 1),
+                ("coerceIn", sema.types.ulongType, 2),
+                ("coerceIn", sema.types.ulongType, 1),
+            ]
+
+            for check in checks {
+                let callExpr = try #require(
+                    firstExprID(in: ast, path: sample1Path, ctx: ctx) { _, expr in
+                        guard case let .memberCall(receiver, callee, _, args, _) = expr else {
+                            return false
+                        }
+                        return interner.resolve(callee) == check.member
+                            && args.count == check.argumentCount
+                            && sema.bindings.exprTypes[receiver] == check.receiverType
+                    },
+                    "Expected a call expression for \(check.member)"
+                )
+                #expect(
+                    sema.bindings.exprTypes[callExpr] == check.receiverType,
+                    "\(check.member) should infer the unsigned receiver type"
+                )
+            }
+
+        }
+
+        // === testUnsignedCoercionMemberCallsAcceptRangeTypedParameters ===
+
+        do {
+
+            let sample2Path = ctx.inputPath(2)
+
+
+            let uintRangeType = try nominalRangeType(named: "UIntRange", sema: sema, interner: interner)
+            let ulongRangeType = try nominalRangeType(named: "ULongRange", sema: sema, interner: interner)
+
+            let checks: [(receiverType: TypeID, argumentType: TypeID)] = [
+                (sema.types.uintType, uintRangeType),
+                (sema.types.ulongType, ulongRangeType),
+            ]
+
+            for check in checks {
+                let callExpr = try #require(
+                    firstExprID(in: ast, path: sample2Path, ctx: ctx) { _, expr in
+                        guard case let .memberCall(receiver, callee, _, args, _) = expr else {
+                            return false
+                        }
+                        return callee == KnownCompilerNames(interner: interner).coerceIn
+                            && args.count == 1
+                            && sema.bindings.exprTypes[receiver] == check.receiverType
+                    },
+                    "Expected a range-typed coerceIn call"
+                )
+                guard case let .memberCall(receiver, _, _, args, _) = ast.arena.expr(callExpr) else {
+                    Issue.record("Expected member call expression")
+                    continue
                 }
-
+                #expect(sema.bindings.exprTypes[receiver] == check.receiverType)
+                #expect(sema.bindings.exprTypes[args[0].expr] == check.argumentType)
+                #expect(sema.bindings.exprTypes[callExpr] == check.receiverType)
             }
 
-            // === testUnsignedCoercionMemberCallsInferExpectedTypes ===
+        }
 
-            do {
+        // === testUnsignedCoercionMemberCallsRejectScalarRangeArguments ===
 
-                let sample1Path = paths[1]
-
-
-                let checks: [(member: String, receiverType: TypeID, argumentCount: Int)] = [
-                    ("coerceAtLeast", sema.types.ubyteType, 1),
-                    ("coerceAtMost", sema.types.ushortType, 1),
-                    ("coerceIn", sema.types.uintType, 2),
-                    ("coerceIn", sema.types.uintType, 1),
-                    ("coerceIn", sema.types.ulongType, 2),
-                    ("coerceIn", sema.types.ulongType, 1),
-                ]
-
-                for check in checks {
-                    let callExpr = try #require(
-                        firstExprID(in: ast, path: sample1Path, ctx: ctx) { _, expr in
-                            guard case let .memberCall(receiver, callee, _, args, _) = expr else {
-                                return false
-                            }
-                            return interner.resolve(callee) == check.member
-                                && args.count == check.argumentCount
-                                && sema.bindings.exprTypes[receiver] == check.receiverType
-                        },
-                        "Expected a call expression for \(check.member)"
-                    )
-                    #expect(
-                        sema.bindings.exprTypes[callExpr] == check.receiverType,
-                        "\(check.member) should infer the unsigned receiver type"
-                    )
-                }
-
-            }
-
-            // === testUnsignedCoercionMemberCallsAcceptRangeTypedParameters ===
-
-            do {
-
-                let sample2Path = paths[2]
-
-
-                let uintRangeType = try nominalRangeType(named: "UIntRange", sema: sema, interner: interner)
-                let ulongRangeType = try nominalRangeType(named: "ULongRange", sema: sema, interner: interner)
-
-                let checks: [(receiverType: TypeID, argumentType: TypeID)] = [
-                    (sema.types.uintType, uintRangeType),
-                    (sema.types.ulongType, ulongRangeType),
-                ]
-
-                for check in checks {
-                    let callExpr = try #require(
-                        firstExprID(in: ast, path: sample2Path, ctx: ctx) { _, expr in
-                            guard case let .memberCall(receiver, callee, _, args, _) = expr else {
-                                return false
-                            }
-                            return callee == KnownCompilerNames(interner: interner).coerceIn
-                                && args.count == 1
-                                && sema.bindings.exprTypes[receiver] == check.receiverType
-                        },
-                        "Expected a range-typed coerceIn call"
-                    )
-                    guard case let .memberCall(receiver, _, _, args, _) = ast.arena.expr(callExpr) else {
-                        Issue.record("Expected member call expression")
-                        continue
-                    }
-                    #expect(sema.bindings.exprTypes[receiver] == check.receiverType)
-                    #expect(sema.bindings.exprTypes[args[0].expr] == check.argumentType)
-                    #expect(sema.bindings.exprTypes[callExpr] == check.receiverType)
-                }
-
-            }
-
-            // === testUnsignedCoercionMemberCallsRejectScalarRangeArguments ===
-
-            do {
+        do {
 
 
 
-                // The bundled-source stdlib exposes a generic range overload.
-                // Kotlin reports scalar arguments as argument type mismatches,
-                // so these calls produce SEMA-0473 rather than a bound failure.
-                let sample3Diagnostics = diagnosticsForPath(paths[3], in: ctx)
-                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 2, in: sample3Diagnostics)
+            // The bundled-source stdlib exposes a generic range overload.
+            // Kotlin reports scalar arguments as argument type mismatches,
+            // so these calls produce SEMA-0473 rather than a bound failure.
+            let sample3Diagnostics = diagnosticsForPath(ctx.inputPath(3), in: ctx)
+            assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 2, in: sample3Diagnostics)
 
-            }
+        }
 
-            // === testUnsignedSafeInvCallsCompile ===
+        // === testUnsignedSafeInvCallsCompile ===
 
-            do {
+        do {
 
-                let sample4Path = paths[4]
+            let sample4Path = ctx.inputPath(4)
 
-                let sample4Diagnostics = diagnosticsForPath(sample4Path, in: ctx)
+            let sample4Diagnostics = diagnosticsForPath(sample4Path, in: ctx)
 
-                #expect(sample4Diagnostics.isEmpty, "Expected unsigned safe inv calls to compile cleanly, got: \(sample4Diagnostics)")
+            #expect(sample4Diagnostics.isEmpty, "Expected unsigned safe inv calls to compile cleanly, got: \(sample4Diagnostics)")
 
-            }
+        }
 
-            // === testUnsignedMemberCallsRejectMixedWidths ===
+        // === testUnsignedMemberCallsRejectMixedWidths ===
 
-            do {
+        do {
 
-                let sample0Path = paths[5]
+            let sample0Path = ctx.inputPath(5)
 
-                let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
+            let sample0Diagnostics = diagnosticsForPath(sample0Path, in: ctx)
 
-                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample0Diagnostics)
+            assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample0Diagnostics)
 
-            }
+        }
 
-            // === testUnsignedMemberCallsRejectNullableRhs ===
+        // === testUnsignedMemberCallsRejectNullableRhs ===
 
-            do {
+        do {
 
-                let sample1Path = paths[6]
+            let sample1Path = ctx.inputPath(6)
 
-                let sample1Diagnostics = diagnosticsForPath(sample1Path, in: ctx)
+            let sample1Diagnostics = diagnosticsForPath(sample1Path, in: ctx)
 
-                assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample1Diagnostics)
+            assertDiagnosticCount("KSWIFTK-SEMA-0473", expected: 1, in: sample1Diagnostics)
 
-            }
+        }
 
-            // === testUnsignedMemberCallsRejectShiftOnUByte ===
+        // === testUnsignedMemberCallsRejectShiftOnUByte ===
 
-            do {
+        do {
 
-                let sample2Path = paths[7]
+            let sample2Path = ctx.inputPath(7)
 
-                let sample2Diagnostics = diagnosticsForPath(sample2Path, in: ctx)
+            let sample2Diagnostics = diagnosticsForPath(sample2Path, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample2Diagnostics)
+            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample2Diagnostics)
 
-            }
+        }
 
-            // === testUnsignedMemberCallsRejectShiftOnUShort ===
+        // === testUnsignedMemberCallsRejectShiftOnUShort ===
 
-            do {
+        do {
 
-                let sample3Path = paths[8]
+            let sample3Path = ctx.inputPath(8)
 
-                let sample3Diagnostics = diagnosticsForPath(sample3Path, in: ctx)
+            let sample3Diagnostics = diagnosticsForPath(sample3Path, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample3Diagnostics)
+            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: sample3Diagnostics)
 
-            }
+        }
 
-            // === testUnsignedToCharIsUnresolved (KSP-1533) ===
+        // === testUnsignedToCharIsUnresolved (KSP-1533) ===
 
-            do {
+        do {
 
-                let ulongToCharPath = paths[9]
+            let ulongToCharPath = ctx.inputPath(9)
 
-                let ulongToCharDiagnostics = diagnosticsForPath(ulongToCharPath, in: ctx)
+            let ulongToCharDiagnostics = diagnosticsForPath(ulongToCharPath, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ulongToCharDiagnostics)
-
-            }
+            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ulongToCharDiagnostics)
 
         }
     }

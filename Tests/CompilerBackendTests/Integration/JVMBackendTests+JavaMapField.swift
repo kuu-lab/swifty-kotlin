@@ -17,24 +17,26 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Store.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            import fixture.Store
+                            fun main() {
+                                val store = Store()
+                                val assigned: Map<String, Int> = mutableMapOf()
+                                store.entries = assigned
+                                store.entries.put("one", 1)
+                                println(assigned["one"])
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                import fixture.Store
-                fun main() {
-                    val store = Store()
-                    val assigned: Map<String, Int> = mutableMapOf()
-                    store.entries = assigned
-                    store.entries.put("one", 1)
-                    println(assigned["one"])
-                }
-                """)],
-                name: "app.jar", classpath: [own.path, classes]
+                expected: "1\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [own.path, classes],
+                mainClass: "MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + own.path + ":" + classes, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "1\n")
         }
     }
 }
