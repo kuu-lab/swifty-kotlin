@@ -39,8 +39,7 @@ struct ListOfExpectedTypeTests {
                 .replacingOccurrences(of: "take", with: "take\(index)") + "\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         for (input, range) in zip(invalidSources, ranges) {
             #expect(errors.contains {
@@ -87,15 +86,13 @@ struct ListOfExpectedTypeTests {
             input.replacingOccurrences(of: "good", with: "good\(index)")
                 .replacingOccurrences(of: "take", with: "take\(index)")
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(source): \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func explicitTypeArgumentPreservesCallResultAndBinding() throws {
-        let ctx = makeContextFromSource("fun good(): List<Any> = listOf<String>(\"x\")")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun good(): List<Any> = listOf<String>(\"x\")")
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -124,12 +121,11 @@ struct ListOfExpectedTypeTests {
 
     @Test
     func namedVarargExpandsArrayWhileNamedElementPreservesIt() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun spread(xs: Array<String>): List<String> = listOf(*xs)
         fun named(xs: Array<String>): List<String> = listOf(elements = xs)
         fun scalar(xs: Array<String>): List<Array<String>> = listOf(element = xs)
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for name in ["spread", "named", "scalar"] {

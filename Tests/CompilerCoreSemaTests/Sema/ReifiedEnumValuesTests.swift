@@ -37,12 +37,9 @@ struct ReifiedEnumValuesTests {
         "fun bad() = enumValues<String>()",
     ])
     func rejectsInvalidTypeArguments(source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains {
-                $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("non-nullable enum")
-            })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("non-nullable enum")
+        })
     }
 }
