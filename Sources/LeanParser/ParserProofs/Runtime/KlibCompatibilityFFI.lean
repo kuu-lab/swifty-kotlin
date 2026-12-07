@@ -51,4 +51,16 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   | .unsupportedAbi => writeAll context [1, 3]
   | .unsupportedSignatures => writeAll context [1, 4]
 
+-- Input is [allowsSuffix, projected ASCII graphemes...]. Output is [] on parse
+-- failure or [major, minor, patch] on success.
+@[export kswiftk_lean_klib_manifest_version_compute]
+def computeManifestVersion (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  if inputCount == 0 then return 18446744073709551615
+  let allowsSuffix := readInput context 0 != 0
+  let units ← readUnits context 1 (inputCount.toNat - 1)
+  match parseVersion allowsSuffix units with
+  | none => return 0
+  | some version =>
+    writeAll context [UInt64.ofNat version.major, UInt64.ofNat version.minor, UInt64.ofNat version.patch]
+
 end ParserProofs.Runtime.KlibCompatibilityFFI
