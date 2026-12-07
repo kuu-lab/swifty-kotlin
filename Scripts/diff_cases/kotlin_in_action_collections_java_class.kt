@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU2189JavaClassToString artifact=fresh stderr=any
 // DIFF_JVM
 package ch03.ex1_1_CreatingCollectionsInKotlin
 
