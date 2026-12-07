@@ -53,8 +53,7 @@ extension StdlibArtifactRegressionTests {
                 )
                 try assertNoDiagnosticErrors(context)
                 let sema = try #require(context.sema)
-                let method = try #require(sema.symbols.lookup(fqName:
-                    ["java", "util", "Objects", "deepEquals"].map(context.interner.intern)))
+                let method = try #require(context.symbol("java.util.Objects.deepEquals"))
                 let signature = try #require(sema.symbols.functionSignature(for: method))
                 #expect(signature.parameterTypes == [sema.types.nullableAnyType, sema.types.nullableAnyType])
                 #expect(signature.returnType == sema.types.booleanType)

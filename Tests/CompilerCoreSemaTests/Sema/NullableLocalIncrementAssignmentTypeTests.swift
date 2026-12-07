@@ -6,7 +6,7 @@ import Testing
 struct NullableLocalIncrementAssignmentTypeTests {
     @Test
     func nullablePrimitiveIncExtensionCanCallPrimitiveIncAfterNullCheck() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun Int?.inc(): Int {
             if (this != null) return this.inc()
             throw NullPointerException()
@@ -16,14 +16,13 @@ struct NullableLocalIncrementAssignmentTypeTests {
             value++
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableIncAndDecResultsFitDeclaredNullableLocalType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C
         operator fun C?.inc(): C? = null
         operator fun C?.dec(): C? = null
@@ -38,14 +37,13 @@ struct NullableLocalIncrementAssignmentTypeTests {
             --value
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableIncAndDecResultsDoNotFitDeclaredNonNullableLocalType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C
         operator fun C?.inc(): C? = null
         operator fun C?.dec(): C? = null
@@ -57,8 +55,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             var value: C = C()
             --value
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)])
 
         let incrementAssignmentErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0303"

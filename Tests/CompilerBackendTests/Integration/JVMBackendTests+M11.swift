@@ -372,11 +372,7 @@ extension JVMBackendTests {
         "@JvmName(\"second\") fun first(): Int = 1; fun second(): Int = 2"
     ])
     func m11UnsupportedShapesFailBeforeEmission(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
-        }
+        try assertJVMDiagnostics(source, outputShouldBeAbsent: true)
     }
 }
 #endif
