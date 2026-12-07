@@ -833,15 +833,17 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     }
 
     @Test
-    func testCodegenLegacyAtomicArrayOperations() throws {
+    func testCodegenKotlinConcurrentAtomicArrayOperations() throws {
         let source = """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
-        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlin.concurrent.AtomicArray
+        import kotlin.concurrent.AtomicIntArray
+        import kotlin.concurrent.AtomicLongArray
 
         fun main() {
             legacyAtomicArrayOperations()
-            legacyAtomicArrayConstructorsAndCopySemantics()
+            kotlinConcurrentAtomicIntArrayOperations()
+            kotlinConcurrentAtomicLongArrayOperations()
         }
 
         private fun legacyAtomicArrayOperations() {
@@ -855,6 +857,44 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(values.toString())
         }
 
+        private fun kotlinConcurrentAtomicIntArrayOperations() {
+            val values = AtomicIntArray(2)
+            values.storeAt(0, 10)
+            values[1] = 20
+            println(values.loadAt(0))
+            println(values[1])
+            println(values.addAndFetchAt(0, 5))
+            println(values.size)
+        }
+
+        private fun kotlinConcurrentAtomicLongArrayOperations() {
+            val values = AtomicLongArray(2)
+            values.storeAt(0, 10L)
+            values[1] = 20L
+            println(values.loadAt(0))
+            println(values[1])
+            println(values.addAndFetchAt(0, 5L))
+            println(values.size)
+        }
+        """
+        let expected =
+            "2\nv0\nupdated\ntrue\ncas\n[changed, v1]\n" +
+            "10\n20\n15\n2\n" +
+            "10\n20\n15\n2\n"
+        try assertKotlinOutput(source, moduleName: "KotlinConcurrentAtomicArrayOperationsGrouped", expected: expected)
+    }
+
+    @Test
+    func testCodegenLegacyAtomicArrayConstructorsAndCopySemantics() throws {
+        let source = """
+        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        import kotlin.concurrent.AtomicArray
+
+        fun main() {
+            legacyAtomicArrayConstructorsAndCopySemantics()
+        }
+
         private fun legacyAtomicArrayConstructorsAndCopySemantics() {
             val initialized = AtomicArray(2) { index -> index.toString() }
             val source = arrayOf("alpha", "beta")
@@ -865,9 +905,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         }
         """
         let expected =
-            "2\nv0\nupdated\ntrue\ncas\n[changed, v1]\n" +
             "[0, 1]\n[alpha, beta]\n"
-        try assertKotlinOutput(source, moduleName: "LegacyAtomicArrayOperationsGrouped", expected: expected)
+        try assertKotlinOutput(source, moduleName: "LegacyAtomicArrayConstructors", expected: expected)
     }
 
     @Test
@@ -876,8 +915,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         import kotlin.concurrent.AtomicReference
         import kotlin.concurrent.AtomicInt
         import kotlin.concurrent.AtomicLong
-        import kotlin.concurrent.AtomicIntArray
-        import kotlin.concurrent.AtomicLongArray
         import kotlin.concurrent.AtomicBoolean
 
         fun main() {
@@ -885,8 +922,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             kotlinConcurrentAtomicIntLoadStore()
             kotlinConcurrentAtomicLongOperations()
             kotlinConcurrentAtomicReferenceOperations()
-            kotlinConcurrentAtomicIntArrayOperations()
-            kotlinConcurrentAtomicLongArrayOperations()
             atomicBooleanValueSetterWiresBoolStore()
             atomicIntValueSetterWiresIntStore()
         }
@@ -924,26 +959,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(ref.load())
         }
 
-        private fun kotlinConcurrentAtomicIntArrayOperations() {
-            val values = AtomicIntArray(2)
-            values.storeAt(0, 10)
-            values[1] = 20
-            println(values.loadAt(0))
-            println(values[1])
-            println(values.addAndFetchAt(0, 5))
-            println(values.size)
-        }
-
-        private fun kotlinConcurrentAtomicLongArrayOperations() {
-            val values = AtomicLongArray(2)
-            values.storeAt(0, 10L)
-            values[1] = 20L
-            println(values.loadAt(0))
-            println(values[1])
-            println(values.addAndFetchAt(0, 5L))
-            println(values.size)
-        }
-
         private fun atomicBooleanValueSetterWiresBoolStore() {
             val a = AtomicBoolean(false)
             a.value = true
@@ -961,8 +976,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             "5\n10\n" +
             "5\n10\n12\n" +
             "first\nsecond\nthird\n" +
-            "10\n20\n15\n2\n" +
-            "10\n20\n15\n2\n" +
             "true\n" +
             "42\n"
         try assertKotlinOutput(source, moduleName: "KotlinConcurrentAtomicOperationsGrouped", expected: expected)
