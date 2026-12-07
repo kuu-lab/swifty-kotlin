@@ -40,21 +40,8 @@ enum CLIWatchMode {
     }
 
     static func enablingIncrementalCompilationIfSupported(_ args: [String], emit: EmitMode) -> [String] {
-        guard !emit.isJVM else { return args }
-        let explicitlyConfigured = args.contains("--incremental")
-            || args.contains("--incremental-cache")
-            || args.contains("--no-incremental")
-            || hasFrontendFlag("incremental", in: args)
-            || hasFrontendFlag("no-incremental", in: args)
-        return explicitlyConfigured ? args : args + ["--incremental"]
-    }
-
-    private static func hasFrontendFlag(_ expected: String, in args: [String]) -> Bool {
-        guard args.count > 1 else { return false }
-        for index in 0..<(args.count - 1) where args[index] == "-Xfrontend" {
-            if args[index + 1] == expected { return true }
-        }
-        return false
+        let shouldAppend = LeanCLIArguments.shouldAppendWatchIncremental(to: args, emit: emit)
+        return shouldAppend ? args + ["--incremental"] : args
     }
 
     private static func fileSignatures(paths: [String]) -> [String: String] {
