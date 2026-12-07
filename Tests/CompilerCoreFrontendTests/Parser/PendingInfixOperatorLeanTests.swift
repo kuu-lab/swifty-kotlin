@@ -138,12 +138,15 @@ struct PendingInfixOperatorLeanTests {
 
     @Test
     func lambdaBoundaryKeepsPendingInfixRightOperandInAST() throws {
-        let (ast, context) = try buildASTModule(from: """
-        fun mask(): Int {
-            return run { 1 } or (2) or
-                4
-        }
-        """)
+        let (ast, context) = try buildASTModule(
+            from: """
+            fun mask(): Int {
+                return run { 1 } or (2) or
+                    4
+            }
+            """,
+            includeStdlib: false
+        )
         #expect(context.diagnostics.diagnostics.isEmpty)
         let function = try #require(firstFunDecl(named: "mask", in: ast, interner: context.interner))
         guard case let .block(statements, _) = function.body,

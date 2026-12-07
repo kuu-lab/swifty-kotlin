@@ -19,8 +19,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -100,8 +99,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
