@@ -96,32 +96,27 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        try withTemporaryFiles(contents: [lombokStubs, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
+        let ctx = try semaContext(from: [lombokStubs, userSource], emit: .kirDump)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
-            let interner = ctx.interner
-            let symbols = try #require(ctx.sema?.symbols)
-            let personSym = try #require(symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Person"),
-            ]))
+        let interner = ctx.interner
+        let symbols = try #require(ctx.sema?.symbols)
+        let personSym = try #require(ctx.symbol("com.example.Person"))
 
-            let methods = symbols.declaredChildren(of: personSym)
-                .compactMap { symbols.symbol($0) }
-                .filter { $0.kind == .function }
-                .map { interner.resolve($0.name) }
+        let methods = symbols.declaredChildren(of: personSym)
+            .compactMap { symbols.symbol($0) }
+            .filter { $0.kind == .function }
+            .map { interner.resolve($0.name) }
 
-            #expect(methods.contains("getName"))
-            #expect(methods.contains("getAge"))
-            #expect(methods.contains("setAge"))
-            #expect(methods.contains("isActive"))
-            #expect(!methods.contains("setName"))
-            #expect(methods.contains("toString"))
-            #expect(methods.contains("equals"))
-            #expect(methods.contains("hashCode"))
-        }
+        #expect(methods.contains("getName"))
+        #expect(methods.contains("getAge"))
+        #expect(methods.contains("setAge"))
+        #expect(methods.contains("isActive"))
+        #expect(!methods.contains("setName"))
+        #expect(methods.contains("toString"))
+        #expect(methods.contains("equals"))
+        #expect(methods.contains("hashCode"))
     }
 
     @Test
@@ -151,22 +146,17 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        try withTemporaryFiles(contents: [lombokStubs, slf4jStub, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
+        let ctx = try semaContext(from: [lombokStubs, slf4jStub, userSource], emit: .kirDump)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
-            let symbols = try #require(ctx.sema?.symbols)
-            let interner = ctx.interner
-            let itemSym = try #require(symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Item"),
-            ]))
-            let info = try #require(ctx.sema?.lombokClasses[itemSym])
-            #expect(info.builderInfo != nil)
-            #expect(info.logPropertySymbol != nil)
-            #expect(!info.constructorSymbols.isEmpty)
-        }
+        let symbols = try #require(ctx.sema?.symbols)
+        let interner = ctx.interner
+        let itemSym = try #require(ctx.symbol("com.example.Item"))
+        let info = try #require(ctx.sema?.lombokClasses[itemSym])
+        #expect(info.builderInfo != nil)
+        #expect(info.logPropertySymbol != nil)
+        #expect(!info.constructorSymbols.isEmpty)
     }
 
     @Test
@@ -205,31 +195,22 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        try withTemporaryFiles(contents: [lombokStubs, accessorsStub, userSource]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: ["plugin:org.jetbrains.kotlin.lombok:config=\(configPath)"]
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
+        let ctx = try semaContext(from: [lombokStubs, accessorsStub, userSource], emit: .kirDump, frontendFlags: ["plugin:org.jetbrains.kotlin.lombok:config=\(configPath)"])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
-            let symbols = try #require(ctx.sema?.symbols)
-            let interner = ctx.interner
-            let flagsSym = try #require(symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Flags"),
-            ]))
-            let methods = symbols.declaredChildren(of: flagsSym)
-                .compactMap { symbols.symbol($0) }
-                .filter { $0.kind == .function }
-                .map { interner.resolve($0.name) }
+        let symbols = try #require(ctx.sema?.symbols)
+        let interner = ctx.interner
+        let flagsSym = try #require(ctx.symbol("com.example.Flags"))
+        let methods = symbols.declaredChildren(of: flagsSym)
+            .compactMap { symbols.symbol($0) }
+            .filter { $0.kind == .function }
+            .map { interner.resolve($0.name) }
 
-            #expect(methods.contains("getEnabled"))
-            #expect(!methods.contains("isEnabled"))
-            #expect(methods.contains("setEnabled"))
-            #expect(methods.contains("withCount"))
-        }
+        #expect(methods.contains("getEnabled"))
+        #expect(!methods.contains("isEnabled"))
+        #expect(methods.contains("setEnabled"))
+        #expect(methods.contains("withCount"))
     }
 
 
@@ -373,9 +354,7 @@ struct CompilerPluginLombokTests {
             let symbols = try #require(ctx.sema?.symbols)
             let sema = try #require(ctx.sema)
             let interner = ctx.interner
-            let classID = try #require(symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Conflicting"),
-            ]))
+            let classID = try #require(ctx.symbol("com.example.Conflicting"))
 
             var selectedByMethod: [String: [String]] = [:]
             for (methodID, kind) in sema.lombokMethods {
