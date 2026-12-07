@@ -25,37 +25,34 @@ extension VirtualDispatchTests {
             override fun internalVisible(): Int = 4
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "PrivateDispatch", includeStdlib: false)
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError)
-            let module = try #require(ctx.kir)
-            for function in findAllKIRFunctions(in: module) {
-                for instruction in function.body {
-                    if case let .virtualCall(symbol?, _, _, _, _, _, _, _) = instruction {
-                        let name = ctx.sema?.symbols.symbol(symbol)?.name
-                        #expect(name != ctx.interner.intern("inspect"))
-                        #expect(name != ctx.interner.intern("inspectInternal"))
-                    }
+        let ctx = try kirContext(from: source, moduleName: "PrivateDispatch", includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        for function in findAllKIRFunctions(in: module) {
+            for instruction in function.body {
+                if case let .virtualCall(symbol?, _, _, _, _, _, _, _) = instruction {
+                    let name = ctx.sema?.symbols.symbol(symbol)?.name
+                    #expect(name != ctx.interner.intern("inspect"))
+                    #expect(name != ctx.interner.intern("inspectInternal"))
                 }
             }
-            for caller in ["implicit", "explicit", "safe", "internalHelper"] {
-                let body = try findKIRFunctionBody(named: caller, in: module, interner: ctx.interner)
-                #expect(body.contains {
-                    if case let .call(symbol?, _, _, _, _, _, _, _) = $0 {
-                        let name = ctx.sema?.symbols.symbol(symbol)?.name
-                        return name == ctx.interner.intern("inspect") || name == ctx.interner.intern("inspectInternal")
-                    }
-                    return false
-                }, "\(caller) must retain the direct helper call")
-            }
-            for caller in ["control", "internalControl"] {
-                let body = try findKIRFunctionBody(named: caller, in: module, interner: ctx.interner)
-                #expect(body.contains {
-                    if case .virtualCall = $0 { return true }
-                    return false
-                }, "Overridable members must retain virtual dispatch")
-            }
+        }
+        for caller in ["implicit", "explicit", "safe", "internalHelper"] {
+            let body = try findKIRFunctionBody(named: caller, in: module, interner: ctx.interner)
+            #expect(body.contains {
+                if case let .call(symbol?, _, _, _, _, _, _, _) = $0 {
+                    let name = ctx.sema?.symbols.symbol(symbol)?.name
+                    return name == ctx.interner.intern("inspect") || name == ctx.interner.intern("inspectInternal")
+                }
+                return false
+            }, "\(caller) must retain the direct helper call")
+        }
+        for caller in ["control", "internalControl"] {
+            let body = try findKIRFunctionBody(named: caller, in: module, interner: ctx.interner)
+            #expect(body.contains {
+                if case .virtualCall = $0 { return true }
+                return false
+            }, "Overridable members must retain virtual dispatch")
         }
     }
 
