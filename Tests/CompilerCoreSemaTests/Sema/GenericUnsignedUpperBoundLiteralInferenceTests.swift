@@ -28,29 +28,26 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         let source = try sourceFixture("Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt")
         try #require(FileFingerprint.sha256Hex(source)
                      == "081298d6e0a89d16722c41906cb59ba4940e03aed9f1de95d8b59f5540637396")
-        try withTemporaryFile(contents: String(decoding: source, as: UTF8.self)) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self))
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let resolvedCalls = calls(named: ["asUByte", "asUShort"], ast: ast, ctx: ctx)
-            #expect(resolvedCalls.map(\.0) == ["asUByte", "asUShort"])
-            for ((name, call), expectedType) in zip(
-                resolvedCalls,
-                [sema.types.ubyteType, sema.types.ushortType]
-            ) {
-                let binding = try #require(sema.bindings.callBinding(for: call), "Missing binding for \(name)")
-                #expect(binding.substitutedTypeArguments == [expectedType])
-                guard case let .call(_, _, arguments, _) = ast.arena.expr(call),
-                      let argument = arguments.first
-                else {
-                    Issue.record("Expected one literal argument for \(name)")
-                    continue
-                }
-                #expect(sema.bindings.exprType(for: argument.expr) == expectedType)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let resolvedCalls = calls(named: ["asUByte", "asUShort"], ast: ast, ctx: ctx)
+        #expect(resolvedCalls.map(\.0) == ["asUByte", "asUShort"])
+        for ((name, call), expectedType) in zip(
+            resolvedCalls,
+            [sema.types.ubyteType, sema.types.ushortType]
+        ) {
+            let binding = try #require(sema.bindings.callBinding(for: call), "Missing binding for \(name)")
+            #expect(binding.substitutedTypeArguments == [expectedType])
+            guard case let .call(_, _, arguments, _) = ast.arena.expr(call),
+                  let argument = arguments.first
+            else {
+                Issue.record("Expected one literal argument for \(name)")
+                continue
             }
+            #expect(sema.bindings.exprType(for: argument.expr) == expectedType)
         }
     }
 
@@ -61,39 +58,36 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         )
         try #require(FileFingerprint.sha256Hex(source)
                      == "e32a333f7225b1e8ead1e3b1f8b907fa063210634ba9ec1cef54cba11a740ef9")
-        try withTemporaryFile(contents: String(decoding: source, as: UTF8.self)) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self))
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let names = ["explicitUByte", "explicitUShort", "inferredUInt", "concreteUByte"]
-            let resolvedCalls = calls(named: Set(names), ast: ast, ctx: ctx)
-            #expect(resolvedCalls.map(\.0) == names)
-            let expectedTypes: [TypeID?] = [
-                sema.types.ubyteType, sema.types.ushortType, sema.types.uintType, nil
-            ]
-            for ((name, call), expectedType) in zip(resolvedCalls, expectedTypes) {
-                let binding = try #require(sema.bindings.callBinding(for: call), "Missing binding for \(name)")
-                if let expectedType {
-                    #expect(binding.substitutedTypeArguments == [expectedType])
-                } else {
-                    #expect(binding.substitutedTypeArguments.isEmpty)
-                }
-                guard case let .call(_, _, arguments, _) = ast.arena.expr(call),
-                      let argument = arguments.first
-                else {
-                    Issue.record("Expected one literal argument for \(name)")
-                    continue
-                }
-                let expectedArgumentType: TypeID = switch name {
-                case "explicitUByte", "concreteUByte": sema.types.ubyteType
-                case "explicitUShort": sema.types.ushortType
-                default: sema.types.uintType
-                }
-                #expect(sema.bindings.exprType(for: argument.expr) == expectedArgumentType)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = ["explicitUByte", "explicitUShort", "inferredUInt", "concreteUByte"]
+        let resolvedCalls = calls(named: Set(names), ast: ast, ctx: ctx)
+        #expect(resolvedCalls.map(\.0) == names)
+        let expectedTypes: [TypeID?] = [
+            sema.types.ubyteType, sema.types.ushortType, sema.types.uintType, nil
+        ]
+        for ((name, call), expectedType) in zip(resolvedCalls, expectedTypes) {
+            let binding = try #require(sema.bindings.callBinding(for: call), "Missing binding for \(name)")
+            if let expectedType {
+                #expect(binding.substitutedTypeArguments == [expectedType])
+            } else {
+                #expect(binding.substitutedTypeArguments.isEmpty)
             }
+            guard case let .call(_, _, arguments, _) = ast.arena.expr(call),
+                  let argument = arguments.first
+            else {
+                Issue.record("Expected one literal argument for \(name)")
+                continue
+            }
+            let expectedArgumentType: TypeID = switch name {
+            case "explicitUByte", "concreteUByte": sema.types.ubyteType
+            case "explicitUShort": sema.types.ushortType
+            default: sema.types.uintType
+            }
+            #expect(sema.bindings.exprType(for: argument.expr) == expectedArgumentType)
         }
     }
 
@@ -111,12 +105,9 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         fun wrongUByteRange(): String = asUByte(256u)
         fun wrongUShortRange(): String = asUShort(65536u)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 3, "\(errors)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(count: 3)])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 3, "\(errors)")
     }
 }
 #endif

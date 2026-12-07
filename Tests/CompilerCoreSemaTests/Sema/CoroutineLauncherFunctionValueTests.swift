@@ -18,11 +18,8 @@ struct CoroutineLauncherFunctionValueTests {
             val wrong: String = withContext(Dispatchers.Default, block = block)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test
@@ -35,11 +32,8 @@ struct CoroutineLauncherFunctionValueTests {
             val result: String = runBlocking(block = block)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -80,11 +74,8 @@ struct CoroutineLauncherFunctionValueTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif

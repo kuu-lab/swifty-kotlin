@@ -142,12 +142,9 @@ struct ResultSafeLetElvisInferenceTests {
         fun <T> Box<out T>.sameShape(other: Box<out T>): Boolean = true
         fun check(): Boolean = box(1).sameShape(box("s"))
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 }
 #endif

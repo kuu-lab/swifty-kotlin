@@ -42,7 +42,7 @@ struct WhenConditionKeyTests {
     }
 
     @Test func inheritedPropertiesOnDistinctObjectsHaveDistinctKeys() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class M(val value: String) {
             object Get : M("GET")
             object Post : M("POST")
@@ -59,7 +59,7 @@ struct WhenConditionKeyTests {
             else -> false
         }
         """, includeStdlib: false)
-        try runSema(ctx)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -80,7 +80,7 @@ struct WhenConditionKeyTests {
     }
 
     @Test func distinctLocalAndNestedPropertyReceiversAreNotDeduplicated() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class M(val value: String)
         class Holder(val method: M)
         fun direct(x: String, left: M, right: M): Int = when (x) {
@@ -93,7 +93,7 @@ struct WhenConditionKeyTests {
             else -> 0
         }
         """, includeStdlib: false)
-        try runSema(ctx)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -183,7 +183,7 @@ struct WhenConditionKeyTests {
     }
 
     @Test func arbitraryReceiverExpressionsAndCallsHaveNoCanonicalKey() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class M(val value: String)
         fun method(value: String): M = M(value)
         object Factory {
@@ -195,7 +195,7 @@ struct WhenConditionKeyTests {
             else -> 0
         }
         """, includeStdlib: false)
-        try runSema(ctx)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)

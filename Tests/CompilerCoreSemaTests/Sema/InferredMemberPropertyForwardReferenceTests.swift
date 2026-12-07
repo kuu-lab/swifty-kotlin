@@ -17,7 +17,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // `P3.size` derives from the intrinsic array member `IntArray.size`,
         // which member lookup cannot see — the precheck must fall back to the
         // statically known result type.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C3 private constructor(val data: P3, override val signum: Int, var dummy: Boolean) : Iface, Ctor3 by C3 {
             companion object : Ctor3 {
                 operator fun invoke(data: P3, signum: Int): C3 = C3(data, signum, false)
@@ -38,7 +38,6 @@ struct InferredMemberPropertyForwardReferenceTests {
         interface Iface { val signum: Int; fun inv(): Iface }
         interface Ctor3 { fun create(v: Int): Iface }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -46,7 +45,7 @@ struct InferredMemberPropertyForwardReferenceTests {
     func laterClassGetterPropertyInsideAlsoLambda() throws {
         // The reported shape: `P3(this.data.size).also { ... it.size ... }`
         // on an error receiver used to bind the bundled `size()` function.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C3(val data: P3) {
             fun inv(): C3 = C3(
                 P3(this.data.size).also {
@@ -62,7 +61,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             operator fun set(index: Int, value: Int) { data[index] = value }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -70,7 +68,7 @@ struct InferredMemberPropertyForwardReferenceTests {
     func interfaceGetterPropertyReadsFromEarlierBody() throws {
         // Interfaces went through no member-property precheck at all, so an
         // inferred interface getter stayed `Any?` for every forward read.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C3(val data: P3) {
             fun inv(): Boolean = if (data.isZero) data.isNegative else !data.isPositive
         }
@@ -84,7 +82,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             val isPositive get() = signum > 0
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -97,7 +94,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // declared-shape-over-bare-type-parameter winner — so the inferred
         // `isRemoved` getter resolves to `Boolean` for the earlier
         // `findIt` body instead of degrading to a condition-type error.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class AtomicIntBox { val value: Int = 0 }
         class AtomicRefBox<T>(val v: T)
         fun atomicBox(i: Int): AtomicIntBox = AtomicIntBox()
@@ -121,7 +118,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             override val isRemoved get() = cleanedAndPointers.value == numberOfSlots
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -150,8 +146,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
         """
         for sources in [[consumer, lib], [lib, consumer]] {
-            let ctx = makeContextFromSources(sources)
-            try runSema(ctx)
+            let ctx = try semaContext(from: sources)
             #expect(
                 !ctx.diagnostics.hasError,
                 "Expected TrieNode.EMPTY to publish its pinned type, got: \(ctx.diagnostics.diagnostics)"
@@ -166,7 +161,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // so the raw scope lookup yields two candidates for one nominal. The
         // precheck must still publish the getter's type — otherwise the
         // earlier `throw sendException` sees the `Any?` placeholder.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Derived : Base() {
             fun send() {
                 if (true) throw sendException
@@ -177,7 +172,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val sendException get() = IllegalStateException("closed")
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -186,11 +180,10 @@ struct InferredMemberPropertyForwardReferenceTests {
         // The intrinsic array fallback must not invent a type for a body that
         // genuinely does not resolve — `size` here has no receiver and no
         // declaration, so the authoritative pass still reports the error.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { val x get() = size }
         class B { val size: Int = 7 }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -206,7 +199,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // cannot resolve on demand, so the placeholder otherwise survives
         // into overload resolution and the call is rejected with
         // KSWIFTK-SEMA-0473.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface SendChannel<E> {
             fun close(cause: Throwable? = null): Boolean
         }
@@ -230,7 +223,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             override fun close(cause: Throwable?): Boolean = cause != null
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -238,7 +230,7 @@ struct InferredMemberPropertyForwardReferenceTests {
     func safeCastGetterPropertyPublishesNullableType() throws {
         // The `as?` variant must publish the nullable target type so a
         // nullable parameter accepts the argument.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Derived : Base() {
             fun openSub(): Boolean = close(cause)
         }
@@ -249,7 +241,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             fun close(c: Throwable?): Boolean = true
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -257,7 +248,7 @@ struct InferredMemberPropertyForwardReferenceTests {
     func castGetterPropertyPublishesRealTypeNotWildcard() throws {
         // Publishing must surface the cast target itself: an `Int` getter
         // argument still mismatches a `Throwable?` parameter.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Derived : Base() {
             fun openSub(): Boolean = close(cause)
         }
@@ -267,8 +258,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val cause get() = box as Int
             fun close(c: Throwable?): Boolean = true
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -282,7 +272,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // the published type is `Throwable`, not the `Any?` header
         // placeholder — `throw sendException` otherwise reports
         // KSWIFTK-SEMA-0414.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Derived : Base() {
             fun send() {
                 if (true) throw sendException
@@ -297,7 +287,6 @@ struct InferredMemberPropertyForwardReferenceTests {
 
         class SendClosed : Exception("closed")
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -306,7 +295,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // The published type is the lhs/rhs join: reading the getter where a
         // `String` is required must still fail, and reading it as `Throwable`
         // must succeed — together they pin the published type to `Throwable`.
-        let okCtx = makeContextFromSource("""
+        let okCtx = try semaContext(from: """
         class Derived : Base() {
             fun readIt(): Throwable = sendException
         }
@@ -319,7 +308,6 @@ struct InferredMemberPropertyForwardReferenceTests {
 
         class SendClosed : Exception("closed")
         """)
-        try runSema(okCtx)
         #expect(!okCtx.diagnostics.hasError, "\(okCtx.diagnostics.diagnostics)")
 
         let badCtx = makeContextFromSource("""
@@ -346,7 +334,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         // forward-published `closeCause: Throwable?` from the later-checked
         // base class; the authoritative elvis join must yield `Throwable`
         // for `throw` to accept it instead of degrading to `Any`.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Derived : Base() {
             fun cancel() {
                 throw closeCause ?: IllegalStateException("closed")
@@ -358,7 +346,6 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val closeCause get() = cause as Throwable?
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -394,8 +381,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
         """
         let sources = consumerFirst ? [consumer, lib] : [lib, consumer]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier reader to see the inferred curationFilter type, got: \(ctx.diagnostics.diagnostics)"
