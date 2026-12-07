@@ -292,6 +292,7 @@ enum DiffCaseExecutionRunner {
 
         let input = directory.appendingPathComponent(sourceURL.lastPathComponent)
         try FileManager.default.copyItem(at: sourceURL, to: input)
+        let originalInput = try Data(contentsOf: input)
         let output = directory.appendingPathComponent("program").path
         let artifactPath: String?
         if invocation.surface == .artifact {
@@ -319,6 +320,7 @@ enum DiffCaseExecutionRunner {
             makeTestDriver().runForTesting(options: options),
             context: invocation.testDescription
         )
+        #expect(try Data(contentsOf: input) == originalInput, "\(invocation.testDescription): compiler modified the source input")
 
         let result = try CommandRunner.run(executable: output, arguments: [], timeout: spec.runTimeout)
         #expect(result.exitCode == 0, "\(invocation.testDescription): \(result.stderr)")
