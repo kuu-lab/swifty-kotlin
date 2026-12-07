@@ -215,8 +215,7 @@ extension CompanionObjectTests {
             val result: String = MyClass.extensionFun()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -246,8 +245,7 @@ extension CompanionObjectTests {
         companion var Host.compExtVar: Int = 1
         fun main() { println(Host.compExtVal + Host.compExtVar) }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -282,7 +280,7 @@ extension CompanionObjectTests {
             )
         }
         let varPropertySymbol = try #require(
-            sema.symbols.lookup(fqName: [ctx.interner.intern("compExtVar")])
+            ctx.symbol("compExtVar")
         )
         let setterSymbol = try #require(
             sema.symbols.extensionPropertySetterAccessor(for: varPropertySymbol)
@@ -313,8 +311,7 @@ extension CompanionObjectTests {
             println(Host.compExtVar)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected no KIR errors for companion extension var write, got: \(ctx.diagnostics.diagnostics.map(\.code))"
@@ -322,7 +319,7 @@ extension CompanionObjectTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let property = try #require(
-            sema.symbols.lookup(fqName: [ctx.interner.intern("compExtVar")])
+            ctx.symbol("compExtVar")
         )
         let write = try #require(ast.arena.exprs.indices.first { index in
             guard case .memberAssign = ast.arena.expr(ExprID(rawValue: Int32(index))) else {
@@ -354,23 +351,18 @@ extension CompanionObjectTests {
             println(Blocks.blockVar)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected no KIR errors for companion-block member write, got: \(ctx.diagnostics.diagnostics.map(\.code))"
         )
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
-        let host = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Blocks")]))
+        let host = try #require(ctx.symbol("Blocks"))
         let blockObject = try #require(sema.symbols.companionBlockObjectSymbol(
             for: host, interner: ctx.interner
         ))
-        let blockVar = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Blocks"),
-            ctx.interner.intern("$CompanionBlocks"),
-            ctx.interner.intern("blockVar"),
-        ]))
+        let blockVar = try #require(ctx.symbol("Blocks.$CompanionBlocks.blockVar"))
         #expect(sema.symbols.parentSymbol(for: blockVar) == blockObject)
         let main = try #require(findAllKIRFunctions(in: module).first {
             ctx.interner.resolve($0.name) == "main"

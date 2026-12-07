@@ -209,11 +209,8 @@
             """
 
             for sources in [[use, declarations], [declarations, use]] {
-                try withTemporaryFiles(contents: sources) { paths in
-                    let ctx = makeCompilationContext(inputs: paths)
-                    try runSema(ctx)
-                    #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
-                }
+                let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
             }
         }
 

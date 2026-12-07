@@ -17,12 +17,9 @@ struct MutableCollectionAddArgumentTests {
             let support = collection == "MutableSet"
                 ? "package kotlin.collections; interface MutableSet<E> : MutableCollection<E>"
                 : ""
-            try withTemporaryFiles(contents: [support, source]) { paths in
-                let context = makeCompilationContext(inputs: paths, includeStdlib: false)
-                try runSema(context)
-                #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" })
-                #expect(context.diagnostics.hasError == (index < 2), "\(source): \(context.diagnostics.diagnostics)")
-            }
+            let context = try semaContext(from: [support, source], expecting: index < 2 ? [.error(atLeast: true)] : [], includeStdlib: false)
+            #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" })
+            #expect(context.diagnostics.hasError == (index < 2), "\(source): \(context.diagnostics.diagnostics)")
         }
     }
 }
