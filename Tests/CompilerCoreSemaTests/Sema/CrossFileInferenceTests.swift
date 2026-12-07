@@ -3,10 +3,6 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
-@testable import CompilerCore
-    import Testing
-@testable import CompilerTestSupport
-
     struct CrossFilePropertyInferenceTests {
         @Test
         func inferredBooleanPropertiesResolveInEitherFileOrder() throws {
