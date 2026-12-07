@@ -18,8 +18,7 @@ struct PrimitiveArrayPlusTests {
             }
             """
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,

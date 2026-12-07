@@ -6,14 +6,13 @@ import Testing
 struct JavaNioFilesSourceTests {
     @Test
     func testPublicFacadeResolvesFromBundledSource() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         import java.nio.file.Files
         import java.nio.file.Path
         import java.nio.file.Paths
         fun path(): Path = Paths.get("parts", "input.txt")
         fun bytes(path: Path): ByteArray = Files.readAllBytes(path)
         """)
-        try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         for name in ["Path", "Paths", "Files"] {

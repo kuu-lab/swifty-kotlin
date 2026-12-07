@@ -10,7 +10,7 @@ struct VarargTrailingLambdaResolutionTests {
         "build(1, action = { value = 41 })",
     ])
     func omittedAndMultipleVarargsContextualizeReceiver(call: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         fun build(vararg values: Int, action: Builder.() -> Unit = {}): Int {
             val builder = Builder()
@@ -19,13 +19,12 @@ struct VarargTrailingLambdaResolutionTests {
         }
         fun use() = \(call)
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func namedRequiredParameterAndDefaultsDoNotBlockTrailingLambda() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         fun build(vararg values: Int, tag: String, option: Int = 0, action: Builder.() -> Unit = {}): Int = 0
         fun prefix(tag: String = "default", vararg values: Int, action: Builder.() -> Unit = {}): Int = 0
@@ -36,13 +35,12 @@ struct VarargTrailingLambdaResolutionTests {
             prefix("x", 1, 2, 3) { value = 37 }
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func memberAndSafeMemberUseTrailingParameter() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         class Host {
             fun build(vararg values: Int, action: Builder.() -> Unit = {}): Int = 0
@@ -53,35 +51,32 @@ struct VarargTrailingLambdaResolutionTests {
             nullable?.build { value = 31 }
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func multipleVarargsNarrowOverloadedTypedLambda() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         fun pick(vararg values: Int, action: Builder.(Int) -> Unit = {}): Int = 0
         fun pick(vararg values: String, action: Builder.(String) -> Unit = {}): Int = 0
         fun use() = pick(1, 2, 3) { n: Int -> value = n }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func genericLastParameterStillAcceptsTrailingLambda() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun use() { identity { 17 } }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func trailingSAMLambdaUsesSyntaxAfterNominalConversion() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun interface Action { fun run() }
         fun apply(action: Action) = action.run()
         fun varargs(vararg values: Int, action: Action) = action.run()
@@ -94,7 +89,6 @@ struct VarargTrailingLambdaResolutionTests {
             nullable?.apply {}
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -103,11 +97,10 @@ struct VarargTrailingLambdaResolutionTests {
         ("actions {}; actions({})", [[0: 1], [0: 0]]),
     ])
     func sourceFunctionVarargAndTrailingLambdaHaveDifferentMappings(calls: String, expectedMappings: [[Int: Int]]) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun actions(vararg items: () -> Unit, action: () -> Unit = {}) {}
         fun use() { \(calls) }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -125,12 +118,11 @@ struct VarargTrailingLambdaResolutionTests {
     @Test(arguments: ["build({ value = 17 })", "build(1, { value = 17 })",
                       "build(1, 2, 3, { value = 17 })"])
     func parenthesizedLambdaRemainsVarargElement(call: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         fun build(vararg values: Int, action: Builder.() -> Unit = {}): Int = 0
         fun use() = \(call)
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.hasError, "Expected \(call) to be rejected")
     }
 
@@ -140,12 +132,11 @@ struct VarargTrailingLambdaResolutionTests {
         "fun invalid(vararg xs: Int, tag: String, action: Builder.() -> Unit = {}) = 0",
     ])
     func trailingLambdaCannotSkipLastParameterOrRequiredArgument(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder { var value: Int = 0 }
         \(declaration)
         fun use() = invalid { value = 17 }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.hasError, "Expected invalid trailing lambda to be rejected")
     }
 }
