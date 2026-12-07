@@ -47,13 +47,7 @@ struct CompilerPluginConfig {
     }
 
     private static func parseWithLean(frontendFlags: [String]) -> CompilerPluginConfig? {
-        var input: [UInt8] = []
-        appendU64(&input, UInt64(frontendFlags.count))
-        for flag in frontendFlags {
-            let bytes = [UInt8](flag.utf8)
-            appendU64(&input, UInt64(bytes.count))
-            input.append(contentsOf: bytes)
-        }
+        let input = LeanCLIArguments.encode(frontendFlags)
         guard let output = LeanParser.pluginOptionsPlan(input),
               let entries = decodePluginOptionsOutput(output)
         else { return nil }
@@ -84,12 +78,6 @@ struct CompilerPluginConfig {
         }
         guard position == bytes.count else { return nil }
         return entries
-    }
-
-    private static func appendU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
     }
 
     private static func readU64(_ bytes: [UInt8], position: inout Int) -> Int? {
