@@ -6,12 +6,11 @@ import Testing
 struct IndexedAssignExtensionScopeTests {
     @Test
     func unrelatedArraySetFallsThroughToDefaultImportedMapSet() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class Point(val x:Int,val y:Int)
         operator fun Array<CharArray>.set(at:Point,c:Char){this[at.y][at.x]=c}
         fun main(){val values=mutableMapOf<Point,Int>();values[Point(0,0)]=1;println(values.values)}
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try mapSetter(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -22,12 +21,11 @@ struct IndexedAssignExtensionScopeTests {
 
     @Test
     func applicableUserExtensionKeepsPriorityOverDefaultImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class Point(val x: Int, val y: Int)
         operator fun MutableMap<Point, Int>.set(at: Point, value: Int) { put(at, value + 1) }
         fun main() { val values = mutableMapOf<Point, Int>(); values[Point(0, 0)] = 1 }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try mapSetter(in: ctx)
         let file = try #require(sema.symbols.sourceFileID(for: callee))
@@ -36,7 +34,7 @@ struct IndexedAssignExtensionScopeTests {
 
     @Test
     func compoundAssignmentBindsTopLevelMutableMapSetExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) = put(key, value)
         fun main() {
             val commands: MutableMap<String, String> = HashMap()
@@ -44,7 +42,6 @@ struct IndexedAssignExtensionScopeTests {
             commands["c1"] += "932"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let (sema, callee) = try compoundMapSetter(in: ctx)
@@ -54,7 +51,7 @@ struct IndexedAssignExtensionScopeTests {
 
     @Test
     func compoundAssignmentKeepsApplicableMemberSetAheadOfExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Bucket {
             operator fun get(index: Int): String = "239"
             operator fun set(index: Int, value: String) {}
@@ -62,7 +59,6 @@ struct IndexedAssignExtensionScopeTests {
         operator fun Bucket.set(index: Int, value: String) {}
         fun use(bucket: Bucket) { bucket[0] += "932" }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -100,14 +96,13 @@ struct IndexedAssignExtensionScopeTests {
 
     @Test
     func compoundAssignmentRejectsSetExtensionsWithIncompatibleArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box { operator fun get(index: Int): String = "value" }
         class Other
         operator fun Box.set(index: Long, value: String) {}
         operator fun Other.set(index: Int, value: String) {}
         fun use(box: Box, index: Int) { box[index] += "!" }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
         let sema = try #require(ctx.sema)
@@ -117,12 +112,11 @@ struct IndexedAssignExtensionScopeTests {
 
     @Test(arguments: ["values[1] = 1", "values[Point(0, 0)] = 'x'"])
     func unrelatedArraySetDoesNotAcceptWrongMapKeyOrValue(assignment: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class Point(val x: Int, val y: Int)
         operator fun Array<CharArray>.set(at: Point, c: Char) { this[at.y][at.x] = c }
         fun main() { val values = mutableMapOf<Point, Int>(); \(assignment) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected invalid map assignment to be rejected")
     }
 

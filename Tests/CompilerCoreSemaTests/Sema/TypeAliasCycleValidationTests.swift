@@ -61,8 +61,8 @@ struct TypeAliasCycleValidationTests {
         typealias Root = Leaf
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let leaf = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Leaf")]))
-        let pairBox = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("PairBox")]))
+        let leaf = try #require(ctx.symbol("Leaf"))
+        let pairBox = try #require(ctx.symbol("PairBox"))
         func aliasType(_ name: String) throws -> TypeID {
             let id = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
             #expect(sema.symbols.symbol(id)?.kind == .typeAlias)

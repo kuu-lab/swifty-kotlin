@@ -26,8 +26,7 @@ extension BuildKIRRegressionTests {
         }
         object Failing { val value: Int = error("boom") }
         """
-        let ctx = makeContextFromSources(separateFiles ? [consumer, point] : [consumer + "\n" + point])
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: separateFiles ? [consumer, point] : [consumer + "\n" + point])
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
