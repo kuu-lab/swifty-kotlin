@@ -57,12 +57,7 @@ extension JVMBackendTests {
             fun url(loader: ClassLoader, name: String) = loader.getResource(name)
             """
             let classpath = root.appendingPathComponent("jdk-classes").path
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [classpath])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
-            let execution = try java(["-cp", artifact + ":" + dependency.path, "dep.Resources"])
-            #expect(execution.stdout == "true\ntrue\nnull\nnull\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "true\ntrue\nnull\nnull\n", classpath: [classpath], runtimeClasspath: [dependency.path], mainClass: "dep.Resources", useJarLauncher: false)
         }
     }
 }

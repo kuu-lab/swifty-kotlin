@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU1773Contract stderr=any
 // DIFF_JVM
 package nullassertreference
 

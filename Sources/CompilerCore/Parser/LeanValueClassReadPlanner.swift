@@ -31,16 +31,6 @@ public enum LeanValueClassReadPlanner {
             self.receiverAlreadyRawPayload = receiverAlreadyRawPayload
         }
 
-        var flags: UInt64 {
-            (executingConstructorThis ? 1 : 0)
-                | (valueClassReceiver ? 2 : 0)
-                | (nullableUnderlyingReceiver ? 4 : 0)
-                | (nullableUnderlyingRepresentation ? 8 : 0)
-                | (primitivePayloadUnbox ? 16 : 0)
-                | (nullableReferenceBackedReceiver ? 32 : 0)
-                | (nonNullValueClassReceiver ? 64 : 0)
-                | (receiverAlreadyRawPayload ? 128 : 0)
-        }
     }
 
     public enum Action: UInt64, Equatable, Sendable {

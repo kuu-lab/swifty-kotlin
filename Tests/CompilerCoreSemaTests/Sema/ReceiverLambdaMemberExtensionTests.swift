@@ -112,7 +112,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func contextualMemberExtensionResolvesAcrossNestedReceiverLambdas() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         @file:OptIn(kotlin.ExperimentalContextParameters::class)
 
         class Context
@@ -122,7 +122,6 @@ struct ReceiverLambdaMemberExtensionTests {
         }
         fun caller() = with(Containing()) { with(Context()) { Extended().foo() } }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
