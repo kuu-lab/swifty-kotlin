@@ -39,6 +39,40 @@ warm-up, and precompiled artifact setup. A single case can also be run with
 `bash Scripts/diff_kotlinc.sh --candidate-only path/to/case.kt`. Failure reports
 retain the stdout diff, KIR, crash diagnostics, and a reproduction script.
 
+### Swift execution-matrix cases
+
+A plain executable regression that only needs to compile and run through the
+SwiftPM test driver can opt into `DiffCaseExecutionTests` with one header line:
+
+```kotlin
+// KSWIFTK_EXECUTION_TEST: module=MyRegression artifact=shared
+```
+
+The runner reads the sibling `<name>.swift-test.expected` file, then
+`<name>.expected` (or a file named by `expected=<relative-path>`; ordered
+`EXPECT-STDOUT:` / `DIFF_EXPECT_STDOUT:` lines are a fallback) and compares
+exact stdout. Prefer `.swift-test.expected` for new cases: a plain `.expected`
+file also enrolls the case in `run_candidate_only.sh` directory sweeps. By
+default the runner covers the bundled-source and precompiled-artifact stdlib
+surfaces at O0 and O2. Keys:
+
+- `module=<name>`: module name (default: sanitized case basename)
+- `surfaces=source,artifact` and `opt=O0,O2`: Cartesian matrix
+- `configs=source:O0,artifact:O2`: explicit matrix, instead of `surfaces`/`opt`
+- `artifact=shared|fresh`: shared test cache or freshly built in-process `.kklib` (default `shared`)
+- `timeout=<seconds>`: executable timeout (default `10`)
+- `stderr=any`: allow nonempty stderr (default: stderr must be empty)
+
+For local iteration, select a subset with comma-separated environment variables:
+`KSWIFTK_EXECUTION_TEST_CASES` (case-path substrings),
+`KSWIFTK_EXECUTION_TEST_SURFACES=source,artifact`, and
+`KSWIFTK_EXECUTION_TEST_OPTIMIZATIONS=O0,O2`. Bundled-source invocations are
+distributed deterministically across eight `DiffCaseExecutionTests<N>` suites
+so the existing CI suite sharding still spreads that execution matrix across
+jobs. Precompiled-artifact invocations stay on `StdlibArtifactRegressionTests`,
+preserving the existing single CI shard owner and avoiding one shared/fresh
+`.kklib` build per SwiftPM shard.
+
 - `hello.kt`: minimal executable smoke case
 - `control_when.kt`: `when` with value subject (`Int`)
 - `boolean_when.kt`: `when` with `Boolean` subject

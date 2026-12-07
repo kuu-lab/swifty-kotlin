@@ -31,7 +31,7 @@ struct SerializationPropertyAnnotationMetadataTests {
             #expect(resolvedAnnotationRetention(MetadataAnnotationRecord(annotationFQName: fqName),
                 symbols: sema.symbols, interner: context.interner) == .runtime)
         }
-        let mode = try #require(sema.symbols.lookup(fqName: ["kotlinx", "serialization", "EncodeDefault", "Mode"].map(context.interner.intern)))
+        let mode = try #require(context.symbol("kotlinx.serialization.EncodeDefault.Mode"))
         #expect(sema.symbols.symbol(mode)?.kind == .enumClass)
         #expect(sema.symbols.symbol(mode)?.visibility == .public)
         let records = MetadataEncoder().buildRecords(symbols: sema.symbols, types: sema.types,

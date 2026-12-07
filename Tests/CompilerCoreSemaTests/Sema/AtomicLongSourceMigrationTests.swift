@@ -7,7 +7,7 @@ import Testing
 struct AtomicLongSourceMigrationTests {
     @Test
     func testConstructorIsSourceBackedAndKeepsTheRuntimeLink() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
@@ -15,7 +15,6 @@ struct AtomicLongSourceMigrationTests {
 
         fun fromValue(value: Long): AtomicLong = AtomicLong(value)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -74,14 +73,13 @@ struct AtomicLongSourceMigrationTests {
 
     @Test
     func testAtomicLongConstructorIsSourceBackedAtCanonicalPackage() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
         import kotlin.concurrent.atomics.AtomicLong
 
         fun makeCounter(): AtomicLong = AtomicLong(1L)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
