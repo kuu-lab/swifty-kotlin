@@ -8,7 +8,7 @@ import Testing
 struct CompanionClassScopeTests {
     @Test func nestedSealedInterfaceCompanionPropertyHasConcreteTypeInIfJoin() throws {
         // The atomicfu API comes from the bundled stdlib.
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlinx.atomicfu.*
 
         class Ch {
@@ -27,29 +27,20 @@ struct CompanionClassScopeTests {
                 if (cause != null) Slot.Closed(cause) else Slot.CLOSED
         }
         """)
-        try runToKIR(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
 
         let sema = try #require(ctx.sema)
-        let closed = try #require(sema.symbols.lookup(fqName: [
-            "Ch", "Slot", "Closed",
-        ].map(ctx.interner.intern)))
-        let property = try #require(sema.symbols.lookup(fqName: [
-            "Ch", "Slot", "Companion", "CLOSED",
-        ].map(ctx.interner.intern)))
+        let closed = try #require(ctx.symbol("Ch.Slot.Closed"))
+        let property = try #require(ctx.symbol("Ch.Slot.Companion.CLOSED"))
         let closedType = sema.types.make(.classType(ClassType(
             classSymbol: closed, args: [], nullability: .nonNull
         )))
         #expect(sema.symbols.propertyType(for: property) == closedType)
-        let function = try #require(sema.symbols.lookup(fqName: [
-            "Ch", "closed",
-        ].map(ctx.interner.intern)))
+        let function = try #require(ctx.symbol("Ch.closed"))
         #expect(sema.symbols.functionSignature(for: function)?.returnType == closedType)
 
-        let companion = try #require(sema.symbols.lookup(fqName: [
-            "Ch", "Slot", "Companion",
-        ].map(ctx.interner.intern)))
+        let companion = try #require(ctx.symbol("Ch.Slot.Companion"))
         let lazyInitializerName = "__companion_lazy_init_\(companion.rawValue)"
         let module = try #require(ctx.kir)
         #expect(findAllKIRFunctions(in: module).filter {
@@ -64,7 +55,7 @@ struct CompanionClassScopeTests {
 
     @Test(arguments: ["", "Factory"])
     func deeplyNestedCompanionPropertyResolvesInEarlierFunction(companionName: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             class Inner {
                 private fun closed(flag: Boolean) =
@@ -76,17 +67,12 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
 
         let sema = try #require(ctx.sema)
-        let closed = try #require(sema.symbols.lookup(fqName: [
-            "Outer", "Inner", "Slot", "Closed",
-        ].map(ctx.interner.intern)))
-        let function = try #require(sema.symbols.lookup(fqName: [
-            "Outer", "Inner", "closed",
-        ].map(ctx.interner.intern)))
+        let closed = try #require(ctx.symbol("Outer.Inner.Slot.Closed"))
+        let function = try #require(ctx.symbol("Outer.Inner.closed"))
         let closedType = sema.types.make(.classType(ClassType(
             classSymbol: closed, args: [], nullability: .nonNull
         )))
@@ -94,7 +80,7 @@ struct CompanionClassScopeTests {
     }
 
     @Test func deeplyNestedCompanionInitializerIsRegisteredBeforeOuterFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import Outer.Inner.Slot as DeepSlot
 
         class Outer {
@@ -106,13 +92,10 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
-        let sema = try #require(ctx.sema)
-        let companion = try #require(sema.symbols.lookup(fqName: [
-            "Outer", "Inner", "Slot", "Companion",
-        ].map(ctx.interner.intern)))
+        _ = try #require(ctx.sema)
+        let companion = try #require(ctx.symbol("Outer.Inner.Slot.Companion"))
         let initializerName = "__companion_lazy_init_\(companion.rawValue)"
         let module = try #require(ctx.kir)
         #expect(findAllKIRFunctions(in: module).filter {
@@ -126,21 +109,20 @@ struct CompanionClassScopeTests {
     }
 
     @Test func invalidNestedCompanionPropertyStillReportsTypeError() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Outer {
             private sealed interface Slot {
                 companion object { val CLOSED: String = 1 }
             }
             fun value() = Slot.CLOSED
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0468" })
     }
 
     @Test(arguments: ["", "Factory"])
     func privateCompanionHelpersResolveFromOwner(companionName: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class M {
             fun put(k: String): Int = helper(k)
             private companion object \(companionName) {
@@ -148,11 +130,10 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("M")]))
+        let owner = try #require(ctx.symbol("M"))
         let companion = try #require(sema.symbols.companionObjectSymbol(for: owner))
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "put", in: module, interner: ctx.interner)
@@ -187,7 +168,7 @@ struct CompanionClassScopeTests {
     }
 
     @Test func inferredCompanionMembersResolveFromInstanceBodies() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class A {
             val initialSize = xs.size
             init { println(getXs().size) }
@@ -205,13 +186,10 @@ struct CompanionClassScopeTests {
         }
         fun outside() = A.xs.size + A.text.length
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let companion = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("A"), ctx.interner.intern("Companion"),
-        ]))
+        let companion = try #require(ctx.symbol("A.Companion"))
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "g", in: module, interner: ctx.interner)
         let receivers = body.compactMap { instruction -> KIRExprID? in
@@ -226,7 +204,7 @@ struct CompanionClassScopeTests {
     }
 
     @Test func companionBodiesCanUseInferredInstanceMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Dependent {
             val own = listOf(1, 2)
             fun ownItems() = own
@@ -239,25 +217,23 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func invalidCompanionBodiesStillReportErrors() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Invalid {
             companion object {
                 val value: String = 1
                 fun missing() = unknown()
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func instanceAndLocalMembersShadowCompanionMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Shadow {
             val value = 11
             fun choose() = 12
@@ -273,7 +249,6 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -281,7 +256,7 @@ struct CompanionClassScopeTests {
     /// receiver only from inside the companion's owner class — the same
     /// lexical scope that exposes companion members unqualified.
     @Test func companionExtensionsResolveInsideOwnerClassScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Foo {
             companion object
             fun pick(a: Int, b: Int) = min(a, b)
@@ -290,12 +265,11 @@ struct CompanionClassScopeTests {
         fun Foo.Companion.min(a: Int, b: Int) = if (a < b) a else b
         fun Foo.Companion.max(a: Int, b: Int) = if (a > b) a else b
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func interfaceBodiesResolveNamedCompanionMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Named {
             fun size() = xs.size + getXs().size + Factory.xs.size + Named.xs.size
             companion object Factory {
@@ -304,7 +278,6 @@ struct CompanionClassScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 

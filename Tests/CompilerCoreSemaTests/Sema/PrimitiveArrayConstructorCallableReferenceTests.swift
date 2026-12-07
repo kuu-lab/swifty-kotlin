@@ -14,11 +14,10 @@ struct PrimitiveArrayConstructorCallableReferenceTests {
         let factories = arrayNames.map { arrayName in
             "fun make\(arrayName)(): \(arrayName) = upcast<(Int) -> \(arrayName)>(::\(arrayName))(10)"
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         private fun <T> upcast(value: T): T = value
         \(factories)
         """)
-        try runSema(ctx)
 
         let file = try #require(ctx.sourceManager.fileID(forPath: ctx.options.inputs[0]))
         let sourceErrors = ctx.diagnostics.diagnostics.filter {
