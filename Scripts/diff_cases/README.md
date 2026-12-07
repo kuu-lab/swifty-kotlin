@@ -66,9 +66,12 @@ surfaces at O0 and O2. Keys:
 For local iteration, select a subset with comma-separated environment variables:
 `KSWIFTK_EXECUTION_TEST_CASES` (case-path substrings),
 `KSWIFTK_EXECUTION_TEST_SURFACES=source,artifact`, and
-`KSWIFTK_EXECUTION_TEST_OPTIMIZATIONS=O0,O2`. Cases are distributed
-deterministically across eight `DiffCaseExecutionTests<N>` suites so the
-existing CI suite sharding still spreads the execution matrix across jobs.
+`KSWIFTK_EXECUTION_TEST_OPTIMIZATIONS=O0,O2`. Bundled-source invocations are
+distributed deterministically across eight `DiffCaseExecutionTests<N>` suites
+so the existing CI suite sharding still spreads that execution matrix across
+jobs. Precompiled-artifact invocations stay on `StdlibArtifactRegressionTests`,
+preserving the existing single CI shard owner and avoiding one shared/fresh
+`.kklib` build per SwiftPM shard.
 
 - `hello.kt`: minimal executable smoke case
 - `control_when.kt`: `when` with value subject (`Int`)

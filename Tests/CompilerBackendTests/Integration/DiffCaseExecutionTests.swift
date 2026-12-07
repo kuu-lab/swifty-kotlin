@@ -44,9 +44,12 @@ enum DiffCaseExecutionManifest {
     static let invocations: [DiffCaseExecutionInvocation] = discoverInvocations()
     static let shardCount = 8
 
+    static let artifactInvocations: [DiffCaseExecutionInvocation] = invocations.filter(usesArtifact)
+
     static func invocations(shard: Int) -> [DiffCaseExecutionInvocation] {
         precondition((0..<shardCount).contains(shard), "Invalid DiffCaseExecutionTests shard \(shard)")
-        let grouped = Dictionary(grouping: invocations, by: { $0.spec.casePath })
+        let shardedInvocations = invocations.filter { !usesArtifact($0) }
+        let grouped = Dictionary(grouping: shardedInvocations, by: { $0.spec.casePath })
         let weightedCases = grouped.keys.map { casePath in
             (casePath: casePath, weight: grouped[casePath]?.count ?? 0)
         }.sorted { left, right in
@@ -126,6 +129,10 @@ enum DiffCaseExecutionManifest {
             (surfaceSelection.isEmpty || surfaceSelection.contains(invocation.surface.rawValue))
                 && (optimizationSelection.isEmpty || optimizationSelection.contains("O\(invocation.optimization)"))
         }
+    }
+
+    private static func usesArtifact(_ invocation: DiffCaseExecutionInvocation) -> Bool {
+        invocation.surface == .artifact
     }
 
     private static func environmentList(_ key: String) -> [String] {
@@ -393,6 +400,13 @@ struct DiffCaseExecutionTests6 {
 struct DiffCaseExecutionTests7 {
     @Test(arguments: DiffCaseExecutionManifest.invocations(shard: 7))
     func markedDiffCasesExecuteAcrossStdlibSurfaces(invocation: DiffCaseExecutionInvocation) throws {
+        try DiffCaseExecutionRunner.run(invocation: invocation)
+    }
+}
+
+extension StdlibArtifactRegressionTests {
+    @Test(arguments: DiffCaseExecutionManifest.artifactInvocations)
+    func markedDiffCasesExecuteThroughPrecompiledStdlibArtifact(invocation: DiffCaseExecutionInvocation) throws {
         try DiffCaseExecutionRunner.run(invocation: invocation)
     }
 }
