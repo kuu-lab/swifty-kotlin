@@ -15,8 +15,7 @@ struct StringPlusReceiverTests {
         fun sequence(s: CharSequence) = \(lhs) + s
         fun nullableSequence(s: CharSequence?) = \(lhs) + s
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("operator 'plus'")
         }
@@ -47,18 +46,16 @@ struct StringPlusReceiverTests {
         operator fun Int.plus(s: String): String = s
         fun extension(n: Int, s: String): String = n + s
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableStringPlusSelectsApplicableUserOperator() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun String?.plus(other: String): String = "CUSTOM"
         fun combine(left: String?, right: String): String = left + right
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
