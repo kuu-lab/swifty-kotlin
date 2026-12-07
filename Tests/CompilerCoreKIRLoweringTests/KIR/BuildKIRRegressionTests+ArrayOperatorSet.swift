@@ -27,8 +27,7 @@ extension BuildKIRRegressionTests {
             erased[0] = 42
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
         for (name, argumentCount) in [("pointWrite", 3), ("multiWrite", 4), ("longWrite", 3)] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)

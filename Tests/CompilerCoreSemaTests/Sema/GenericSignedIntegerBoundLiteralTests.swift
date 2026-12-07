@@ -6,7 +6,7 @@ import Testing
 struct GenericSignedIntegerBoundLiteralTests {
     @Test
     func signedIntegerBoundsContextualizeConstantsAndKeepOverloadPriority() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Byte> byteEcho(v: T): T = v
         fun <T : Short> shortEcho(v: T): T = v
         fun <T : Long> longEcho(v: T): T = v
@@ -28,13 +28,12 @@ struct GenericSignedIntegerBoundLiteralTests {
             val us: UShort = ushortEcho(1u)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func signedBoundLiteralAdaptationKeepsRangeAndTypeBoundaries() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Byte> byteEcho(v: T): T = v
         fun <T : Short> shortEcho(v: T): T = v
         fun <T : UByte> unsignedEcho(v: T): T = v
@@ -48,8 +47,7 @@ struct GenericSignedIntegerBoundLiteralTests {
         fun badExplicit() { byteEcho<Int>(1) }
         fun badFloating() { floatEcho(1) }
         fun badSignedToUnsigned() { unsignedEcho(1) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 9)])
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 9,
                 "\(ctx.diagnostics.diagnostics)")
     }

@@ -28,8 +28,7 @@ struct CollectionPrimitiveArrayConversionTests {
             val arrayShorts = arrayOf(1.toShort(), 2.toShort()).toShortArray()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

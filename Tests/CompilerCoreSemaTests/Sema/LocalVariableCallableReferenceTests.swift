@@ -17,48 +17,44 @@ struct LocalVariableCallableReferenceTests {
     // MARK: - Local variables are not valid `::` targets
 
     @Test func testBareCallableRefRejectsLocalVar() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             var nm = 3
             val p = ::nm
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
     @Test func testBareCallableRefRejectsLocalVal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val nm = 3
             val p = ::nm
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
     @Test func testBareCallableRefRejectsParameter() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun takesParam(x: Int) {
             val p = ::x
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
     // MARK: - Locals are invisible to `::`, they do not shadow for it
 
     @Test func testBareCallableRefBindsTopLevelPropertyShadowedByLocal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         var shadowed = 1
         fun main() {
             var shadowed = 9
             val p = ::shadowed
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -80,7 +76,7 @@ struct LocalVariableCallableReferenceTests {
     }
 
     @Test func testBareCallableRefBindsMemberPropertyShadowedByLocal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             var nm = 0
             fun f() {
@@ -89,7 +85,6 @@ struct LocalVariableCallableReferenceTests {
             }
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -112,13 +107,12 @@ struct LocalVariableCallableReferenceTests {
     // MARK: - Local functions stay referenceable
 
     @Test func testBareCallableRefToLocalFunctionStillWorks() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             fun localFn() = 1
             val f = ::localFn
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
