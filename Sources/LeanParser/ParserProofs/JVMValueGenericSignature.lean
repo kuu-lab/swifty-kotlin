@@ -1,4 +1,5 @@
 import ParserProofs.SignatureClassRefs
+import Std.Data.HashMap
 
 namespace ParserProofs.JVMValueGenericSignature
 
@@ -64,22 +65,47 @@ private def argumentValue (bytes : Bytes) : Bytes :=
   let value := if bytes.head?.any isProjection then bytes.drop 1 else bytes
   if value == utf8 "*" then utf8 "Ljava/lang/Object;" else value
 
-private def substitute (bindings : List (Bytes × Bytes)) (field : Bytes) :
-    Nat → Option Bytes
-  | 0 => none
-  | fuel + 1 => do
+private def substitutionMap (bindings : List (Bytes × Bytes)) : Std.HashMap Bytes Bytes := Id.run do
+  let mut result : Std.HashMap Bytes Bytes := {}
+  for binding in bindings do
+    if !result.contains binding.1 then
+      result := result.insert binding.1 binding.2
+  return result
+
+private def writeBytes (bytes : Bytes) (output : Array UInt8) : Array UInt8 := Id.run do
+  let mut result := output
+  for byte in bytes do
+    result := result.push byte
+  return result
+
+private def writeSubstitution (bindings : Std.HashMap Bytes Bytes) (field : Bytes) :
+    Nat → Array UInt8 → Option (Array UInt8)
+  | 0, _ => none
+  | fuel + 1, output => do
     let (markers, rest) := field.span isPrefix
     if rest.head? == some tB then
-      let replacement := (bindings.find? (·.1 == rest)).map Prod.snd
-      return markers ++ replacement.getD rest
+      let replacement := (bindings[rest]?).getD rest
+      return writeBytes replacement (writeBytes markers output)
     let (head, group) := rest.span (· != ltB)
     match group with
-    | [] => some field
+    | [] => some (writeBytes field output)
     | _ :: tail =>
       let (args, suffix) ← takeTypes gtB tail (tail.length + 1) []
-      let mapped ← args.mapM (fun arg => substitute bindings arg fuel)
-      let suffix ← substitute bindings suffix fuel
-      return markers ++ head ++ (ltB :: mapped.flatten) ++ (gtB :: suffix)
+      let withPrefix := (writeBytes head (writeBytes markers output)).push ltB
+      let rec writeArgs (remaining : List Bytes) (current : Array UInt8) : Option (Array UInt8) :=
+        match remaining with
+        | [] => some current
+        | arg :: restArgs =>
+          match writeSubstitution bindings arg fuel current with
+          | none => none
+          | some next => writeArgs restArgs next
+      let withArgs ← writeArgs args withPrefix
+      writeSubstitution bindings suffix fuel (withArgs.push gtB)
+
+private def substitute (bindings : List (Bytes × Bytes)) (field : Bytes) (fuel : Nat) : Option Bytes :=
+  match writeSubstitution (substitutionMap bindings) field fuel #[] with
+  | none => none
+  | some output => some output.toList
 
 private def suppressFinalCovariance (bytes : Bytes) : Option Bytes := do
   let signature ← String.fromUTF8? (ByteArray.mk bytes.toArray)
