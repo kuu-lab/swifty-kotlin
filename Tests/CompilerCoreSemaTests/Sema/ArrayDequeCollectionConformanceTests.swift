@@ -11,22 +11,19 @@ struct ArrayDequeCollectionConformanceTests {
         fun capacity(): ArrayDeque<Int> = ArrayDeque<Int>(8)
         fun copy(values: Collection<Int>): ArrayDeque<Int> = ArrayDeque<Int>(values)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            for (name, factory) in [
-                ("empty", runtimeABIName(.arrayDequeNew)),
-                ("capacity", runtimeABIName(.arrayDequeNewWithCapacity)),
-                ("copy", runtimeABIName(.arrayDequeNewFromCollection)),
-            ] {
-                let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-                let calls = extractCallees(from: body, interner: ctx.interner)
-                #expect(calls.contains(factory))
-                #expect(calls.contains(runtimeABIName(.objectRegisterVtableMethod)))
-                #expect(!calls.contains(runtimeABIName(.objectNew)))
-            }
+        let ctx = try kirContext(from: source, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        for (name, factory) in [
+            ("empty", runtimeABIName(.arrayDequeNew)),
+            ("capacity", runtimeABIName(.arrayDequeNewWithCapacity)),
+            ("copy", runtimeABIName(.arrayDequeNewFromCollection)),
+        ] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = extractCallees(from: body, interner: ctx.interner)
+            #expect(calls.contains(factory))
+            #expect(calls.contains(runtimeABIName(.objectRegisterVtableMethod)))
+            #expect(!calls.contains(runtimeABIName(.objectNew)))
         }
     }
 
@@ -44,12 +41,9 @@ struct ArrayDequeCollectionConformanceTests {
             fromSequence.add(3)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected toCollection destinations to infer cleanly, got: \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected toCollection destinations to infer cleanly, got: \(errors)")
     }
 
     @Test
@@ -75,24 +69,21 @@ struct ArrayDequeCollectionConformanceTests {
             d.subList(0, 1).add(4)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected ArrayDeque collection conformance, got: \(errors)")
-            let sema = try #require(ctx.sema)
-            let collections = ["kotlin", "collections"].map(ctx.interner.intern)
-            let deque = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("ArrayDeque")]))
-            let base = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("AbstractMutableList")]))
-            #expect(sema.symbols.directSupertypes(for: deque).contains(base))
-            #expect(sema.symbols.supertypeTypeArgs(for: deque, supertype: base).count == 1)
-            #expect(sema.types.nominalTypeParameterVariances(for: deque) == [.invariant])
-            let info = try #require(sema.symbols.symbol(deque))
-            #expect(!info.flags.contains(.synthetic))
-            for (member, link) in [("iterator", runtimeABIName(.listIterator)), ("subList", runtimeABIName(.listSubList))] {
-                let symbol = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("ArrayDeque"), ctx.interner.intern(member)]))
-                #expect(sema.symbols.externalLinkName(for: symbol) == link)
-            }
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected ArrayDeque collection conformance, got: \(errors)")
+        let sema = try #require(ctx.sema)
+        let collections = ["kotlin", "collections"].map(ctx.interner.intern)
+        let deque = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("ArrayDeque")]))
+        let base = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("AbstractMutableList")]))
+        #expect(sema.symbols.directSupertypes(for: deque).contains(base))
+        #expect(sema.symbols.supertypeTypeArgs(for: deque, supertype: base).count == 1)
+        #expect(sema.types.nominalTypeParameterVariances(for: deque) == [.invariant])
+        let info = try #require(sema.symbols.symbol(deque))
+        #expect(!info.flags.contains(.synthetic))
+        for (member, link) in [("iterator", runtimeABIName(.listIterator)), ("subList", runtimeABIName(.listSubList))] {
+            let symbol = try #require(sema.symbols.lookup(fqName: collections + [ctx.interner.intern("ArrayDeque"), ctx.interner.intern(member)]))
+            #expect(sema.symbols.externalLinkName(for: symbol) == link)
         }
     }
 }
