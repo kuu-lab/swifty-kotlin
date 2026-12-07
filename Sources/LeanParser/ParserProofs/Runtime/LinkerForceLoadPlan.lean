@@ -33,26 +33,27 @@ private def lfEncodePlan (plan : LFPlan) : List UInt64 :=
 private def lfBytesAreValid (words : List UInt64) : Bool :=
   words.all fun word => word.toNat <= 255
 
-private def lfParseArguments : Nat → List UInt64 → List LFArgument → Option (List LFArgument)
-  | 0, words, reversed =>
+private def lfParseArguments : Nat → List UInt64 → Nat → List LFArgument → Option (List LFArgument)
+  | 0, words, _, reversed =>
     if words.isEmpty then some reversed.reverse else none
-  | count + 1, lengthWord :: rest, reversed =>
+  | count + 1, lengthWord :: rest, wordCount, reversed =>
     let byteCount := lengthWord.toNat
-    if rest.length < byteCount then
+    let restCount := wordCount - 1
+    if restCount < byteCount then
       none
     else
       let byteWords := rest.take byteCount
       if lfBytesAreValid byteWords then
         let bytes := byteWords.map fun word => word.toUInt8
-        lfParseArguments count (rest.drop byteCount) (bytes :: reversed)
+        lfParseArguments count (rest.drop byteCount) (restCount - byteCount) (bytes :: reversed)
       else
         none
-  | _ + 1, [], _ => none
+  | _ + 1, [], _, _ => none
 
 private def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
   match words with
   | [] => none
-  | countWord :: rest => lfParseArguments countWord.toNat rest []
+  | countWord :: rest => lfParseArguments countWord.toNat rest rest.length []
 
 def run (input : Input) : Result :=
   match lfParseInput input.words.toList with

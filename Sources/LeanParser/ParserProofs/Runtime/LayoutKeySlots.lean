@@ -31,8 +31,15 @@ private def encodeWarning (warning : KeySlotWarning) : Array UInt64 :=
 
 def run (input : Input) : Result :=
   let plan := parseKeySlots (ByteInput.ofArray input.bytes) (UInt8.ofNat input.separator.toNat)
-  let pairs := plan.pairs.foldl (fun words pair => words ++ encodePair pair) #[]
-  let warnings := plan.warnings.foldl (fun words warning => words ++ encodeWarning warning) #[]
-  ⟨(#[UInt64.ofNat plan.pairs.length, UInt64.ofNat plan.warnings.length] ++ pairs) ++ warnings⟩
+  let words := Id.run do
+    let mut words := #[UInt64.ofNat plan.pairs.length, UInt64.ofNat plan.warnings.length]
+    for pair in plan.pairs do
+      for word in encodePair pair do
+        words := words.push word
+    for warning in plan.warnings do
+      for word in encodeWarning warning do
+        words := words.push word
+    return words
+  ⟨words⟩
 
 end ParserProofs.Runtime.LayoutKeySlots

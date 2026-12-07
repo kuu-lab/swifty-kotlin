@@ -158,7 +158,9 @@ private def rangeWords : Option SourceRange → Array UInt64
 
 def encodeInput (input : ParserProofs.KIRReadInput.Input) : Array UInt64 := Id.run do
   let mut words := #[1, UInt64.ofNat input.declaration, input.symbol, input.name, input.returnType, input.flags]
-  words := (words ++ rangeWords input.sourceRange).push (UInt64.ofNat input.parameters.size)
+  for rangeWord in rangeWords input.sourceRange do
+    words := words.push rangeWord
+  words := words.push (UInt64.ofNat input.parameters.size)
   for parameter in input.parameters do
     words := (words.push parameter.symbol).push parameter.type
   words := words.push (UInt64.ofNat input.expressions.size)
@@ -171,8 +173,11 @@ def encodeInput (input : ParserProofs.KIRReadInput.Input) : Array UInt64 := Id.r
       |>.push (UInt64.ofNat instruction.operands.size)
     for operand in instruction.operands do
       words := words.push (index operand)
-    words := (words.push (UInt64.ofNat instruction.attributes.size)) ++ instruction.attributes
-    words := words ++ rangeWords instruction.location
+    words := words.push (UInt64.ofNat instruction.attributes.size)
+    for attrWord in instruction.attributes do
+      words := words.push attrWord
+    for rangeWord in rangeWords instruction.location do
+      words := words.push rangeWord
   return words
 
 def encodePlan (plan : Plan) : Array UInt64 := Id.run do
