@@ -1,5 +1,6 @@
 import CompilerCore
 import Foundation
+@testable import CompilerCore
 @testable import LSPServer
 
 final class MemoryInputStream: ByteInputStream {
@@ -165,10 +166,9 @@ final class BlockingLSPAnalysisEvent: @unchecked Sendable {
 }
 
 enum LSPTestSupport {
-    static func withEmptyStdlibArtifact<Result>(_ body: (String) throws -> Result) throws -> Result {
+    static func makeEmptyStdlibArtifact() throws -> String {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("LSPAnalyzer-\(UUID().uuidString).kklib")
-        defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("inline-kir", isDirectory: true),
             withIntermediateDirectories: true
@@ -191,7 +191,14 @@ enum LSPTestSupport {
         ]
         let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
         try manifestData.write(to: root.appendingPathComponent("manifest.json"))
-        return try body(root.path)
+        return root.path
+    }
+
+
+    static func withEmptyStdlibArtifact<Result>(_ body: (String) throws -> Result) throws -> Result {
+        let path = try makeEmptyStdlibArtifact()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        return try body(path)
     }
 
     static func message(id: Int? = nil, method: String? = nil, params: Any? = nil) -> [String: Any] {

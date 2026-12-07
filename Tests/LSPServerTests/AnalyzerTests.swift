@@ -63,6 +63,7 @@ struct AnalyzerTests {
                 analysis.context.sourceManager.origin(of: $0)?.isBundledStdlib == true
             }
 
+
             // An artifact-backed run must keep bundled source files out of Lex.
             #expect(analysis.context.options.stdlibLibraryPath == artifactPath)
             #expect(!analysis.context.options.includeStdlib)

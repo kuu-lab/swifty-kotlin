@@ -8,6 +8,12 @@ import Testing
 struct CompilerPluginParcelizeSerializationBodiesTests {
     @Test
     func parcelizeSynthesizesCreatorAndFieldWriteReadInKIR() throws {
+        #expect(LeanParser.parcelMethodSelection(typeTag: 2, isRead: false, availabilityBits: 1 << 2) == 2)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 5, isRead: true, availabilityBits: 1 << 9) == 9)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: (1 << 6) | (1 << 7)) == 6)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: 1 << 7) == 7)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: true, availabilityBits: 0) == 0)
+
         let androidStub = """
         package android.os
 
@@ -18,16 +24,11 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             }
         }
 
-        class Parcel {
-            private val ints = mutableListOf<Int>()
-            private val strings = mutableListOf<String>()
-            private var intIdx = 0
-            private var strIdx = 0
-
-            fun writeInt(v: Int) { ints.add(v) }
-            fun writeString(v: String) { strings.add(v) }
-            fun readInt(): Int = ints[intIdx++]
-            fun readString(): String = strings[strIdx++]
+        abstract class Parcel {
+            abstract fun writeInt(v: Int)
+            abstract fun writeString(v: String)
+            abstract fun readInt(): Int
+            abstract fun readString(): String
         }
         """
 
@@ -61,7 +62,7 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         """
 
         try withTemporaryFiles(contents: [androidStub, parcelizeStub, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: false)
             try runToKIR(ctx)
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
