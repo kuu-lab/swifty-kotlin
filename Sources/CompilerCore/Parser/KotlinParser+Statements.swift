@@ -1016,105 +1016,6 @@ extension KotlinParser {
             return state
         }
 
-        func legacyPostAction(consumedToken: Token, atTopLevelBeforeConsume: Bool) -> TailScanAction {
-            if consumedToken.kind == .symbol(.semicolon), atTopLevelBeforeConsume {
-                return .breakLoop
-            }
-            guard !inBlock, hasLeadingNewline(stream.peek()) else { return .continueLoop }
-            let stillGrouped = !depth.isTopLevel || depth.template > 0
-            if stillGrouped { return .continueLoop }
-            if LeanParser.continuesExpressionAfterNewline(self, kind: consumedToken.kind)
-                || (allowsFunctionWhereClause && !sawAssignment && consumedToken.kind == .softKeyword(.where))
-            {
-                if startsGenuineDeclaration(at: 0), !LeanParser.isObjectExpressionStart(self) {
-                    return .breakLoop
-                }
-                return .continueLoop
-            }
-            if LeanParser.continuesExpressionBeforeNewline(stream.peek(), diagnostics: diagnostics)
-                || (allowsDeclarationAssignment && !sawAssignment && stream.peek().kind == .symbol(.assign))
-                || (allowsPropertyDelegation && !sawAssignment && stream.peek().kind == .softKeyword(.by))
-                || (allowsFunctionWhereClause && !sawAssignment && stream.peek().kind == .softKeyword(.where))
-                || (allowsClassHeaderColon && stream.peek().kind == .symbol(.colon))
-                || (allowsDeclaredTypeColon && !sawAssignment
-                    && (!sawByKeyword || lastConsumedToken?.kind == .keyword(.object))
-                    && stream.peek().kind == .symbol(.colon))
-                || (allowsClassDelegation && sawSupertypeColon && stream.peek().kind == .softKeyword(.by))
-                || (allowsWhereClauseContinuation && stream.peek().kind == .softKeyword(.where))
-                || endsWithPendingInfixOperator(children)
-                || endsWithControlFlowCondition(children)
-            {
-                return .continueLoop
-            }
-            if consumedTokensEndWithContextClause(children), isAnonymousFunctionExpressionStart() {
-                return .continueLoop
-            }
-            return .breakLoop
-        }
-
-        func legacyPreAction(
-            token: Token,
-            atTopLevel: Bool,
-            annotationComplete: Bool,
-            expectsTypeName: Bool,
-            canStartTypeName: Bool
-        ) -> TailScanAction {
-            if allowsPropertyDelegation, atTopLevel, depth.angle == 0, !sawAssignment,
-               LeanParser.isExplicitBackingFieldStart(self),
-               lastConsumedToken?.kind != .symbol(.dot),
-               lastConsumedToken?.kind != .symbol(.questionDot)
-            {
-                return .breakLoop
-            }
-            if stopsAtFunctionDelegation, atTopLevel, !sawAssignment {
-                if token.kind == .symbol(.at), expectsTypeName, annotationComplete {
-                    return .consumeFunctionAnnotation
-                }
-                if !expectsTypeName, token.kind == .keyword(.companion), stream.peek(1).kind == .keyword(.object) {
-                    return .returnImmediately
-                }
-                if token.kind == .softKeyword(.by), !canStartTypeName {
-                    return .stopUnexpectedBy
-                }
-            }
-            if !inBlock, !children.isEmpty, atTopLevel, hasLeadingNewline(token),
-               token.kind == .keyword(.this)
-            {
-                let continuesAfterPreviousToken = lastConsumedToken.map {
-                    LeanParser.continuesExpressionAfterNewline(self, kind: $0.kind)
-                } ?? false
-                if !continuesAfterPreviousToken,
-                   !endsWithPendingInfixOperator(children),
-                   !endsWithControlFlowCondition(children)
-                {
-                    return .breakLoop
-                }
-            }
-            if atTopLevel, shouldStopStatementBefore(token, inBlock: inBlock), !LeanParser.isObjectExpressionStart(self),
-               LeanParser.isGenuineDeclarationBoundary(self)
-            {
-                return .breakLoop
-            }
-            if atTopLevel, token.kind == .symbol(.at), !startsGenuineDeclaration(at: 0), annotationComplete {
-                return .consumeGenericAnnotation
-            }
-            if token.kind == .symbol(.lBrace),
-               atTopLevel,
-               (allowsClassDelegation && sawSupertypeColon
-                   || allowsPropertyDelegation && sawAssignment),
-               delegateBraceTracker.braceContinuesDelegateExpression()
-            {
-                return .consumeDelegateBrace
-            }
-            if token.kind == .symbol(.lBrace), inBlock, atTopLevel {
-                return .parseInnerBlock
-            }
-            if token.kind == .symbol(.lBrace), atTopLevel {
-                return .parseOuterBlock
-            }
-            return .consumeToken
-        }
-
         tailLoop: while !stream.atEOF() {
             let token = stream.peek()
             let atTopLevel = depth.isTopLevel
@@ -1194,13 +1095,8 @@ extension KotlinParser {
             {
                 action = decoded
             } else {
-                action = legacyPreAction(
-                    token: token,
-                    atTopLevel: atTopLevel,
-                    annotationComplete: annotationComplete,
-                    expectsTypeName: expectsTypeName,
-                    canStartTypeName: canStartTypeName
-                )
+                reportUnavailableLeanParser()
+                action = .breakLoop
             }
 
             if stopsAtFunctionDelegation, atTopLevel, !sawAssignment, action != .consumeFunctionAnnotation {
@@ -1336,10 +1232,8 @@ extension KotlinParser {
                 {
                     postAction = decoded
                 } else {
-                    postAction = legacyPostAction(
-                        consumedToken: consumedToken,
-                        atTopLevelBeforeConsume: atTopLevel
-                    )
+                    reportUnavailableLeanParser()
+                    postAction = .breakLoop
                 }
                 if postAction == .breakLoop {
                     break tailLoop
@@ -1364,7 +1258,8 @@ extension KotlinParser {
         {
             forceConsume = decoded == .forceConsume
         } else {
-            forceConsume = !progress && !finalStops
+            reportUnavailableLeanParser()
+            forceConsume = false
         }
         if forceConsume {
             _ = consumeToken(into: &children, range: &range)
