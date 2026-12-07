@@ -6,7 +6,7 @@ import Testing
 struct SequenceFirstSourceMigrationTests {
     @Test
     func canonicalAliasesBindAllSixSourceOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.sequences.first as seqFirst
         import kotlin.sequences.firstOrNull as seqFirstOrNull
         import kotlin.sequences.firstNotNullOf as seqFirstNotNullOf
@@ -20,7 +20,6 @@ struct SequenceFirstSourceMigrationTests {
             val transformedOrNull: String? = values.seqFirstNotNullOfOrNull(transform = { if (it == null) null else "hit" })
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

@@ -9,7 +9,8 @@ struct JvmSynchronizedAnnotationTests {
     func functionAndAccessorTargetsResolve(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let artifactPath = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Counter {
             var first = 0
                 @Synchronized get
@@ -20,21 +21,16 @@ struct JvmSynchronizedAnnotationTests {
             @set:Synchronized var fourth = 0
         }
         @Synchronized fun topLevel() = 2
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func classTargetRemainsInvalid() throws {
-        try withTemporaryFile(contents: "@Synchronized class NotAValidTarget") { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
-        }
+        let ctx = try semaContext(from: "@Synchronized class NotAValidTarget", expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
     }
 }

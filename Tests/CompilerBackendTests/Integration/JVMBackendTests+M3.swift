@@ -79,12 +79,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let run = try java(["-cp", output + ":" + dependency.path, "HelloKt"])
-            #expect(run.stdout == "13\n10\n15\n6\ncounter\n9\n6\nnamed\nhello\ntrue\n42\nnull\nCounter\n7\ntrue\n6\n")
+            try assertJVMOutputInWorkspace(source, root: root, expected: "13\n10\n15\n6\ncounter\n9\n6\nnamed\nhello\ntrue\n42\nnull\nCounter\n7\ntrue\n6\n", mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
         }
     }
 
@@ -92,7 +87,8 @@ extension JVMBackendTests {
     func constructorAllocationPrecedesArgumentsAndKeepsVerifierFrames() throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
             import dep.Init
             fun argument(): Int { println("arg"); return 7 }
             fun main() {
@@ -124,11 +120,12 @@ extension JVMBackendTests {
                     outer++
                 }
             }
-            """, root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let run = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency.path, "HelloKt"])
-            #expect(run.stdout == "init\narg\n7\n3\nnested\nInit\nInit\n2\n3\n2\nInit\n1\n1\n")
+            """,
+                root: root,
+                expected: "init\narg\n7\n3\nnested\nInit\nInit\n2\n3\n2\nInit\n1\n1\n",
+                classpath: [dependency.path],
+                useJarLauncher: false
+            )
         }
     }
 
@@ -217,15 +214,17 @@ extension JVMBackendTests {
             let producer = root.appendingPathComponent("producer.jar")
             try FileManager.default.copyItem(at: root.appendingPathComponent("hello.jar"), to: producer)
             let dependency = root.appendingPathComponent("kotlin-dep.jar")
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
             import dep.Multiplier
             import api.HelloKt
             fun main() { println(HelloKt.plus(Multiplier(6).multiply(7))) }
-            """, root: root, mode: .jvmJar, classpath: [producer.path, dependency.path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let run = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + producer.path + ":" + dependency.path, "HelloKt"])
-            #expect(run.stdout == "43\n")
+            """,
+                root: root,
+                expected: "43\n",
+                classpath: [producer.path, dependency.path],
+                useJarLauncher: false
+            )
         }
     }
 
@@ -233,10 +232,7 @@ extension JVMBackendTests {
     func rejectsUnsupportedForeignMembers(source: String) throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(result.0 == 1)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+            try assertJVMDiagnosticsInWorkspace(source, root: root, expectedExitCode: 1, forbidICE: true, outputShouldBeAbsent: true, classpath: [dependency.path])
         }
     }
 

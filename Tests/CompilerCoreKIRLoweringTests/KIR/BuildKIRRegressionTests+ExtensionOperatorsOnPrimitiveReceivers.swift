@@ -11,37 +11,34 @@ extension BuildKIRRegressionTests {
         fun matchIn(): Int = when (1) { in 2 -> 1; else -> 0 }
         fun matchNotIn(): Int = when (1) { !in 3 -> 1; else -> 0 }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let module = try #require(ctx.kir)
-            for functionName in ["matchIn", "matchNotIn"] {
-                let whenID = try #require(topLevelExpressionBodyExprID(
-                    named: functionName,
-                    ast: ast,
-                    interner: ctx.interner
-                ))
-                guard case let .whenExpr(_, branches, _, _) = ast.arena.expr(whenID),
-                      let conditionID = branches.first?.conditions.first
-                else {
-                    Issue.record("Expected \(functionName) to contain an in/not-in condition.")
-                    continue
-                }
-                let chosenCallee = try #require(sema.bindings.callBindings[conditionID]?.chosenCallee)
-                let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
-                #expect(signature.receiverType != nil, "Expected the scoped Int.contains extension to be bound.")
-
-                let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
-                #expect(body.contains { instruction in
-                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                    return symbol == chosenCallee
-                }, "Expected \(functionName) to call its resolved Int.contains extension.")
-                #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.opContains)))
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        for functionName in ["matchIn", "matchNotIn"] {
+            let whenID = try #require(topLevelExpressionBodyExprID(
+                named: functionName,
+                ast: ast,
+                interner: ctx.interner
+            ))
+            guard case let .whenExpr(_, branches, _, _) = ast.arena.expr(whenID),
+                  let conditionID = branches.first?.conditions.first
+            else {
+                Issue.record("Expected \(functionName) to contain an in/not-in condition.")
+                continue
             }
+            let chosenCallee = try #require(sema.bindings.callBindings[conditionID]?.chosenCallee)
+            let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
+            #expect(signature.receiverType != nil, "Expected the scoped Int.contains extension to be bound.")
+
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == chosenCallee
+            }, "Expected \(functionName) to call its resolved Int.contains extension.")
+            #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.opContains)))
         }
     }
 
@@ -52,8 +49,7 @@ extension BuildKIRRegressionTests {
         operator fun Char.\(name)(other: \(rhsType)): Int = this.code + 7
         fun useMemberCall(c: Char, other: \(rhsType)): Int = c.\(name)(other)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let exprID = try #require(topLevelExpressionBodyExprID(named: "useMemberCall", ast: ast, interner: ctx.interner))
@@ -77,8 +73,7 @@ extension BuildKIRRegressionTests {
         "class Holder {\n    fun Long.mod(value: Int): Int = value + 40\n    fun useMemberCall(n: Long, d: Int): Int = n.mod(d)\n}",
     ])
     func testBuildKIRUsesUserNumericExtensionOverFloorIntrinsic(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
@@ -90,8 +85,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testBuildKIRLowersExplicitCharPlusStringToFlatConcat() throws {
-        let ctx = makeContextFromSource("fun useMemberCall(c: Char, s: String): String = c.plus(s)")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun useMemberCall(c: Char, s: String): String = c.plus(s)")
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "useMemberCall", in: module, interner: ctx.interner)
@@ -108,8 +102,7 @@ extension BuildKIRRegressionTests {
         operator fun Int.times(v: Vec): Vec = v
         fun useOperator(n: Int, a: Vec): Vec = n * a
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -152,8 +145,7 @@ extension BuildKIRRegressionTests {
         operator fun Int.times(v: Vec): Vec = v
         fun useMemberCall(n: Int, a: Vec): Vec = n.times(a)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -192,8 +184,7 @@ extension BuildKIRRegressionTests {
         operator fun Int.plus(s: String): String = "$this+$s"
         fun useOperator(n: Int, s: String): String = n + s
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

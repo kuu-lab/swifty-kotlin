@@ -7,10 +7,9 @@ import Testing
 struct ByteArrayConstructorResolutionTests {
     @Test
     func initializerResolvesToBundledSource() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun make(size: Int): ByteArray = ByteArray(size) { (it + 1).toByte() }
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -32,10 +31,9 @@ struct ByteArrayConstructorResolutionTests {
 
     @Test
     func sizeOnlyRemainsCompilerProvidedSpecialCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun make(size: Int): ByteArray = ByteArray(size)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
