@@ -50,7 +50,7 @@
             }, "\(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let holder = try #require(sema.symbols.lookup(fqName: ["jscontract", "Ordinary"].map(ctx.interner.intern)))
+            let holder = try #require(ctx.symbol("jscontract.Ordinary"))
             let companion = try #require(sema.symbols.companionObjectSymbol(for: holder))
             let companionFQName = try #require(sema.symbols.symbol(companion)?.fqName)
             let message = try #require(sema.symbols.lookup(fqName: companionFQName + [ctx.interner.intern("message")]))
@@ -66,9 +66,7 @@
                 $0.annotationFQName == "kotlin.js.JsStatic" && $0.useSiteTarget == "set"
             })
 
-            let marker = try #require(sema.symbols.lookup(
-                fqName: ["kotlin", "js", "ExperimentalJsStatic"].map(ctx.interner.intern)
-            ))
+            let marker = try #require(ctx.symbol("kotlin.js.ExperimentalJsStatic"))
             #expect(sema.symbols.annotations(for: marker).contains {
                 $0.annotationFQName == "kotlin.RequiresOptIn" && $0.arguments.contains { $0.contains("WARNING") }
             })
@@ -93,7 +91,7 @@
 
         @Test
         func markerOnlyUseInObjectDoesNotBecomeJsStaticMember() throws {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             @file:OptIn(kotlin.js.ExperimentalJsStatic::class)
             package jscontract
 
@@ -106,13 +104,10 @@
                 println(JsHolder.message())
             }
             """)
-            try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let markerOnly = try #require(sema.symbols.lookup(
-                fqName: ["jscontract", "JsHolder", "message"].map(ctx.interner.intern)
-            ))
+            let markerOnly = try #require(ctx.symbol("jscontract.JsHolder.message"))
             #expect(sema.symbols.annotations(for: markerOnly).contains {
                 $0.annotationFQName == "kotlin.js.ExperimentalJsStatic"
             })
@@ -120,7 +115,7 @@
                 $0.annotationFQName == "kotlin.js.JsStatic"
             })
 
-            let scoped = makeContextFromSource("""
+            let scoped = try semaContext(from: """
             package jscontract
 
             object JsHolder {
@@ -132,8 +127,7 @@
             fun optedInUse(): String = JsHolder.message()
 
             fun unoptedUse(): String = JsHolder.message()
-            """)
-            try runSema(scoped)
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 1)])
             let optInWarnings = scoped.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
             }
@@ -233,7 +227,7 @@
                 $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" && $0.severity == .error
             }, "\(invalid.diagnostics.diagnostics)")
 
-            let missingOptIn = makeContextFromSource("""
+            let missingOptIn = try semaContext(from: """
             class Holder {
                 companion object {
                     @OptIn(kotlin.js.ExperimentalJsStatic::class)
@@ -247,13 +241,12 @@
 
             fun useMessage(): String = Holder.optedMessage() + Holder.unoptedMessage()
             """)
-            try runSema(missingOptIn)
             #expect(!missingOptIn.diagnostics.hasError, "\(missingOptIn.diagnostics.diagnostics)")
             #expect(missingOptIn.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
             }.count == 1, "Function-level opt-in should cover one annotation; using JsStatic members should not add marker warnings: \(missingOptIn.diagnostics.diagnostics)")
 
-            let enclosingClassOptIn = makeContextFromSource("""
+            let enclosingClassOptIn = try semaContext(from: """
             @OptIn(kotlin.js.ExperimentalJsStatic::class)
             class Holder {
                 companion object {
@@ -264,7 +257,6 @@
 
             fun useMessage(): String = Holder.message()
             """)
-            try runSema(enclosingClassOptIn)
             #expect(!enclosingClassOptIn.diagnostics.hasError, "\(enclosingClassOptIn.diagnostics.diagnostics)")
             #expect(!enclosingClassOptIn.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(enclosingClassOptIn.diagnostics.diagnostics)")
         }
