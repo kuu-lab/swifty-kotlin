@@ -35,33 +35,27 @@ struct PropertyDelegateExtensionScopeTests {
             val answer by ValueDelegate()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            guard !ctx.diagnostics.hasError else { return }
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            func delegate(for owner: String, property: String) throws -> SymbolID {
-                let symbol = try #require(sema.symbols.lookup(
-                    fqName: ["kuu2008", owner, property].map(interner.intern)
-                ))
-                return try #require(sema.symbols.delegateGetValueSymbol(for: symbol))
-            }
-            let lazyGet = try delegate(for: "Grammar", property: "tokenizer")
-            #expect(sema.symbols.symbol(lazyGet)?.fqName.dropLast().map(interner.resolve) == ["kotlin"])
-            let memberOwner = try #require(sema.symbols.lookup(
-                fqName: ["kuu2008", "MemberGrammar"].map(interner.intern)
+        let ctx = try kirContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        guard !ctx.diagnostics.hasError else { return }
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        func delegate(for owner: String, property: String) throws -> SymbolID {
+            let symbol = try #require(sema.symbols.lookup(
+                fqName: ["kuu2008", owner, property].map(interner.intern)
             ))
-            let memberGet = try delegate(for: "MemberGrammar", property: "answer")
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: memberGet) == memberOwner)
-            for owner in ["LexicalGrammar", "WrongArgumentGrammar"] {
-                let outerGet = try delegate(for: owner, property: "answer")
-                #expect(sema.symbols.symbol(outerGet)?.fqName.map(interner.resolve) == ["kuu2008", "getValue"])
-            }
+            return try #require(sema.symbols.delegateGetValueSymbol(for: symbol))
+        }
+        let lazyGet = try delegate(for: "Grammar", property: "tokenizer")
+        #expect(sema.symbols.symbol(lazyGet)?.fqName.dropLast().map(interner.resolve) == ["kotlin"])
+        let memberOwner = try #require(sema.symbols.lookup(
+            fqName: ["kuu2008", "MemberGrammar"].map(interner.intern)
+        ))
+        let memberGet = try delegate(for: "MemberGrammar", property: "answer")
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: memberGet) == memberOwner)
+        for owner in ["LexicalGrammar", "WrongArgumentGrammar"] {
+            let outerGet = try delegate(for: owner, property: "answer")
+            #expect(sema.symbols.symbol(outerGet)?.fqName.map(interner.resolve) == ["kuu2008", "getValue"])
         }
     }
 
@@ -75,15 +69,12 @@ struct PropertyDelegateExtensionScopeTests {
         operator fun Any.getValue(thisRef: Any?, property: KProperty<*>): Int = 42
         val answer by ValueDelegate()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let property = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("answer")]))
-            let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
-            #expect(sema.symbols.functionSignature(for: getValue)?.receiverType == sema.types.anyType)
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("answer"))
+        let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
+        #expect(sema.symbols.functionSignature(for: getValue)?.receiverType == sema.types.anyType)
     }
 
     @Test

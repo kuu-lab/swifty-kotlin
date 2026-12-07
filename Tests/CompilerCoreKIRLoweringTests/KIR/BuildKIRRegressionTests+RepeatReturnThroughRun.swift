@@ -30,25 +30,22 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let functions = module.arena.declarations.compactMap(\.function)
-            let externalLoopJumpFunctions = functions.filter { function in
-                function.body.contains { instruction in
-                    guard case let .jump(target) = instruction else { return false }
-                    return KIRExternalLoopJump.label(for: target) != nil
-                }
+        let module = try #require(ctx.kir)
+        let functions = module.arena.declarations.compactMap(\.function)
+        let externalLoopJumpFunctions = functions.filter { function in
+            function.body.contains { instruction in
+                guard case let .jump(target) = instruction else { return false }
+                return KIRExternalLoopJump.label(for: target) != nil
             }
-            #expect(!externalLoopJumpFunctions.isEmpty)
-            #expect(externalLoopJumpFunctions.allSatisfy { $0.isInlineOnly })
-
-            try LoweringPhase().run(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
+        #expect(!externalLoopJumpFunctions.isEmpty)
+        #expect(externalLoopJumpFunctions.allSatisfy { $0.isInlineOnly })
+
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif

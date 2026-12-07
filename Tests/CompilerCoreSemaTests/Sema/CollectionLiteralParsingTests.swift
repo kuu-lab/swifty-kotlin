@@ -8,7 +8,7 @@ struct CollectionLiteralParsingTests {
 
     @Test("A collection literal initializer preserves its local declaration")
     func collectionLiteralInitializerPreservesLocalDeclaration() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package collectionLiteralParsing
             fun values(): List<Int> {
@@ -17,8 +17,6 @@ struct CollectionLiteralParsingTests {
             }
             """
         ])
-
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
