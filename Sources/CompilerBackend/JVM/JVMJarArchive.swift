@@ -41,7 +41,9 @@ enum JVMJarArchive {
                   archive.count <= Int(UInt32.max) else {
                 throw JVMEmissionError.limit("JVM JAR exceeds the supported ZIP size limits.")
             }
-            let crc = crc32(contents)
+            guard let crc = LeanCRC32.checksum(of: contents) else {
+                throw JVMEmissionError.jarChecksumUnavailable
+            }
             let entryOffset = UInt32(archive.count)
             archive.le4(0x04034B50)
             archive.le2(20); archive.le2(0x0800); archive.le2(0) // version, UTF-8, stored
@@ -76,26 +78,6 @@ enum JVMJarArchive {
         }
         input.append(hasMain ? 1 : 0)
         return LeanManifestWrap.wrap(input)
-    }
-
-    private static func crc32(_ contents: Data) -> UInt32 {
-        if contents.count <= 1 << 20,
-           let leanCRC = LeanCRC32.checksum(of: contents)
-        {
-            return leanCRC
-        }
-        return bitwiseCRC32(contents)
-    }
-
-    private static func bitwiseCRC32(_ contents: Data) -> UInt32 {
-        var crc: UInt32 = 0xFFFFFFFF
-        for byte in contents {
-            crc ^= UInt32(byte)
-            for _ in 0..<8 {
-                crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0 : 0xEDB88320)
-            }
-        }
-        return ~crc
     }
 }
 
