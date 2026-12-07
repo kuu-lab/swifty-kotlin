@@ -38,129 +38,123 @@ struct DelegateStorageSymbolTableTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
+        let ctx = try semaContext(from: sources)
 
-            let ctx = makeCompilationContext(inputs: paths)
+        _ = try #require(ctx.ast)
 
-            try runSema(ctx)
-
-            _ = try #require(ctx.ast)
-
-            _ = try #require(ctx.sema)
+        _ = try #require(ctx.sema)
 
 
-            // === testSetAndGetDelegateStorageSymbol ===
+        // === testSetAndGetDelegateStorageSymbol ===
 
-            do {
+        do {
 
 
 
-                let interner = StringInterner()
-                let symbols = SymbolTable()
-                let property = symbols.define(
-                    kind: .property,
-                    name: interner.intern("x"),
-                    fqName: [interner.intern("x")],
-                    declSite: nil,
-                    visibility: .public
-                )
-                let storage = symbols.define(
-                    kind: .field,
-                    name: interner.intern("$delegate_x"),
-                    fqName: [interner.intern("$delegate_x")],
-                    declSite: nil,
-                    visibility: .private
-                )
-                symbols.setDelegateStorageSymbol(storage, for: property)
-                #expect(symbols.delegateStorageSymbol(for: property) == storage)
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let property = symbols.define(
+                kind: .property,
+                name: interner.intern("x"),
+                fqName: [interner.intern("x")],
+                declSite: nil,
+                visibility: .public
+            )
+            let storage = symbols.define(
+                kind: .field,
+                name: interner.intern("$delegate_x"),
+                fqName: [interner.intern("$delegate_x")],
+                declSite: nil,
+                visibility: .private
+            )
+            symbols.setDelegateStorageSymbol(storage, for: property)
+            #expect(symbols.delegateStorageSymbol(for: property) == storage)
 
-            }
+        }
 
-            // === testDelegateStorageSymbolReturnsNilForUnset ===
+        // === testDelegateStorageSymbolReturnsNilForUnset ===
 
-            do {
-
-
-
-                let symbols = SymbolTable()
-                #expect(symbols.delegateStorageSymbol(for: SymbolID(rawValue: 0)) == nil)
-
-            }
-
-            // === testDelegateStorageSymbolIsIndependentOfPropertyType ===
-
-            do {
+        do {
 
 
 
-                let interner = StringInterner()
-                let symbols = SymbolTable()
-                let types = TypeSystem()
-                let property = symbols.define(
-                    kind: .property,
-                    name: interner.intern("y"),
-                    fqName: [interner.intern("y")],
-                    declSite: nil,
-                    visibility: .public
-                )
-                let storage = symbols.define(
-                    kind: .field,
-                    name: interner.intern("$delegate_y"),
-                    fqName: [interner.intern("$delegate_y")],
-                    declSite: nil,
-                    visibility: .private
-                )
-                let intType = types.make(.primitive(.int, .nonNull))
-                symbols.setPropertyType(intType, for: property)
-                symbols.setDelegateStorageSymbol(storage, for: property)
-                #expect(symbols.delegateStorageSymbol(for: property) == storage)
-                #expect(symbols.propertyType(for: property) == intType)
+            let symbols = SymbolTable()
+            #expect(symbols.delegateStorageSymbol(for: SymbolID(rawValue: 0)) == nil)
 
-            }
+        }
 
-            // === testMultipleDelegateStorageSymbolsAreIndependent ===
+        // === testDelegateStorageSymbolIsIndependentOfPropertyType ===
 
-            do {
+        do {
 
 
 
-                let interner = StringInterner()
-                let symbols = SymbolTable()
-                let propA = symbols.define(
-                    kind: .property,
-                    name: interner.intern("a"),
-                    fqName: [interner.intern("a")],
-                    declSite: nil,
-                    visibility: .public
-                )
-                let propB = symbols.define(
-                    kind: .property,
-                    name: interner.intern("b"),
-                    fqName: [interner.intern("b")],
-                    declSite: nil,
-                    visibility: .public
-                )
-                let storageA = symbols.define(
-                    kind: .field,
-                    name: interner.intern("$delegate_a"),
-                    fqName: [interner.intern("$delegate_a")],
-                    declSite: nil,
-                    visibility: .private
-                )
-                let storageB = symbols.define(
-                    kind: .field,
-                    name: interner.intern("$delegate_b"),
-                    fqName: [interner.intern("$delegate_b")],
-                    declSite: nil,
-                    visibility: .private
-                )
-                symbols.setDelegateStorageSymbol(storageA, for: propA)
-                symbols.setDelegateStorageSymbol(storageB, for: propB)
-                #expect(symbols.delegateStorageSymbol(for: propA) == storageA)
-                #expect(symbols.delegateStorageSymbol(for: propB) == storageB)
-                #expect(symbols.delegateStorageSymbol(for: propA) != storageB)
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let property = symbols.define(
+                kind: .property,
+                name: interner.intern("y"),
+                fqName: [interner.intern("y")],
+                declSite: nil,
+                visibility: .public
+            )
+            let storage = symbols.define(
+                kind: .field,
+                name: interner.intern("$delegate_y"),
+                fqName: [interner.intern("$delegate_y")],
+                declSite: nil,
+                visibility: .private
+            )
+            let intType = types.make(.primitive(.int, .nonNull))
+            symbols.setPropertyType(intType, for: property)
+            symbols.setDelegateStorageSymbol(storage, for: property)
+            #expect(symbols.delegateStorageSymbol(for: property) == storage)
+            #expect(symbols.propertyType(for: property) == intType)
 
-            }
+        }
+
+        // === testMultipleDelegateStorageSymbolsAreIndependent ===
+
+        do {
+
+
+
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let propA = symbols.define(
+                kind: .property,
+                name: interner.intern("a"),
+                fqName: [interner.intern("a")],
+                declSite: nil,
+                visibility: .public
+            )
+            let propB = symbols.define(
+                kind: .property,
+                name: interner.intern("b"),
+                fqName: [interner.intern("b")],
+                declSite: nil,
+                visibility: .public
+            )
+            let storageA = symbols.define(
+                kind: .field,
+                name: interner.intern("$delegate_a"),
+                fqName: [interner.intern("$delegate_a")],
+                declSite: nil,
+                visibility: .private
+            )
+            let storageB = symbols.define(
+                kind: .field,
+                name: interner.intern("$delegate_b"),
+                fqName: [interner.intern("$delegate_b")],
+                declSite: nil,
+                visibility: .private
+            )
+            symbols.setDelegateStorageSymbol(storageA, for: propA)
+            symbols.setDelegateStorageSymbol(storageB, for: propB)
+            #expect(symbols.delegateStorageSymbol(for: propA) == storageA)
+            #expect(symbols.delegateStorageSymbol(for: propB) == storageB)
+            #expect(symbols.delegateStorageSymbol(for: propA) != storageB)
 
         }
     }
@@ -256,8 +250,7 @@ struct SemaDelegateTypeCheckTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -935,7 +928,7 @@ struct SemaDelegateTypeCheckTests {
                 sema.symbols.propertyType(for: SymbolID(rawValue: -(foo.rawValue + 50000)))
             )
             let delegateClass = try #require(
-                sema.symbols.lookup(fqName: ["RwProperty"].map(ctx.interner.intern))
+                ctx.symbol("RwProperty")
             )
             guard case let .classType(classType) = sema.types.kind(of: delegateType) else {
                 Issue.record("Expected the delegate factory result to be a class type")
@@ -1093,19 +1086,17 @@ struct SemaDelegateTypeCheckTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            let diagnostics = diagnosticsForPath(paths[0], in: ctx)
-            #expect(
-                diagnostics.filter { $0.code == "KSWIFTK-SEMA-0103" }.count == 3,
-                "Non-operator, unrelated-receiver, and invisible member extensions must not satisfy getValue: \(diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | "))"
-            )
-        }
+        let ctx = try semaContext(
+            from: [source],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        #expect(
+            diagnostics.filter { $0.code == "KSWIFTK-SEMA-0103" }.count == 3,
+            "Non-operator, unrelated-receiver, and invisible member extensions must not satisfy getValue: \(diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | "))"
+        )
     }
 
     @Test(arguments: [false, true])
@@ -1155,9 +1146,7 @@ struct SemaDelegateTypeCheckTests {
             #expect(!diagnostics.contains { $0.severity == .error },
                     "Map delegates: \(diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
             let sema = try #require(ctx.sema)
-            let initializedMapOwner = try #require(sema.symbols.lookup(
-                fqName: ["kuu1050", "InitializedMapOwner"].map(ctx.interner.intern)
-            ))
+            let initializedMapOwner = try #require(ctx.symbol("kuu1050.InitializedMapOwner"))
             let initializedMapDelegate = try #require(childSymbol(
                 named: "a",
                 kind: .property,
@@ -1394,89 +1383,86 @@ struct KIRDelegateLoweringTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: sources, emit: .kirDump)
 
-            let module = try #require(ctx.kir)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
 
-            let sample0FileID = try #require(fileID(for: paths[0], ctx: ctx), "Missing fileID for sample0")
-            let sample1FileID = try #require(fileID(for: paths[1], ctx: ctx), "Missing fileID for sample1")
-            let sample2FileID = try #require(fileID(for: paths[2], ctx: ctx), "Missing fileID for sample2")
+        let sample0FileID = try #require(fileID(for: ctx.inputPath(), ctx: ctx), "Missing fileID for sample0")
+        let sample1FileID = try #require(fileID(for: ctx.inputPath(1), ctx: ctx), "Missing fileID for sample1")
+        let sample2FileID = try #require(fileID(for: ctx.inputPath(2), ctx: ctx), "Missing fileID for sample2")
 
-            // sample0 (FooVal): synthesized getter contains a getValue call.
-            do {
-                let getters = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "get")
-                #expect(!getters.isEmpty, "Expected synthesized getter for FooVal")
+        // sample0 (FooVal): synthesized getter contains a getValue call.
+        do {
+            let getters = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "get")
+            #expect(!getters.isEmpty, "Expected synthesized getter for FooVal")
 
-                let delegateGetter = getters.first { fn in
-                    fn.body.contains { instruction in
-                        guard case let .call(_, _, args, _, _, _, _, _) = instruction else { return false }
-                        return args.count >= 2
-                    }
-                }
-                #expect(delegateGetter != nil, "Expected delegate getter with receiver/property args")
-
-                if let getter = delegateGetter {
-                    let getValueCallCount = getter.body.reduce(into: 0) { count, instruction in
-                        guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                              callee == KnownCompilerNames(interner: interner).getValue else { return }
-                        count += 1
-                    }
-                    #expect(getValueCallCount > 0, "Expected getter to contain a direct getValue call")
+            let delegateGetter = getters.first { fn in
+                fn.body.contains { instruction in
+                    guard case let .call(_, _, args, _, _, _, _, _) = instruction else { return false }
+                    return args.count >= 2
                 }
             }
+            #expect(delegateGetter != nil, "Expected delegate getter with receiver/property args")
 
-            // sample0 (FooVal): no setter function should carry a setValue call.
-            do {
-                let setters = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "set")
-                let setterWithSetValue = setters.contains { fn in
-                    extractCallees(from: fn.body, interner: interner).contains("setValue")
+            if let getter = delegateGetter {
+                let getValueCallCount = getter.body.reduce(into: 0) { count, instruction in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
+                          callee == KnownCompilerNames(interner: interner).getValue else { return }
+                    count += 1
                 }
-                #expect(!setterWithSetValue, "val property FooVal should not synthesize a setter with setValue")
+                #expect(getValueCallCount > 0, "Expected getter to contain a direct getValue call")
             }
+        }
 
-            // sample0 (FooVal): a $delegate_x global is emitted.
-            do {
-                let delegateGlobals = kirDelegateGlobals(in: module, sema: sema, interner: interner, fileID: sample0FileID)
-                #expect(!delegateGlobals.isEmpty, "Expected $delegate_ global for FooVal")
+        // sample0 (FooVal): no setter function should carry a setValue call.
+        do {
+            let setters = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "set")
+            let setterWithSetValue = setters.contains { fn in
+                extractCallees(from: fn.body, interner: interner).contains("setValue")
             }
+            #expect(!setterWithSetValue, "val property FooVal should not synthesize a setter with setValue")
+        }
 
-            // sample0 (FooVal): constructor initializes delegate storage with MyDelegate().
-            do {
-                let constructors = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "FooVal")
-                #expect(!constructors.isEmpty, "Expected a FooVal constructor in KIR")
+        // sample0 (FooVal): a $delegate_x global is emitted.
+        do {
+            let delegateGlobals = kirDelegateGlobals(in: module, sema: sema, interner: interner, fileID: sample0FileID)
+            #expect(!delegateGlobals.isEmpty, "Expected $delegate_ global for FooVal")
+        }
 
-                let anyConstructorCallsMyDelegate = constructors.contains { fn in
-                    extractCallees(from: fn.body, interner: interner).contains("MyDelegate")
-                }
-                #expect(
-                    anyConstructorCallsMyDelegate,
-                    "Expected FooVal constructor to initialize delegate storage with MyDelegate()"
-                )
+        // sample0 (FooVal): constructor initializes delegate storage with MyDelegate().
+        do {
+            let constructors = kirFunctions(in: module, interner: interner, fileID: sample0FileID, name: "FooVal")
+            #expect(!constructors.isEmpty, "Expected a FooVal constructor in KIR")
+
+            let anyConstructorCallsMyDelegate = constructors.contains { fn in
+                extractCallees(from: fn.body, interner: interner).contains("MyDelegate")
             }
+            #expect(
+                anyConstructorCallsMyDelegate,
+                "Expected FooVal constructor to initialize delegate storage with MyDelegate()"
+            )
+        }
 
-            // sample1 (FooVar): synthesized setter contains a setValue call.
-            do {
-                let setters = kirFunctions(in: module, interner: interner, fileID: sample1FileID, name: "set")
-                #expect(!setters.isEmpty, "Expected synthesized setter for FooVar")
+        // sample1 (FooVar): synthesized setter contains a setValue call.
+        do {
+            let setters = kirFunctions(in: module, interner: interner, fileID: sample1FileID, name: "set")
+            #expect(!setters.isEmpty, "Expected synthesized setter for FooVar")
 
-                let setterWithSetValue = setters.contains { fn in
-                    extractCallees(from: fn.body, interner: interner).contains("setValue")
-                }
-                #expect(setterWithSetValue, "Expected FooVar setter to contain a setValue call")
+            let setterWithSetValue = setters.contains { fn in
+                extractCallees(from: fn.body, interner: interner).contains("setValue")
             }
+            #expect(setterWithSetValue, "Expected FooVar setter to contain a setValue call")
+        }
 
-            // sample2 (FooMulti): two separate delegate globals are emitted.
-            do {
-                let delegateGlobals = kirDelegateGlobals(in: module, sema: sema, interner: interner, fileID: sample2FileID)
-                #expect(
-                    delegateGlobals.count == 2,
-                    "Expected two separate delegate globals for FooMulti, got \(delegateGlobals.count)"
-                )
-            }
+        // sample2 (FooMulti): two separate delegate globals are emitted.
+        do {
+            let delegateGlobals = kirDelegateGlobals(in: module, sema: sema, interner: interner, fileID: sample2FileID)
+            #expect(
+                delegateGlobals.count == 2,
+                "Expected two separate delegate globals for FooMulti, got \(delegateGlobals.count)"
+            )
         }
     }
 
@@ -1509,25 +1495,22 @@ struct KIRDelegateLoweringTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: [source], emit: .kirDump)
 
-            let module = try #require(ctx.kir)
-            let interner = ctx.interner
-            let sampleFileID = try #require(fileID(for: paths[0], ctx: ctx), "Missing fileID for sample0")
+        let module = try #require(ctx.kir)
+        let interner = ctx.interner
+        let sampleFileID = try #require(fileID(for: ctx.inputPath(), ctx: ctx), "Missing fileID for sample0")
 
-            for className in ["Foo", "FooQualified"] {
-                let constructors = kirFunctions(in: module, interner: interner, fileID: sampleFileID, name: className)
-                #expect(!constructors.isEmpty, "Expected a \(className) constructor in KIR")
-                let setterCallCount = constructors.reduce(into: 0) { count, fn in
-                    count += extractCallees(from: fn.body, interner: interner).filter { $0 == "set" }.count
-                }
-                #expect(
-                    setterCallCount >= 1,
-                    "init write to a `private set` delegated var must call the `set` accessor, got callees: \(constructors.map { extractCallees(from: $0.body, interner: interner) })"
-                )
+        for className in ["Foo", "FooQualified"] {
+            let constructors = kirFunctions(in: module, interner: interner, fileID: sampleFileID, name: className)
+            #expect(!constructors.isEmpty, "Expected a \(className) constructor in KIR")
+            let setterCallCount = constructors.reduce(into: 0) { count, fn in
+                count += extractCallees(from: fn.body, interner: interner).filter { $0 == "set" }.count
             }
+            #expect(
+                setterCallCount >= 1,
+                "init write to a `private set` delegated var must call the `set` accessor, got callees: \(constructors.map { extractCallees(from: $0.body, interner: interner) })"
+            )
         }
     }
 }

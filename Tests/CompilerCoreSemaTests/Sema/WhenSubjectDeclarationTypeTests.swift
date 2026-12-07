@@ -6,13 +6,12 @@ import Testing
 @Suite
 struct WhenSubjectDeclarationTypeTests {
     @Test func nullableAnnotationControlsSubjectVariableType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun classify(): String = when (val missing: Int? = null) {
             null -> "literal"
             else -> missing.toString()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -48,7 +47,7 @@ struct WhenSubjectDeclarationTypeTests {
     }
 
     @Test func annotationsProvideExpectedTypesAndBranchSmartCasts() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun nullable(value: Int?): Int = when (val item: Int? = value) {
             null -> 0
             else -> item + 1
@@ -68,7 +67,6 @@ struct WhenSubjectDeclarationTypeTests {
             else -> 0L
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

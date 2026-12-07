@@ -7,26 +7,26 @@ import Testing
 struct QualifiedNestedObjectTests {
     @Test(arguments: ["class", "interface"])
     func resolvesNestedSingletonThroughPackage(ownerKind: String) throws {
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         package sample
         \(ownerKind) Holder { object Nested { fun run() {} } }
         fun use() { sample.Holder.Nested.run() }
-        """) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let nested = try #require(sema.symbols.lookup(fqName: ["sample", "Holder", "Nested"].map(context.interner.intern)))
-            let accesses = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
-                      name == context.interner.intern("Nested") else { return nil }
-                return id
-            }
-            #expect(accesses.count == 1)
-            #expect(accesses.allSatisfy { sema.bindings.identifierSymbol(for: $0) == nested && sema.bindings.isFQNQualifiedValueExpr($0) })
+        """,
+            includeStdlib: false
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let nested = try #require(context.symbol("sample.Holder.Nested"))
+        let accesses = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
+                  name == context.interner.intern("Nested") else { return nil }
+            return id
         }
+        #expect(accesses.count == 1)
+        #expect(accesses.allSatisfy { sema.bindings.identifierSymbol(for: $0) == nested && sema.bindings.isFQNQualifiedValueExpr($0) })
     }
 
     @Test
@@ -47,7 +47,7 @@ struct QualifiedNestedObjectTests {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
-        let expected = try #require(sema.symbols.lookup(fqName: ["client", "Item", "run"].map(context.interner.intern)))
+        let expected = try #require(context.symbol("client.Item.run"))
         let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
@@ -60,7 +60,8 @@ struct QualifiedNestedObjectTests {
 
     @Test
     func aGlobalValueShadowingThePackageKeepsItsReceiver() throws {
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         package sample
         interface Holder { object Nested { fun run() {} } }
         class Item { fun run() {} }
@@ -68,22 +69,21 @@ struct QualifiedNestedObjectTests {
         class Receiver { val Holder = Container() }
         val sample = Receiver()
         fun use() { sample.Holder.Nested.run() }
-        """) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let expected = try #require(sema.symbols.lookup(fqName: ["sample", "Item", "run"].map(context.interner.intern)))
-            let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
-                      name == context.interner.intern("run") else { return nil }
-                return id
-            }
-            #expect(calls.count == 1)
-            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == expected })
+        """,
+            includeStdlib: false
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let expected = try #require(context.symbol("sample.Item.run"))
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
+                  name == context.interner.intern("run") else { return nil }
+            return id
         }
+        #expect(calls.count == 1)
+        #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == expected })
     }
 
     @Test

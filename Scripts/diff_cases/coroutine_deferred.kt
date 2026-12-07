@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=DeferredMap artifact=fresh stderr=any
 import kotlinx.coroutines.*
 
 // TEST-CORO-003: Deferred values — async/await, multiple awaiters, and
