@@ -6,7 +6,7 @@ import Testing
 struct LineSeparatedLoopLabelBindingTests {
     @Test
     func lineSeparatedLabelsResolveForBreakAndContinue() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         fun test() {
             var n = 0
             outer@
@@ -30,8 +30,6 @@ struct LineSeparatedLoopLabelBindingTests {
             } while (n < 10)
         }
         """)
-
-        try runSema(context)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")

@@ -6,8 +6,7 @@ import Testing
 struct MutableListDispatchContractTests {
     @Test
     func sourceMembersKeepStableBridgeSlots() throws {
-        let ctx = makeContextFromSource("fun probe(list: MutableList<Int>) = list.listIterator()")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun probe(list: MutableList<Int>) = list.listIterator()")
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
@@ -31,7 +30,7 @@ struct MutableListDispatchContractTests {
 
     @Test
     func bulkOverridesMatchNestedGenericInterfaceParameters() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class BulkList : AbstractMutableList<Int>() {
             override fun addAll(elements: Collection<Int>): Boolean = true
             override fun addAll(index: Int, elements: Collection<Int>): Boolean = true
@@ -39,10 +38,9 @@ struct MutableListDispatchContractTests {
             override fun retainAll(elements: Collection<Int>): Boolean = true
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("BulkList")]))
+        let owner = try #require(ctx.symbol("BulkList"))
         let interfaceFQName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
         for (name, arity) in [("addAll", 1), ("addAll", 2), ("removeAll", 1), ("retainAll", 1)] {
             let interfaceMethod = try #require(sema.symbols.lookupAll(fqName: interfaceFQName + [ctx.interner.intern(name)]).first {
@@ -60,7 +58,7 @@ struct MutableListDispatchContractTests {
 
     @Test
     func removeUsesOrdinaryMemberAndExtensionSelection() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:Suppress("DEPRECATION_ERROR")
         abstract class ThrowingList : AbstractMutableList<Int>() {
             override fun remove(element: Int): Boolean { throw IllegalStateException("remove") }
@@ -74,7 +72,6 @@ struct MutableListDispatchContractTests {
             custom.remove(1)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

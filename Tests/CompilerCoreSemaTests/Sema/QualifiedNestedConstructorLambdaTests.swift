@@ -7,11 +7,10 @@ import Testing
 struct QualifiedNestedConstructorLambdaTests {
     @Test
     func exactReproducerWithoutImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { class B(val xs: List<String>, val f: (String) -> String) }
         fun main() { println(A.B(listOf("a"), { it }).xs.size) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -25,7 +24,7 @@ struct QualifiedNestedConstructorLambdaTests {
         "B(listOf(\"a\"), { it })",
     ])
     func acceptsIssueMatrix(expression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import A.B
         class A { class B(val xs: List<String>, val f: (String) -> String) }
         fun main() {
@@ -33,7 +32,6 @@ struct QualifiedNestedConstructorLambdaTests {
             println(\(expression).xs.size)
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -66,8 +64,7 @@ struct QualifiedNestedConstructorLambdaTests {
         """,
     ])
     func acceptsContextualArguments(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -79,11 +76,10 @@ struct QualifiedNestedConstructorLambdaTests {
         "val value = A.B(f = { it }, xs = listOf(\"a\"))",
     ])
     func genericConstructorInfersString(statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { class B<T : Any>(val xs: List<T>, val f: (String) -> T) }
         fun main() { \(statement) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let sema = try #require(ctx.sema)
@@ -92,9 +88,7 @@ struct QualifiedNestedConstructorLambdaTests {
             sema.bindings.callBinding(for: $0) != nil
         })
         let binding = try #require(sema.bindings.callBinding(for: call))
-        let nestedClass = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("A"), ctx.interner.intern("B"),
-        ]))
+        let nestedClass = try #require(ctx.symbol("A.B"))
         #expect(sema.symbols.symbol(binding.chosenCallee)?.kind == .constructor)
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == nestedClass)
         #expect(sema.bindings.exprType(for: call) == sema.types.make(.classType(ClassType(
@@ -131,21 +125,19 @@ struct QualifiedNestedConstructorLambdaTests {
         """,
     ])
     func rejectsInvalidArguments(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Invalid nested constructor argument must be rejected")
     }
 
     @Test
     func conflictingImplicitParameterTypesRemainAmbiguous() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { class B {
             constructor(f: (String) -> String)
             constructor(f: (Int) -> Int)
         } }
         fun main() { A.B({ it }) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0003" }, "Expected overload ambiguity: \(errors)")
     }
