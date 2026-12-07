@@ -157,31 +157,24 @@ struct SourceBackedCallPreservationPolicyTests {
             println(Bag(listOf(1, 2)).count())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "SourceBackedPreservationShadowing",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "SourceBackedPreservationShadowing", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let kirCtx = KIRContext(
-                diagnostics: ctx.diagnostics,
-                options: ctx.options,
-                interner: ctx.interner,
-                sema: ctx.sema
-            )
-            module.scanFeatures()
-            try CollectionLiteralLoweringPass().run(module: module, ctx: kirCtx)
+        let module = try #require(ctx.kir)
+        let kirCtx = KIRContext(
+            diagnostics: ctx.diagnostics,
+            options: ctx.options,
+            interner: ctx.interner,
+            sema: ctx.sema
+        )
+        module.scanFeatures()
+        try CollectionLiteralLoweringPass().run(module: module, ctx: kirCtx)
 
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains("flatten"), "callees: \(callees)")
-            #expect(callees.contains("map"), "callees: \(callees)")
-            #expect(callees.contains("count"), "callees: \(callees)")
-        }
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(callees.contains("flatten"), "callees: \(callees)")
+        #expect(callees.contains("map"), "callees: \(callees)")
+        #expect(callees.contains("count"), "callees: \(callees)")
     }
 }
 #endif

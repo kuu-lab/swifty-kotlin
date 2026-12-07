@@ -23,9 +23,9 @@ struct ExplicitAnnotationUseSiteTargetTests {
         fun @receiver:ReceiverMark String.measured(): Int = 1
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let stored = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("stored")]))
-        let delegated = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("delegated")]))
-        let measured = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("measured")]))
+        let stored = try #require(ctx.symbol("stored"))
+        let delegated = try #require(ctx.symbol("delegated"))
+        let measured = try #require(ctx.symbol("measured"))
 
         #expect(sema.symbols.symbol(stored)?.kind == .property)
         #expect(sema.symbols.propertyType(for: stored) == sema.types.intType)
