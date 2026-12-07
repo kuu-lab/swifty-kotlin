@@ -7,9 +7,7 @@ struct JavaLangReflectModifierTests {
     @Test
     func modifierConstantsResolveFromBundledSourceStdlib() throws {
         let source = try diffCaseSource("java_reflect_modifier.kt", file: #filePath)
-        let context = makeContextFromSource(source)
-
-        try runSema(context)
+        let context = try semaContext(from: source)
 
         #expect(
             !context.diagnostics.hasError,

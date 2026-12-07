@@ -19,8 +19,7 @@ struct SamLambdaUnitCoercionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "AtomicRef inside a Unit SAM should type-check: \(errors)")
     }
@@ -38,8 +37,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: Action): Action = action
         fun make(): Action = \(expression)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unit SAM should discard the body's value: \(errors)")
     }
@@ -56,8 +54,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: IntAction): IntAction = action
         fun make(): IntAction = \(expression)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -73,8 +70,7 @@ struct SamLambdaUnitCoercionTests {
             return DisposableHandle { ref.compareAndSet(handler, 42) }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }
