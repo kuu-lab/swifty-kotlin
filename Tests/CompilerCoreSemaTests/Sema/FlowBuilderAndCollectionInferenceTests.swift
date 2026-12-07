@@ -1,7 +1,8 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Testing
+import Foundation
 import TestStdlibCache
+import Testing
 @testable import CompilerTestSupport
 
 @Suite
@@ -300,6 +301,177 @@ struct FlowBuilderInferenceTests {
             let call = try #require(calls.first)
             #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
         }
+    }
+}
+
+/// KUU-1351: `onErrorReturn`/`onErrorResume`/`delayEach` are not
+/// kotlinx-coroutines `Flow` operators (kotlinx has `catch`/`retry`/`retryWhen`
+/// for error handling and `debounce`/`sample`/`onEach`+`delay` for timing).
+/// The compiler-synthesized fallback admitted them, so KSwiftK accepted code
+/// that kotlinc rejects as unresolved. These calls must now produce member
+/// resolution errors on every Flow receiver shape.
+@Suite
+struct FlowMemberAvailabilityTests {
+    @Test
+    func phantomFlowMembersAreRejectedOnFlowReceiver() throws {
+        let expressions = [
+            "f.onErrorReturn { 9 }",
+            "f.onErrorResume { flowOf(0) }",
+            "f.onErrorResume(flowOf(0))",
+            "f.delayEach(10)",
+            "flowOf(1, 2).onErrorReturn { 9 }",
+            "flowOf(1).onErrorResume { flowOf(0) }",
+            "flowOf(1).delayEach(10)",
+            "flow { emit(1) }.delayEach(10)",
+            "flow { emit(1) }.map { it }.onErrorReturn { 0 }",
+            "listOf(1).asFlow().delayEach(5)",
+        ]
+        let sources = expressions.enumerated().map { index, expression in
+            """
+            package rejected\(index)
+            import kotlinx.coroutines.flow.*
+            fun probe(f: Flow<Int>) {
+                \(expression)
+            }
+            """
+        }
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths)
+            try runSema(ctx)
+            for (index, path) in paths.enumerated() {
+                let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
+                #expect(!errors.isEmpty, "Expected rejection of \(expressions[index])")
+                #expect(
+                    errors.contains { [
+                        "KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0022", "KSWIFTK-SEMA-0023",
+                        "KSWIFTK-SEMA-0024", "KSWIFTK-TYPE-0001",
+                    ].contains($0.code) },
+                    "Expected member resolution diagnostic for \(expressions[index]), got \(errors)"
+                )
+            }
+        }
+    }
+
+    @Test
+    func realFlowOperatorsRemainAvailable() throws {
+        let source = """
+        import kotlinx.coroutines.*
+        import kotlinx.coroutines.flow.*
+        fun failOnTwo(value: Int): Int {
+            if (value == 2) throw RuntimeException("boom")
+            return value
+        }
+        fun main() {
+            runBlocking {
+                val f: Flow<Int> = flowOf(1, 2, 3)
+                val mapped = f.map { it * 2 }
+                val filtered = f.filter { it > 1 }
+                val taken = f.take(2)
+                val caught = flow { emit(1); emit(2) }
+                    .map(::failOnTwo)
+                    .catch { _: Throwable -> println(-1) }
+                val retried = flow { emit(1) }.retry(1)
+                val retriedWhen = flow { emit(7) }
+                    .map(::failOnTwo)
+                    .retryWhen { _: Throwable, attempt: Long -> attempt < 1L }
+                println(mapped.toList())
+                println(filtered.toList())
+                println(taken.toList())
+                println(caught.toList())
+                println(retried.toList())
+                println(retriedWhen.toList())
+                println(f.first())
+                f.collect { println(it) }
+            }
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.isEmpty, "Expected valid Flow calls to keep resolving: \(errors)")
+        }
+    }
+}
+
+/// KUU-2787: `val xs: List<Int> = ints.fold(emptyList()) { acc, x -> acc + x }`
+/// fixed the accumulator `R` to the initial value's `List<Nothing>` and pinned
+/// the lambda body's expected type to it, so `acc + x` failed with
+/// KSWIFTK-TYPE-0001. With a class-typed expected type, an initial type with
+/// uninferred (`Nothing`) arguments now widens to the lambda's result type, as
+/// kotlinc's `R :> initial, R :> lambda result` constraint system does. kotlinc
+/// still rejects the call when nothing constrains `R`, so that case must too.
+@Suite
+struct FoldUninferredAccumulatorInferenceTests {
+    @Test func testFoldWithEmptyListInitialWidensToExpectedTypeAndLambdaResult() throws {
+        let source = """
+        fun openDoors(doors: List<Boolean>): List<Int> =
+            doors.foldIndexed(emptyList()) { i, acc, door -> if (door) acc + (i + 1) else acc }
+
+        fun main() {
+            val expected: List<Int> = listOf(1, 2, 3).fold(emptyList()) { acc, x -> acc + x }
+            val explicit = listOf(1, 2, 3).fold(emptyList<Int>()) { acc, x -> acc + x }
+            val total: Int = expected.sum() + explicit.sum() + openDoors(listOf(true, false)).sum()
+            println(total)
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
+            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        }
+    }
+
+    @Test func testFoldWithEmptyListInitialStillRejectsMismatchedExpectedType() throws {
+        let source = """
+        fun main() {
+            val wrong: List<String> = listOf(1, 2, 3).fold(emptyList()) { acc, x -> acc + x }
+            println(wrong)
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError, "Expected List<Int> accumulator to be rejected for List<String>")
+        }
+    }
+
+    @Test func testFoldWithEmptyListInitialWithoutExpectedTypeStaysRejectedLikeKotlinc() throws {
+        let source = """
+        fun main() {
+            val unconstrained = listOf(1, 2, 3).fold(emptyList()) { acc, x -> acc + x }
+            println(unconstrained)
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError, "kotlinc rejects fold(emptyList()) with no expected type")
+        }
+    }
+}
+
+@Suite
+struct FilterIsInstanceToInferenceTests {
+    @Test
+    func emptyDestinationWithoutTypeContextFailsInference() throws {
+        let path = "/filter-is-instance-to/inference.kt"
+        let source = """
+        fun main() {
+            val values = listOf(1, "a", 2)
+            println(values.filterIsInstanceTo(mutableListOf()))
+        }
+        """
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+
+        try runSema(ctx)
+
+        #expect(
+            ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
+            "Expected type inference to reject an untyped empty destination: \(ctx.diagnostics.diagnostics)"
+        )
     }
 }
 #endif
