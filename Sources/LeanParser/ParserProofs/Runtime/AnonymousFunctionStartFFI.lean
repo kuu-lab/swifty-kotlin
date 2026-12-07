@@ -1,4 +1,5 @@
 import ParserProofs.AnonymousFunctionStart
+import ParserProofs.Runtime.BalancedDelimiters
 
 /-!
 FFI wrapper for anonymous-function literal start lookahead.
@@ -27,5 +28,46 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     words := (readWord context (UInt64.ofNat (1 + i))).toNat :: words
   writeWord context (if afStartsAnonymousFunction words.reverse then 1 else 0)
   return 1
+
+open TypeArguments.FFI in
+def contextFunctionKeywordOffset (input : Input) (offset : Nat) : Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    match (input.get offset).kind with
+    | .modifier => contextFunctionKeywordOffset input (offset + 1) fuel
+    | .funKeyword => some offset
+    | _ => none
+
+open TypeArguments.FFI in
+def contextParameterFunctionOffset (input : Input) : Option Nat := do
+  if (input.get 0).kind != .context then none else
+    match scanBalancedDelimiter input 1 .openParen .closeParen with
+    | .matched close =>
+      let next := close + 1
+      contextFunctionKeywordOffset input next (input.count - next)
+    | .missingOpen _ | .exhausted _ => none
+
+open TypeArguments.FFI in
+theorem contextParameterFunctionRejectsUnclosedClause
+    (unclosed : scanBalancedDelimiter input 1 .openParen .closeParen = .exhausted endIndex) :
+    contextParameterFunctionOffset input = none := by
+  simp [contextParameterFunctionOffset, unclosed]
+
+open TypeArguments.FFI in
+theorem contextFunctionKeywordOffsetFindsFun
+    (accepted : contextFunctionKeywordOffset input offset fuel = some candidate) :
+    (input.get candidate).kind = .funKeyword ∧ offset ≤ candidate ∧ candidate < offset + fuel := by
+  induction fuel generalizing offset with
+  | zero => simp [contextFunctionKeywordOffset] at accepted
+  | succ fuel ih =>
+    cases kind : (input.get offset).kind <;> simp [contextFunctionKeywordOffset, kind] at accepted
+    · have facts := ih accepted
+      exact ⟨facts.1, by omega, by omega⟩
+    · subst candidate
+      simp [kind]
+
+@[export kswiftk_lean_context_parameter_function_offset]
+def contextParameterFunctionOffsetFrom (context count : USize) : IO UInt64 :=
+  return ((contextParameterFunctionOffset (TypeArguments.FFI.callbackInput context count)).getD 0).toUInt64
 
 end ParserProofs.Runtime.AnonymousFunctionStartFFI

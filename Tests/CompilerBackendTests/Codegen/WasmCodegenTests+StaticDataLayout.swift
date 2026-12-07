@@ -82,7 +82,7 @@ extension WasmCodegenTests {
         return end
     }
 
-    private func wasmSection(_ id: UInt8, in bytes: [UInt8]) throws -> ArraySlice<UInt8>? {
+    func wasmSection(_ id: UInt8, in bytes: [UInt8]) throws -> ArraySlice<UInt8>? {
         var offset = 8
         while offset < bytes.count {
             let sectionID = bytes[offset]

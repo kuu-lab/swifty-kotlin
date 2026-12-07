@@ -560,7 +560,11 @@ extension KotlinLexer {
 
             let current = byte(at: offset)
             if current == 0x22 || current == 0x27 {
-                skipQuotedLiteral(quote: current)
+                guard let end = LeanParser.skippedTemplateQuotedLiteralEnd(in: bytes, at: offset) else {
+                    stopForUnavailableScanner(at: offset)
+                    break
+                }
+                offset = end
                 continue
             }
 
@@ -584,29 +588,6 @@ extension KotlinLexer {
         }
 
         return makeRange(start: offset, end: offset)
-    }
-
-    private func skipQuotedLiteral(quote: UInt8) {
-        let isRawString = quote == 0x22 && starts(with: "\"\"\"", at: offset)
-        offset += isRawString ? 3 : 1
-
-        while offset < byteCount() {
-            if isRawString {
-                if starts(with: "\"\"\"", at: offset) {
-                    offset += 3
-                    return
-                }
-                offset += 1
-            } else {
-                let current = byte(at: offset)
-                offset += 1
-                if current == 0x5C, offset < byteCount() {
-                    offset += 1
-                } else if current == quote {
-                    return
-                }
-            }
-        }
     }
 
     func scanMultiDollarString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int) -> [Token] {
