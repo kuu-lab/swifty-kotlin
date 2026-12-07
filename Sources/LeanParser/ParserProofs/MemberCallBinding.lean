@@ -1,4 +1,6 @@
 import Init.Data.List.Lemmas
+import Std.Data.HashMap
+import Std.Data.HashSet
 
 set_option warningAsError true
 
@@ -14,20 +16,26 @@ structure Candidate where
   extensionNominalMatches : Bool := false
   deriving DecidableEq, Repr
 
-def bfsOwners.go (directSupertypes : UInt64 → List UInt64) : Nat → List UInt64 → List UInt64 → List UInt64
-  | 0, _, visited => visited
-  | Nat.succ _, [], visited => visited
-  | fuel + 1, owner :: pending, visited =>
-    if owner ∈ visited then
-      go directSupertypes fuel pending visited
-    else
-      let nextVisited := visited ++ [owner]
+def bfsOwners (directSupertypes : UInt64 → List UInt64) (root : UInt64) (ownerLimit : Nat) : List UInt64 := Id.run do
+  let mut queue := #[root]
+  let mut cursor := 0
+  let mut visitedReversed : List UInt64 := []
+  let mut visited : Std.HashSet UInt64 := {}
+  let mut pendingCounts : Std.HashMap UInt64 Nat := {(root, 1)}
+  for _ in [0:ownerLimit] do
+    if cursor >= queue.size then break
+    let owner := queue[cursor]!
+    cursor := cursor + 1
+    pendingCounts := pendingCounts.insert owner ((pendingCounts.getD owner 0) - 1)
+    if !visited.contains owner then
+      visited := visited.insert owner
+      visitedReversed := owner :: visitedReversed
       let next := (directSupertypes owner).filter fun supertype =>
-        supertype ∉ nextVisited && supertype ∉ pending
-      go directSupertypes fuel (pending ++ next) nextVisited
-
-def bfsOwners (directSupertypes : UInt64 → List UInt64) (root : UInt64) (ownerLimit : Nat) : List UInt64 :=
-  bfsOwners.go directSupertypes ownerLimit [root] []
+        !visited.contains supertype && pendingCounts.getD supertype 0 == 0
+      for supertype in next do
+        queue := queue.push supertype
+        pendingCounts := pendingCounts.insert supertype ((pendingCounts.getD supertype 0) + 1)
+  return visitedReversed.reverse
 
 def candidateBefore (left right : Candidate) : Bool :=
   if left.imported == right.imported then left.symbol ≤ right.symbol else left.imported
@@ -41,12 +49,13 @@ def extensionReceiverMatches
 def availableCandidates
     (owners : List UInt64) (nullableReceiver nameIsNullOrEmpty : Bool) (argumentCount : Nat)
     (candidates : List Candidate) : List Candidate :=
+  let ownerSet := Std.HashSet.ofList owners
   (candidates.filter fun candidate =>
     if candidate.isExtension then
       nullableReceiver && extensionReceiverMatches nameIsNullOrEmpty argumentCount candidate
     else
       match candidate.owner with
-      | some owner => owner ∈ owners
+      | some owner => ownerSet.contains owner
       | none => false).mergeSort candidateBefore
 
 def selectFirstCompatible
