@@ -10,8 +10,11 @@ import Testing
 // codes, so an upstream name cannot silence unrelated failures.
 @Suite
 struct TypeMismatchSuppressionTests {
-    private func context(for source: String) throws -> CompilationContext {
-        try semaContext(for: [source])
+    private func context(
+        for source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        try semaContext(from: [source], expecting: expected)
     }
 
     // MARK: - INCOMPATIBLE_TYPES -> KSWIFTK-SEMA-0466
@@ -22,7 +25,7 @@ struct TypeMismatchSuppressionTests {
                 "s" -> 1
                 else -> 2
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0466", in: ctx)
     }
 
@@ -46,7 +49,7 @@ struct TypeMismatchSuppressionTests {
                 "s" -> 1
                 else -> 2
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0466", in: ctx)
     }
 
@@ -55,7 +58,7 @@ struct TypeMismatchSuppressionTests {
     @Test func initializerMismatchEmitsDedicatedCode() throws {
         let ctx = try context(for: """
             val x: Int = "s"
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -84,7 +87,7 @@ struct TypeMismatchSuppressionTests {
         let ctx = try context(for: """
             fun g(i: Int) = i
             fun h() = g("s")
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
 
@@ -121,7 +124,7 @@ struct TypeMismatchSuppressionTests {
             fun m(s: String, b: Boolean) = s
             @Suppress("ARGUMENT_TYPE_MISMATCH")
             fun call() = m(1, "x", true)
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
@@ -134,7 +137,7 @@ struct TypeMismatchSuppressionTests {
             class Foo
             @Suppress("ARGUMENT_TYPE_MISMATCH")
             fun probe() = 1 + Foo()
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
@@ -153,7 +156,7 @@ struct TypeMismatchSuppressionTests {
         "fun f() { println(1 until \"x\") }",
     ])
     func multiOverloadRangeInfixEmitsArgumentMismatch(source: String) throws {
-        let ctx = try context(for: source)
+        let ctx = try context(for: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -223,7 +226,7 @@ struct TypeMismatchSuppressionTests {
     @Test func returnMismatchEmitsDedicatedCode() throws {
         let ctx = try context(for: """
             fun r(): Int = "s"
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -254,7 +257,7 @@ struct TypeMismatchSuppressionTests {
             fun c() {
                 if ("s") {}
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0467", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0467", in: ctx)
     }
 
@@ -299,7 +302,7 @@ struct TypeMismatchSuppressionTests {
                 var x: Int = 0
                 x = "s"
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0470", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0470", in: ctx)
     }
 
@@ -319,7 +322,7 @@ struct TypeMismatchSuppressionTests {
     @Test func equalityMismatchEmitsDedicatedCode() throws {
         let ctx = try context(for: """
             fun e(x: Int) = x == "s"
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0471", in: ctx)
     }
 
@@ -336,7 +339,7 @@ struct TypeMismatchSuppressionTests {
     @Test func identityMismatchEmitsDedicatedCode() throws {
         let ctx = try context(for: """
             fun i(x: Int) = x === "s"
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0472", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0472", in: ctx)
     }
 

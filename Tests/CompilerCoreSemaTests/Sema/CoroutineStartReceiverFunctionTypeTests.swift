@@ -32,16 +32,9 @@ struct CoroutineStartReceiverFunctionTypeTests {
             f()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-3319: a generic suspend receiver extension accepts the equivalent
@@ -60,15 +53,8 @@ struct CoroutineStartReceiverFunctionTypeTests {
             block.startCoroutine("", completion)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
