@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func samWrapperToStringRegistersAnyErasedBridge() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun interface SomeFun {
             override fun toString(): String
         }
@@ -14,7 +14,6 @@ extension BuildKIRRegressionTests {
             println(o.toString())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -62,7 +61,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func memberExtensionToStringDoesNotRegisterAnyErasedBridge() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C { fun Int.toString() = "ext" }
         fun interface F { fun Int.toString(): String }
         fun main() {
@@ -72,7 +71,6 @@ extension BuildKIRRegressionTests {
             println(f.toString())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)

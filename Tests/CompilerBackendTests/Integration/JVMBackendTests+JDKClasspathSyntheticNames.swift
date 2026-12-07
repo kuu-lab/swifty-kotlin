@@ -24,14 +24,7 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["--release", "8", "-d", "jdk-classes"] + sources.map { $0.path }, root: root)
             _ = try jvmTool("jar", ["cf", "jdk.jar", "-C", "jdk-classes", "."], root: root)
 
-            let result = try compile("fun main() = println(42)", root: root, mode: mode, classpath: [root.appendingPathComponent("jdk.jar").path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
-            #expect(execution.stdout == "42\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace("fun main() = println(42)", root: root, expected: "42\n", mode: mode, classpath: [root.appendingPathComponent("jdk.jar").path], useJarLauncher: mode == .jvmJar)
         }
     }
 }

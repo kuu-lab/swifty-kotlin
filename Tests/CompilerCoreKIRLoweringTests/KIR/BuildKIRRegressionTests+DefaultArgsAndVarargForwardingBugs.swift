@@ -11,8 +11,7 @@ extension BuildKIRRegressionTests {
         fun probe(): Int = count()
         fun probeNonEmpty(): Int = count(1, 2)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         for name in ["probe", "probeNonEmpty"] {
@@ -29,8 +28,7 @@ extension BuildKIRRegressionTests {
         fun trailing(n: Int = 1, block: (Int) -> String = { "d$it" }) = block(n)
         fun probe(): String = trailing()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let original = try findKIRFunction(named: "trailing", in: module, interner: ctx.interner)
@@ -50,8 +48,7 @@ extension BuildKIRRegressionTests {
             return addBase(5)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let original = try findKIRFunction(named: "addBase", in: module, interner: ctx.interner)
@@ -78,28 +75,25 @@ extension BuildKIRRegressionTests {
             return call(::local)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
 
-            let module = try #require(ctx.kir)
-            let local = try findKIRFunction(named: "local", in: module, interner: ctx.interner)
-            let stubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: local.symbol)
-            let stub = try #require(findAllKIRFunctions(in: module).first { $0.symbol == stubSymbol })
-            let adapterCalls = findAllKIRFunctions(in: module).flatMap { function in
-                function.body.compactMap { instruction -> [KIRExprID]? in
-                    guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                          symbol == stubSymbol
-                    else {
-                        return nil
-                    }
-                    return arguments
+        let module = try #require(ctx.kir)
+        let local = try findKIRFunction(named: "local", in: module, interner: ctx.interner)
+        let stubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: local.symbol)
+        let stub = try #require(findAllKIRFunctions(in: module).first { $0.symbol == stubSymbol })
+        let adapterCalls = findAllKIRFunctions(in: module).flatMap { function in
+            function.body.compactMap { instruction -> [KIRExprID]? in
+                guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                      symbol == stubSymbol
+                else {
+                    return nil
                 }
+                return arguments
             }
-            #expect(adapterCalls.count == 1)
-            #expect(adapterCalls.first?.count == stub.params.count)
         }
+        #expect(adapterCalls.count == 1)
+        #expect(adapterCalls.first?.count == stub.params.count)
     }
 
     @Test
@@ -109,8 +103,7 @@ extension BuildKIRRegressionTests {
             constructor(s: String) : this(s.length)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let constructors = findAllKIRFunctions(in: module).filter { $0.name == ctx.interner.intern("Ctor") }
@@ -130,8 +123,7 @@ extension BuildKIRRegressionTests {
         open class Base(val p: Int, val q: String = "q$p")
         class Derived : Base(3)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let base = try findKIRFunction(named: "Base", in: module, interner: ctx.interner)

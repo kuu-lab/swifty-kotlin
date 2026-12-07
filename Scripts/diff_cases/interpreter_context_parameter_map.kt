@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=InterpreterContextIdentifier
 package design_patterns
 
 class InterpreterContext {
