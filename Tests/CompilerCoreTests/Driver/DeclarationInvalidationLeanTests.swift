@@ -83,4 +83,39 @@ struct DeclarationInvalidationLeanTests {
         #expect(new.invalidated(since: old) == ["b"])
     }
 }
+
+private extension DeclarationDependencyGraph {
+    func legacyInvalidated(since previous: DeclarationDependencyGraph) -> Set<String> {
+        var dependents: [String: Set<String>] = [:]
+        for unit in units.values {
+            for reference in unit.references { dependents[reference, default: []].insert(unit.id) }
+        }
+        // A dependent's *previous* references also matter: a declaration that
+        // used to call a removed function must be rebuilt (and now fail Sema).
+        var previousDependents: [String: Set<String>] = [:]
+        for unit in previous.units.values {
+            for reference in unit.references { previousDependents[reference, default: []].insert(unit.id) }
+        }
+
+        var result = Set<String>()
+        for (id, unit) in units {
+            guard let old = previous.units[id] else {
+                result.insert(id)
+                continue
+            }
+            if old.bodyHash != unit.bodyHash || old.references != unit.references {
+                result.insert(id)
+            }
+            if old.signatureHash != unit.signatureHash {
+                result.insert(id)
+                result.formUnion(dependents[id] ?? [])
+                result.formUnion(previousDependents[id] ?? [])
+            }
+        }
+        for id in previous.units.keys where units[id] == nil {
+            result.formUnion(previousDependents[id] ?? [])
+        }
+        return result.filter { units[$0] != nil }
+    }
+}
 #endif
