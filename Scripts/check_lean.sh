@@ -94,9 +94,19 @@ if [[ "$dry_run" == "1" ]]; then
 else
     lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
     lake_bin="$lean_prefix/bin/lake"
+    oracle_modules=()
+    if compgen -G 'Tests/Formal/*.lean' >/dev/null 2>&1; then
+        while IFS= read -r module; do
+            [[ -n "$module" ]] && oracle_modules+=("$module")
+        done < <(awk '/^import ParserProofs[.]/{ print $2 }' Tests/Formal/*.lean | awk '!seen[$0]++')
+    fi
     (
         cd Sources/LeanParser
-        "$lake_bin" build
+        if (( ${#oracle_modules[@]} > 0 )); then
+            "$lake_bin" build "${oracle_modules[@]}"
+        else
+            "$lake_bin" build
+        fi
     )
 fi
 
