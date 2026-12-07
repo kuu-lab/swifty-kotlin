@@ -17,8 +17,7 @@ struct WhenDataFlowExhaustivenessTests {
             val x = when (e) { E.A -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -30,8 +29,7 @@ struct WhenDataFlowExhaustivenessTests {
             val x = when (v) { E.A -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -45,8 +43,7 @@ struct WhenDataFlowExhaustivenessTests {
             val y = when (c) { true -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
@@ -62,8 +59,7 @@ struct WhenDataFlowExhaustivenessTests {
             val y = when (n) { null -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
@@ -114,8 +110,7 @@ struct WhenDataFlowExhaustivenessTests {
             val d = when (x) { E.A -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -145,8 +140,7 @@ struct WhenDataFlowExhaustivenessTests {
             val f = when (v) { E.B -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -158,8 +152,7 @@ struct WhenDataFlowExhaustivenessTests {
             return when (e) { E.B -> 1; null -> 2 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -172,8 +165,7 @@ struct WhenDataFlowExhaustivenessTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -205,8 +197,7 @@ struct WhenDataFlowExhaustivenessTests {
             val r2 = when (anyV) { is Any -> 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -224,8 +215,7 @@ struct WhenDataFlowExhaustivenessTests {
             val r5 = when (e) { E.A -> 1; null -> 0 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 5, "Got: \(ctx.diagnostics.diagnostics)")
