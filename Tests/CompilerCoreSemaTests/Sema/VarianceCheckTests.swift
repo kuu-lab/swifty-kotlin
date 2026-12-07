@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -12,8 +13,9 @@ struct VarianceCheckTests {
             abstract val delegate: Continuation<T>
         }
         """
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
@@ -29,8 +31,9 @@ struct VarianceCheckTests {
             fun resumeWith(result: Result<T>)
         }
         """
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
@@ -49,8 +52,9 @@ struct VarianceCheckTests {
         fun narrowProducer(scope: ProducerScope<Any>): ProducerScope<String> = scope
         fun channelFrom(scope: ProducerScope<String>): SendChannel<String> = scope.channel
         """
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -146,10 +150,13 @@ struct VarianceCheckTests {
         ("in", "Sink<Source<E>>", 0),
         ("out", "Sink<Sink<E>>", 0),
         ("in", "(E) -> Int", 0),
+        ("in", "E.() -> Int", 0),
+        ("out", "E.() -> Int", 1),
         ("out", "() -> E", 0),
         ("out", "Cell<out E>", 0),
         ("in", "Cell<in E>", 0),
         ("out", "Source<Int>", 0),
+        ("out", "Source<*>", 0),
         ("in", "Source<Int>", 0),
         ("in", "Sink<Sink<E>>", 1),
         ("out", "Sink<Source<E>>", 1),
@@ -262,8 +269,9 @@ struct VarianceCheckTests {
         }
         """
 
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
 
             assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
@@ -278,8 +286,9 @@ struct VarianceCheckTests {
         abstract class Invalid<out T> : Cell<T>
         """
 
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
 
             let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-VARIANCE" }
@@ -391,8 +400,9 @@ struct VarianceCheckTests {
         }
         """
 
+        TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
             try runSema(ctx)
 
             let targetErrors = ctx.diagnostics.diagnostics.filter {

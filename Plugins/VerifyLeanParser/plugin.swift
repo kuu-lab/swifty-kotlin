@@ -13,7 +13,6 @@ struct VerifyLeanParser: BuildToolPlugin {
         let generators = try FileManager.default.contentsOfDirectory(at: bindingTools, includingPropertiesForKeys: nil)
             .filter { ["py", "lean"].contains($0.pathExtension) }
         let bindingSwift = root.appendingPathComponent("Sources/CompilerCore/Parser/GeneratedLeanBindings.swift")
-        let labelNamesSwift = root.appendingPathComponent("Sources/CompilerCore/Parser/LabelParsingSupport.swift")
         let buildScript = root.appendingPathComponent("Scripts/build_lean.sh")
         let sources = ["Bridge.c", "BridgeSupport.h", "lakefile.toml", "lake-manifest.json", "lean-toolchain"]
             .map { source.appendingPathComponent($0) }
@@ -32,7 +31,9 @@ struct VerifyLeanParser: BuildToolPlugin {
         let artifacts = ((libraries + [".lean-parser-fingerprint", ".build-id"])
             .map { resources.appendingPathComponent($0) } + [identity])
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        let directoriesAndSources = [resources, proofs, bridges, buildScript, bindingTools, bindingSwift, labelNamesSwift] + sources
+        // GeneratedLeanBindings.swift is produced by build_lean.sh and may not exist yet on a fresh checkout.
+        let generatedInputs = FileManager.default.fileExists(atPath: bindingSwift.path) ? [bindingSwift] : []
+        let directoriesAndSources = [resources, proofs, bridges, buildScript, bindingTools] + sources + generatedInputs
         let inputs = directoriesAndSources + proofFiles + bridgeFiles + artifacts + generators
         return [
             .buildCommand(
