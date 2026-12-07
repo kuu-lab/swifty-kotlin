@@ -65,31 +65,10 @@ extension ABILoweringPass {
     ) {
         // Reuse the original call's catch/rethrow continuation before invoking
         // the legacy bridge, which may not have an exception channel at all.
-        var continuation: [KIRInstruction] = []
-        var thrownSlots = Set(thrownResult.map { [$0] } ?? [])
-        if thrownResult != nil {
-            for instruction in followingInstructions {
-                switch instruction {
-                case .constValue:
-                    continuation.append(instruction)
-                case let .copy(from, to):
-                    if thrownSlots.contains(from) { thrownSlots.insert(to) }
-                    continuation.append(instruction)
-                case let .jumpIfNotNull(value, _) where thrownSlots.contains(value):
-                    continuation.append(instruction)
-                default:
-                    continuation.removeAll()
-                }
-                if case .jumpIfNotNull = instruction { break }
-                if continuation.isEmpty { break }
-            }
-            if !continuation.contains(where: {
-                if case .jumpIfNotNull = $0 { return true }
-                return false
-            }) {
-                continuation.removeAll()
-            }
-        }
+        let continuationLength = thrownResult.map {
+            requireLeanResult(LeanParser.listViewCheckContinuationLength(followingInstructions, thrown: $0))
+        } ?? 0
+        let continuation = followingInstructions.prefix(continuationLength)
         for index in checkedIndices where arguments.indices.contains(index) {
             newBody.append(.call(
                 callee: checkCallee,
