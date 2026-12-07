@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=SecondaryConstructorBareEarlyReturn surfaces=artifact opt=O0 stderr=any
 // DIFF_JVM
 // KUU-3529: an early `return` inside a secondary constructor must leave the
 // constructed instance, not Unit — a bare `return` used to produce a Unit

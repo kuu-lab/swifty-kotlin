@@ -40,10 +40,10 @@ def decode (input : Input) : Result := decodeFrom input 2 0 9
 def decodeUInt32 (input : Input) : Result := decodeFrom input 16 0 4
 
 theorem decodeFrom_read_window (input other : Input) (count : input.count = other.count)
-    (offset slots : Nat)
+    (lastByteLimit offset slots : Nat)
     (sameBytes : ∀ index, offset ≤ index → index ≤ offset + slots → index < input.count →
       input.read index = other.read index) :
-    decodeFrom input offset slots = decodeFrom other offset slots := by
+    decodeFrom input lastByteLimit offset slots = decodeFrom other lastByteLimit offset slots := by
   induction slots generalizing offset with
   | zero =>
     by_cases inBounds : offset < input.count

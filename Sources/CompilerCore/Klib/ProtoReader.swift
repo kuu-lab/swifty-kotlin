@@ -179,18 +179,6 @@ package struct ProtoCursor {
         return decoded.value
     }
 
-    package mutating func readFixed64() throws -> UInt64 {
-        guard position + 8 <= bytes.endIndex else {
-            throw KlibFormatError.corruptProto("truncated fixed64")
-        }
-        var value: UInt64 = 0
-        for i in 0 ..< 8 {
-            value |= UInt64(bytes[position + i]) << (8 * i)
-        }
-        position += 8
-        return value
-    }
-
     mutating func readLengthDelimited() throws -> ArraySlice<UInt8> {
         guard let decoded = LeanParser.decodeProtoLengthDelimited(bytes, at: position) else {
             throw KlibFormatError.corruptProto("Lean length-delimited decoder unavailable")

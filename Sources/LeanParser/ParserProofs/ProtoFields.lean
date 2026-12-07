@@ -154,7 +154,7 @@ private theorem readVarint_success_bounds (input : Input) (position value next :
 
 theorem readLengthDelimited_spec (input : Input) (position : Nat) :
     readLengthDelimited input position =
-      match ProtoVarint.decodeFrom (protoInput input) position 9 with
+      match ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
       | .truncated _ => .error .truncatedVarint
       | .overflow _ => .error .overflowVarint
       | .success length payloadStart =>
@@ -164,7 +164,7 @@ theorem readLengthDelimited_spec (input : Input) (position : Nat) :
           else .error .truncatedLength
         else .error .lengthTooLarge := by
   unfold readLengthDelimited readVarint
-  cases decoded : ProtoVarint.decodeFrom (protoInput input) position 9 with
+  cases decoded : ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
   | success length payloadStart =>
     have intBound : ¬ (9223372036854775807 < length) ↔ length < 2^63 := by omega
     have rangeBound : payloadStart + length ≤ input.count ↔
@@ -182,7 +182,7 @@ theorem readLengthDelimited_read_window (input other : Input) (position : Nat)
       input.read index = other.read index) :
     readLengthDelimited input position = readLengthDelimited other position := by
   have decoded := ProtoVarint.decodeFrom_read_window (protoInput input) (protoInput other)
-    count position 9 (by
+    count 2 position 9 (by
       intro index lower upper valid
       exact sameBytes index lower (by omega) valid)
   rw [readLengthDelimited_spec, readLengthDelimited_spec, decoded, count]
