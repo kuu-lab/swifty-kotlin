@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.MetroEntrySelection
@@ -30,22 +32,41 @@ def addEntry (entries : List Entry) (method : MethodInput) : List Entry :=
 def visitMethods (entries : List Entry) (methods : List MethodInput) : List Entry :=
   methods.foldl addEntry entries
 
-def searchLoop (owners : List OwnerInput) (pending visited : List Nat) (entries : List Entry) : Nat → List Entry
-  | 0 => entries
+private structure SearchState where
+  visited : Std.HashSet Nat
+  entryKeys : Std.HashSet String
+  entries : Array Entry
+
+private def visitMethodsFast (state : SearchState) (methods : List MethodInput) : SearchState := Id.run do
+  let mut result := state
+  for methodInput in methods do
+    if !result.entryKeys.contains methodInput.key then
+      result := {
+        visited := result.visited
+        entryKeys := result.entryKeys.insert methodInput.key
+        entries := result.entries.push ⟨methodInput.key, methodInput⟩
+      }
+  return result
+
+private def searchLoopFast (owners : Array OwnerInput) (pending : List Nat) (state : SearchState) :
+    Nat → SearchState
+  | 0 => state
   | fuel + 1 =>
     match pending with
-    | [] => entries
+    | [] => state
     | ownerIndex :: rest =>
-      if visited.contains ownerIndex then
-        searchLoop owners rest visited entries fuel
+      if state.visited.contains ownerIndex then
+        searchLoopFast owners rest state fuel
       else
+        let visitedState := { state with visited := state.visited.insert ownerIndex }
         match owners[ownerIndex]? with
-        | none => searchLoop owners rest (ownerIndex :: visited) entries fuel
+        | none => searchLoopFast owners rest visitedState fuel
         | some owner =>
-          searchLoop owners (owner.interfaces ++ rest) (ownerIndex :: visited) (visitMethods entries owner.methods) fuel
+          searchLoopFast owners (owner.interfaces ++ rest) (visitMethodsFast visitedState owner.methods) fuel
 
 def searchEntries (owners : List OwnerInput) : List Entry :=
-  searchLoop owners [0] [] [] (owners.length + totalEdges owners + 1)
+  let state : SearchState := ⟨{}, {}, #[]⟩
+  (searchLoopFast owners.toArray [0] state (owners.length + totalEdges owners + 1)).entries.toList
 
 def sortedAbstractEntries (owners : List OwnerInput) : List Entry :=
   (searchEntries owners).filter (fun entry => entry.method.isAbstract)
