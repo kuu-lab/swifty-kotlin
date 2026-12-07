@@ -65,23 +65,15 @@ struct ImportedConstProducerContractTests {
         try runSema(positive)
         try #require(!positive.diagnostics.hasError, "\(positive.diagnostics.diagnostics)")
         let sema = try #require(positive.sema)
-        let imported = try #require(sema.symbols.lookup(
-            fqName: ["constantproducer", "Capacity", "Companion", "SIZE"].map(positive.interner.intern)
-        ))
+        let imported = try #require(positive.symbol("constantproducer.Capacity.Companion.SIZE"))
         try #require(sema.symbols.symbol(imported)?.flags.contains(.constValue) == true)
         try #require(sema.symbols.constValueExprKind(for: imported) == .intLiteral(8192))
-        let copied = try #require(sema.symbols.lookup(
-            fqName: ["constantconsumer", "COPIED"].map(positive.interner.intern)
-        ))
+        let copied = try #require(positive.symbol("constantconsumer.COPIED"))
         try #require(sema.symbols.constValueExprKind(for: copied) == .intLiteral(8192))
-        let copiedMessage = try #require(sema.symbols.lookup(
-            fqName: ["constantconsumer", "COPIED_MESSAGE"].map(positive.interner.intern)
-        ))
+        let copiedMessage = try #require(positive.symbol("constantconsumer.COPIED_MESSAGE"))
         try #require(sema.symbols.constValueExprKind(for: copiedMessage) ==
             .stringLiteral(positive.interner.intern("日本語 🐈")))
-        let ordinaryImported = try #require(sema.symbols.lookup(
-            fqName: ["constantproducer", "Capacity", "Companion", "ordinary"].map(positive.interner.intern)
-        ))
+        let ordinaryImported = try #require(positive.symbol("constantproducer.Capacity.Companion.ordinary"))
         try #require(sema.symbols.symbol(ordinaryImported)?.flags.contains(.constValue) == false)
         try #require(sema.symbols.constValueExprKind(for: ordinaryImported) == nil)
 

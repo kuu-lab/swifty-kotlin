@@ -36,20 +36,14 @@ struct UnsignedRandomImportTests {
             }
             fun main() {}
             """
-            try withTemporaryFile(contents: source) { path in
-                let ctx = makeCompilationContext(
-                    inputs: [path], includeStdlib: !artifact,
-                    stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
-                )
-                try runSema(ctx)
-                #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-                let sema = try #require(ctx.sema)
-                for name in ["nextUInt", "nextULong"] {
-                    let packagePath = ["kotlin", "random", name].map(ctx.interner.intern)
-                    #expect(sema.symbols.lookupAll(fqName: packagePath).count == 4)
-                    for owner in [["kotlin", "random", "Random"], ["kotlin", "random", "Random", "Default"]] {
-                        #expect(sema.symbols.lookupAll(fqName: (owner + [name]).map(ctx.interner.intern)).isEmpty)
-                    }
+            let ctx = try semaContext(from: source, includeStdlib: !artifact, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            for name in ["nextUInt", "nextULong"] {
+                let packagePath = ["kotlin", "random", name].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupAll(fqName: packagePath).count == 4)
+                for owner in [["kotlin", "random", "Random"], ["kotlin", "random", "Random", "Default"]] {
+                    #expect(sema.symbols.lookupAll(fqName: (owner + [name]).map(ctx.interner.intern)).isEmpty)
                 }
             }
         }

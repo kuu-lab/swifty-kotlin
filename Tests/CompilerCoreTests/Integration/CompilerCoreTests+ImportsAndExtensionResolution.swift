@@ -103,118 +103,114 @@ extension CompilerCoreTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
-            // testCallRejectsSpreadForNonVarargParameter
+        // testCallRejectsSpreadForNonVarargParameter
 
-            do {
-                let sample0Path = paths[0]
-                let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
+        do {
+            let sample0Path = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testSemaAllowsOverloadedTopLevelFunctionsWithoutDuplicateDiagnostic
+        }
+        // testSemaAllowsOverloadedTopLevelFunctionsWithoutDuplicateDiagnostic
 
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
-
-
-                        assertNoDiagnostic("KSWIFTK-SEMA-0001", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-
-            }
-            // testUnqualifiedCallPrefersImplicitReceiverMemberOverForeignExtension
-
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0001", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testInferredExpressionBodyReturnTypeCanFlowIntoTypedCall
+        }
+        // testUnqualifiedCallPrefersImplicitReceiverMemberOverForeignExtension
 
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
-
-
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-
-            }
-            // testSemaResolvesNullableReceiverExtensionWithoutSafeCall
-
-            do {
-                let sample4Path = paths[4]
-                let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0051", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-TYPE-0001", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
-            }
-            // testSemaResolvesUnqualifiedExtensionCallWithImplicitReceiver
+        }
+        // testInferredExpressionBodyReturnTypeCanFlowIntoTypedCall
 
-            do {
-                let sample5Path = paths[5]
-                let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testGenericIdentityFunctionIsInferredAtCallSite
+        }
+        // testSemaResolvesNullableReceiverExtensionWithoutSafeCall
 
-            do {
-                let sample6Path = paths[6]
-                let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
-
-
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-
-            }
-            // testGenericConstraintFailureReportsTypeDiagnostic
-
-            do {
-                let sample7Path = paths[7]
-                let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
+        do {
+            let sample4Path = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-TYPE-0001", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0051", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-TYPE-0001", in: sampleDiags)
 
-            }
-            // testImportAliasUnresolvedPathDiagnostic
+        }
+        // testSemaResolvesUnqualifiedExtensionCallWithImplicitReceiver
 
-            do {
-                let sample8Path = paths[8]
-                let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
-
-
-                        assertHasDiagnostic("KSWIFTK-SEMA-UNRESOLVED-IMPORT", in: sampleDiags)
-
-            }
-            // testImportAliasEmptyAliasNameIsIgnored
-
-            do {
-                let sample9Path = paths[9]
-                let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
+        do {
+            let sample5Path = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
 
 
-                        // Parser should insert missing token; alias with empty name is skipped
-                        assertNoDiagnostic("KSWIFTK-SEMA-0022", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
+        }
+        // testGenericIdentityFunctionIsInferredAtCallSite
+
+        do {
+            let sample6Path = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
+
+
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+
+        }
+        // testGenericConstraintFailureReportsTypeDiagnostic
+
+        do {
+            let sample7Path = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
+
+
+                    assertHasDiagnostic("KSWIFTK-TYPE-0001", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+
+        }
+        // testImportAliasUnresolvedPathDiagnostic
+
+        do {
+            let sample8Path = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
+
+
+                    assertHasDiagnostic("KSWIFTK-SEMA-UNRESOLVED-IMPORT", in: sampleDiags)
+
+        }
+        // testImportAliasEmptyAliasNameIsIgnored
+
+        do {
+            let sample9Path = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
+
+
+                    // Parser should insert missing token; alias with empty name is skipped
+                    assertNoDiagnostic("KSWIFTK-SEMA-0022", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
         }
     }
@@ -310,8 +306,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -329,8 +324,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -352,11 +346,10 @@ extension CompilerCoreTests {
             fun use() = pick(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         let sema = try #require(ctx.sema)
-        let useSymbol = try #require(sema.symbols.lookup(fqName: ["app", "use"].map(ctx.interner.intern)))
+        let useSymbol = try #require(ctx.symbol("app.use"))
         #expect(sema.symbols.symbol(useSymbol)?.kind == .function)
         let useSignature = try #require(sema.symbols.functionSignature(for: useSymbol))
         #expect(useSignature.returnType != sema.types.errorType)
@@ -377,8 +370,7 @@ extension CompilerCoreTests {
             fun use() = 1
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
@@ -398,8 +390,7 @@ extension CompilerCoreTests {
             fun use() = 1
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
     }
@@ -418,8 +409,7 @@ extension CompilerCoreTests {
             fun use() = choose(1) + choose("a").length
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
     }
@@ -437,8 +427,7 @@ extension CompilerCoreTests {
             fun use() = h(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -456,11 +445,10 @@ extension CompilerCoreTests {
             fun use(): Int = calc(5)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         let sema = try #require(ctx.sema)
-        let useSymbol = try #require(sema.symbols.lookup(fqName: ["app", "use"].map(ctx.interner.intern)))
+        let useSymbol = try #require(ctx.symbol("app.use"))
         #expect(sema.symbols.symbol(useSymbol)?.kind == .function)
         let useSignature = try #require(sema.symbols.functionSignature(for: useSymbol))
         #expect(useSignature.returnType != sema.types.errorType)
@@ -482,8 +470,7 @@ extension CompilerCoreTests {
             fun use() = f(1) + b(2)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
@@ -504,8 +491,7 @@ extension CompilerCoreTests {
             fun use() = f(1) + bar(2)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -533,8 +519,7 @@ extension CompilerCoreTests {
             fun use(r: Receiver): Receiver = with(r) { decorate(makePayload()) }
             """,
         ]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
