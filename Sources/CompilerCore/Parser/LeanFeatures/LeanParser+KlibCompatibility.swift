@@ -5,6 +5,40 @@ extension LeanParser {
         "kswiftk_lean_parser_klib_compatibility", as: WordPlan.self
     )
 
+    private static let klibManifestVersionEntry = featureSymbol(
+        "kswiftk_lean_parser_klib_manifest_version", as: WordPlan.self
+    )
+
+    static func klibManifestVersion(
+        _ string: String,
+        allowsSuffix: Bool
+    ) -> (major: Int, minor: Int, patch: Int)? {
+        guard let plan = klibManifestVersionEntry else {
+            preconditionFailure("Lean Klib manifest version parsing is unavailable")
+        }
+
+        // Digits, separators and signs only count as standalone extended grapheme clusters.
+        var input: [UInt64] = [allowsSuffix ? 1 : 0]
+        for character in string {
+            input.append(UInt64(character.asciiValue ?? 0))
+        }
+        var output = [UInt64](repeating: 0, count: 3)
+        let written = input.withUnsafeBufferPointer { inputBuffer in
+            output.withUnsafeMutableBufferPointer { outputBuffer in
+                plan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
+            }
+        }
+        if written == 0 { return nil }
+        guard written == 3,
+              let major = Int(exactly: output[0]),
+              let minor = Int(exactly: output[1]),
+              let patch = Int(exactly: output[2])
+        else {
+            preconditionFailure("Lean Klib manifest version parsing returned an invalid result")
+        }
+        return (major, minor, patch)
+    }
+
     enum KlibCompatibilityDecision {
         case supported
         case missingAbi
