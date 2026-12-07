@@ -42,3 +42,16 @@ uint64_t kswiftk_lean_parser_anonymous_function_start(const uint64_t *input, siz
     uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
     return io.invalid || io.written != count ? UINT64_MAX : count;
 }
+
+extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t context, size_t count,
+                                                                 lean_object *world);
+
+uint64_t kswiftk_lean_parser_context_parameter_function_offset(void *state, read_token_fn read_token,
+                                                              size_t count) {
+    if (!kswiftk_lean_bridge_prepare_thread()) {
+        return UINT64_MAX;
+    }
+    parser_callbacks callbacks = {.state = state, .read_token = read_token};
+    return kswiftk_lean_bridge_unpack_uint64(
+        kswiftk_lean_context_parameter_function_offset((size_t)&callbacks, count, lean_io_mk_world()));
+}
