@@ -12,7 +12,7 @@ struct ExpressionBodyElseBranchNewlineTests {
     @Test
     func newlineElseBranchKeepsExpressionBodiesAndExistingContrasts() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package kuu2365
 
@@ -49,8 +49,6 @@ struct ExpressionBodyElseBranchNewlineTests {
                 1
             """
         ], allowDefaultStdlibLibrary: true)
-
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")

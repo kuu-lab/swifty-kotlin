@@ -49,9 +49,7 @@ struct ContravariantContinuationConstraintTests {
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
             let sema = try #require(context.sema)
-            let callable = try #require(sema.symbols.lookup(fqName:
-                ["kotlinx", "coroutines", "intrinsics", "startCoroutineCancellable"].map(context.interner.intern)
-            ))
+            let callable = try #require(context.symbol("kotlinx.coroutines.intrinsics.startCoroutineCancellable"))
             #expect(sema.symbols.isSourceBackedSymbol(callable))
             #expect(sema.symbols.symbol(callable)?.flags.contains(.importedLibrary) == useLibrary)
         }

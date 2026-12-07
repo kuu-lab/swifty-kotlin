@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct CompanionNestedConstructorResolutionTests {
     @Test func companionCallIncludesNestedGenericConstructorAlongsideFactory() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             companion object {
                 fun Choice(f: (String) -> Int): Int = 1
@@ -15,8 +15,6 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice<T>(val xs: List<T>, val f: (String) -> Int, val marker: Int = 0)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -24,10 +22,7 @@ struct CompanionNestedConstructorResolutionTests {
         let ast = try #require(ctx.ast)
         let call = try #require(nameRefCallExprID(named: "Choice", in: ast, interner: ctx.interner))
         let binding = try #require(sema.bindings.callBinding(for: call))
-        let classSymbol = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("A"),
-            ctx.interner.intern("Choice"),
-        ]))
+        let classSymbol = try #require(ctx.symbol("A.Choice"))
 
         #expect(sema.symbols.symbol(binding.chosenCallee)?.kind == .constructor)
         #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == classSymbol)
@@ -39,7 +34,7 @@ struct CompanionNestedConstructorResolutionTests {
     }
 
     @Test func localCallableShadowsSameNamedNestedConstructor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             companion object {
                 fun make(xs: List<Int>, f: (String) -> Int): String {
@@ -50,8 +45,6 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice<T>(val xs: List<T>, val f: (String) -> Int)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -66,7 +59,7 @@ struct CompanionNestedConstructorResolutionTests {
     }
 
     @Test func inaccessibleNestedConstructorYieldsToApplicableCompanionFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             companion object {
                 fun Choice(value: Number): String = "factory"
@@ -75,8 +68,6 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice private constructor(val value: Int)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -113,7 +104,7 @@ struct CompanionNestedConstructorResolutionTests {
     }
 
     @Test func hiddenDeprecatedFactoryDoesNotSuppressMatchingConstructor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             companion object {
                 @Deprecated("hidden compatibility factory", level = DeprecationLevel.HIDDEN)
@@ -123,8 +114,6 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice(val xs: List<Int>, val f: (String) -> Int, val marker: Int = 0)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
@@ -137,14 +126,12 @@ struct CompanionNestedConstructorResolutionTests {
     }
 
     @Test func typeAliasStillResolvesItsUnderlyingConstructor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package sample
         class Box(val value: Int)
         typealias Alias = Box
         fun make(): Box = Alias(1)
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -156,7 +143,7 @@ struct CompanionNestedConstructorResolutionTests {
     }
 
     @Test func applicableCompanionFunctionRemainsAConstructorCompetingCandidate() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             companion object {
                 fun Choice(value: String): String = value
@@ -165,8 +152,6 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice(val value: Int)
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
