@@ -17,8 +17,7 @@ struct AutoCloseableCloseFinallyKIRTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -26,8 +25,8 @@ struct AutoCloseableCloseFinallyKIRTests {
         )
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let sema = try #require(ctx.sema)
-        let closeFinally = try #require(sema.symbols.lookup(fqName: ["kotlin", "closeFinally"].map(ctx.interner.intern)))
+        _ = try #require(ctx.sema)
+        let closeFinally = try #require(ctx.symbol("kotlin.closeFinally"))
         let closeFinallyCalls = kirCalls(to: closeFinally, in: body)
         #expect(closeFinallyCalls.count == 1, "Expected one source-backed closeFinally call in main KIR")
         #expect(closeFinallyCalls.first?.arguments.count == 2)

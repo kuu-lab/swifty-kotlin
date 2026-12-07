@@ -35,16 +35,13 @@ struct AnonymousObjectInapplicableOuterMemberTests {
         fun <T, R> T.run(block: T.() -> R): R = block()
         fun println(value: Int) {}
         """
-        try withTemporaryFiles(contents: [source, declarations]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "run", in: ast, interner: ctx.interner))
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            #expect(sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve) == ["kotlin", "run"])
-        }
+        let ctx = try semaContext(from: [source, declarations], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "run", in: ast, interner: ctx.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve) == ["kotlin", "run"])
     }
 
     @Test(arguments: ["run", "choose"])
@@ -63,14 +60,11 @@ struct AnonymousObjectInapplicableOuterMemberTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let topLevel = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
-            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == topLevel })
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let topLevel = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == topLevel })
     }
 }
 #endif
