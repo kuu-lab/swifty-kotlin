@@ -14,13 +14,10 @@ struct ReifiedTypeArgumentInferenceTests {
         fun <U> erased(value: U & Any): Box<*> = value.wrap()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
     @Test
@@ -33,13 +30,10 @@ struct ReifiedTypeArgumentInferenceTests {
         fun <U> erased(value: U & Any): Array<*> = arrayOf(value)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
     @Test
@@ -55,14 +49,11 @@ struct ReifiedTypeArgumentInferenceTests {
         fun arrayOfCall() = arrayOf(First(), Second())
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified arrayOf diagnostic: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified arrayOf diagnostic: \(errors)")
     }
 
     @Test
@@ -83,32 +74,29 @@ struct ReifiedTypeArgumentInferenceTests {
         fun nonReifiedCall() = listOf(First(), Second())
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified intersection diagnostic: \(errors)")
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-REIFIED", "Expected a reified intersection diagnostic: \(errors)")
 
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let nonReifiedCall = try #require(ast.arena.exprs.indices.compactMap { index -> CallBinding? in
-                let id = ExprID(rawValue: Int32(index))
-                guard let range = ast.arena.exprRange(id),
-                      context.sourceManager.path(of: range.start.file) == path,
-                      let binding = sema.bindings.callBinding(for: id),
-                      let symbol = sema.symbols.symbol(binding.chosenCallee),
-                      context.interner.resolve(symbol.name) == "listOf"
-                else {
-                    return nil
-                }
-                return binding
-            }.first)
-            #expect(nonReifiedCall.substitutedTypeArguments.count == 1)
-            let inferred = try #require(nonReifiedCall.substitutedTypeArguments.first)
-            #expect(isIntersection(inferred, in: sema))
-        }
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let nonReifiedCall = try #require(ast.arena.exprs.indices.compactMap { index -> CallBinding? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.path(of: range.start.file) == context.inputPath(),
+                  let binding = sema.bindings.callBinding(for: id),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  context.interner.resolve(symbol.name) == "listOf"
+            else {
+                return nil
+            }
+            return binding
+        }.first)
+        #expect(nonReifiedCall.substitutedTypeArguments.count == 1)
+        let inferred = try #require(nonReifiedCall.substitutedTypeArguments.first)
+        #expect(isIntersection(inferred, in: sema))
     }
 
     @Test
@@ -126,17 +114,14 @@ struct ReifiedTypeArgumentInferenceTests {
         fun boolAndInt() = arrayOf(true, 1)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 4, "Unexpected diagnostics: \(errors)")
-            #expect(
-                errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
-                "Expected reified arrayOf diagnostics: \(errors)"
-            )
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 4, "Unexpected diagnostics: \(errors)")
+        #expect(
+            errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
+            "Expected reified arrayOf diagnostics: \(errors)"
+        )
     }
 
     @Test
@@ -151,17 +136,14 @@ struct ReifiedTypeArgumentInferenceTests {
         fun floatAndDouble() = arrayOf(1.5f, 2.0)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 2, "Unexpected diagnostics: \(errors)")
-            #expect(
-                errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
-                "Expected reified arrayOf diagnostics: \(errors)"
-            )
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2, "Unexpected diagnostics: \(errors)")
+        #expect(
+            errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
+            "Expected reified arrayOf diagnostics: \(errors)"
+        )
     }
 
     @Test
@@ -178,13 +160,10 @@ struct ReifiedTypeArgumentInferenceTests {
         fun uIntAndULongLiteral() = arrayOf(1u, 2uL)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
     @Test
@@ -210,17 +189,14 @@ struct ReifiedTypeArgumentInferenceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 6, "Unexpected diagnostics: \(errors)")
-            #expect(
-                errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
-                "Expected reified arrayOf diagnostics: \(errors)"
-            )
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 6, "Unexpected diagnostics: \(errors)")
+        #expect(
+            errors.allSatisfy { $0.code == "KSWIFTK-SEMA-REIFIED" },
+            "Expected reified arrayOf diagnostics: \(errors)"
+        )
     }
 
     @Test
@@ -253,13 +229,10 @@ struct ReifiedTypeArgumentInferenceTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
     @Test
@@ -302,32 +275,29 @@ struct ReifiedTypeArgumentInferenceTests {
         fun intAndDouble() = pick(1, 1.5)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let pickBindings = ast.arena.exprs.indices.compactMap { index -> CallBinding? in
-                let id = ExprID(rawValue: Int32(index))
-                guard let range = ast.arena.exprRange(id),
-                      context.sourceManager.path(of: range.start.file) == path,
-                      let binding = sema.bindings.callBinding(for: id),
-                      let symbol = sema.symbols.symbol(binding.chosenCallee),
-                      context.interner.resolve(symbol.name) == "pick"
-                else {
-                    return nil
-                }
-                return binding
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let pickBindings = ast.arena.exprs.indices.compactMap { index -> CallBinding? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.path(of: range.start.file) == context.inputPath(),
+                  let binding = sema.bindings.callBinding(for: id),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  context.interner.resolve(symbol.name) == "pick"
+            else {
+                return nil
             }
-            #expect(pickBindings.count == 2)
-            for binding in pickBindings {
-                let inferred = try #require(binding.substitutedTypeArguments.first)
-                #expect(isIntersection(inferred, in: sema))
-            }
+            return binding
+        }
+        #expect(pickBindings.count == 2)
+        for binding in pickBindings {
+            let inferred = try #require(binding.substitutedTypeArguments.first)
+            #expect(isIntersection(inferred, in: sema))
         }
     }
 
@@ -341,13 +311,10 @@ struct ReifiedTypeArgumentInferenceTests {
         fun expectedTypeDirected(): Array<Any> = arrayOf("a", 1)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
     private func isIntersection(_ type: TypeID, in sema: SemaModule) -> Bool {
