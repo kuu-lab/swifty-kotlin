@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.ParcelizeEligibility
@@ -22,24 +24,36 @@ def enqueueNew (edges queue visited : List Nat) : List Nat :=
   edges.foldl (fun acc edge =>
     if acc.contains edge || visited.contains edge then acc else acc ++ [edge]) queue
 
-def searchParcelable (nodes : List GraphNode) (root : Nat) (queue visited : List Nat) : Nat → Bool
+private def searchLoop (nodes : Array GraphNode) (root : Nat) (queue : Array Nat)
+    (cursor : Nat) (visited queued : Std.HashSet Nat) : Nat → Bool
   | 0 => false
   | fuel + 1 =>
-    match queue with
-    | [] => false
-    | current :: rest =>
+    if cursor >= queue.size then false
+    else
+      let current := queue.getD cursor 0
       if visited.contains current then
-        searchParcelable nodes root rest visited fuel
+        searchLoop nodes root queue (cursor + 1) visited queued fuel
       else
-        match nodeAt nodes current with
-        | none => searchParcelable nodes root rest (current :: visited) fuel
+        let nextVisited := visited.insert current
+        match nodes[current]? with
+        | none => searchLoop nodes root queue (cursor + 1) nextVisited queued fuel
         | some node =>
           if current != root &&
              (node.fqName == "android.os.Parcelable" || node.simpleName == "Parcelable") then
             true
           else
-            let nextVisited := current :: visited
-            searchParcelable nodes root (enqueueNew node.edges rest nextVisited) nextVisited fuel
+            let (nextQueue, nextQueued) := Id.run do
+              let mut nextQueue := queue
+              let mut nextQueued := queued
+              for edge in node.edges do
+                if !nextQueued.contains edge && !nextVisited.contains edge then
+                  nextQueued := nextQueued.insert edge
+                  nextQueue := nextQueue.push edge
+              return (nextQueue, nextQueued)
+            searchLoop nodes root nextQueue (cursor + 1) nextVisited nextQueued fuel
+
+def searchParcelable (nodes : List GraphNode) (root : Nat) (queue visited : List Nat) : Nat → Bool :=
+  searchLoop nodes.toArray root queue.toArray 0 (Std.HashSet.ofList visited) (Std.HashSet.ofList queue)
 
 def reachableParcelable (nodes : List GraphNode) : Bool :=
   searchParcelable nodes 0 [0] [] (nodes.length + 1)
