@@ -12,8 +12,7 @@ extension BuildKIRRegressionTests {
         fun negativeOperator(values: Iterable<Int>, needle: Int): Boolean = needle !in values
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.contains KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -47,8 +46,7 @@ extension BuildKIRRegressionTests {
         fun compareKeys(): Boolean = same(ErasedEqKey(7, 1), ErasedEqKey(7, 2))
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected erased equality KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"

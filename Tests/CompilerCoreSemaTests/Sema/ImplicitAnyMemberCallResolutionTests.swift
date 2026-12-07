@@ -11,7 +11,7 @@ struct ImplicitAnyMemberCallResolutionTests {
     // and type parameters returned no roots, so kotlin.Any members were
     // unreachable and the call failed with KSWIFTK-SEMA-0002.
     @Test func implicitToStringResolvesToKotlinAnyOnBuiltinReceivers() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         fun <T> T.onT(): String = toString()
         fun <T : Any> T.onTBounded(): String = toString()
         fun Any.onAny(): String = toString()
@@ -52,7 +52,7 @@ struct ImplicitAnyMemberCallResolutionTests {
     // The kotlin.Any fallback must not shadow a more derived member: a class
     // that overrides toString still binds the implicit call to itself.
     @Test func implicitToStringPrefersUserOverrideOverAnyFallback() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         class User(val tag: String) {
             override fun toString(): String = tag
             fun render(): String = toString()
