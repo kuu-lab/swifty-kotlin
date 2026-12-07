@@ -61,9 +61,7 @@ extension StdlibArtifactRegressionTests {
                     )
 
                     let sema = try #require(context.sema)
-                    let comparator = try #require(sema.symbols.lookup(
-                        fqName: ["kotlin", "Comparator", "compare"].map(context.interner.intern)
-                    ))
+                    let comparator = try #require(context.symbol("kotlin.Comparator.compare"))
                     let signature = try #require(sema.symbols.functionSignature(for: comparator))
                     #expect(sema.types.nullability(of: signature.parameterTypes[0]) == .platformType)
                     #expect(sema.types.nullability(of: signature.parameterTypes[1]) == .platformType)
@@ -103,9 +101,7 @@ extension StdlibArtifactRegressionTests {
                     "The Kotlin source interface must remain strict with \(surface): \(context.diagnostics.diagnostics)"
                 )
                 let sema = try #require(context.sema)
-                let localComparator = try #require(sema.symbols.lookup(
-                    fqName: ["LocalComparator", "compare"].map(context.interner.intern)
-                ))
+                let localComparator = try #require(context.symbol("LocalComparator.compare"))
                 let signature = try #require(sema.symbols.functionSignature(for: localComparator))
                 #expect(sema.types.nullability(of: signature.parameterTypes[0]) == .nonNull)
             }

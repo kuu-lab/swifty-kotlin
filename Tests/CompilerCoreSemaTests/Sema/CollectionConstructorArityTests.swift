@@ -26,7 +26,7 @@ struct CollectionConstructorArityTests {
     }
 
     @Test func validConstructorFormsStillCompile() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val a1 = ArrayList<Int>()
             val a2 = ArrayList<Int>(10)
@@ -51,24 +51,22 @@ struct CollectionConstructorArityTests {
             println("${a1.size}${a2.size}${a3.size}${s1.size}${s2.size}${s3.size}${s4.size}${s5.size}${s6.size}${s7.size}${m1.size}${m2.size}${m3.size}${m4.size}${m5.size}${m6.size}${m7.size}${m8.size}${expectedA.size}${expectedM.size}")
         }
         """)
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func userClassNamedArrayListKeepsOwnType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class ArrayList {
             val tag = "user"
         }
 
         fun make(): ArrayList = ArrayList()
         """)
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let make = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("make")]))
+        let make = try #require(ctx.symbol("make"))
         let signature = try #require(sema.symbols.functionSignature(for: make))
         guard case let .classType(returnClass) = sema.types.kind(of: signature.returnType) else {
             Issue.record("Expected make() to return the user ArrayList class type")

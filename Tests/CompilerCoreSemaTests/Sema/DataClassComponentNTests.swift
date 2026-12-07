@@ -109,15 +109,12 @@ struct DataClassComponentNTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "Concrete LinkedHashMap destructuring should type-check: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        let ctx = try semaContext(from: [source])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Concrete LinkedHashMap destructuring should type-check: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 
     @Test
@@ -194,19 +191,13 @@ struct DataClassComponentNTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                includeStdlib: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: [source], includeStdlib: false)
 
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "Bracket destructuring over ArrayList<Pair<Int, Int>> should type-check: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Bracket destructuring over ArrayList<Pair<Int, Int>> should type-check: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 
     // KUU-3254: a generated componentN() must be able to override the
@@ -430,38 +421,35 @@ struct DataClassComponentNTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0446", atLeast: true)], includeStdlib: false)
 
-            let conflictingDiagnostics = diagnosticsForPath(paths[0], in: ctx).filter {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-0446"
-            }
-            #expect(
-                conflictingDiagnostics.count == 1,
-                "Expected a conflict for the user-declared component1(), got: \(diagnosticsForPath(paths[0], in: ctx).map { "\($0.code): \($0.message)" })"
-            )
-            let conflict = try #require(conflictingDiagnostics.first)
-            #expect(
-                conflict.message.contains("component1()"),
-                "Expected the diagnostic to identify component1(), got: \(conflict.message)"
-            )
-
-            let overloadErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(
-                overloadErrors.isEmpty,
-                "A parameterized component1 overload should coexist with the generated component: \(overloadErrors.map { "\($0.code): \($0.message)" })"
-            )
-
-            let sema = try #require(ctx.sema)
-            let generatedComponent = sema.symbols.lookupAll(fqName: [
-                ctx.interner.intern("Q"),
-                ctx.interner.intern("component1"),
-            ]).first { id in
-                sema.symbols.symbol(id)?.flags.contains(.synthetic) == true
-            }
-            #expect(generatedComponent != nil, "Expected the generated component1() to remain alongside the overload")
+        let conflictingDiagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx).filter {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0446"
         }
+        #expect(
+            conflictingDiagnostics.count == 1,
+            "Expected a conflict for the user-declared component1(), got: \(diagnosticsForPath(ctx.inputPath(), in: ctx).map { "\($0.code): \($0.message)" })"
+        )
+        let conflict = try #require(conflictingDiagnostics.first)
+        #expect(
+            conflict.message.contains("component1()"),
+            "Expected the diagnostic to identify component1(), got: \(conflict.message)"
+        )
+
+        let overloadErrors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(
+            overloadErrors.isEmpty,
+            "A parameterized component1 overload should coexist with the generated component: \(overloadErrors.map { "\($0.code): \($0.message)" })"
+        )
+
+        let sema = try #require(ctx.sema)
+        let generatedComponent = sema.symbols.lookupAll(fqName: [
+            ctx.interner.intern("Q"),
+            ctx.interner.intern("component1"),
+        ]).first { id in
+            sema.symbols.symbol(id)?.flags.contains(.synthetic) == true
+        }
+        #expect(generatedComponent != nil, "Expected the generated component1() to remain alongside the overload")
     }
 
     @Test
@@ -485,15 +473,12 @@ struct DataClassComponentNTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "ArrayList destructuring with the bundled stdlib should type-check: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        let ctx = try semaContext(from: [source])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "ArrayList destructuring with the bundled stdlib should type-check: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 
 }

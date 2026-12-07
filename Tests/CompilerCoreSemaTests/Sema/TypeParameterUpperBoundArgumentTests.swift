@@ -38,19 +38,16 @@ struct TypeParameterUpperBoundArgumentTests {
         }
         """
         // The atomicfu API comes from the bundled stdlib.
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let task = try #require(sema.symbols.lookup(fqName: ["Ch", "Slot", "Task"].map(ctx.interner.intern)))
-            let taskType = sema.types.make(.classType(ClassType(classSymbol: task)))
-            for name in ["trySuspend", "tryResume"] {
-                let function = try #require(sema.symbols.lookup(fqName: ["Ch", name].map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: function))
-                let parameter = try #require(signature.typeParameterSymbols.first)
-                #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [taskType])
-            }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let task = try #require(ctx.symbol("Ch.Slot.Task"))
+        let taskType = sema.types.make(.classType(ClassType(classSymbol: task)))
+        for name in ["trySuspend", "tryResume"] {
+            let function = try #require(sema.symbols.lookup(fqName: ["Ch", name].map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: function))
+            let parameter = try #require(signature.typeParameterSymbols.first)
+            #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [taskType])
         }
     }
 
@@ -69,21 +66,18 @@ struct TypeParameterUpperBoundArgumentTests {
             \(modifiers) fun <\(parameter) : Slot.Task> forward(value: T) { accept(value) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let function = try #require(sema.symbols.lookup(fqName: ["sample", "Host", "forward"].map(ctx.interner.intern)))
-            let signature = try #require(sema.symbols.functionSignature(for: function))
-            let parameter = try #require(signature.typeParameterSymbols.first)
-            let bound = try #require(sema.symbols.typeParameterUpperBounds(for: parameter).first)
-            guard case let .classType(type) = sema.types.kind(of: bound) else {
-                Issue.record("Expected a resolved nominal upper bound")
-                return
-            }
-            #expect(sema.symbols.symbol(type.classSymbol)?.fqName == ["sample", "Host", "Slot", "Task"].map(ctx.interner.intern))
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let function = try #require(ctx.symbol("sample.Host.forward"))
+        let signature = try #require(sema.symbols.functionSignature(for: function))
+        let typeParameter = try #require(signature.typeParameterSymbols.first)
+        let bound = try #require(sema.symbols.typeParameterUpperBounds(for: typeParameter).first)
+        guard case let .classType(type) = sema.types.kind(of: bound) else {
+            Issue.record("Expected a resolved nominal upper bound")
+            return
         }
+        #expect(sema.symbols.symbol(type.classSymbol)?.fqName == ["sample", "Host", "Slot", "Task"].map(ctx.interner.intern))
     }
 
     @Test func functionBoundsResolveImportAliases() throws {
@@ -99,19 +93,16 @@ struct TypeParameterUpperBoundArgumentTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let base = try #require(sema.symbols.lookup(fqName: ["bounds", "Base"].map(ctx.interner.intern)))
-            let baseType = sema.types.make(.classType(ClassType(classSymbol: base)))
-            for names in [["sample", "forward"], ["sample", "Host", "forward"]] {
-                let function = try #require(sema.symbols.lookup(fqName: names.map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: function))
-                let parameter = try #require(signature.typeParameterSymbols.first)
-                #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [baseType])
-            }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let base = try #require(ctx.symbol("bounds.Base"))
+        let baseType = sema.types.make(.classType(ClassType(classSymbol: base)))
+        for names in [["sample", "forward"], ["sample", "Host", "forward"]] {
+            let function = try #require(sema.symbols.lookup(fqName: names.map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: function))
+            let parameter = try #require(signature.typeParameterSymbols.first)
+            #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [baseType])
         }
     }
 
@@ -124,11 +115,8 @@ struct TypeParameterUpperBoundArgumentTests {
             fun <T : Host.Slot.Task> forward(value: T) { accept(value) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
 
     /// KUU-4463: a caller type variable with a non-null bound (`T : Any`)
@@ -153,11 +141,8 @@ struct TypeParameterUpperBoundArgumentTests {
             fun <T : Any> getProperty(key: Int): T = inner.getP(key) ?: dflt()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func explicitTypeArgumentsCanForwardNullableDependentUpperBounds() throws {
@@ -175,12 +160,9 @@ struct TypeParameterUpperBoundArgumentTests {
         fun <E : String?> innerString(x: E): Serializer<E> = Serializer(x)
         fun <E : String?> outerString(x: E): Serializer<E> = innerString<E>(x)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
-            try runSema(ctx)
-            #expect(ctx.options.stdlibLibraryPath != nil)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        #expect(ctx.options.stdlibLibraryPath != nil)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func declarationTypeArgumentUpperBoundsAreEnforced() throws {
@@ -193,12 +175,9 @@ struct TypeParameterUpperBoundArgumentTests {
         fun projected(value: Bounded<out Any>) {}
         fun nested(value: Box<Bounded<Any>>) {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
-            #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func declarationTypeArgumentUpperBoundsAcceptValidArguments() throws {
@@ -216,11 +195,8 @@ struct TypeParameterUpperBoundArgumentTests {
             nested: Box<Bounded<Impl>>
         ) {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func typeAliasUpperBoundArgumentsAreCheckedAfterExpansion() throws {
@@ -237,12 +213,9 @@ struct TypeParameterUpperBoundArgumentTests {
         fun badBoxBoxAlias(value: BoxAlias<Impl>) {}
         fun goodAlias(value: ParamAlias<Impl>) {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
-            #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func recursiveTypeArgumentUpperBoundsUseInheritanceEdges() throws {
@@ -251,12 +224,9 @@ struct TypeParameterUpperBoundArgumentTests {
         class Impl : Recursive<Impl>
         class Wrong : Recursive<Any>
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
-            #expect(errors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        #expect(errors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
