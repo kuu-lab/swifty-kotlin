@@ -86,11 +86,12 @@ import Testing
         #expect(labelReferences.isEmpty, "Expression labels must not remain as value references")
     }
 
-    @Test(arguments: ["val", "var"])
-    func labelBeforeLocalPropertyKeepsItAsADeclaration(keyword: String) throws {
+    @Test(arguments: ["val", "var"], [false, true])
+    func labelBeforeLocalPropertyKeepsItAsADeclaration(keyword: String, annotated: Bool) throws {
+        let annotation = annotated ? #"@Suppress("UNUSED_VARIABLE") "# : ""
         let source = """
         fun test(): Int {
-            x@ \(keyword) a = 1; return a
+            x@ \(annotation)\(keyword) a = 1; return a
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
@@ -106,6 +107,7 @@ import Testing
         }
         #expect(ctx.interner.resolve(name) == "a")
         #expect(isMutable == (keyword == "var"))
+        #expect(ast.arena.expressionAnnotations(for: statements[0]).map(\.name) == (annotated ? ["Suppress"] : []))
     }
 
     @Test(arguments: ["catch", "finally"])
