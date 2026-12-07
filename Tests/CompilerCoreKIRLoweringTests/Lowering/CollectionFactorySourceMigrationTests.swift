@@ -81,27 +81,20 @@ struct CollectionFactorySourceMigrationTests {
     /// type was `Any`, over the Kotlin declaration.
     @Test
     func factoryNamesHaveNoSyntheticOverload() throws {
-        try withTemporaryFile(contents: Self.factorySource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryDeclarations",
-                emit: .kirDump
+        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryDeclarations", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let sema = try #require(ctx.sema)
+        let packageFQName = Self.collectionsPackage(ctx)
+        for name in Self.factoryOwners.keys.sorted() {
+            let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
+            #expect(!overloads.isEmpty, "\(name) must be declared by the bundled stdlib")
+
+            let synthetic = overloads.filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+            #expect(
+                synthetic.isEmpty,
+                "\(name) must have no synthetic overload alongside the bundled stdlib"
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let sema = try #require(ctx.sema)
-            let packageFQName = Self.collectionsPackage(ctx)
-            for name in Self.factoryOwners.keys.sorted() {
-                let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
-                #expect(!overloads.isEmpty, "\(name) must be declared by the bundled stdlib")
-
-                let synthetic = overloads.filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
-                #expect(
-                    synthetic.isEmpty,
-                    "\(name) must have no synthetic overload alongside the bundled stdlib"
-                )
-            }
         }
     }
 
@@ -109,28 +102,21 @@ struct CollectionFactorySourceMigrationTests {
     /// declaration the call site binds to really is Kotlin source.
     @Test
     func factoryCallsResolveIntoTheirBundledSourceFile() throws {
-        try withTemporaryFile(contents: Self.factorySource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryOwners",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryOwners", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let packageFQName = Self.collectionsPackage(ctx)
-            for (name, expectedFile) in Self.factoryOwners.sorted(by: { $0.key < $1.key }) {
-                let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
-                let files: Set<String> = Set(overloads.compactMap { symbolID in
-                    guard let fileID = sema.symbols.sourceFileID(for: symbolID) else { return nil }
-                    return ctx.sourceManager.path(of: fileID)
-                })
-                #expect(
-                    files.contains("__bundled_kotlin/collections/\(expectedFile)"),
-                    "\(name) must be declared by \(expectedFile); resolved files: \(files.sorted())"
-                )
-            }
+        let sema = try #require(ctx.sema)
+        let packageFQName = Self.collectionsPackage(ctx)
+        for (name, expectedFile) in Self.factoryOwners.sorted(by: { $0.key < $1.key }) {
+            let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
+            let files: Set<String> = Set(overloads.compactMap { symbolID in
+                guard let fileID = sema.symbols.sourceFileID(for: symbolID) else { return nil }
+                return ctx.sourceManager.path(of: fileID)
+            })
+            #expect(
+                files.contains("__bundled_kotlin/collections/\(expectedFile)"),
+                "\(name) must be declared by \(expectedFile); resolved files: \(files.sorted())"
+            )
         }
     }
 
@@ -146,28 +132,26 @@ struct CollectionFactorySourceMigrationTests {
             val d = hashMapOf("a" to 1)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryNoStdlib",
-                emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToKIR(ctx)
+        let ctx = try kirContext(
+            from: source,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
+            moduleName: "CollectionFactoryNoStdlib",
+            emit: .kirDump,
+            includeStdlib: false
+        )
 
-            let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
-            for name in ["arrayListOf", "listOf", "mutableSetOf", "hashMapOf"] {
-                #expect(
-                    unresolved.contains { $0.message.contains("'\(name)'") },
-                    "\(name) must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
-                )
-            }
-
-            let sema = try #require(ctx.sema)
+        let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
+        for name in ["arrayListOf", "listOf", "mutableSetOf", "hashMapOf"] {
             #expect(
-                sema.symbols.lookup(fqName: Self.collectionsPackage(ctx) + [ctx.interner.intern("arrayListOf")]) == nil
+                unresolved.contains { $0.message.contains("'\(name)'") },
+                "\(name) must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
             )
         }
+
+        let sema = try #require(ctx.sema)
+        #expect(
+            sema.symbols.lookup(fqName: Self.collectionsPackage(ctx) + [ctx.interner.intern("arrayListOf")]) == nil
+        )
     }
 
     // MARK: - production runtime routing
@@ -187,28 +171,21 @@ struct CollectionFactorySourceMigrationTests {
             val filledMutable = mutableListOf(1, 2)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryMutableListTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableListTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("array_list_of") }.count == 4,
-                "all four mutable list factory calls must use __kk_array_list_of; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("list_of")),
-                "no mutable list factory may fall back to the read-only List tag; callees: \(callees)"
-            )
-        }
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("array_list_of") }.count == 4,
+            "all four mutable list factory calls must use __kk_array_list_of; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("list_of")),
+            "no mutable list factory may fall back to the read-only List tag; callees: \(callees)"
+        )
     }
 
     /// The read-only counterparts must keep the `List` tag, so the fix above
@@ -222,28 +199,21 @@ struct CollectionFactorySourceMigrationTests {
             val c = listOf<Int>()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryReadOnlyListTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyListTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("array_list_of")),
-                "read-only list factories must not take the ArrayList tag; callees: \(callees)"
-            )
-            #expect(
-                callees.contains(LoweringTestRuntime.name("emptyList")) || callees.contains(LoweringTestRuntime.name("list_of")),
-                "read-only list factories must still reach a List-tagged bridge; callees: \(callees)"
-            )
-        }
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("array_list_of")),
+            "read-only list factories must not take the ArrayList tag; callees: \(callees)"
+        )
+        #expect(
+            callees.contains(LoweringTestRuntime.name("emptyList")) || callees.contains(LoweringTestRuntime.name("list_of")),
+            "read-only list factories must still reach a List-tagged bridge; callees: \(callees)"
+        )
     }
 
     /// BUG-254: `mutableSetOf` / `linkedSetOf` declare a mutable result backed by
@@ -262,28 +232,21 @@ struct CollectionFactorySourceMigrationTests {
             val filledLinked = linkedSetOf(1, 2)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryMutableSetTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableSetTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("linked_hash_set_of") }.count == 4,
-                "all four mutable set factory calls must use __kk_linked_hash_set_of; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("set_of")),
-                "no mutable set factory may fall back to the read-only Set tag; callees: \(callees)"
-            )
-        }
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("linked_hash_set_of") }.count == 4,
+            "all four mutable set factory calls must use __kk_linked_hash_set_of; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("set_of")),
+            "no mutable set factory may fall back to the read-only Set tag; callees: \(callees)"
+        )
     }
 
     /// The read-only set factories must keep the `Set` tag, so the fix above does
@@ -300,29 +263,22 @@ struct CollectionFactorySourceMigrationTests {
             val d = setOfNotNull(1, null)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryReadOnlySetTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlySetTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("linked_hash_set_of")),
-                "read-only set factories must not take the LinkedHashSet tag; callees: \(callees)"
-            )
-            #expect(
-                callees.contains(LoweringTestRuntime.name("emptySet")) || callees.contains(LoweringTestRuntime.name("set_of"))
-                    || callees.contains(LoweringTestRuntime.name("set_of_not_null")),
-                "read-only set factories must still reach a Set-tagged bridge; callees: \(callees)"
-            )
-        }
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("linked_hash_set_of")),
+            "read-only set factories must not take the LinkedHashSet tag; callees: \(callees)"
+        )
+        #expect(
+            callees.contains(LoweringTestRuntime.name("emptySet")) || callees.contains(LoweringTestRuntime.name("set_of"))
+                || callees.contains(LoweringTestRuntime.name("set_of_not_null")),
+            "read-only set factories must still reach a Set-tagged bridge; callees: \(callees)"
+        )
     }
 
     /// `hashSetOf` keeps its own nominal tag rather than joining the LinkedHashSet
@@ -336,28 +292,21 @@ struct CollectionFactorySourceMigrationTests {
             val filled = hashSetOf(1, 2)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryHashSetTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryHashSetTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("hash_set_of") }.count == 2,
-                "both hashSetOf calls must use __kk_hash_set_of; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("linked_hash_set_of")),
-                "hashSetOf must not take the LinkedHashSet tag; callees: \(callees)"
-            )
-        }
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("hash_set_of") }.count == 2,
+            "both hashSetOf calls must use __kk_hash_set_of; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("linked_hash_set_of")),
+            "hashSetOf must not take the LinkedHashSet tag; callees: \(callees)"
+        )
     }
 
     /// BUG-254 also covered the LinkedHashSet constructors. Unlike the factories
@@ -377,42 +326,35 @@ struct CollectionFactorySourceMigrationTests {
             val hashEmpty = HashSet<Int>()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryLinkedHashSetConstructorTag",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try loweringContext(from: source, moduleName: "CollectionFactoryLinkedHashSetConstructorTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("linked_hash_set_of") }.count == 2,
-                """
-                the 0-arg and capacity LinkedHashSet constructors must use \
-                __kk_linked_hash_set_of; callees: \(callees)
-                """
-            )
-            #expect(
-                callees.contains(LoweringTestRuntime.name("iterable_toMutableSet")),
-                """
-                the copy constructor must use __kk_iterable_toMutableSet, which is \
-                retagged to LinkedHashSet; callees: \(callees)
-                """
-            )
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("hash_set_of") }.count == 1,
-                "HashSet() must keep its own tag; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("set_of")),
-                "no set constructor may fall back to the read-only Set tag; callees: \(callees)"
-            )
-        }
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("linked_hash_set_of") }.count == 2,
+            """
+            the 0-arg and capacity LinkedHashSet constructors must use \
+            __kk_linked_hash_set_of; callees: \(callees)
+            """
+        )
+        #expect(
+            callees.contains(LoweringTestRuntime.name("iterable_toMutableSet")),
+            """
+            the copy constructor must use __kk_iterable_toMutableSet, which is \
+            retagged to LinkedHashSet; callees: \(callees)
+            """
+        )
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("hash_set_of") }.count == 1,
+            "HashSet() must keep its own tag; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("set_of")),
+            "no set constructor may fall back to the read-only Set tag; callees: \(callees)"
+        )
     }
 
     @Test
@@ -429,36 +371,29 @@ struct CollectionFactorySourceMigrationTests {
             println(CopySet().size)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "HashSetSuperclassCalls", emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let module = try #require(ctx.kir)
-            let hashSet = try #require(sema.symbols.lookup(
-                fqName: ["kotlin", "collections", "HashSet"].map(ctx.interner.intern)
-            ))
-            for (name, argumentCount) in [("EmptySet", 1), ("CapacitySet", 2), ("FactorSet", 3), ("CopySet", 2)] {
-                let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
-                let constructors = module.arena.declarations.compactMap { declaration -> KIRFunction? in
-                    guard case let .function(function) = declaration,
-                          sema.symbols.symbol(function.symbol)?.kind == .constructor,
-                          sema.symbols.parentSymbol(for: function.symbol) == owner
-                    else { return nil }
-                    return function
-                }
-                let constructor = try #require(constructors.first)
-                #expect(constructor.body.contains { instruction in
-                    guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                          let symbol,
-                          sema.symbols.symbol(symbol)?.kind == .constructor,
-                          sema.symbols.parentSymbol(for: symbol) == hashSet
-                    else { return false }
-                    return arguments.count == argumentCount
-                }, "\(name) must initialize its receiver through the source constructor")
+        let ctx = try loweringContext(from: source, moduleName: "HashSetSuperclassCalls", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let hashSet = try #require(ctx.symbol("kotlin.collections.HashSet"))
+        for (name, argumentCount) in [("EmptySet", 1), ("CapacitySet", 2), ("FactorSet", 3), ("CopySet", 2)] {
+            let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
+            let constructors = module.arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration,
+                      sema.symbols.symbol(function.symbol)?.kind == .constructor,
+                      sema.symbols.parentSymbol(for: function.symbol) == owner
+                else { return nil }
+                return function
             }
+            let constructor = try #require(constructors.first)
+            #expect(constructor.body.contains { instruction in
+                guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                      let symbol,
+                      sema.symbols.symbol(symbol)?.kind == .constructor,
+                      sema.symbols.parentSymbol(for: symbol) == hashSet
+                else { return false }
+                return arguments.count == argumentCount
+            }, "\(name) must initialize its receiver through the source constructor")
         }
     }
 
@@ -477,32 +412,25 @@ struct CollectionFactorySourceMigrationTests {
             val filledLinked = linkedMapOf("a" to 1)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryMutableMapTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableMapTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("linked_hash_map_of") }.count == 4,
-                "mutableMapOf/linkedMapOf must use __kk_linked_hash_map_of; callees: \(callees)"
-            )
-            #expect(
-                callees.filter { $0 == LoweringTestRuntime.name("hash_map_of") }.count == 2,
-                "both hashMapOf calls must use __kk_hash_map_of; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("map_of")),
-                "no mutable map factory may fall back to the read-only Map tag; callees: \(callees)"
-            )
-        }
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("linked_hash_map_of") }.count == 4,
+            "mutableMapOf/linkedMapOf must use __kk_linked_hash_map_of; callees: \(callees)"
+        )
+        #expect(
+            callees.filter { $0 == LoweringTestRuntime.name("hash_map_of") }.count == 2,
+            "both hashMapOf calls must use __kk_hash_map_of; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("map_of")),
+            "no mutable map factory may fall back to the read-only Map tag; callees: \(callees)"
+        )
     }
 
     /// The read-only map factories must keep the `Map` tag. kotlinc answers
@@ -517,32 +445,25 @@ struct CollectionFactorySourceMigrationTests {
             val c = mapOf<String, Int>()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactoryReadOnlyMapTag",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyMapTag", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("linked_hash_map_of")),
-                "read-only map factories must not take the LinkedHashMap tag; callees: \(callees)"
-            )
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("hash_map_of")),
-                "read-only map factories must not take the HashMap tag; callees: \(callees)"
-            )
-            #expect(
-                callees.contains(LoweringTestRuntime.name("emptyMap")) || callees.contains(LoweringTestRuntime.name("map_of")),
-                "read-only map factories must still reach a Map-tagged bridge; callees: \(callees)"
-            )
-        }
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("linked_hash_map_of")),
+            "read-only map factories must not take the LinkedHashMap tag; callees: \(callees)"
+        )
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("hash_map_of")),
+            "read-only map factories must not take the HashMap tag; callees: \(callees)"
+        )
+        #expect(
+            callees.contains(LoweringTestRuntime.name("emptyMap")) || callees.contains(LoweringTestRuntime.name("map_of")),
+            "read-only map factories must still reach a Map-tagged bridge; callees: \(callees)"
+        )
     }
 
     /// The bootstrap stub set an `externalLinkName` on each factory symbol, so
@@ -557,32 +478,25 @@ struct CollectionFactorySourceMigrationTests {
             val b = mutableListOf(1, 2)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionFactorySymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactorySymbols", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let packageFQName = Self.collectionsPackage(ctx)
-            for name in ["arrayListOf", "mutableListOf"] {
-                let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
-                let varargOverloads = overloads.filter { symbolID in
-                    sema.symbols.functionSignature(for: symbolID)?.valueParameterIsVararg.contains(true) == true
-                }
+        let sema = try #require(ctx.sema)
+        let packageFQName = Self.collectionsPackage(ctx)
+        for name in ["arrayListOf", "mutableListOf"] {
+            let overloads = sema.symbols.lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
+            let varargOverloads = overloads.filter { symbolID in
+                sema.symbols.functionSignature(for: symbolID)?.valueParameterIsVararg.contains(true) == true
+            }
+            #expect(
+                !varargOverloads.isEmpty,
+                "\(name) must keep a vararg overload for the factory call sites"
+            )
+            for symbolID in overloads {
                 #expect(
-                    !varargOverloads.isEmpty,
-                    "\(name) must keep a vararg overload for the factory call sites"
+                    sema.symbols.externalLinkName(for: symbolID) == nil,
+                    "\(name) must not carry a bootstrap external link name"
                 )
-                for symbolID in overloads {
-                    #expect(
-                        sema.symbols.externalLinkName(for: symbolID) == nil,
-                        "\(name) must not carry a bootstrap external link name"
-                    )
-                }
             }
         }
     }

@@ -21,14 +21,11 @@ struct LocalClassSiblingScopeTests {
             class S : S()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { diagnostic in
-                diagnostic.code == "KSWIFTK-SEMA-SUPER-CYCLE"
-                    && diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } == 3
-            }, "Expected the local class to inherit from itself: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-SUPER-CYCLE", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { diagnostic in
+            diagnostic.code == "KSWIFTK-SEMA-SUPER-CYCLE"
+                && diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } == 3
+        }, "Expected the local class to inherit from itself: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -78,11 +75,8 @@ struct LocalClassSiblingScopeTests {
         """,
     ])
     func resolvesSelfTypesInLocalClassHeaders(_ source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])

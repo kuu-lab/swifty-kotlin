@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func inlineMemberArgumentsPreserveNonLocalAndLabeledReturns() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         class Receiver {
             inline fun call(crossinline other: () -> Int, action: () -> Int): Int = action()
         }
@@ -27,7 +27,6 @@ extension BuildKIRRegressionTests {
             return -1
         }
         """)
-        try runToKIR(context)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map(\.message))")
         let module = try #require(context.kir)
