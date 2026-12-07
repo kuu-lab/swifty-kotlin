@@ -6,7 +6,7 @@ import Testing
 struct PlatformUnitTests {
     @Test
     func unitJavaBoundariesAreAcceptedAndCheckedSelectively() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.LinkedList
         fun tail(q: LinkedList<Unit>): Unit = q.peekLast()
         fun take(value: Unit) {}
@@ -21,7 +21,6 @@ struct PlatformUnitTests {
             println(q.peekLast())
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let assertions = sema.bindings.platformNullAssertionTypes.filter { isUserSourceExpr($0.key, in: ctx) }

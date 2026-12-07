@@ -221,64 +221,49 @@ final class ConstraintSolver {
             )
         }
 
+        guard let selection = LeanConstraintSolutionSelection.select(
+            variables: vars,
+            explicitBindings: explicitBindings,
+            bounds: bounds,
+            typeSystem: typeSystem
+        ) else {
+            return failureSolution(
+                vars: vars,
+                typeSystem: typeSystem,
+                blameRange: nil,
+                message: "Unable to run the bundled Lean constraint solution selection."
+            )
+        }
+
         var substitution: [TypeVarID: TypeID] = [:]
-        for variable in vars {
-            if let explicitBinding = explicitBindings[variable], explicitBinding != typeSystem.errorType {
-                substitution[variable] = explicitBinding
-                continue
-            }
+        for step in selection {
+            switch step {
+            case let .selected(row, candidate):
+                substitution[vars[row]] = candidate
 
-            let variableBounds = bounds[variable, default: ConstraintBounds()]
-            let lowers = variableBounds.lower
-            let uppers = variableBounds.upper
-            if lowers.isEmpty, uppers.isEmpty {
-                substitution[variable] = typeSystem.errorType
-                continue
-            }
-
-            var integerLiterals: [TypeID: IntegerLiteralProvenance] = [:]
-            for (bound, mark) in variableBounds.lowerMarks {
-                if case let .literal(provenance) = mark {
-                    integerLiterals[bound] = provenance
-                }
-            }
-
-            let candidate: TypeID
-            if lowers.isEmpty {
-                candidate = typeSystem.glb(uppers)
-            } else if uppers.isEmpty {
-                candidate = typeSystem.inferenceLubRetainingSharedSupertypes(
-                    lowers,
-                    integerLiterals: integerLiterals
+            case let .conflictingBounds(row, lowerCandidate, upperCandidate):
+                let variable = vars[row]
+                let variableBounds = bounds[variable, default: ConstraintBounds()]
+                let blameRange = firstRelevantBlameRange(for: variable, relations: constraints)
+                let message = """
+                Conflicting bounds for type variable #\(variable.rawValue): \
+                inferred \(typeSystem.renderConstraintType(lowerCandidate)) is not a subtype of \(typeSystem.renderConstraintType(upperCandidate)). \
+                lower=[\(renderBounds(variableBounds.lower, typeSystem: typeSystem))], upper=[\(renderBounds(variableBounds.upper, typeSystem: typeSystem))]
+                """
+                return failureSolution(
+                    vars: vars,
+                    typeSystem: typeSystem,
+                    blameRange: blameRange,
+                    message: message
                 )
-            } else {
-                let lowerCandidate = typeSystem.inferenceLubRetainingSharedSupertypes(
-                    lowers,
-                    integerLiterals: integerLiterals
-                )
-                let upperCandidate = typeSystem.glb(uppers)
-                guard typeSystem.isSubtype(lowerCandidate, upperCandidate) else {
-                    let blameRange = firstRelevantBlameRange(for: variable, relations: constraints)
-                    let message = """
-                    Conflicting bounds for type variable #\(variable.rawValue): \
-                    inferred \(typeSystem.renderConstraintType(lowerCandidate)) is not a subtype of \(typeSystem.renderConstraintType(upperCandidate)). \
-                    lower=[\(renderBounds(lowers, typeSystem: typeSystem))], upper=[\(renderBounds(uppers, typeSystem: typeSystem))]
-                    """
-                    return failureSolution(
-                        vars: vars,
-                        typeSystem: typeSystem,
-                        blameRange: blameRange,
-                        message: message
-                    )
-                }
-                candidate = lowerCandidate
-            }
 
-            if candidate == typeSystem.errorType {
+            case let .candidateError(row, _):
+                let variable = vars[row]
+                let variableBounds = bounds[variable, default: ConstraintBounds()]
                 let blameRange = firstRelevantBlameRange(for: variable, relations: constraints)
                 let message = """
                 Failed to infer type variable #\(variable.rawValue) from bounds: \
-                lower=[\(renderBounds(lowers, typeSystem: typeSystem))], upper=[\(renderBounds(uppers, typeSystem: typeSystem))]
+                lower=[\(renderBounds(variableBounds.lower, typeSystem: typeSystem))], upper=[\(renderBounds(variableBounds.upper, typeSystem: typeSystem))]
                 """
                 return failureSolution(
                     vars: vars,
@@ -287,7 +272,6 @@ final class ConstraintSolver {
                     message: message
                 )
             }
-            substitution[variable] = candidate
         }
 
         for constraint in constraints {

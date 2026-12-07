@@ -33,7 +33,7 @@ struct TypeAliasConstructorInferenceTests {
         """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let make = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("make")]))
+        let make = try #require(ctx.symbol("make"))
         let result = try #require(sema.symbols.functionSignature(for: make)).returnType
         guard case let .classType(owner) = sema.types.kind(of: result) else {
             Issue.record("Expected Pair result, got \(sema.types.kind(of: result))")
@@ -143,7 +143,7 @@ struct TypeAliasConstructorInferenceTests {
         """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let function = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("nullable")]))
+        let function = try #require(ctx.symbol("nullable"))
         let result = try #require(sema.symbols.functionSignature(for: function)).returnType
         guard case let .classType(owner) = sema.types.kind(of: result) else {
             Issue.record("Expected Payload result")
