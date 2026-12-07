@@ -31,23 +31,18 @@ package enum KlibChunkIO {
         guard offset >= 0, offset <= limit, limit <= bytes.count else {
             throw KlibFormatError.corruptChunk("invalid uvarint bounds at offset \(offset)")
         }
-        var result: UInt32 = 0
-        var shift: UInt32 = 0
-        var position = offset
-        while position < limit {
-            let byte = bytes[position]
-            position += 1
-            guard shift < 28 || byte & 0xF0 == 0 else {
-                throw KlibFormatError.corruptChunk("uvarint exceeds 32 bits at offset \(offset)")
-            }
-            result |= UInt32(byte & 0x7F) << shift
-            if byte & 0x80 == 0 { return (result, position) }
-            shift += 7
-            guard shift < 32 else {
-                throw KlibFormatError.corruptChunk("uvarint exceeds 32 bits at offset \(offset)")
-            }
+        let windowEnd = offset + min(5, limit - offset)
+        let window = Array(bytes[offset ..< windowEnd])
+        switch LeanParser.runScan(KlibUVarintInput(bytes: window)) {
+        case let .some(result) where result.outcome == 0 && result.consumed > 0 && result.consumed <= UInt64(window.count):
+            return (result.value, offset + Int(result.consumed))
+        case let .some(result) where result.outcome == 1:
+            throw KlibFormatError.corruptChunk("truncated uvarint at offset \(offset)")
+        case let .some(result) where result.outcome == 2:
+            throw KlibFormatError.corruptChunk("uvarint exceeds 32 bits at offset \(offset)")
+        default:
+            throw KlibFormatError.corruptChunk("Lean uvarint decoding unavailable at offset \(offset)")
         }
-        throw KlibFormatError.corruptChunk("truncated uvarint at offset \(offset)")
     }
 
     /// Returns element offsets relative to `start` (`count + 1` entries;
