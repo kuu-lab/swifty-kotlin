@@ -11,8 +11,7 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Name(val raw: String)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -37,8 +36,7 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Timestamp(val epochMillis: Long)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -63,8 +61,7 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Celsius(val degrees: Double)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -189,8 +186,7 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Empty()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -204,8 +200,7 @@ extension ValueClassUnboxingTests {
         let source = """
         value class Triple(val a: Int, val b: String, val c: Long)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -219,8 +214,7 @@ extension ValueClassUnboxingTests {
         let source = """
         @JvmInline value class V(val x: Int, val y: Int)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -236,8 +230,7 @@ extension ValueClassUnboxingTests {
             @JvmInline value class V(val x: Int, val y: Int)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -251,8 +244,7 @@ extension ValueClassUnboxingTests {
         let source = """
         @JvmInline value class V(val x: Int)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -268,8 +260,7 @@ extension ValueClassUnboxingTests {
 
         fun toAny(m: Meter): Any = m
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Upcasting value class to Any should not produce errors; got: \(errors.map { $0.message })")
@@ -282,8 +273,7 @@ extension ValueClassUnboxingTests {
 
         fun maybeToken(): Token? = null
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -301,8 +291,7 @@ extension ValueClassUnboxingTests {
             fun doubled(): Int = amount * 2
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -329,8 +318,7 @@ extension ValueClassUnboxingTests {
             override fun measure(): Int = amount
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -350,8 +338,7 @@ extension ValueClassUnboxingTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -369,8 +356,7 @@ extension ValueClassUnboxingTests {
             override fun toString(): String = "Version(${'$'}code)"
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -392,8 +378,7 @@ extension ValueClassUnboxingTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -408,8 +393,7 @@ extension ValueClassUnboxingTests {
         value class MeterId(val raw: Int)
         value class ScoreId(val raw: Int)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
