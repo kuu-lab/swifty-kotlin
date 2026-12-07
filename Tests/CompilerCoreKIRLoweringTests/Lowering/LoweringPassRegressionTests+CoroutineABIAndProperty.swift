@@ -13,16 +13,13 @@ extension LoweringPassRegressionTests {
         fun caller() { yield(); ThreadLike.yield() }
         suspend fun unrelated() {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "caller", in: module, interner: ctx.interner)
-            let calls = kirCalls(in: body)
-            #expect(calls.filter { ctx.interner.resolve($0.callee) == "yield" }.count == 2)
-            #expect(!calls.contains { ctx.interner.resolve($0.callee) == "kk_coroutine_yield" })
-        }
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "caller", in: module, interner: ctx.interner)
+        let calls = kirCalls(in: body)
+        #expect(calls.filter { ctx.interner.resolve($0.callee) == "yield" }.count == 2)
+        #expect(!calls.contains { ctx.interner.resolve($0.callee) == "kk_coroutine_yield" })
     }
 
     @Test
@@ -38,23 +35,17 @@ extension LoweringPassRegressionTests {
         suspend fun baz(value: String): String = foo(value)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "InlineSuspendLocalDelay", emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "InlineSuspendLocalDelay", emit: .kirDump, includeStdlib: false)
 
-            let module = try #require(ctx.kir)
-            let bazStateMachine = try #require(findAllKIRFunctions(in: module).first {
-                ctx.interner.resolve($0.name) == "kk_suspend_baz"
-            })
-            let callees = extractCallees(from: bazStateMachine.body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let bazStateMachine = try #require(findAllKIRFunctions(in: module).first {
+            ctx.interner.resolve($0.name) == "kk_suspend_baz"
+        })
+        let callees = extractCallees(from: bazStateMachine.body, interner: ctx.interner)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            #expect(!callees.contains("kk_kxmini_delay"), "A local zero-argument delay must keep its own suspend entry point")
-            #expect(callees.contains("kk_coroutine_call_direct_suspend"), "Expected a regular direct suspend call")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(!callees.contains("kk_kxmini_delay"), "A local zero-argument delay must keep its own suspend entry point")
+        #expect(callees.contains("kk_coroutine_call_direct_suspend"), "Expected a regular direct suspend call")
     }
 
     @Test
@@ -65,22 +56,16 @@ extension LoweringPassRegressionTests {
         suspend fun caller(): Int = tailLeaf()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "TransparentTailSuspend", emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "TransparentTailSuspend", emit: .kirDump, includeStdlib: false)
 
-            let module = try #require(ctx.kir)
-            let callees = findAllKIRFunctions(in: module).flatMap {
-                extractCallees(from: $0.body, interner: ctx.interner)
-            }
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-            #expect(callees.contains(RuntimeCall.coroutineChildShareInterception.name),
-                    "A tail-leaf suspend callee must share the caller's interception")
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
         }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
+        #expect(callees.contains(RuntimeCall.coroutineChildShareInterception.name),
+                "A tail-leaf suspend callee must share the caller's interception")
     }
 
     @Test
@@ -94,22 +79,16 @@ extension LoweringPassRegressionTests {
         suspend fun caller(): Int = nonLeaf()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "NonTailSuspend", emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "NonTailSuspend", emit: .kirDump, includeStdlib: false)
 
-            let module = try #require(ctx.kir)
-            let callees = findAllKIRFunctions(in: module).flatMap {
-                extractCallees(from: $0.body, interner: ctx.interner)
-            }
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-            #expect(!callees.contains(RuntimeCall.coroutineChildShareInterception.name),
-                    "A non-tail suspend callee must intercept on its own continuation")
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
         }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
+        #expect(!callees.contains(RuntimeCall.coroutineChildShareInterception.name),
+                "A non-tail suspend callee must intercept on its own continuation")
     }
 
     @Test
@@ -124,19 +103,16 @@ extension LoweringPassRegressionTests {
             withTimeoutOrNull(10_000_000_000_000L.milliseconds) { 43 }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "DurationCoroutineStorage", emit: .kirDump)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let callees = findAllKIRFunctions(in: module).flatMap {
-                extractCallees(from: $0.body, interner: ctx.interner)
-            }
-            #expect(callees.filter { $0 == RuntimeCall.durationInWholeMilliseconds.name }.count == 3)
-            #expect(callees.contains(RuntimeCall.kxminiDelay.name))
-            #expect(callees.contains(RuntimeCall.withTimeout.name))
-            #expect(callees.contains(RuntimeCall.withTimeoutOrNullThrowing.name))
-            #expect(!callees.contains(RuntimeCall.withTimeoutOrNull.name))
+        let ctx = try loweringContext(from: source, moduleName: "DurationCoroutineStorage", emit: .kirDump)
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
         }
+        #expect(callees.filter { $0 == RuntimeCall.durationInWholeMilliseconds.name }.count == 3)
+        #expect(callees.contains(RuntimeCall.kxminiDelay.name))
+        #expect(callees.contains(RuntimeCall.withTimeout.name))
+        #expect(callees.contains(RuntimeCall.withTimeoutOrNullThrowing.name))
+        #expect(!callees.contains(RuntimeCall.withTimeoutOrNull.name))
     }
 
     @Test(arguments: [true, false])

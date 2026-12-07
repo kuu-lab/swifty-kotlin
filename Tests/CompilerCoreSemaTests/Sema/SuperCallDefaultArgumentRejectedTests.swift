@@ -34,7 +34,7 @@ import Testing
     ]
 
     private static let _sharedRejectCtx = Result {
-        try semaContext(for: rejectSources)
+        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)])
     }
 
     private func sharedRejectCtx() throws -> CompilationContext {
@@ -71,7 +71,7 @@ import Testing
     ]
 
     private static let _sharedAcceptCtx = Result {
-        try semaContext(for: acceptSources)
+        try semaContext(from: acceptSources)
     }
 
     private func sharedAcceptCtx() throws -> CompilationContext {

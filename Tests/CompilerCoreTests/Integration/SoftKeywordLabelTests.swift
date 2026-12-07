@@ -93,11 +93,7 @@ import Testing
             x@ \(keyword) a = 1; return a
         }
         """
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
