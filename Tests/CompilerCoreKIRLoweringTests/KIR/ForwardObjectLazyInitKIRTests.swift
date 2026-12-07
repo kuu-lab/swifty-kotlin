@@ -64,11 +64,11 @@ struct ForwardObjectLazyInitKIRTests {
         try runToKIR(ctx)
 
         let module = try #require(ctx.kir)
-        let sema = try #require(ctx.sema)
+        _ = try #require(ctx.sema)
         let getC = try #require(findAllKIRFunctions(in: module).first {
             ctx.interner.resolve($0.name) == "getC"
         })
-        let objectSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("C")]))
+        let objectSymbol = try #require(ctx.symbol("C"))
         let objectInit = try #require(findAllKIRFunctions(in: module).first {
             ctx.interner.resolve($0.name) == "__object_lazy_init_\(objectSymbol.rawValue)"
         })

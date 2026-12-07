@@ -220,9 +220,7 @@ struct ImportedInlineFunctionStoreTests {
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let applySymbol = try #require(sema.symbols.lookup(
-                fqName: ["demo", "apply"].map(ctx.interner.intern)
-            ))
+            let applySymbol = try #require(ctx.symbol("demo.apply"))
             #expect(sema.importedInlineFunctions.pendingBodySymbols.contains(applySymbol))
 
             let module = try #require(ctx.kir)
