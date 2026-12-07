@@ -4,52 +4,7 @@ let maximumImportedNominalLayoutValue = 1_000_000
 
 func canonicalizeMangledTypeParameterIDs(_ signature: String) -> String {
     let bytes = Array(signature.utf8)
-    if let canonicalBytes = LeanParser.canonicalizeMangledTypeParameterIDs(bytes) {
-        return String(decoding: canonicalBytes, as: UTF8.self)
-    }
-    return legacyCanonicalizeMangledTypeParameterIDs(bytes)
-}
-
-/// Compatibility fallback when the bundled Lean runtime is unavailable.
-private func legacyCanonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> String {
-    var canonicalIndices: [String: Int] = [:]
-    var output: [UInt8] = []
-    output.reserveCapacity(bytes.count)
-
-    var index = 0
-    while index < bytes.count {
-        guard bytes[index] == 0x54, index + 1 < bytes.count else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var digitStart = index + 1
-        if bytes[digitStart] == 0x2D {
-            digitStart += 1
-        }
-        guard digitStart < bytes.count, (0x30 ... 0x39).contains(bytes[digitStart]) else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var tokenEnd = digitStart + 1
-        while tokenEnd < bytes.count, (0x30 ... 0x39).contains(bytes[tokenEnd]) {
-            tokenEnd += 1
-        }
-        let rawID = String(decoding: bytes[(index + 1) ..< tokenEnd], as: UTF8.self)
-        let canonicalIndex = canonicalIndices[rawID] ?? {
-            let nextIndex = canonicalIndices.count
-            canonicalIndices[rawID] = nextIndex
-            return nextIndex
-        }()
-        output.append(0x54)
-        output.append(contentsOf: String(canonicalIndex).utf8)
-        index = tokenEnd
-    }
-
-    return String(decoding: output, as: UTF8.self)
+    return String(decoding: requireLeanResult(LeanParser.canonicalizeMangledTypeParameterIDs(bytes)), as: UTF8.self)
 }
 
 extension DataFlowSemaPhase {
@@ -223,18 +178,8 @@ extension DataFlowSemaPhase {
     ) -> [(String, Int)] {
         let bytes = Array(token.utf8)
         let separatorBytes = Array(String(separator).utf8)
-        guard separatorBytes.count == 1,
-              let plan = LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0])
-        else {
-            return legacyParseImportedKeySlotPairs(
-                token: token,
-                diagnostics: diagnostics,
-                metadataPath: metadataPath,
-                ownerFQName: ownerFQName,
-                interner: interner,
-                separator: separator
-            )
-        }
+        precondition(separatorBytes.count == 1, "layout key-slot separators must be single-byte")
+        let plan = requireLeanResult(LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0]))
         func slice(_ start: Int, _ end: Int) -> String {
             String(decoding: bytes[start ..< end], as: UTF8.self)
         }
@@ -258,47 +203,6 @@ extension DataFlowSemaPhase {
         return plan.pairs.map { pair in
             (slice(pair.keyStart, pair.keyEnd), pair.slot)
         }
-    }
-
-    /// Compatibility fallback when the bundled Lean runtime is unavailable.
-    private func legacyParseImportedKeySlotPairs(
-        token: String,
-        diagnostics: DiagnosticEngine,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        interner: StringInterner,
-        separator: Character
-    ) -> [(String, Int)] {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return []
-        }
-        var result: [(String, Int)] = []
-        for rawEntry in trimmed.split(separator: separator, omittingEmptySubsequences: true) {
-            let entry = String(rawEntry)
-            guard let separatorIndex = entry.lastIndex(of: "@"),
-                  separatorIndex < entry.index(before: entry.endIndex),
-                  let slot = Int(entry[entry.index(after: separatorIndex)...])
-            else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry) (\(renderFQName(ownerFQName, interner: interner)))",
-                    range: nil
-                )
-                continue
-            }
-            let key = String(entry[..<separatorIndex])
-            guard !key.isEmpty else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry)",
-                    range: nil
-                )
-                continue
-            }
-            result.append((key, slot))
-        }
-        return result
     }
 
     func applyImportedNominalLayout(
