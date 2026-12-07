@@ -1,3 +1,6 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 /-!
@@ -32,12 +35,14 @@ inductive PlanResult where
   deriving DecidableEq, Repr
 
 /-- First-appearance order of descriptor ids. -/
-def collectLoop : List Nat → List Nat → List Nat
-  | [], acc => acc.reverse
-  | id :: rest, acc =>
-    if acc.contains id then collectLoop rest acc else collectLoop rest (id :: acc)
-
-def collectOrder (ids : List Nat) : List Nat := collectLoop ids []
+def collectOrder (ids : List Nat) : List Nat := Id.run do
+  let mut seen : Std.HashSet Nat := {}
+  let mut reversed : List Nat := []
+  for id in ids do
+    if !seen.contains id then
+      seen := seen.insert id
+      reversed := id :: reversed
+  return reversed.reverse
 
 /-- Indices of one descriptor id in the use list, in original order. -/
 def indexLoop : List Nat → Nat → Nat → List Nat → List Nat
@@ -48,30 +53,33 @@ def indexLoop : List Nat → Nat → Nat → List Nat → List Nat
 
 def groupIndices (ids : List Nat) (target : Nat) : List Nat := indexLoop ids target 0 []
 
-def planLoop (ids : List Nat) (containerOf : Nat → Nat) :
-    List Nat → PlanResult → PlanResult
-  | [], acc => acc
-  | descriptor :: rest, acc =>
-    match acc with
-    | .failure _ => acc
-    | .success items =>
-      let members := groupIndices ids descriptor
-      match members with
-      | [] => planLoop ids containerOf rest acc
-      | [index] => planLoop ids containerOf rest (.success (items ++ [.single index]))
-      | _ =>
-        let container := containerOf descriptor
-        if container == 0 then
-          .failure (.missingContainer descriptor)
-        else if ids.contains container then
-          .failure (.explicitContainerMixed descriptor)
-        else
-          planLoop ids containerOf rest (.success (items ++ [.container members]))
-
 /-- Plan the emission for annotation descriptor ids `ids`. `containerOf` maps
     a descriptor id to its container id, or 0 when no container exists. -/
-def plan (ids : List Nat) (containerOf : Nat → Nat) : PlanResult :=
-  planLoop ids containerOf (collectOrder ids) (.success [])
+def plan (ids : List Nat) (containerOf : Nat → Nat) : PlanResult := Id.run do
+  let mut seen : Std.HashSet Nat := {}
+  let mut orderReversed : List Nat := []
+  let mut membersByDescriptor : Std.HashMap Nat (List Nat) := {}
+  for (id, index) in ids.zipIdx do
+    if !seen.contains id then
+      seen := seen.insert id
+      orderReversed := id :: orderReversed
+    membersByDescriptor := membersByDescriptor.insert id (index :: membersByDescriptor.getD id [])
+  let mut itemsReversed : List Item := []
+  for descriptor in orderReversed.reverse do
+    let members := (membersByDescriptor.getD descriptor []).reverse
+    match members with
+    | [] => pure ()
+    | [index] =>
+      itemsReversed := .single index :: itemsReversed
+    | _ =>
+      let container := containerOf descriptor
+      if container == 0 then
+        return .failure (.missingContainer descriptor)
+      else if seen.contains container then
+        return .failure (.explicitContainerMixed descriptor)
+      else
+        itemsReversed := .container members :: itemsReversed
+  return .success itemsReversed.reverse
 
 private def lookup (containers : List Nat) (descriptor : Nat) : Nat :=
   containers.getD (descriptor - 1) 0
