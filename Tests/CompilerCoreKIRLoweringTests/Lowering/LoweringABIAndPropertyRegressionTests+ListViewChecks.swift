@@ -61,6 +61,65 @@ extension LoweringABIAndPropertyRegressionTests {
     }
 
     @Test
+    func testListViewChecksCloneTheSelectedPrefixForEachArgument() {
+        let callee = StringInterner().intern("__kk_list_check_modification")
+        let firstReceiver = KIRExprID(rawValue: 0)
+        let secondReceiver = KIRExprID(rawValue: 1)
+        let thrown = KIRExprID(rawValue: 2)
+        let forwarded = KIRExprID(rawValue: 3)
+        let finalSlot = KIRExprID(rawValue: 4)
+        let unrelated = KIRExprID(rawValue: 5)
+        let prefix: [KIRInstruction] = [
+            .constValue(result: unrelated, value: .intLiteral(0)),
+            .copy(from: unrelated, to: firstReceiver),
+            .copy(from: thrown, to: forwarded),
+            .copy(from: forwarded, to: finalSlot),
+            .jumpIfNotNull(value: finalSlot, target: 7),
+        ]
+        let following = [.returnUnit] + prefix + [.label(7), .jumpIfNotNull(value: thrown, target: 8)]
+        var emitted = KIRLoweringEmitContext()
+
+        ABILoweringPass().appendListViewChecks(
+            arguments: [firstReceiver, secondReceiver], checkedIndices: [0, 1], thrownResult: thrown,
+            followingInstructions: following.dropFirst(), checkCallee: callee, newBody: &emitted
+        )
+
+        let expected = [firstReceiver, secondReceiver].flatMap { receiver in
+            [KIRInstruction.call(callee: callee, arguments: [receiver], result: nil, canThrow: true, thrownResult: thrown)] + prefix
+        }
+        #expect(emitted.instructions == expected)
+    }
+
+    @Test
+    func testListViewChecksOmitIncompleteOrUnrelatedContinuations() {
+        let callee = StringInterner().intern("__kk_list_check_modification")
+        let receiver = KIRExprID(rawValue: 0)
+        let thrown = KIRExprID(rawValue: 1)
+        let forwarded = KIRExprID(rawValue: 2)
+        let copyThrown = KIRInstruction.copy(from: thrown, to: forwarded)
+        let jumpIfThrown = KIRInstruction.jumpIfNotNull(value: thrown, target: 7)
+        let jumpIfForwarded = KIRInstruction.jumpIfNotNull(value: forwarded, target: 7)
+        let inputs: [(KIRExprID?, [KIRInstruction])] = [
+            (nil, [jumpIfThrown]),
+            (thrown, []),
+            (thrown, [copyThrown]),
+            (thrown, [.copy(from: receiver, to: forwarded), jumpIfForwarded, jumpIfThrown]),
+            (thrown, [copyThrown, .label(7), jumpIfForwarded]),
+        ]
+
+        for (slot, following) in inputs {
+            var emitted = KIRLoweringEmitContext()
+            ABILoweringPass().appendListViewChecks(
+                arguments: [receiver], checkedIndices: [0], thrownResult: slot,
+                followingInstructions: following[...], checkCallee: callee, newBody: &emitted
+            )
+            #expect(emitted.instructions == [
+                .call(callee: callee, arguments: [receiver], result: nil, canThrow: true),
+            ])
+        }
+    }
+
+    @Test
     func testListViewChecksCoverCollectionArgumentsWithoutInstrumentingUnrelatedCalls() throws {
         let interner = StringInterner()
         let checks = ABILoweringPass().listViewCheckedArguments(interner: interner)
