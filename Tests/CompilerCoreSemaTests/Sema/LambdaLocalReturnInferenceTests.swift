@@ -19,19 +19,16 @@ struct LambdaLocalReturnInferenceTests {
             val direct: ULong = { 9223372036854775808uL }()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            try expectLambdaReturns([
-                "nonNull": sema.types.anyType,
-                "explicit": sema.types.anyType,
-                "nullable": sema.types.nullableAnyType,
-                "stored": sema.types.anyType,
-                "inferred": sema.types.ulongType,
-            ], ctx: ctx, path: path)
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        try expectLambdaReturns([
+            "nonNull": sema.types.anyType,
+            "explicit": sema.types.anyType,
+            "nullable": sema.types.nullableAnyType,
+            "stored": sema.types.anyType,
+            "inferred": sema.types.ulongType,
+        ], ctx: ctx, path: ctx.inputPath())
     }
 
     @Test func infersLocalReturnValuesAndFallthrough() throws {
@@ -62,23 +59,20 @@ struct LambdaLocalReturnInferenceTests {
             val standalone = standalone@{ return@standalone 6 }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            try expectLambdaReturns([
-                "evaluate": sema.types.intType,
-                "text": sema.types.stringType,
-                "branches": sema.types.intType,
-                "fallthrough": sema.types.intType,
-                "nullable": sema.types.makeNullable(sema.types.intType),
-                "mixed": sema.types.anyType,
-                "unit": sema.types.unitType,
-                "terminated": sema.types.intType,
-                "standalone": sema.types.intType,
-            ], ctx: ctx, path: path)
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        try expectLambdaReturns([
+            "evaluate": sema.types.intType,
+            "text": sema.types.stringType,
+            "branches": sema.types.intType,
+            "fallthrough": sema.types.intType,
+            "nullable": sema.types.makeNullable(sema.types.intType),
+            "mixed": sema.types.anyType,
+            "unit": sema.types.unitType,
+            "terminated": sema.types.intType,
+            "standalone": sema.types.intType,
+        ], ctx: ctx, path: ctx.inputPath())
     }
 
     @Test func keepsNestedAndFunctionReturnTargetsSeparate() throws {
@@ -113,41 +107,38 @@ struct LambdaLocalReturnInferenceTests {
             return "done"
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            try expectLambdaReturns([
-                "nonlocal": sema.types.intType,
-                "outer": sema.types.intType,
-                "inner": sema.types.stringType,
-                "targeted": sema.types.intType,
-                "bridge": sema.types.nothingType,
-                "local": sema.types.intType,
-                "named": sema.types.intType,
-            ], ctx: ctx, path: path)
-            let ast = try #require(ctx.ast)
-            let shadowLambdas = allExprIDs(in: ast, path: path, ctx: ctx) { id, expr in
-                guard sema.bindings.exprType(for: id) != nil else { return false }
-                guard case let .lambdaLiteral(_, _, label?, _) = expr else { return false }
-                return label == ctx.interner.intern("shadow")
-            }
-            #expect(shadowLambdas.count == 2)
-            let returnTypes = try shadowLambdas.map { id in
-                let type = try #require(sema.bindings.exprType(for: id))
-                guard case let .functionType(function) = sema.types.kind(of: type) else {
-                    Issue.record("Expected a function type")
-                    return sema.types.errorType
-                }
-                return function.returnType
-            }
-            #expect(Set(returnTypes) == Set([sema.types.intType, sema.types.stringType]))
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        try expectLambdaReturns([
+            "nonlocal": sema.types.intType,
+            "outer": sema.types.intType,
+            "inner": sema.types.stringType,
+            "targeted": sema.types.intType,
+            "bridge": sema.types.nothingType,
+            "local": sema.types.intType,
+            "named": sema.types.intType,
+        ], ctx: ctx, path: ctx.inputPath())
+        let ast = try #require(ctx.ast)
+        let shadowLambdas = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { id, expr in
+            guard sema.bindings.exprType(for: id) != nil else { return false }
+            guard case let .lambdaLiteral(_, _, label?, _) = expr else { return false }
+            return label == ctx.interner.intern("shadow")
         }
+        #expect(shadowLambdas.count == 2)
+        let returnTypes = try shadowLambdas.map { id in
+            let type = try #require(sema.bindings.exprType(for: id))
+            guard case let .functionType(function) = sema.types.kind(of: type) else {
+                Issue.record("Expected a function type")
+                return sema.types.errorType
+            }
+            return function.returnType
+        }
+        #expect(Set(returnTypes) == Set([sema.types.intType, sema.types.stringType]))
     }
 
     @Test func checksReturnAgainstItsTargetRatherThanNestedContext() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             inline fun consume(action: () -> Unit) { action() }
             inline fun <T> inlineEvaluate(action: () -> T): T = action()
@@ -157,7 +148,6 @@ struct LambdaLocalReturnInferenceTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -167,10 +157,9 @@ struct LambdaLocalReturnInferenceTests {
         "fun test() = evaluate<Unit> { return@evaluate 1 }",
     ])
     func rejectsIncompatibleLocalReturn(source: String) throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "fun <T> evaluate(action: () -> T): T = action()\n" + source
-        ])
-        try runSema(ctx)
+        ], expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected an incompatible local return to be rejected")
     }
 

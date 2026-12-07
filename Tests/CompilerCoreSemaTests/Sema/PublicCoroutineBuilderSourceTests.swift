@@ -7,7 +7,7 @@ import Testing
 struct PublicCoroutineBuilderSourceTests {
     @Test
     func allFiveBuildersHaveOneSourceOwner() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         fun prepare(block: suspend () -> Int, completion: Continuation<Int>): Continuation<Unit> =
             block.createCoroutine(completion)
@@ -18,7 +18,6 @@ struct PublicCoroutineBuilderSourceTests {
             block.startCoroutine("abc", completion)
         suspend fun value(): Int = suspendCoroutine<Int> { continuation -> continuation.resume(42) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let symbols = try #require(ctx.sema?.symbols)

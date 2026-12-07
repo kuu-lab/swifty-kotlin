@@ -383,6 +383,43 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded != nil)
         #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.annotationClass))
     }
+
+    @Test
+    func testSerializeLargeRecordTableRoundTripsLinearly() {
+        var records: [MetadataRecord] = []
+        records.reserveCapacity(4_000)
+        for index in 0..<4_000 {
+            let pkg = "kotlin.pkg\(index % 40)"
+            let simple = "Symbol\(index)"
+            let superName: String? = index % 3 == 0 ? "\(pkg).Base\(index % 20)" : nil
+            records.append(MetadataRecord(
+                kind: index % 2 == 0 ? .class : .function,
+                mangledName: "_KK_\(index)",
+                fqName: "\(pkg).\(simple)",
+                arity: index % 8,
+                isSuspend: index % 5 == 0,
+                isInline: index % 7 == 0,
+                declaredFieldCount: index % 4 == 0 ? index % 16 : nil,
+                declaredInstanceSizeWords: index % 4 == 0 ? (index % 16) + 2 : nil,
+                superFQName: superName,
+                isDataClass: index % 11 == 0
+            ))
+        }
+        records.append(MetadataRecord(kind: .function, mangledName: "_KK_dots", fqName: "..."))
+        records.append(MetadataRecord(kind: .function, mangledName: "_KK_trail", fqName: "foo."))
+
+        let data = RuntimeReflectionMetadataEmitter.serialize(records)
+        let decoded = RuntimeReflectionMetadataDecoder.decode(data)
+
+        #expect(decoded?.count == records.count)
+        #expect(decoded?[0].fqName == "kotlin.pkg0.Symbol0")
+        #expect(decoded?[0].simpleName == "Symbol0")
+        #expect(decoded?[0].superFqName == "kotlin.pkg0.Base0")
+        #expect(decoded?[3_999].fqName == "kotlin.pkg39.Symbol3999")
+        #expect(decoded?[3_999].simpleName == "Symbol3999")
+        #expect(decoded?[4_000].simpleName == "...")
+        #expect(decoded?[4_001].simpleName == "foo")
+    }
 }
 
 
