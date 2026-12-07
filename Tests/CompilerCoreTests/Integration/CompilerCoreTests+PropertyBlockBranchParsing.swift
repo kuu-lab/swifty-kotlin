@@ -103,8 +103,7 @@ extension CompilerCoreTests {
         val o = object : C by when (true) { else -> Impl } { fun own() = "own" }
         fun main() { println(o.f()) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -143,8 +142,7 @@ extension CompilerCoreTests {
         class Wrapper { val member = object : C by Impl {} }
         val ordinary = object : C { override fun f() = "direct" }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

@@ -7,11 +7,10 @@ import Testing
 @Suite(.serialized)
 struct TypedAnnotationMetadataTests {
     @Test func annotatedElementReadsMaterializeTypedInstances() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         import kotlin.reflect.KAnnotatedElement
         fun read(element: KAnnotatedElement): List<Annotation> = element.annotations
         """)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let body = try findKIRFunctionBody(named: "read", in: #require(context.kir), interner: context.interner)
         let calls = kirCalls(in: body)
@@ -61,7 +60,7 @@ struct TypedAnnotationMetadataTests {
             }.first)
             #expect(tagged.annotations.first?.constructionTokens?.contains(where: { $0.kind == .symbol(.lBracket) }) == true)
             let sema = try #require(context.sema)
-            let symbol = try #require(sema.symbols.lookup(fqName: [context.interner.intern("factorycases"), context.interner.intern("Tagged")]))
+            let symbol = try #require(context.symbol("factorycases.Tagged"))
             let record = try #require(sema.symbols.annotations(for: symbol).first { $0.annotationFQName == "factorycases.Named" })
             let factory = try #require(record.factorySymbol)
             #expect(sema.bindings.annotationFactoryExpressions[factory] != nil)
@@ -141,14 +140,11 @@ struct TypedAnnotationMetadataTests {
         @OptIn(Marker::class) @ExperimentalTag fun safeRootUsage() {}
         @OptIn(Marker::class) @Outer(ExperimentalTag()) fun safeNestedUsage() {}
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
-            try runSema(context)
-            let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
-            #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
-            #expect(diagnostics.allSatisfy { $0.message.contains("Marker") })
-            #expect(context.diagnostics.diagnostics.filter { $0.code != "KSWIFTK-SEMA-OPT-IN" }.isEmpty)
-        }
+        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
+        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
+        #expect(diagnostics.allSatisfy { $0.message.contains("Marker") })
+        #expect(context.diagnostics.diagnostics.filter { $0.code != "KSWIFTK-SEMA-OPT-IN" }.isEmpty)
     }
 
     @Test func nonconstantAnnotationArgumentsAndNonannotationLookupAreRejected() throws {
@@ -211,13 +207,13 @@ struct TypedAnnotationMetadataTests {
         #expect(annotation.constructionTokens?.contains(where: { $0.kind == .symbol(.lessThan) }) == true)
         #expect(annotation.constructionTokens?.contains(where: { $0.kind == .symbol(.greaterThan) }) == true)
         let sema = try #require(context.sema)
-        let classSymbol = try #require(sema.symbols.lookup(fqName: [context.interner.intern("C")]))
+        let classSymbol = try #require(context.symbol("C"))
         #expect(sema.symbols.annotations(for: classSymbol).contains { $0.annotationFQName == "TA" })
-        let functionSymbol = try #require(sema.symbols.lookup(fqName: [context.interner.intern("top")]))
+        let functionSymbol = try #require(context.symbol("top"))
         #expect(sema.symbols.annotations(for: functionSymbol).contains { $0.annotationFQName == "TB" })
-        let functionTypedSymbol = try #require(sema.symbols.lookup(fqName: [context.interner.intern("FunctionTyped")]))
+        let functionTypedSymbol = try #require(context.symbol("FunctionTyped"))
         #expect(sema.symbols.annotations(for: functionTypedSymbol).contains { $0.annotationFQName == "TA" })
-        let qualifiedSymbol = try #require(sema.symbols.lookup(fqName: [context.interner.intern("QualifiedUsage")]))
+        let qualifiedSymbol = try #require(context.symbol("QualifiedUsage"))
         #expect(sema.symbols.annotations(for: qualifiedSymbol).contains { $0.annotationFQName == "Holder.Qualified" })
     }
 

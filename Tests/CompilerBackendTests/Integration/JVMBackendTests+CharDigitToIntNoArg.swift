@@ -28,12 +28,8 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            let bundledResult = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
-            try #require(bundledResult.0 == 0, "\(bundledResult.1.map(\.message))")
             let jar = root.appendingPathComponent("hello.jar").path
-            let bundledExecution = try java(["-jar", jar])
-            #expect(bundledExecution.stdout == expectedOutput)
-            #expect(bundledExecution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expectedOutput, includeJVMRuntime: true)
 
             let externalResult = try compile(source, root: root, mode: .jvmJar, classpath: runtimeJars)
             try #require(externalResult.0 == 0, "\(externalResult.1.map(\.message))")

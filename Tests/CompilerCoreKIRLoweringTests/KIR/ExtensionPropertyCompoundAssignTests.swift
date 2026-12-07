@@ -14,8 +14,7 @@ struct ExtensionPropertyCompoundAssignTests {
             set(v) { x = v }
         fun mutate(b: Box): Int = b.y++
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
@@ -37,7 +36,7 @@ struct ExtensionPropertyCompoundAssignTests {
 
     @Test
     func testExtensionPropertyCompoundAssignUsesRegisteredAccessors() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box { var x: Int = 0 }
         var Box.y: Int
             get() = x
@@ -54,7 +53,6 @@ struct ExtensionPropertyCompoundAssignTests {
             --b.y
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -100,7 +98,7 @@ struct ExtensionPropertyCompoundAssignTests {
 
     @Test
     func testReadOnlyExtensionPropertyPlusAssignDoesNotCallSetter() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Accumulator {
             var n: Int = 0
             operator fun plusAssign(x: Int) { n += x }
@@ -109,7 +107,6 @@ struct ExtensionPropertyCompoundAssignTests {
         val Box.y: Accumulator get() = item
         fun mutate(b: Box) { b.y += 3 }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "mutate", in: module, interner: ctx.interner)
