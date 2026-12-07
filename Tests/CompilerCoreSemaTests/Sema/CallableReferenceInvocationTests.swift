@@ -1,5 +1,6 @@
-#if canImport(Testing)
 @testable import CompilerCore
+import Foundation
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -315,4 +316,204 @@ struct CallableReferenceContextualInputTests {
         #expect(!binding.isCallableReferenceAdapter)
     }
 }
-#endif
+
+@Suite
+struct CallableReferenceCallByContextTests {
+    @Test(arguments: [EmitMode.kirDump])
+    func boundCallByContextualizesEmptyMap(mode: EmitMode) throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.*
+        class Sample { fun value(): Int = 42 }
+        fun check() {
+            val bound = Sample()::value
+            val inferred: Int = bound.callBy(emptyMap())
+            val explicit: Int = bound.callBy(emptyMap<KParameter, Any?>())
+            val cast = bound as KFunction<*>
+            val erased: Any? = cast.callBy(emptyMap())
+        }
+        """, emit: mode)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func incompatibleMapKeyTypeStillReportsAnError(mode: EmitMode) throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.*
+        class Sample { fun value(): Int = 42 }
+        fun check() {
+            val bound = Sample()::value
+            bound.callBy(emptyMap<String, Any?>())
+        }
+        """, expecting: [.error(atLeast: true)], emit: mode)
+        #expect(ctx.diagnostics.hasError)
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+    }
+}
+
+@Suite
+struct CallableReferenceCallByExtensionTests {
+    private func check(_ sources: [String], mode: EmitMode, expectsError: Bool = false) throws {
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, emit: mode)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError == expectsError, "\(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        }
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func stringExtensionsKeepTheirExpectedArgumentAndReturnTypes(mode: EmitMode) throws {
+        try check(["""
+        import kotlin.reflect.*
+        fun (() -> Int).callBy(label: String): String = "custom:" + label
+        fun (() -> Int).withLabel(label: String): String = "control:" + label
+        fun <T : String> label(): T = "generic" as T
+        fun value(): Int = 42
+        fun check() {
+            val ref = ::value
+            val control: String = ref.withLabel("x")
+            val custom: String = ref.callBy("x")
+            val generic: String = ref.callBy(label())
+            val member: Int = ref.callBy(emptyMap())
+            val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
+            val erased: Any? = (ref as KFunction<*>).callBy(emptyMap())
+        }
+        """], mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func mapExtensionDoesNotDisplaceApplicableReflectiveMember(mode: EmitMode) throws {
+        try check(["""
+        import kotlin.reflect.*
+        fun (() -> Int).callBy(args: Map<String, Any?>): String = "custom"
+        fun value(): Int = 42
+        fun check() {
+            val ref = ::value
+            val custom: String = ref.callBy(emptyMap<String, Any?>())
+            val populated: String = ref.callBy(mapOf("label" to 1))
+            val member: Int = ref.callBy(emptyMap())
+            val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
+        }
+        """], mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func explicitlyImportedExtensionIsVisible(mode: EmitMode) throws {
+        try check(["""
+        package extras
+        fun (() -> Int).callBy(label: String): String = label
+        """, """
+        package consumer
+        import extras.callBy
+        fun value(): Int = 42
+        fun check(): String = (::value).callBy("imported")
+        """], mode: mode)
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func unimportedExtensionDoesNotBecomeVisible(mode: EmitMode) throws {
+        try check(["""
+        package extras
+        fun (() -> Int).callBy(label: String): String = label
+        """, """
+        package consumer
+        fun value(): Int = 42
+        fun check(): String = (::value).callBy("unimported")
+        """], mode: mode, expectsError: true)
+    }
+
+    @Test(arguments: [EmitMode.kirDump])
+    func inapplicableExtensionDoesNotAllowAnInvalidMemberMap(mode: EmitMode) throws {
+        try check(["""
+        import kotlin.reflect.*
+        fun (() -> Int).callBy(label: Boolean): String = "custom"
+        fun value(): Int = 42
+        fun check() { (::value).callBy(emptyMap<String, Any?>()) }
+        """], mode: mode, expectsError: true)
+    }
+}
+
+@Suite(.serialized)
+struct CallableReferenceExplicitInvokeTests {
+    private var repository: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    @Test(arguments: [false, true])
+    func referencesKeepCallableSignaturesAndReflectionMembers(fromSource: Bool) throws {
+        let source = try String(contentsOf: repository.appendingPathComponent(
+            "Scripts/diff_cases/callable_reference_explicit_invoke.kt"), encoding: .utf8)
+        let context = try frontend([source], fromSource: fromSource)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let invoke = context.interner.intern("invoke")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: context) else { return nil }
+            let callee: InternedString
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                callee = name
+            default:
+                return nil
+            }
+            guard callee == invoke else { return nil }
+            return id
+        }
+        let bound = calls.compactMap { sema.bindings.callableValueCalls[$0] }
+        #expect(calls.count == 25)
+        #expect(bound.count == 24)
+        #expect(bound.allSatisfy { binding in
+            if case .functionType = sema.types.kind(of: binding.functionType) { return true }
+            return false
+        })
+    }
+
+    @Test(arguments: [false, true])
+    func invalidCallsReportTheirOwnArgumentsAndNullableReceiver(fromSource: Bool) throws {
+        let bodies: [(String, String)] = [
+            ("val r = ::add; r.invoke(1)", "KSWIFTK-SEMA-0480"),
+            ("val r = ::add; r.invoke(1, 2, 3)", "KSWIFTK-SEMA-0002"),
+            ("val r = ::add; r.invoke(\"bad\", 2)", "KSWIFTK-SEMA-0473"),
+            ("val r = ::add; val result: String = r.invoke(1, 2)", "KSWIFTK-SEMA-0468"),
+            ("val r = ::add; r.invoke(a = 1, b = 2)", "KSWIFTK-SEMA-0002"),
+            ("val r = ::add; r.invoke(*intArrayOf(1, 2))", "KSWIFTK-SEMA-0002"),
+            ("val r: ((Int, Int) -> Int)? = null; r.invoke(1, 2)", "KSWIFTK-SEMA-0026"),
+            ("val r = if (true) ::add else null; r.invoke(1, 2)", "KSWIFTK-SEMA-0026"),
+            ("val r = Int::bump; r.invoke(1)", "KSWIFTK-SEMA-0480"),
+            ("val r = ::asByte; r.invoke(128)", "KSWIFTK-SEMA-0473"),
+        ]
+        let context = try frontend(bodies.enumerated().map { index, body in
+            """
+            package probe\(index)
+            fun add(a: Int, b: Int): Int = a + b
+            fun Int.bump(value: Int): Int = this + value
+            fun asByte(value: Byte): Int = value.toInt()
+            fun bad() { \(body.0) }
+            """
+        }, fromSource: fromSource)
+        for (index, body) in bodies.enumerated() {
+            let file = try #require(context.sourceManager.fileID(forPath: "/tmp/callable-reference-invoke-\(index).kt"))
+            #expect(context.diagnostics.diagnostics.contains {
+                $0.severity == .error && $0.code == body.1 && $0.primaryRange?.start.file == file
+            }, "\(body.0): \(context.diagnostics.diagnostics)")
+        }
+    }
+
+    private func frontend(_ sources: [String], fromSource: Bool) throws -> CompilationContext {
+        let paths = sources.indices.map { "/tmp/callable-reference-invoke-\($0).kt" }
+        let stdlib: String?
+        if fromSource {
+            stdlib = nil
+        } else {
+            TestStdlibCache.shared.prepare()
+            stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        }
+        return CompilerDriver().runFrontend(options: CompilerOptions(
+            moduleName: "CallableReferenceInvoke", inputs: paths, outputPath: "/tmp/callable-reference-invoke", emit: .kirDump,
+            target: defaultTargetTriple(), stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: !fromSource
+        ), inMemorySources: Dictionary(uniqueKeysWithValues: zip(paths, sources.map { Data($0.utf8) }))).context
+    }
+}
