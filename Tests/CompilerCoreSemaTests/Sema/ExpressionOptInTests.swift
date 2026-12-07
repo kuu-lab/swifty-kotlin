@@ -32,7 +32,7 @@ struct ExpressionOptInTests {
             restricted()
         }
         """
-        let ctx = try semaContext(source)
+        let ctx = try semaContext(source, expecting: [.error("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         let optInDiagnostics = userDiagnostics(in: ctx).filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(optInDiagnostics.allSatisfy { $0.severity == .error }, "\(ctx.diagnostics.diagnostics)")
@@ -82,7 +82,7 @@ struct ExpressionOptInTests {
             restricted()
         }
         """
-        let ctx = try semaContext(source)
+        let ctx = try semaContext(source, expecting: [.error("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         let optInDiagnostics = userDiagnostics(in: ctx).filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(optInDiagnostics.allSatisfy { $0.severity == .error }, "\(ctx.diagnostics.diagnostics)")
@@ -101,7 +101,7 @@ struct ExpressionOptInTests {
             }
         }
         """
-        let ctx = try semaContext(source)
+        let ctx = try semaContext(source, expecting: [.error("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         let optInDiagnostics = userDiagnostics(in: ctx).filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         // Both unannotated `restricted()` calls still require opt-in; only the
         // annotated middle argument is covered.
@@ -126,7 +126,7 @@ struct ExpressionOptInTests {
             b()
         }
         """
-        let ctx = try semaContext(source)
+        let ctx = try semaContext(source, expecting: [.error("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         let optInDiagnostics = userDiagnostics(in: ctx).filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(optInDiagnostics.first?.message.contains("MarkerB") == true,
@@ -177,18 +177,17 @@ struct ExpressionOptInTests {
             warnRestricted()
         }
         """
-        let ctx = try semaContext(source)
+        let ctx = try semaContext(source, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
         let optInDiagnostics = userDiagnostics(in: ctx).filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(optInDiagnostics.allSatisfy { $0.severity == .warning }, "\(ctx.diagnostics.diagnostics)")
     }
 
-    private func semaContext(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        try runSema(context)
-        return context
+    private func semaContext(
+        _ source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        try CompilerTestSupport.semaContext(from: source, expecting: expected, includeStdlib: false)
     }
 
     private func userDiagnostics(in context: CompilationContext) -> [Diagnostic] {
