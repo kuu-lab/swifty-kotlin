@@ -14,8 +14,7 @@ extension BuildKIRRegressionTests {
         fun knownOrDefault(values: Iterable<Int>): Int = values.collectionSizeOrDefault(23)
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,

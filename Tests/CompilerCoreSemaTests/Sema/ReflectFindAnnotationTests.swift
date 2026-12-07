@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct ReflectFindAnnotationTests {
     @Test func publicContractAndImportedCalls() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package explicit
             import kotlin.reflect.KClass
@@ -33,7 +33,6 @@ struct ReflectFindAnnotationTests {
             fun literal(): Tag? = Host::class.findAnnotation<Tag>()
             """,
         ], allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -102,13 +101,12 @@ struct ReflectFindAnnotationTests {
     }
 
     @Test func userExtensionKeepsItsBody() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlin.reflect.KClass
         fun <T> KClass<*>.findAnnotation(): Int = 7
         class Host
         fun main() { println(Host::class.findAnnotation<String>()) }
         """, allowDefaultStdlibLibrary: false)
-        try runToKIR(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let body = try findKIRFunctionBody(named: "main", in: #require(ctx.kir), interner: ctx.interner)

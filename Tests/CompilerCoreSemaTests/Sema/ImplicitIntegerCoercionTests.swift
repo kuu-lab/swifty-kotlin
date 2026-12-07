@@ -119,78 +119,71 @@ struct ImplicitIntegerCoercionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"],
-                includeStdlib: false
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Expected annotated integer coercions to resolve: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: sources, frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Expected annotated integer coercions to resolve: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let module = try #require(ctx.kir)
-            let expectedTypes: [(name: String, type: TypeID, count: Int)] = [
-                ("takeUByte", sema.types.ubyteType, 3),
-                ("takeUShort", sema.types.ushortType, 1),
-                ("takeUInt", sema.types.uintType, 1),
-                ("takeULong", sema.types.ulongType, 2),
-                ("takeUBytes", sema.types.ubyteType, 1),
-            ]
-            for expected in expectedTypes {
-                let callIDs = calls(named: expected.name, in: ast, interner: ctx.interner)
-                #expect(callIDs.count == expected.count)
-                for callID in callIDs {
-                    guard case let .call(_, _, arguments, _) = ast.arena.expr(callID),
-                          let chosen = sema.bindings.callBinding(for: callID)?.chosenCallee,
-                          let signature = sema.symbols.functionSignature(for: chosen)
-                    else {
-                        Issue.record("Expected \(expected.name) to bind to its annotated function")
-                        continue
-                    }
-                    #expect(signature.parameterTypes.first == expected.type)
-                    for argument in arguments {
-                        #expect(sema.bindings.exprType(for: argument.expr) == expected.type)
-                    }
-                    if expected.name == "takeUInt", let argument = arguments.first {
-                        guard case .uintLiteral(255)? = sema.bindings.constExprValue(for: argument.expr) else {
-                            Issue.record("Expected an unsigned KIR literal for the coerced UInt constant")
-                            continue
-                        }
-                    }
-                    if expected.name == "takeULong", let argument = arguments.first,
-                       case .ulongLiteral(255)? = sema.bindings.constExprValue(for: argument.expr)
-                    {
-                        continue
-                    } else if expected.name == "takeULong", arguments.first != nil {
-                        Issue.record("Expected an unsigned KIR literal for the coerced ULong constant")
-                    }
-                }
-            }
-
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            for (name, expectedValue, expectedType) in [
-                ("takeUInt", KIRExprKind.uintLiteral(255), sema.types.uintType),
-                ("takeULong", KIRExprKind.ulongLiteral(255), sema.types.ulongType),
-            ] {
-                guard let callID = calls(named: name, in: ast, interner: ctx.interner).first,
-                      let callee = sema.bindings.callBinding(for: callID)?.chosenCallee,
-                      let argument = mainBody.compactMap({ instruction -> KIRExprID? in
-                          guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                                symbol == callee
-                          else {
-                              return nil
-                          }
-                          return arguments.first
-                      }).first
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let expectedTypes: [(name: String, type: TypeID, count: Int)] = [
+            ("takeUByte", sema.types.ubyteType, 3),
+            ("takeUShort", sema.types.ushortType, 1),
+            ("takeUInt", sema.types.uintType, 1),
+            ("takeULong", sema.types.ulongType, 2),
+            ("takeUBytes", sema.types.ubyteType, 1),
+        ]
+        for expected in expectedTypes {
+            let callIDs = calls(named: expected.name, in: ast, interner: ctx.interner)
+            #expect(callIDs.count == expected.count)
+            for callID in callIDs {
+                guard case let .call(_, _, arguments, _) = ast.arena.expr(callID),
+                      let chosen = sema.bindings.callBinding(for: callID)?.chosenCallee,
+                      let signature = sema.symbols.functionSignature(for: chosen)
                 else {
-                    Issue.record("Expected lowered call to \(name)")
+                    Issue.record("Expected \(expected.name) to bind to its annotated function")
                     continue
                 }
-                #expect(module.arena.expr(argument) == expectedValue)
-                #expect(module.arena.exprType(argument) == expectedType)
+                #expect(signature.parameterTypes.first == expected.type)
+                for argument in arguments {
+                    #expect(sema.bindings.exprType(for: argument.expr) == expected.type)
+                }
+                if expected.name == "takeUInt", let argument = arguments.first {
+                    guard case .uintLiteral(255)? = sema.bindings.constExprValue(for: argument.expr) else {
+                        Issue.record("Expected an unsigned KIR literal for the coerced UInt constant")
+                        continue
+                    }
+                }
+                if expected.name == "takeULong", let argument = arguments.first,
+                   case .ulongLiteral(255)? = sema.bindings.constExprValue(for: argument.expr)
+                {
+                    continue
+                } else if expected.name == "takeULong", arguments.first != nil {
+                    Issue.record("Expected an unsigned KIR literal for the coerced ULong constant")
+                }
             }
+        }
+
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        for (name, expectedValue, expectedType) in [
+            ("takeUInt", KIRExprKind.uintLiteral(255), sema.types.uintType),
+            ("takeULong", KIRExprKind.ulongLiteral(255), sema.types.ulongType),
+        ] {
+            guard let callID = calls(named: name, in: ast, interner: ctx.interner).first,
+                  let callee = sema.bindings.callBinding(for: callID)?.chosenCallee,
+                  let argument = mainBody.compactMap({ instruction -> KIRExprID? in
+                      guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                            symbol == callee
+                      else {
+                          return nil
+                      }
+                      return arguments.first
+                  }).first
+            else {
+                Issue.record("Expected lowered call to \(name)")
+                continue
+            }
+            #expect(module.arena.expr(argument) == expectedValue)
+            #expect(module.arena.exprType(argument) == expectedType)
         }
     }
 
@@ -221,17 +214,15 @@ struct ImplicitIntegerCoercionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 5, "Expected five rejected coercions, got: \(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" }, "Unexpected diagnostics: \(errors)")
-        }
+        let ctx = try semaContext(
+            from: sources,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)],
+            frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"],
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 5, "Expected five rejected coercions, got: \(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" }, "Unexpected diagnostics: \(errors)")
     }
 
     @Test
@@ -255,6 +246,7 @@ struct ImplicitIntegerCoercionTests {
             expecting: [.error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch")],
             includeStdlib: false
         )
+
     }
 }
 #endif

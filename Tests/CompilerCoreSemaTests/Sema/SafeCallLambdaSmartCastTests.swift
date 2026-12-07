@@ -16,28 +16,26 @@ struct SafeCallLambdaSmartCastTests {
         "name?.let { i -> m[name]; i.length }"
     ])
     func narrowsNullableValueParameterInsideArguments(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(name: String?, m: Map<String, Int>) {
             \(body)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsNullableLocalValInsideArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(flag: Boolean) {
             val name: String? = if (flag) "yes" else null
             name?.let { name.length }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsMemberPropertyInsideArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Holder(val name: String?) {
             fun test() {
                 name?.let { name.length }
@@ -45,35 +43,32 @@ struct SafeCallLambdaSmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsMemberPropertyChainInsideArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Inner(val x: String?)
         class Outer(val inner: Inner)
         fun test(outer: Outer) {
             outer.inner.x?.let { outer.inner.x.length }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsForNonInlineCalleeArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box(val v: String) { fun apply2(block: (String) -> Int): Int = block(v) }
         fun test(box: Box?) {
             box?.apply2 { box.v.length }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsCapturedWriteVarWhenWritesPreserveType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             var name: String? = "x"
             val write = { name = "y" }
@@ -81,19 +76,17 @@ struct SafeCallLambdaSmartCastTests {
             write()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsVarReassignedAfterCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             var name: String? = "x"
             name?.let { name.length }
             name = null
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -147,8 +140,7 @@ struct SafeCallLambdaSmartCastTests {
         """
     ])
     func rejectsUnstableOrEscapedNarrowing(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -164,34 +156,31 @@ struct SafeCallLambdaSmartCastTests {
         "(x as? List<String>)?.let { x.size }"
     ])
     func narrowsSafeCastOperandInsideArguments(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(x: Any?) {
             \(body)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsSafeCastOperandOnMemberChain() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Wrap(val v: Any?)
         fun test(w: Wrap) {
             (w.v as? String)?.let { w.v.length }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func narrowsSafeCastOperandOnLocalVal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(flag: Boolean) {
             val x: Any? = if (flag) "yes" else 1
             (x as? String)?.let { x.length }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
