@@ -37,8 +37,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         let sources = consumerFirst
             ? [Self.useGrammar, Self.libGrammar]
             : [Self.libGrammar, Self.useGrammar]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier-file reader to see the inferred Grammar type, got: \(ctx.diagnostics.diagnostics)"
@@ -55,8 +54,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the same-file forward reference to see Grammar, got: \(ctx.diagnostics.diagnostics)"
@@ -80,8 +78,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun joined(): String = ROOT.joinToString()
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected listOf/setOf initializers to publish their inferred types, got: \(ctx.diagnostics.diagnostics)"
@@ -104,20 +101,15 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun second(): Int = p.second
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Pair(\"k\", 1) to publish Pair<String, Int>, got: \(ctx.diagnostics.diagnostics)"
         )
 
         let sema = try #require(ctx.sema)
-        let pair = try #require(sema.symbols.lookup(
-            fqName: ["kotlin", "Pair"].map(ctx.interner.intern)
-        ))
-        let property = try #require(sema.symbols.lookup(
-            fqName: ["lib", "p"].map(ctx.interner.intern)
-        ))
+        let pair = try #require(ctx.symbol("kotlin.Pair"))
+        let property = try #require(ctx.symbol("lib.p"))
         guard case let .classType(classType) = sema.types.kind(
             of: sema.symbols.propertyType(for: property) ?? sema.types.errorType
         ) else {
@@ -223,8 +215,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         }
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected earlier-file readers to see the delegated formats' inferred types, got: \(ctx.diagnostics.diagnostics)"
@@ -244,8 +235,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0307" })
     }
@@ -261,8 +251,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.missing(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 }

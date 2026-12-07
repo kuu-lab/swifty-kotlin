@@ -20,50 +20,47 @@ struct NullableUpperBoundMemberResolutionTests {
 
         fun <T : Number?> numberToIntWithoutNullCheck(value: T): Int = value.toInt()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 1, "Expected only the unguarded call to fail: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0002")
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Expected only the unguarded call to fail: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0002")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let toIntName = ctx.interner.intern("toInt")
-            let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard let range = ast.arena.exprRange(id),
-                      ctx.sourceManager.path(of: range.start.file) == path
-                else {
-                    return nil
-                }
-                switch expr {
-                case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
-                    return name == toIntName ? id : nil
-                default:
-                    return nil
-                }
-            }.sorted { left, right in
-                ast.arena.exprRange(left)!.start.offset < ast.arena.exprRange(right)!.start.offset
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let toIntName = ctx.interner.intern("toInt")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else {
+                return nil
             }
-            #expect(calls.count == 6)
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return name == toIntName ? id : nil
+            default:
+                return nil
+            }
+        }.sorted { left, right in
+            ast.arena.exprRange(left)!.start.offset < ast.arena.exprRange(right)!.start.offset
+        }
+        #expect(calls.count == 6)
 
-            let resolvedCalls = calls.compactMap { id in
-                sema.bindings.callBinding(for: id).map { (id, $0.chosenCallee) }
-            }
-            #expect(resolvedCalls.count == 5, "Only the unguarded nullable type-parameter call should fail")
-            for (_, callee) in resolvedCalls {
-                let symbol = try #require(sema.symbols.symbol(callee))
-                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Number", "toInt"])
-            }
-            if let safeCall = calls.first,
-               let type = sema.bindings.exprType(for: safeCall)
-            {
-                #expect(type == sema.types.makeNullable(sema.types.intType))
-            } else {
-                Issue.record("Expected a typed safe-call expression")
-            }
+        let resolvedCalls = calls.compactMap { id in
+            sema.bindings.callBinding(for: id).map { (id, $0.chosenCallee) }
+        }
+        #expect(resolvedCalls.count == 5, "Only the unguarded nullable type-parameter call should fail")
+        for (_, callee) in resolvedCalls {
+            let symbol = try #require(sema.symbols.symbol(callee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Number", "toInt"])
+        }
+        if let safeCall = calls.first,
+           let type = sema.bindings.exprType(for: safeCall)
+        {
+            #expect(type == sema.types.makeNullable(sema.types.intType))
+        } else {
+            Issue.record("Expected a typed safe-call expression")
         }
     }
 
@@ -82,34 +79,31 @@ struct NullableUpperBoundMemberResolutionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected nullable Comparable bound comparisons to resolve: \(errors)")
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected nullable Comparable bound comparisons to resolve: \(errors)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let comparisons = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard let range = ast.arena.exprRange(id),
-                      ctx.sourceManager.path(of: range.start.file) == path,
-                      case let .binary(op, _, _, _) = expr,
-                      op == .greaterThan
-                else {
-                    return nil
-                }
-                return id
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let comparisons = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .binary(op, _, _, _) = expr,
+                  op == .greaterThan
+            else {
+                return nil
             }
-            #expect(comparisons.count == 3)
+            return id
+        }
+        #expect(comparisons.count == 3)
 
-            let resolved = comparisons.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
-            #expect(resolved.count == 3)
-            for callee in resolved {
-                let symbol = try #require(sema.symbols.symbol(callee))
-                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Comparable", "compareTo"])
-            }
+        let resolved = comparisons.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(resolved.count == 3)
+        for callee in resolved {
+            let symbol = try #require(sema.symbols.symbol(callee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Comparable", "compareTo"])
         }
     }
 
@@ -147,13 +141,10 @@ struct NullableUpperBoundMemberResolutionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 1, "Expected only the mismatched stringText reference to fail: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0022")
-        }
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Expected only the mismatched stringText reference to fail: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0022")
     }
 }
