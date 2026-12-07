@@ -9,15 +9,13 @@ struct RangeJoinToStringPairCaptureTests {
     /// source-backed Iterable.joinToString transform.
     @Test
     func capturedPairFirstSatisfiesRangeJoinToStringTransform() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Solver {
             fun join(input: Pair<String, List<Int>>): Pair<String, List<Int>> =
                 (0..4).joinToString("?") { input.first } to (0..4).flatMap { input.second }
         }
         fun main() { println(Solver().join("abc" to listOf(1, 2))) }
         """)
-
-        try runSema(ctx)
 
         let userFiles = ctx.sourceManager.fileIDs().filter {
             ctx.sourceManager.origin(of: $0) == .user

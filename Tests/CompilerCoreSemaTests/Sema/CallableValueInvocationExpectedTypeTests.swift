@@ -16,26 +16,23 @@ struct CallableValueInvocationExpectedTypeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let arrayOfCallID = try #require(arrayOfCall(
-                in: ast,
-                sourcePath: path,
-                sourceManager: ctx.sourceManager,
-                interner: ctx.interner
-            ))
-            let inferredType = try #require(sema.bindings.exprType(for: arrayOfCallID))
-            guard case let .classType(arrayType) = sema.types.kind(of: inferredType) else {
-                Issue.record("Expected arrayOf to infer an array type, got \(sema.types.renderType(inferredType))")
-                return
-            }
-            #expect(arrayType.args == [.invariant(sema.types.anyType)])
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let arrayOfCallID = try #require(arrayOfCall(
+            in: ast,
+            sourcePath: ctx.inputPath(),
+            sourceManager: ctx.sourceManager,
+            interner: ctx.interner
+        ))
+        let inferredType = try #require(sema.bindings.exprType(for: arrayOfCallID))
+        guard case let .classType(arrayType) = sema.types.kind(of: inferredType) else {
+            Issue.record("Expected arrayOf to infer an array type, got \(sema.types.renderType(inferredType))")
+            return
         }
+        #expect(arrayType.args == [.invariant(sema.types.anyType)])
     }
 
     @Test
@@ -49,12 +46,9 @@ struct CallableValueInvocationExpectedTypeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
 
-            #expect(ctx.diagnostics.hasError, "Expected invariant Array<String> to be rejected for Array<Int>")
-        }
+        #expect(ctx.diagnostics.hasError, "Expected invariant Array<String> to be rejected for Array<Int>")
     }
 
     private func arrayOfCall(

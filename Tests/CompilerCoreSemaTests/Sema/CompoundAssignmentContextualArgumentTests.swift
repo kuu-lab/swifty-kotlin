@@ -20,7 +20,7 @@ struct CompoundAssignContextualArgumentTests {
 
     @Test
     func emptyMapUsesReceiverElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Holder {
             val scopes = ArrayDeque<MutableMap<String, Boolean>>()
             fun addScope() { scopes += mutableMapOf() }
@@ -33,7 +33,6 @@ struct CompoundAssignContextualArgumentTests {
             holder.scopes += mutableMapOf()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -104,7 +103,7 @@ struct CompoundAssignContextualArgumentTests {
 
     @Test
     func concreteArgumentsRetainOverloadSelection() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: Int) {}
@@ -116,20 +115,18 @@ struct CompoundAssignContextualArgumentTests {
             sink += 1
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func conflictingExpectedTypesAreNotChosenArbitrarily() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Sink {
             operator fun plusAssign(value: MutableMap<String, Boolean>) {}
             operator fun plusAssign(value: MutableMap<Int, Boolean>) {}
         }
         fun test() { val sink = Sink(); sink += mutableMapOf() }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }

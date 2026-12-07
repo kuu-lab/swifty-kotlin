@@ -22,22 +22,15 @@ struct CompilerPluginPowerAssertTests {
             require(a + b == c)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [pluginFlag]
-            )
-            try runToLowering(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Power-assert compilation must succeed cleanly, got: \(errors.map(\.message))")
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Power-assert compilation must succeed cleanly, got: \(errors.map(\.message))")
 
-            let sema = try #require(ctx.sema)
-            #expect(sema.powerAssertCalls.count == 1, "Expected 1 power-assert call recorded in Sema")
-            let callInfo = try #require(sema.powerAssertCalls.values.first)
-            #expect(callInfo.callLineText.contains("require(a + b == c)"))
-            #expect(callInfo.captureExprs.count >= 4, "Expected captures for a, +, b, ==, c, got: \(callInfo.captureExprs.count)")
-        }
+        let sema = try #require(ctx.sema)
+        #expect(sema.powerAssertCalls.count == 1, "Expected 1 power-assert call recorded in Sema")
+        let callInfo = try #require(sema.powerAssertCalls.values.first)
+        #expect(callInfo.callLineText.contains("require(a + b == c)"))
+        #expect(callInfo.captureExprs.count >= 4, "Expected captures for a, +, b, ==, c, got: \(callInfo.captureExprs.count)")
     }
 
     @Test
@@ -76,16 +69,9 @@ struct CompilerPluginPowerAssertTests {
             require(a == b) { "explicit custom message" }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [pluginFlag]
-            )
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            #expect(sema.powerAssertCalls.isEmpty, "Call with explicit message lambda must not be rewritten")
-        }
+        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let sema = try #require(ctx.sema)
+        #expect(sema.powerAssertCalls.isEmpty, "Call with explicit message lambda must not be rewritten")
     }
 
     @Test

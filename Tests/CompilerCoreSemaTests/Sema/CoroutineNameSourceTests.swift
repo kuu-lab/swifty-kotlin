@@ -6,7 +6,7 @@ import Testing
 struct CoroutineNameSourceTests {
     @Test
     func indexedArgumentsUseCompanionTypesForUserDefinedKeys() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Key<E>
         class Item {
             companion object : Key<Item>
@@ -16,13 +16,12 @@ struct CoroutineNameSourceTests {
         }
         fun lookup(table: Table): Item? = table[Item]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nameElementAndCompanionKeyResolveFromBundledSource() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.CoroutineContext
         import kotlinx.coroutines.CoroutineName
 
@@ -35,7 +34,6 @@ struct CoroutineNameSourceTests {
         fun elementKey(element: CoroutineName): CoroutineContext.Key<*> = element.key
         fun create(): CoroutineName = CoroutineName(name = "worker")
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
@@ -45,9 +43,7 @@ struct CoroutineNameSourceTests {
         #expect(nominals.count == 1)
         let nameSymbol = try #require(nominals.first)
         #expect(sema.symbols.isSourceBackedSymbol(nameSymbol))
-        let elementSymbol = try #require(sema.symbols.lookup(
-            fqName: ["kotlin", "coroutines", "CoroutineContext", "Element"].map(ctx.interner.intern)
-        ))
+        let elementSymbol = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext.Element"))
         #expect(sema.symbols.directSupertypes(for: nameSymbol).contains(elementSymbol))
         #expect(sema.symbols.nominalLayout(for: elementSymbol)?.vtableSize == 3)
         let companion = try #require(sema.symbols.companionObjectSymbol(for: nameSymbol))

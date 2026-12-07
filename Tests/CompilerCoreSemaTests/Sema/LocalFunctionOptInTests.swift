@@ -77,8 +77,7 @@ struct LocalFunctionOptInTests {
             let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
             #expect(FileManager.default.fileExists(atPath: artifactPath))
         }
-        let context = makeContextFromSource(source, allowDefaultStdlibLibrary: usingKklib)
-        try runSema(context)
+        let context = try CompilerTestSupport.semaContext(from: source, allowDefaultStdlibLibrary: usingKklib)
         return context
     }
 
