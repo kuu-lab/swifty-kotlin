@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct WhenSubjectConditionTypeCompatibilityTests {
     @Test func rejectsDoubleLiteralForIntWhenSubject() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val x = 1
             when (x) {
@@ -14,8 +14,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
                 else -> println("else")
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Got: \(errors)")
@@ -24,15 +23,14 @@ struct WhenSubjectConditionTypeCompatibilityTests {
     }
 
     @Test func rejectsConditionsIncompatibleWithTheSubjectType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             when (1) {
                 1 -> println(1)
                 true -> println(2)
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Got: \(errors)")
@@ -41,7 +39,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
     }
 
     @Test func preservesValidBooleanTypeAndMembershipConditions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun boolean(flag: Boolean): Int = when (flag) {
             true -> 1
             false -> 0
@@ -60,7 +58,6 @@ struct WhenSubjectConditionTypeCompatibilityTests {
             else -> 2
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
