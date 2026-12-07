@@ -50,7 +50,7 @@ struct ForLoopReceiverValidationTests {
     @Test
     func acceptsFloatingPointRangeWithIteratorOperator() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.ranges.ClosedFloatingPointRange
         operator fun ClosedFloatingPointRange<Double>.iterator(): Iterator<Double> =
             listOf(start, endInclusive).iterator()
@@ -58,7 +58,6 @@ struct ForLoopReceiverValidationTests {
             for (value in 1.0..5.0) {}
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -124,7 +123,7 @@ struct ForLoopReceiverValidationTests {
 
     @Test
     func acceptsSupportedIterationAndSmartCasts() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Counter {
             operator fun hasNext(): Boolean = false
             operator fun next(): Int = 1
@@ -146,7 +145,6 @@ struct ForLoopReceiverValidationTests {
         }
         fun <T : Iterable<Int>> generic(xs: T) { for (e in xs) {} }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -158,7 +156,7 @@ struct ForLoopReceiverValidationTests {
     @Test
     func acceptsBundledPrimitiveRangeIteration() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             for (i in 1..5) {}
             val r = 1..5
@@ -167,13 +165,12 @@ struct ForLoopReceiverValidationTests {
             for (i in 'a'..'e') {}
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func acceptsTreeMapDirectIterationAndEntryDestructuring() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.TreeMap
 
         fun test() {
@@ -187,13 +184,12 @@ struct ForLoopReceiverValidationTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func acceptsSquareBracketDestructuringInForLoop() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class C(val first: Int, val second: Int)
         fun main() {
             for ([a, b] in arrayOf(C(1, 2))) {
@@ -202,7 +198,6 @@ struct ForLoopReceiverValidationTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -376,31 +371,24 @@ struct ForLoopReceiverValidationTests {
             return s == 2
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: [],
-                includeStdlib: false
-            )
-            try runSema(ctx)
-            let sourceDiagnostics = diagnosticsForPath(path, in: ctx)
-            #expect(!sourceDiagnostics.hasError, "\(sourceDiagnostics)")
-            #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0086" })
+        let ctx = try semaContext(from: source, frontendFlags: [], includeStdlib: false)
+        let sourceDiagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        #expect(!sourceDiagnostics.hasError, "\(sourceDiagnostics)")
+        #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0086" })
 
-            let ast = try #require(ctx.ast)
-            let sourceFile = try #require(ctx.sourceManager.fileID(forPath: path))
-            let declarationIndices = ast.arena.exprs.indices.filter { index in
-                let id = ExprID(rawValue: Int32(index))
-                guard case .destructuringDecl = ast.arena.exprs[index] else { return false }
-                return ast.arena.exprRange(id)?.start.file == sourceFile
-            }
-            #expect(declarationIndices.count == 3)
-            for declarationIndex in declarationIndices {
-                let declarationID = ExprID(rawValue: Int32(declarationIndex))
-                let layout = ctx.ast?.arena.destructuringDeclLayout(for: declarationID)
-                for index in 0 ..< (layout?.properties.count ?? 0) {
-                    #expect(ctx.sema?.bindings.destructuringProperty(for: declarationID, index: index) != nil)
-                }
+        let ast = try #require(ctx.ast)
+        let sourceFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath()))
+        let declarationIndices = ast.arena.exprs.indices.filter { index in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .destructuringDecl = ast.arena.exprs[index] else { return false }
+            return ast.arena.exprRange(id)?.start.file == sourceFile
+        }
+        #expect(declarationIndices.count == 3)
+        for declarationIndex in declarationIndices {
+            let declarationID = ExprID(rawValue: Int32(declarationIndex))
+            let layout = ctx.ast?.arena.destructuringDeclLayout(for: declarationID)
+            for index in 0 ..< (layout?.properties.count ?? 0) {
+                #expect(ctx.sema?.bindings.destructuringProperty(for: declarationID, index: index) != nil)
             }
         }
     }
@@ -508,7 +496,7 @@ struct ForLoopReceiverValidationTests {
 
     @Test
     func acceptsBreakToLabeledDestructuringForLoop() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val rows = listOf("a", "b")
             find@ for ((r, row) in rows.withIndex()) {
@@ -519,7 +507,6 @@ struct ForLoopReceiverValidationTests {
             println("done")
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 

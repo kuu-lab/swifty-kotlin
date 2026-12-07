@@ -6,17 +6,14 @@ import Testing
 @Suite
 struct CharProgressionSourceShellTests {
     @Test func nominalCompanionAndMembersAdoptBundledSource() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             import kotlin.ranges.CharProgression
             import kotlin.ranges.CharRange
             fun makeProgression(): CharProgression = CharProgression.fromClosedRange('a', 'g', 2)
             fun makeRange(): CharRange = 'a'..'g'
             fun progressionIterator(p: CharProgression): CharIterator = p.iterator()
             fun rangeIterator(r: CharRange): CharIterator = r.iterator()
-            """
-        )
-        try runSema(ctx)
+            """)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Char progression and range must still resolve: \(errors)")
 
@@ -74,31 +71,28 @@ struct CharProgressionSourceShellTests {
             iterator.nextChar()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let owner = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", "CharProgression"].map(ctx.interner.intern)))
-            let expectedNames = Set(["equals", "hashCode", "toString", "iterator"])
-            var seen = Set<String>()
-            for offset in ast.arena.exprs.indices {
-                let exprID = ExprID(rawValue: Int32(offset))
-                guard let range = ast.arena.exprRange(exprID),
-                      ctx.sourceManager.path(of: range.start.file) == path,
-                      case let .memberCall(_, callee, _, _, _) = ast.arena.expr(exprID)
-                else { continue }
-                let name = ctx.interner.resolve(callee)
-                guard expectedNames.contains(name) else { continue }
-                let chosen = try #require(sema.bindings.callBinding(for: exprID)?.chosenCallee)
-                #expect(sema.symbols.parentSymbol(for: chosen) == owner)
-                #expect(sema.symbols.isSourceBackedSymbol(chosen))
-                #expect(sema.symbols.externalLinkName(for: chosen) == nil)
-                seen.insert(name)
-            }
-            #expect(seen == expectedNames)
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("kotlin.ranges.CharProgression"))
+        let expectedNames = Set(["equals", "hashCode", "toString", "iterator"])
+        var seen = Set<String>()
+        for offset in ast.arena.exprs.indices {
+            let exprID = ExprID(rawValue: Int32(offset))
+            guard let range = ast.arena.exprRange(exprID),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .memberCall(_, callee, _, _, _) = ast.arena.expr(exprID)
+            else { continue }
+            let name = ctx.interner.resolve(callee)
+            guard expectedNames.contains(name) else { continue }
+            let chosen = try #require(sema.bindings.callBinding(for: exprID)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: chosen) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+            seen.insert(name)
         }
+        #expect(seen == expectedNames)
     }
 }
 #endif
