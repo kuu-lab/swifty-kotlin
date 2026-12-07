@@ -2,7 +2,7 @@ import ParserProofs.PluginOptions
 
 namespace ParserProofs.Tests.PluginOptions
 
-open ParserProofs.PluginOptions
+open ParserProofs.CLIArguments ParserProofs.PluginOptions
 
 example : valuesFor repeatedFixture (asciiBytes "example") (asciiBytes "annotation") =
     some [asciiBytes "first", asciiBytes "second=with=equals:and:colon", asciiBytes ""] := by
