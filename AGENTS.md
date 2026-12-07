@@ -142,12 +142,6 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - `Sources/CompilerCore/Stdlib/kotlin/`（`kotlinx/` も同階層） — Kotlin ソース化された stdlib。`Bundle.module` リソースとして同梱。docs では `Stdlib/kotlin/...` と短縮表記する（[`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md)）
 - `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ
 - `Tests/RuntimeTestsParallel` — 並列実行できる Runtime テストの分離ターゲット（`RuntimeTests` 本体は CI で直列実行）
-<<<<<<< HEAD
-||||||| 33f9f157c4
-- `Tests/CrashCorpus` / `Tests/ARCH-025` — テストターゲットではないフィクスチャ。前者は mutation fuzzer の最小化クラッシュ入力（`.expect` 付き）、後者は JetBrains Kotlin testData のサブセット台帳（CI 非接続）
-=======
-- `Tests/CrashCorpus` — テストターゲットではないフィクスチャ。mutation fuzzer の最小化クラッシュ入力（`.expect` 付き）
->>>>>>> origin/master
 
 詳細なディレクトリマップ・フェーズ仕様・タスク別ナビゲーションは → [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 

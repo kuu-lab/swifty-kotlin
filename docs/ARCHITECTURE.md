@@ -241,12 +241,6 @@ Tests/
  +-- KSwiftKCLITests/         # CLI 統合テスト
  +-- LSPServerTests/          # LSP サーバテスト
  +-- Scripts/                # SwiftPM target ではない Python helper tests
-<<<<<<< HEAD
-||||||| 33f9f157c4
- +-- CrashCorpus/             # mutation fuzzer のプロセス安全性オラクル用に最小化した .kt + .expect
-=======
- +-- CrashCorpus/             # mutation fuzzer のプロセス安全性オラクル用に最小化した .kt + .expect
->>>>>>> origin/master
 ```
 
 ### Synthetic member link tests
