@@ -3994,24 +3994,36 @@ def decomposedScalars (char : Char) : List Char :=
 def decomposeChars (chars : List Char) : List Char :=
   chars.flatMap decomposedScalars
 
-def insertReversed (acc : List Char) (char : Char) (width : Nat) : List Char :=
-  if width == 0 then
-    char :: acc
-  else
-    match acc with
-    | [] => [char]
-    | previous :: rest =>
-      if canonicalCombiningClass previous > width then
-        previous :: insertReversed rest char width
-      else
-        char :: previous :: rest
+private def emptyCombiningBuckets : Array (List Char) :=
+  Array.replicate 256 []
 
-def reorderLoop : List Char → List Char → List Char
-  | [], acc => acc.reverse
-  | char :: rest, acc => reorderLoop rest (insertReversed acc char (canonicalCombiningClass char))
+private def ensureCombiningBuckets (buckets : Array (List Char)) (width : Nat) : Array (List Char) :=
+  if width < buckets.size then
+    buckets
+  else
+    buckets ++ Array.replicate (width + 1 - buckets.size) []
+
+private def flushCombiningSegment (buckets : Array (List Char)) (base : Option Char)
+    (outputRev : List Char) : List Char := Id.run do
+  let mut result := match base with
+    | some char => char :: outputRev
+    | none => outputRev
+  for bucket in buckets do
+    result := bucket ++ result
+  return result
+
+private def reorderLoopFast : List Char → Option Char → Array (List Char) → List Char → List Char
+  | [], base, buckets, outputRev => (flushCombiningSegment buckets base outputRev).reverse
+  | char :: rest, base, buckets, outputRev =>
+    let width := canonicalCombiningClass char
+    if width == 0 then
+      reorderLoopFast rest (some char) emptyCombiningBuckets (flushCombiningSegment buckets base outputRev)
+    else
+      let widened := ensureCombiningBuckets buckets width
+      reorderLoopFast rest base (widened.set! width (char :: widened.getD width [])) outputRev
 
 def reorderCombiningMarks (chars : List Char) : List Char :=
-  reorderLoop chars []
+  reorderLoopFast chars none emptyCombiningBuckets []
 
 def hangulComposition (first second : Nat) : Option Nat :=
   if hangulLBase <= first && first < hangulLBase + hangulLCount &&
