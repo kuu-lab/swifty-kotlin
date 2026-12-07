@@ -22,8 +22,7 @@ struct Bug219GenericLambdaMemberResolutionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -39,8 +38,7 @@ struct Bug219GenericLambdaMemberResolutionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

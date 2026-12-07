@@ -9,8 +9,7 @@ extension BuildKIRRegressionTests {
         fun main(): Int = maxOf(1, 2)
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected runtime-backed bundled stdlib call to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -32,8 +31,7 @@ extension BuildKIRRegressionTests {
         fun main(): String = maxOf("left", "right")
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected user-defined kotlin.comparisons.maxOf to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -64,8 +62,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Sequence association/groupBy source to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
