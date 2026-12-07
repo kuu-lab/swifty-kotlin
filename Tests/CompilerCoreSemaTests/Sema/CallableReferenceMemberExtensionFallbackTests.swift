@@ -20,26 +20,23 @@ struct CallableReferenceMemberExtensionFallbackTests {
         fun Box.render(value: Int): String = "specific"
         val selected: (Box, Int) -> String = Box::render
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let reference = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .callableRef(_, member, _) = expression,
-                      context.interner.resolve(member) == "render" else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }.first)
-            let target = try #require(sema.bindings.identifierSymbol(for: reference))
-            let receiver = try #require(sema.symbols.functionSignature(for: target)?.receiverType)
-            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
-                Issue.record("Expected a nominal extension receiver")
-                return
-            }
-            let symbol = try #require(sema.symbols.symbol(owner.classSymbol))
-            #expect(context.interner.resolve(symbol.name) == "Box")
+        let context = try semaContext(from: source, includeStdlib: false)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let reference = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .callableRef(_, member, _) = expression,
+                  context.interner.resolve(member) == "render" else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let target = try #require(sema.bindings.identifierSymbol(for: reference))
+        let receiver = try #require(sema.symbols.functionSignature(for: target)?.receiverType)
+        guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+            Issue.record("Expected a nominal extension receiver")
+            return
         }
+        let symbol = try #require(sema.symbols.symbol(owner.classSymbol))
+        #expect(context.interner.resolve(symbol.name) == "Box")
     }
 
     @Test
@@ -49,21 +46,18 @@ struct CallableReferenceMemberExtensionFallbackTests {
         fun Box.render(value: Int): String = "extension"
         val selected: (Box, Int) -> String = Box::render
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            let sema = try #require(context.sema)
-            let reference = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .callableRef(_, member, _) = expression,
-                      context.interner.resolve(member) == "render" else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }.first)
-            let target = try #require(sema.bindings.identifierSymbol(for: reference))
-            let signature = try #require(sema.symbols.functionSignature(for: target))
-            #expect(signature.returnType == sema.types.stringType)
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let reference = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .callableRef(_, member, _) = expression,
+                  context.interner.resolve(member) == "render" else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let target = try #require(sema.bindings.identifierSymbol(for: reference))
+        let signature = try #require(sema.symbols.functionSignature(for: target))
+        #expect(signature.returnType == sema.types.stringType)
     }
 
     @Test(arguments: [false, true])

@@ -6,7 +6,7 @@ import Testing
 struct CoroutineDispatcherSourceMigrationTests {
     @Test
     func dispatcherSurfaceIsSourceBacked() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.*
         import java.util.concurrent.Executor
         import java.util.concurrent.ExecutorService
@@ -23,7 +23,6 @@ struct CoroutineDispatcherSourceMigrationTests {
             val adaptedService: CoroutineDispatcher = service.asCoroutineDispatcher()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)

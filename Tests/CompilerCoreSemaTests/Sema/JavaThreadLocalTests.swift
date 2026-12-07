@@ -14,7 +14,7 @@ struct JavaThreadLocalTests {
             try DataFlowSemaPhase().run(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let owner = try #require(sema.symbols.lookup(fqName: ["java", "lang", "ThreadLocal"].map(ctx.interner.intern)))
+            let owner = try #require(ctx.symbol("java.lang.ThreadLocal"))
             #expect(sema.symbols.symbol(owner)?.flags.contains(.openType) == true)
             #expect(sema.symbols.symbol(owner)?.flags.contains(.synthetic) == false)
             for (name, visibility) in [("initialValue", Visibility.protected), ("get", .public)] {
