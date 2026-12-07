@@ -40,14 +40,11 @@ struct InnerClassOuterProtectedPropertyTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0041", atLeast: true)], includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0041", "Unexpected diagnostics: \(errors)")
-            #expect(errors.first?.message.contains("'x'") == true, "Unexpected diagnostics: \(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0041", "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.message.contains("'x'") == true, "Unexpected diagnostics: \(errors)")
     }
 }

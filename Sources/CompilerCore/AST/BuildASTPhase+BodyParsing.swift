@@ -484,24 +484,7 @@ extension BuildASTPhase {
     }
 
     func filterTopLevelSemicolons(_ tokens: ArraySlice<Token>) -> [Token] {
-        if let filtered = LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics) {
-            return filtered
-        }
-        var result: [Token] = []
-        result.reserveCapacity(tokens.count)
-        var braceDepth = 0
-        for token in tokens {
-            switch token.kind {
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            default: break
-            }
-            if token.kind == .symbol(.semicolon), braceDepth == 0 {
-                continue
-            }
-            result.append(token)
-        }
-        return result
+        requireLeanResult(LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics))
     }
 
     private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
@@ -542,137 +525,7 @@ extension BuildASTPhase {
         let words = tokens.map { trailingLambdaTokenWord($0.kind) }
         var input: [UInt64] = [UInt64(words.count)]
         input.append(contentsOf: words)
-        if let accepted = LeanParser.trailingLambdaAcceptance(input) {
-            return accepted
-        }
-        return legacyCanAcceptTrailingLambda(on: tokens)
-    }
-
-    static func legacyCanAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
-        if isLocalPropertyDeclarationEndingWithName(tokens) {
-            return false
-        }
-        guard let last = tokens.last else {
-            return false
-        }
-        if hasPendingBracedBodyHeader(tokens) {
-            return true
-        }
-        switch last.kind {
-        case .symbol(.rParen):
-            return endsWithCallArgumentList(tokens)
-        case .symbol(.greaterThan):
-            return endsWithNameTypeArguments(tokens)
-        case .keyword(.try), .keyword(.do), .keyword(.when),
-             .keyword(.suspend), .softKeyword(.`init`):
-            return true
-        default:
-            return false
-        }
-    }
-
-    private static func hasPendingBracedBodyHeader<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {
-        var depth = BracketDepth()
-        var awaitsBody = false
-        for token in tokens {
-            if depth.isBracketBraceParenTopLevel {
-                switch token.kind {
-                case .keyword(.fun), .keyword(.object), .keyword(.class), .keyword(.interface):
-                    awaitsBody = true
-                case .symbol(.lBrace):
-                    awaitsBody = false
-                default:
-                    break
-                }
-            }
-            depth.track(token.kind)
-        }
-        return awaitsBody
-    }
-
-    private static func endsWithCallArgumentList<C: BidirectionalCollection>(_ tokens: C) -> Bool where C.Element == Token {
-        var depth = 0
-        var index = tokens.index(before: tokens.endIndex)
-        while true {
-            switch tokens[index].kind {
-            case .symbol(.rParen):
-                depth += 1
-            case .symbol(.lParen):
-                depth -= 1
-                if depth == 0 {
-                    guard index > tokens.startIndex else { return false }
-                    switch tokens[tokens.index(before: index)].kind {
-                    case .identifier, .backtickedIdentifier, .softKeyword,
-                         .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace),
-                         .symbol(.greaterThan):
-                        return true
-                    default:
-                        return false
-                    }
-                }
-            default:
-                break
-            }
-            if index == tokens.startIndex { return false }
-            index = tokens.index(before: index)
-        }
-    }
-
-    private static func endsWithNameTypeArguments<C: BidirectionalCollection>(_ tokens: C) -> Bool where C.Element == Token {
-        var depth = 0
-        var index = tokens.index(before: tokens.endIndex)
-        while true {
-            switch tokens[index].kind {
-            case .symbol(.greaterThan):
-                depth += 1
-            case .symbol(.lessThan):
-                depth -= 1
-                if depth == 0 {
-                    guard index > tokens.startIndex else { return false }
-                    switch tokens[tokens.index(before: index)].kind {
-                    case .identifier, .backtickedIdentifier, .softKeyword,
-                         .symbol(.greaterThan):
-                        return true
-                    default:
-                        return false
-                    }
-                }
-            default:
-                break
-            }
-            if index == tokens.startIndex { return false }
-            index = tokens.index(before: index)
-        }
-    }
-
-    private static func isLocalPropertyDeclarationEndingWithName<C: BidirectionalCollection>(
-        _ tokens: C
-    ) -> Bool where C.Element == Token {
-        var depth = BracketDepth()
-        var sawLocalProperty = false
-        var awaitsObjectBody = false
-        for token in tokens {
-            if depth.isBracketBraceParenTopLevel {
-                if token.kind == .keyword(.val) || token.kind == .keyword(.var) {
-                    sawLocalProperty = true
-                }
-                if token.kind == .keyword(.object) {
-                    awaitsObjectBody = true
-                } else if token.kind == .symbol(.lBrace) {
-                    awaitsObjectBody = false
-                }
-            }
-            depth.track(token.kind)
-        }
-        guard sawLocalProperty, !awaitsObjectBody, let last = tokens.last else {
-            return false
-        }
-        switch last.kind {
-        case .identifier, .backtickedIdentifier, .softKeyword:
-            return true
-        default:
-            return false
-        }
+        return requireLeanResult(LeanParser.trailingLambdaAcceptance(input))
     }
 
     func parseStatementGroup(
@@ -712,8 +565,9 @@ extension BuildASTPhase {
         // propagation, annotation-target validation and symbol annotation
         // registration pick them up (KUU-3920 forwarded only `@Suppress`;
         // KUU-4284 forwards every declaration annotation).
-        let localDeclAnnotations = annotationsFromTokens(filtered, interner: interner)
-        let strippedFiltered = Self.skipLeadingLocalAnnotations(filtered, interner: interner)
+        let declarationTokens = Self.skipLeadingLocalDeclarationLabels(filtered)
+        let localDeclAnnotations = annotationsFromTokens(declarationTokens, interner: interner)
+        let strippedFiltered = Self.skipLeadingLocalAnnotations(declarationTokens, interner: interner)
         if let expr = parseLocalFunDeclExpr(from: raw, interner: interner, astArena: astArena) {
             return expr
         }
