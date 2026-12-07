@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=ReceiverFunctionExtensionPropertySetter artifact=fresh
 // KUU-2456 regression for the Kotlin 2.3.10 extensionProperyWithExtensionType fixture.
 // Source: https://github.com/JetBrains/kotlin/blob/679366a83f99851b42f64795f10ed803ff011c73/compiler/testData/codegen/box/extensionProperties/extensionProperyWithExtensionType.kt
 // Pinned fixture blob: c1195a441b30c5e0764fefe7d3cb0c4b6011d35d; SHA-256: 1ac07561ac344fd5eb9ba5d581cbd20809a412ecedbd722d5ff732ae709a468d.

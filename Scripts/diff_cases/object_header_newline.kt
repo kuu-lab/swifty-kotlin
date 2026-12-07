@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=ObjectHeaderNewline artifact=fresh
 // KUU-3740: the object body remains attached when it starts on the next line.
 interface NewlineListener { fun value(): String }
 
