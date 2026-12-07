@@ -41,11 +41,8 @@ struct FilePrivateTopLevelPropertyTests {
         let sources = declaration == "private val"
             ? ["private val secret = 1\nprivate val secret = 2"]
             : ["\(declaration) secret = 1", "\(declaration) secret = 2"]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 
     /// KUU-4312: an unqualified reference to a file-private top-level
@@ -92,22 +89,19 @@ struct FilePrivateTopLevelPropertyTests {
             fun checkOldest(): BufferOverflow = DROP_OLDEST
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let intern = ctx.interner.intern
-            let entry = try #require(sema.symbols.lookup(fqName: [
-                intern("demo"), intern("BufferOverflow"), intern("SUSPEND"),
-            ]))
-            let hidden = try #require(sema.symbols.lookup(fqName: [
-                intern("demo"), intern("SUSPEND"),
-            ]))
-            let boundSymbols = Set(sema.bindings.identifierSymbols.values)
-            #expect(boundSymbols.contains(entry))
-            #expect(!boundSymbols.contains(hidden))
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let intern = ctx.interner.intern
+        let entry = try #require(sema.symbols.lookup(fqName: [
+            intern("demo"), intern("BufferOverflow"), intern("SUSPEND"),
+        ]))
+        let hidden = try #require(sema.symbols.lookup(fqName: [
+            intern("demo"), intern("SUSPEND"),
+        ]))
+        let boundSymbols = Set(sema.bindings.identifierSymbols.values)
+        #expect(boundSymbols.contains(entry))
+        #expect(!boundSymbols.contains(hidden))
     }
 
     @Test(arguments: [false, true])
@@ -118,11 +112,8 @@ struct FilePrivateTopLevelPropertyTests {
             "package demo\nfun otherUse(): Int = secret",
         ]
         if reverse { sources.reverse() }
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 }
 #endif

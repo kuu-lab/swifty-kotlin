@@ -30,11 +30,8 @@ struct CovariantPairLUBTests {
             fun inherited(flag: Boolean) = if (flag) Left(A()) else Right(B())
             fun probeInherited(flag: Boolean): Base<Module> = inherited(flag)
             """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [

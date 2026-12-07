@@ -12,12 +12,11 @@ struct DefaultImportedFunctionValueShadowingTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kuu2322emptymap
 
         val emptyMap: Map<String, String> = emptyMap()
         """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorSummaries = errors.map { diagnostic in
             let path = diagnostic.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<unknown>"
