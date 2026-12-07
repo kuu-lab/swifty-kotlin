@@ -3,7 +3,6 @@ import Foundation
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
-import CompilerCore
 
 @Suite(.serialized)
 struct LocalNominalAnnotationTargetTests {
