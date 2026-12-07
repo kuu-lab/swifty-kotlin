@@ -22,7 +22,7 @@ import Testing
 struct LambdaExpectedTypeReassignmentTests {
 
     @Test func testDeclaredCollectionOfFunctionTypesSeedsLambdaItParameter() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample0
             fun main() {
@@ -31,13 +31,12 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testRecursiveLambdaReassignedToInitializedVarSeesDeclaredType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample1
             fun main() {
@@ -47,13 +46,12 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testLateinitSelfReferentialLambdaAssignmentTypeChecks() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample2
             fun main() {
@@ -63,7 +61,6 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0031", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
@@ -71,7 +68,7 @@ struct LambdaExpectedTypeReassignmentTests {
     }
 
     @Test func testIndexedMapAssignmentSeedsLambdaParameterTypes() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample3
             fun main() {
@@ -84,7 +81,6 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
@@ -95,7 +91,7 @@ struct LambdaExpectedTypeReassignmentTests {
     /// keep being checked against the *enclosing function's* return type, not
     /// whatever expected type the surrounding reassignment happens to carry.
     @Test func testElvisReturnInsideReassignmentDoesNotMisuseAmbientExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample4
             fun parseTwoDigits(s: String): Int? = if (s.length == 2) 42 else null
@@ -109,7 +105,6 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -118,7 +113,7 @@ struct LambdaExpectedTypeReassignmentTests {
     /// and `try` instead: a branch that only exits via `return` must not be
     /// checked against the reassigned local's declared type.
     @Test func testIfBranchReturnInsideReassignmentDoesNotMisuseAmbientExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample5
             fun useIfReturn(c: Boolean): Int? {
@@ -132,13 +127,12 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testWhenBranchReturnInsideReassignmentDoesNotMisuseAmbientExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample6
             fun useWhenReturn(c: Int): Int? {
@@ -155,13 +149,12 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testTryCatchBranchReturnInsideReassignmentDoesNotMisuseAmbientExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample7
             fun useTryReturn(c: Boolean): Int? {
@@ -179,7 +172,6 @@ struct LambdaExpectedTypeReassignmentTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }

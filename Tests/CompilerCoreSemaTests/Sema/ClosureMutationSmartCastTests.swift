@@ -7,7 +7,7 @@ import Testing
 @Suite
 struct ClosureMutationSmartCastTests {
     @Test func narrowsBufferInSuspendFinallyBeforeAppend() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Buf { fun readString(): String = "" }
         suspend fun f(out: Appendable) {
             var outBuffer: Buf? = null
@@ -19,7 +19,6 @@ struct ClosureMutationSmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -129,13 +128,12 @@ struct ClosureMutationSmartCastTests {
         "val cap = { run { s = 5 } }; if (s is String) println(s.length); println(cap)"
     ])
     func rejectsTypeNarrowing(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             var s: Any = "hi"
             \(body)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 
@@ -150,28 +148,29 @@ struct ClosureMutationSmartCastTests {
         "val cap = { var t: Any = 5; t = \"hi\"; if (t is String) println(t.length) }; println(cap)"
     ])
     func preservesStableAndDirectlyAssignedLocals(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             var s: Any = "hi"
             \(body)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["", "inline fun inPlace(block: () -> Unit) { block() }"])
     func distinguishesInlineAndEscapingParameters(definition: String) throws {
         let inlineCall = !definition.isEmpty
-        let ctx = makeContextFromSource("""
-        \(inlineCall ? definition : "fun retain(block: () -> Unit): () -> Unit = block")
-        fun main() {
-            var s: Any = "hi"
-            \(inlineCall ? "inPlace" : "retain") { s = 5 }
-            if (s is String) println(s.length)
-        }
-        """)
-        try runSema(ctx)
+        let ctx = try semaContext(
+            from: """
+            \(inlineCall ? definition : "fun retain(block: () -> Unit): () -> Unit = block")
+            fun main() {
+                var s: Any = "hi"
+                \(inlineCall ? "inPlace" : "retain") { s = 5 }
+                if (s is String) println(s.length)
+            }
+            """,
+            expecting: inlineCall ? [] : [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)]
+        )
         if inlineCall {
             #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         } else {
@@ -180,15 +179,14 @@ struct ClosureMutationSmartCastTests {
     }
 
     @Test func rejectsNullableNarrowing() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             var s: String? = "hi"
             val cap = { s = null }
             if (s != null) println(s.length)
             println(cap)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 }
