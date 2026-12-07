@@ -30,12 +30,19 @@ private def readCandidates (tokens : Array UInt64) : List FunctionExport := Id.r
       name := token :: name
   return candidates.toList
 
-def run (input : ScanInput) : ScanResult :=
+def run (input : ScanInput) : ScanResult := Id.run do
   let entry := entryKind (input.isWasi != 0) (input.hasEntry != 0)
   let entryName := entry.name.getD []
   let functions := select (reserved entry) (readCandidates input.tokens)
-  let words := entryName ++ memoryName ++
-    (functions.flatMap fun fn => UInt64.ofNat fn.position :: fn.name)
-  ⟨entryName.length.toUInt8, memoryName.length.toUInt8, words.toArray⟩
+  let mut words := #[]
+  for word in entryName do
+    words := words.push word
+  for word in memoryName do
+    words := words.push word
+  for fn in functions do
+    words := words.push (UInt64.ofNat fn.position)
+    for word in fn.name do
+      words := words.push word
+  return ⟨entryName.length.toUInt8, memoryName.length.toUInt8, words⟩
 
 end ParserProofs.Runtime.WasmExportSelection
