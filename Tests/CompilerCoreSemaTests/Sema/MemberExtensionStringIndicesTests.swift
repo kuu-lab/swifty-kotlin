@@ -11,7 +11,7 @@ struct MemberExtensionStringIndicesTests {
         if useArtifact {
             TestStdlibCache.shared.prepare()
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Solver {
             private infix fun String.diff(other: String): Int = indices.count { this[it] != other[it] }
             fun run(): Int = "abc" diff "axc"
@@ -20,7 +20,6 @@ struct MemberExtensionStringIndicesTests {
         private infix fun String.topLevelDiff(other: String): Int = indices.count { this[it] != other[it] }
         fun topLevelRun(): Int = "abc" topLevelDiff "axc"
         """, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
-        try runSema(ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)

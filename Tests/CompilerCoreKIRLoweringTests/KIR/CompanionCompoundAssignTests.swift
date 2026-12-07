@@ -6,7 +6,7 @@ import Testing
 struct CompanionCompoundAssignTests {
     @Test(arguments: ["Companion", "Registry"])
     func inferredCollectionUsesPlusAssignInEveryContext(companionName: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C {
             init { log += "i" }
             fun f() { log += "f" }
@@ -21,7 +21,6 @@ struct CompanionCompoundAssignTests {
             C.\(companionName).log += "explicit"
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -68,7 +67,7 @@ struct CompanionCompoundAssignTests {
 
     @Test
     func valWithOnlyBinaryOperatorStillCannotBeReassigned() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             companion object {
                 val log = listOf(1)
@@ -78,8 +77,7 @@ struct CompanionCompoundAssignTests {
             fun f() { log += 2 }
         }
         fun mutate() { C.log += 3 }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 4)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0014" })
@@ -87,7 +85,7 @@ struct CompanionCompoundAssignTests {
 
     @Test
     func classQualifierDoesNotSelectInstancePropertyOrBypassVisibility() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             val item = mutableListOf<Int>()
             companion object { private val log = mutableListOf<Int>() }
@@ -96,15 +94,14 @@ struct CompanionCompoundAssignTests {
             C.item += 1
             C.log += 2
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("private") })
     }
 
     @Test
     func localAndInstancePropertiesShadowCompanionProperty() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             val log = mutableListOf<Int>()
             companion object { val log = mutableListOf<String>() }
@@ -119,13 +116,12 @@ struct CompanionCompoundAssignTests {
             C.log += "companion"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func companionAndClassInferredMembersCanDependOnEachOther() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             val item = mutableListOf<String>()
             fun size() = log.size
@@ -138,7 +134,6 @@ struct CompanionCompoundAssignTests {
         }
         fun use(c: C): Int = C.count(c)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

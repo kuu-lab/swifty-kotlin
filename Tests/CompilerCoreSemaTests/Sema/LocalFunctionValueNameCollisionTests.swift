@@ -9,7 +9,7 @@ struct LocalFunctionValueNameCollisionTests {
     /// call-position lookup considers every local function overload.
     @Test
     func sameNamedValueAndLocalFunctionUseSeparateCallAndValueLookups() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(): String {
             var s = ""
             var foo = "O"
@@ -20,7 +20,6 @@ struct LocalFunctionValueNameCollisionTests {
             return s
         }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -50,13 +49,12 @@ struct LocalFunctionValueNameCollisionTests {
     /// binds to the parameter, not the function (JetBrains kt36952).
     @Test
     func localFunctionParameterShadowsFunctionNameInValuePosition() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun box(): String {
             fun a(a: Any) = a === 1.1 is Double
             return if (a(true)) "OK" else "Fail"
         }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -93,13 +91,12 @@ struct LocalFunctionValueNameCollisionTests {
     /// `fun f(f: () -> String) = f()` invokes the parameter, matching kotlinc.
     @Test
     func localFunctionParameterShadowsFunctionNameInCallPosition() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun apply(): String {
             fun f(f: () -> String) = f()
             return f({ "OK" })
         }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -135,13 +132,12 @@ struct LocalFunctionValueNameCollisionTests {
     /// scope, so ordinary recursion in the body still resolves.
     @Test
     func localFunctionRecursionStillResolvesThroughScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun countdown(n: Int): Int {
             fun cd(k: Int): Int = if (k <= 0) 0 else cd(k - 1)
             return cd(n)
         }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
