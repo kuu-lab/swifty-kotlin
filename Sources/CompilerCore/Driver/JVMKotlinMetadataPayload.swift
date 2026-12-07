@@ -474,15 +474,29 @@ struct JVMKotlinMetadataPayload {
         return (try ProtoFields(bytes[cursor.position...]), names)
     }
 
+    private enum MemberSignatureEligibility: UInt8 {
+        case hidden = 0
+        case explicitOnly = 1
+        case explicitOrInferred = 2
+    }
+
+    private static let memberSignatureBinding = JVMMetadataMemberSignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
+
     func collidingMemberSourceNames(byteLimit: Int) throws -> [String: String] {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let ownerTypes = try TypeTable(declaration.message(30))
         var sourceNames: [String: String] = [:]
         for function in try declaration.messages(9) {
-            let flags = function.int32(9) ?? 6
-            let visibility = (flags >> 1) & 7
-            guard visibility == 2 || visibility == 3,
+            let input = JVMMetadataMemberSignatureInput(
+                flags: UInt32(bitPattern: function.int32(9) ?? 6),
+                hasReceiver: function.has(5) || function.has(8) ? 1 : 0
+            )
+            guard let result = Self.memberSignatureBinding?.call(input),
+                  let eligibility = MemberSignatureEligibility(rawValue: result.eligibility) else {
+                throw JVMFrontendError(message: "Unable to run the bundled Lean JVM metadata member signature policy.")
+            }
+            guard eligibility != .hidden,
                   let name = try names.resolve(function.int32(2)), JVMProgramBuilder.isIdentifier(name) else { continue }
             let signature = try function.message(100)
             let jvmName = try names.resolve(signature?.int32(1)) ?? name
@@ -490,9 +504,10 @@ struct JVMKotlinMetadataPayload {
                 sourceNames[jvmName + descriptor] = name
                 continue
             }
+            // A malformed type table or parameter message is reported even when inference is ineligible.
             let types = try function.message(30).map(TypeTable.init) ?? ownerTypes
             let parameters = try function.messages(6)
-            guard !function.has(5), !function.has(8), flags & (1 << 13) == 0,
+            guard eligibility == .explicitOrInferred,
                   let type = try types.resolve(function, inline: 3, indexed: 7),
                   let result = try Self.resultType(type, types: types, names: names) else { continue }
             let carriers = try parameters.compactMap { parameter in
