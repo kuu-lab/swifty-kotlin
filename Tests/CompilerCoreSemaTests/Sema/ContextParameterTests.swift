@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -207,6 +208,212 @@ struct ContextFunctionTypeTests {
         #expect(result.params == [intType])
         #expect(result.returnType == intType)
         #expect(result.nullability == .nullable)
+    }
+}
+
+@Suite
+struct ContextParameterDefaultArgumentTests {
+    @Test
+    func namedContextParameterIsInDefaultValueScope() throws {
+        let ctx = try semaContext(
+            from: """
+        class C(val value: Int)
+
+        context(ctx: C)
+        fun topLevel(value: C = ctx) = value.value
+
+        fun enclosing() {
+            context(ctx: C)
+            fun local(value: C = ctx) = value.value
+        }
+        """,
+            frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
+            includeStdlib: false
+        )
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct ContextParameterOverloadTests {
+    private func context(_ source: String, emit: EmitMode = .kirDump) -> CompilationContext {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(
+            inputs: [path],
+            emit: emit,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        return ctx
+    }
+
+    @Test
+    func contextAndNonContextMemberOverloadsResolveWithExplicitArgument() throws {
+        let ctx = context("""
+        class Scope
+        class Result
+        @OptIn(kotlin.ExperimentalContextParameters::class)
+        interface Interface {
+            fun foo(): Result
+            context(scope: Scope)
+            fun foo(): Result
+        }
+        @OptIn(kotlin.ExperimentalContextParameters::class)
+        fun invoke(receiver: Interface, scope: Scope): Result = receiver.foo(scope = scope)
+        """, emit: .jvmJar)
+
+        try runSema(ctx)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.prefix(10).map { ($0.code, $0.message) })")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(named: "foo", in: ast, interner: ctx.interner).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        #expect(signature.contextParameterTypes.count == 1)
+        #expect(binding.contextParameterArgumentMapping == [0: 0])
+    }
+
+    @Test
+    func nullableOverloadsAreAllowedForNativeEmission() throws {
+        let ctx = context("""
+        class Value
+        fun pick(value: Value) {}
+        fun pick(value: Value?) {}
+        """, emit: .executable)
+
+        try runSema(ctx)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.prefix(10).map { ($0.code, $0.message) })")
+    }
+
+    @Test
+    func nullableOverloadsStillReportJVMErasureConflictForJVMEmission() throws {
+        let ctx = context("""
+        class Value
+        fun pick(value: Value) {}
+        fun pick(value: Value?) {}
+        """, emit: .jvmJar)
+
+        try runSema(ctx)
+
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0001"
+                && $0.message == "Duplicate JVM-erased callable declaration in the same package scope."
+        })
+    }
+}
+
+@Suite
+struct ContextPropertyRedeclarationTests {
+    @Test
+    func contextAndOrdinaryPropertiesInOneFileCoexist() throws {
+        let source = """
+        class A
+        context(a: A) val b: Int get() = 1
+        val b: Int get() = 2
+        fun read(): Int = b
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [false, true])
+    func contextAndOrdinaryPropertiesCoexistRegardlessOfDeclarationOrder(reverse: Bool) throws {
+        let contextSource = """
+        package sample
+        class A
+        context(a: A)
+        val b: Int get() = 1
+        """
+        let ordinarySource = """
+        package sample
+        val b: Int get() = 2
+        fun read(): Int = b
+        """
+        let sources = reverse ? [ordinarySource, contextSource] : [contextSource, ordinarySource]
+
+        let ctx = try semaContext(from: sources, includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func contextPropertiesWithDifferentParameterTypesCoexist() throws {
+        let source = """
+        class A
+        class B
+        context(a: A) val value: Int get() = 1
+        context(b: B) val value: Int get() = 2
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Different context parameter types should distinguish properties: \(errors)")
+    }
+
+    @Test
+    func contextPropertiesWithIdenticalParameterTypesConflict() throws {
+        let source = """
+        class A
+        context(a: A) val value: Int get() = 1
+        context(other: A) val value: Int get() = 2
+        """
+
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        let duplicates = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0001" }
+        #expect(duplicates.count == 1, "Identical context parameter types should conflict: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct ContextStdlibHelperOptInTests {
+    // KUU-3781: kotlin-stdlib 2.4.20 carries no
+    // @ExperimentalContextParameters on the `context`/`contextOf` helper
+    // overloads, so calling them must not require @OptIn. The bundled copy
+    // still had the marker and reported KSWIFTK-SEMA-OPT-IN on every
+    // `context(...) { }` call.
+    @Test
+    func contextScopeHelpersDoNotRequireOptIn() throws {
+        let ctx = try semaContext(
+            from: """
+        fun useContextHelpers(): String =
+            context("one") { contextOf<String>() } +
+                context(1, 2) { contextOf<Int>().toString() }
+        """
+        )
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    // The marker itself still gates user-declared APIs — matching kotlinc,
+    // which keeps @RequiresOptIn on ExperimentalContextParameters.
+    @Test
+    func userDeclaredContextMarkerStillRequiresOptIn() throws {
+        let ctx = try semaContext(
+            from: """
+        @kotlin.ExperimentalContextParameters
+        fun markedApi(): Int = 1
+
+        fun caller(): Int = markedApi()
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)]
+        )
+
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-OPT-IN"
+        }, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
