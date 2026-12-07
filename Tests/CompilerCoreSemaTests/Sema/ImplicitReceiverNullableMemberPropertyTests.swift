@@ -54,9 +54,7 @@ import Testing
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Handler"), ctx.interner.intern("run"),
-        ]))
+        let property = try #require(ctx.symbol("Handler.run"))
         let runCalleeIDs = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
             guard case let .nameRef(name, _) = expr else { return false }
             return ctx.interner.resolve(name) == "run"
@@ -84,9 +82,7 @@ import Testing
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let outer = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Outer"), ctx.interner.intern("length"),
-        ]))
+        let outer = try #require(ctx.symbol("Outer.length"))
         let lengthRefIDs = allExprIDs(in: ast, path: path, ctx: ctx) { exprID, expr in
             guard case let .nameRef(name, _) = expr else { return false }
             return ctx.interner.resolve(name) == "length"

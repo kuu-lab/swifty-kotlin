@@ -7,21 +7,20 @@ import Testing
 struct ImportedObjectPropertyAssignmentTests {
     @Test
     func importedObjectPropertySupportsBareReadAndWrite() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import C.p
         object C { var p: Int = 0 }
         fun read(): Int = p
         fun write() { p = 1 }
         fun qualifiedWrite() { C.p = 2 }
         """)
-        try runToKIR(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let property = try #require(sema.symbols.lookup(fqName: ["C", "p"].map(ctx.interner.intern)))
+        let property = try #require(ctx.symbol("C.p"))
         let assignment = try #require(firstExprID(in: ast) { _, expr in
             guard case let .localAssign(name, _, _) = expr else { return false }
             return name == ctx.interner.intern("p")
@@ -46,7 +45,7 @@ struct ImportedObjectPropertyAssignmentTests {
 
     @Test
     func aliasedImportedObjectPropertyUsesItsSingletonSetterReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import D.q as aliasQ
         object D {
             var q: Int = 0
@@ -56,14 +55,13 @@ struct ImportedObjectPropertyAssignmentTests {
         fun readAlias(): Int = aliasQ
         fun readQualified(): Int = D.q
         """)
-        try runToKIR(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let property = try #require(sema.symbols.lookup(fqName: ["D", "q"].map(ctx.interner.intern)))
+        let property = try #require(ctx.symbol("D.q"))
         let backingField = try #require(sema.symbols.backingFieldSymbol(for: property))
         let owner = try #require(sema.symbols.parentSymbol(for: property))
         let assignment = try #require(firstExprID(in: ast) { _, expr in
@@ -99,11 +97,10 @@ struct ImportedObjectPropertyAssignmentTests {
 
     @Test
     func unimportedInstancePropertyIsNotBareAssignable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box { var p: Int = 0 }
         fun write() { p = 1 }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0013", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0013" })
     }

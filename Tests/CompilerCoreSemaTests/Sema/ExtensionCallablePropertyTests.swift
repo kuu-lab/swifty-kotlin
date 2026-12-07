@@ -6,12 +6,11 @@ import Testing
 struct ExtensionCallablePropertyTests {
     @Test
     func interfaceMemberExtensionPropertyResolvesFromImplicitDispatchReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface I { val Int.x: String }
         class C : I { override val Int.x: String get() = "OK" }
         fun box(): String = with(C()) { 1.x }
         """)
-        try runToKIR(ctx)
         let sema = try #require(ctx.sema)
         let errorCodes = ctx.diagnostics.diagnostics.map(\.code)
         guard errorCodes.isEmpty else {
@@ -36,24 +35,22 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func implicitMemberExtensionPropertyKeepsVisibilityChecks() throws {
-        let inside = makeContextFromSource("""
+        let inside = try kirContext(from: """
         class C {
             private val Int.secret: String get() = "OK"
             fun read(): String = with(this) { 1.secret }
         }
         """)
-        try runToKIR(inside)
         let insideErrorCodes = inside.diagnostics.diagnostics.map(\.code)
         guard insideErrorCodes.isEmpty else {
             Issue.record("Private access from the declaring class emitted diagnostics: \(insideErrorCodes)")
             return
         }
 
-        let outside = makeContextFromSource("""
+        let outside = try semaContext(from: """
         class C { private val Int.secret: String get() = "OK" }
         fun read(): String = with(C()) { 1.secret }
         """)
-        try runSema(outside)
         let outsideErrorCodes = outside.diagnostics.diagnostics.map(\.code)
         #expect(outsideErrorCodes.contains("KSWIFTK-SEMA-0040"), "Expected an inaccessible member-property diagnostic, got \(outsideErrorCodes)")
     }
@@ -63,7 +60,7 @@ struct ExtensionCallablePropertyTests {
     /// class shares its name — the member shadows only unqualified access.
     @Test
     func importedMemberExtensionPropertySurvivesSameNamedClassMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import Box.Companion.foo
         class Box { companion object { val Long.foo: String get() = "ext" } }
         class T(val foo: Int) {
@@ -71,7 +68,6 @@ struct ExtensionCallablePropertyTests {
             fun baz() = foo
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let getterCall = try #require(sema.bindings.extensionPropertyGetterCalls.values.first(where: { call in
@@ -85,13 +81,12 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func memberPropertiesKeepDispatchAndExtensionReceiversSeparate() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class D(private val convertTo: Int.() -> String, private val convert: String.() -> Int) {
             fun f(i: Int): String = i.convertTo()
             fun g(s: String): Int = s.convert()
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -120,34 +115,31 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func genericMemberPropertyInsideMapIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Converter<From, To>(private val convert: From.() -> To) {
             fun one(element: From): To = element.convert()
             fun all(elements: List<From>): List<To> = elements.map { it.convert() }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func stringLengthPropertyCannotBeInvoked() throws {
-        let propertyRead = makeContextFromSource("""
+        let propertyRead = try semaContext(from: """
         fun readLength(): Int = "x".length
         """)
-        try runSema(propertyRead)
         #expect(!propertyRead.diagnostics.hasError, "Property access should remain valid: \(propertyRead.diagnostics.diagnostics)")
 
-        let propertyCall = makeContextFromSource("""
+        let propertyCall = try semaContext(from: """
         fun callLength(): Int = "x".length()
-        """)
-        try runSema(propertyCall)
+        """, expecting: [.error(atLeast: true)])
         #expect(propertyCall.diagnostics.hasError, "A non-callable Int property must not be accepted as a function call")
     }
 
     @Test
     func moreSpecificExtensionPropertyReceiverWinsBeforeInvokeResolution() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         open class A { fun invoke(f: A.() -> Unit) = 1 }
         class B { operator fun invoke(f: B.() -> Unit) = 2 }
         open class C
@@ -156,7 +148,6 @@ struct ExtensionCallablePropertyTests {
         val D.attr: B get() = B()
         fun use(): Int = D().attr {}
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "The D.attr overload should be selected: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -176,13 +167,12 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func memberExtensionWithSameNameAsGenericPropertyIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Converter<From, To>(private val convert: To.() -> From) {
             fun Collection<To>.convert(): List<From> = map { it.convert() }
             fun all(elements: Collection<To>): List<From> = elements.convert()
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let memberExtensionCalls = sema.bindings.callBindings.filter { exprID, binding in
@@ -194,25 +184,23 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func genericMemberExtensionDoesNotConstrainItsReceiverToTheOwner() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Reader<T> {
             fun String.echo(value: T): T = value
             fun read(text: String, value: T): T = text.echo(value)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func receiverLambdaPropertyInitializerMaterializesCaptures() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Owner(private val offset: Int) {
             private val action: Int.(Int) -> Int = { n -> this + n + offset }
             fun use(i: Int): Int = i.action(3)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "Owner", in: module, interner: ctx.interner)
@@ -225,31 +213,29 @@ struct ExtensionCallablePropertyTests {
         ("Collection<T>", "listOf(value)")
     ])
     func genericMemberExtensionUsesExtensionReceiverConstraints(receiver: String, expression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Owner<T>(private val value: T) {
             fun \(receiver).read(): T = value
             fun run(): T = \(expression).read()
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localParameterAndNullableReceiverFunctionValuesAreAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun local(i: Int, action: Int.(Int) -> Int): Int = i.action(2)
         fun localTwoParams(i: Int, action: Int.(Int, Int) -> Int): Int = i.action(2, 3)
         fun nullable(s: String?, action: String?.() -> Int): Int = s.action()
         fun safe(s: String?, action: String.() -> Int): Int? = s?.action()
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test
     func bareReceiverFunctionCallsUseImplicitReceiverScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun scoped(action: Int.(Int) -> Int): Int = with(1) { action(2) }
         fun nested(action: Int.(Int) -> Int): Int = with(1) { with("s") { action(2) } }
         fun Int.extensionReceiver(action: Int.(Int) -> Int): Int = action(1)
@@ -258,7 +244,6 @@ struct ExtensionCallablePropertyTests {
             fun Int.memberExtension(action: Owner.(Int) -> Int): Int = action(1)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -281,8 +266,7 @@ struct ExtensionCallablePropertyTests {
         "context(i: Int) fun bad(action: Int.(Int) -> Int): Int = action(1)"
     ])
     func invalidReceiverFunctionValueCallsAreRejected(_ source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Invalid receiver-function invocation was accepted: \(source)")
     }
 }

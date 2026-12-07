@@ -6,13 +6,12 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func testLongRangeExpressionIteratorUsesDirectDispatch() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun rangeIterator(): LongIterator =
             (Long.MAX_VALUE - 1L..Long.MAX_VALUE).iterator()
 
         fun typedRangeIterator(range: LongRange): LongIterator = range.iterator()
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
