@@ -134,11 +134,7 @@ extension JVMBackendTests {
                 println(screen.message() === first.message && child.message() === first.message)
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: [classpath])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-cp", app.path + ":" + classpath, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "first!\nsecond!\ntrue\nfalse\n1\nfirst\n19\ntrue\n")
+            try assertJVMOutputInWorkspace(source, root: root, expected: "first!\nsecond!\ntrue\nfalse\n1\nfirst\n19\ntrue\n", moduleName: "M22", inputName: "Main.kt", classpath: [classpath], mainClass: "MainKt", useJarLauncher: false)
         }
     }
 
@@ -235,11 +231,7 @@ extension JVMBackendTests {
                 println(graph.implementation.third)
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: [classpath])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-cp", app.path + ":" + classpath, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "one-value\none-value\ntwo-reversed-array\n")
+            try assertJVMOutputInWorkspace(source, root: root, expected: "one-value\none-value\ntwo-reversed-array\n", moduleName: "M22", inputName: "Main.kt", classpath: [classpath], mainClass: "MainKt", useJarLauncher: false)
         }
     }
 
