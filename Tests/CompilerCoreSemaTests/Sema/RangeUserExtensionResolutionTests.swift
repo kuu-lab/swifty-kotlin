@@ -24,45 +24,37 @@ struct RangeUserExtensionResolutionTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                includeStdlib: false,
-                stdlibLibraryPath: stdlibPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ctx = try semaContext(from: [source], includeStdlib: false, stdlibLibraryPath: stdlibPath, allowDefaultStdlibLibrary: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            var resolvedHeterogeneousCalls = 0
-            for index in ast.arena.exprs.indices {
-                let id = ExprID(rawValue: Int32(index))
-                guard let binding = sema.bindings.callBinding(for: id),
-                      let symbol = sema.symbols.symbol(binding.chosenCallee),
-                      ctx.interner.resolve(symbol.name) == "rangeTo",
-                      let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
-                      let receiver = signature.receiverType,
-                      signature.parameterTypes.count == 1
-                else {
-                    continue
-                }
-                let isExpectedHeterogeneousPair = (receiver == sema.types.intType && signature.parameterTypes[0] == sema.types.stringType)
-                    || (receiver == sema.types.longType && signature.parameterTypes[0] == sema.types.doubleType)
-                    || (receiver == sema.types.stringType && signature.parameterTypes[0] == sema.types.intType)
-                if isExpectedHeterogeneousPair {
-                    #expect(!symbol.flags.contains(.synthetic))
-                    resolvedHeterogeneousCalls += 1
-                }
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var resolvedHeterogeneousCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let binding = sema.bindings.callBinding(for: id),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  ctx.interner.resolve(symbol.name) == "rangeTo",
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+                  let receiver = signature.receiverType,
+                  signature.parameterTypes.count == 1
+            else {
+                continue
             }
-            #expect(resolvedHeterogeneousCalls == 6)
+            let isExpectedHeterogeneousPair = (receiver == sema.types.intType && signature.parameterTypes[0] == sema.types.stringType)
+                || (receiver == sema.types.longType && signature.parameterTypes[0] == sema.types.doubleType)
+                || (receiver == sema.types.stringType && signature.parameterTypes[0] == sema.types.intType)
+            if isExpectedHeterogeneousPair {
+                #expect(!symbol.flags.contains(.synthetic))
+                resolvedHeterogeneousCalls += 1
+            }
         }
+        #expect(resolvedHeterogeneousCalls == 6)
     }
 
     @Test func inferredAndLiteralReceiversResolveUserExtensions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun IntRange.onRange() = "int"
         fun LongRange.onRange() = "long"
         fun CharRange.onRange() = "char"
@@ -88,7 +80,6 @@ struct RangeUserExtensionResolutionTests {
             1.scalarOrRange()
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty)
         let sema = try #require(ctx.sema)
@@ -119,13 +110,12 @@ struct RangeUserExtensionResolutionTests {
         "fun IntRange.onlyRange() {}\nfun test(range: IntRange?) { range.onlyRange() }"
     ])
     func incompatibleReceiversRemainRejected(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func inferredRangeResolvesImportedIterableAsFlow() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.asFlow
         import kotlinx.coroutines.flow.Flow
         fun test() {
@@ -134,7 +124,6 @@ struct RangeUserExtensionResolutionTests {
             val literal: Flow<Int> = (1..3).asFlow()
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty)
     }

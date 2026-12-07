@@ -31,8 +31,7 @@ struct KotlinxIOByteStringSurfaceTests {
                 parsed.size + first + range.count
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -50,8 +49,7 @@ struct KotlinxIOByteStringSurfaceTests {
             for (b in bytes) { println(b) }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(count: 5)])
         let codes = ctx.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)

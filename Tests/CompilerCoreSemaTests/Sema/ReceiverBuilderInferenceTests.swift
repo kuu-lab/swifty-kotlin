@@ -36,27 +36,24 @@ struct ReceiverBuilderInferenceTests {
             val result = build { materialize() }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(calleeID, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(calleeID)
-                else { return false }
-                return ctx.interner.resolve(name) == "build"
-            }
-            #expect(calls.count == 1)
-            let call = try #require(calls.first)
-            let userKlass = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("UserKlass")]))
-            let expectedType = sema.types.make(.classType(ClassType(
-                classSymbol: userKlass, args: [], nullability: .nonNull
-            )))
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(binding.substitutedTypeArguments == [expectedType])
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(calleeID, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(calleeID)
+            else { return false }
+            return ctx.interner.resolve(name) == "build"
         }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let userKlass = try #require(ctx.symbol("UserKlass"))
+        let expectedType = sema.types.make(.classType(ClassType(
+            classSymbol: userKlass, args: [], nullability: .nonNull
+        )))
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [expectedType])
     }
 
     @Test func nonUnitReceiverLambdaKeepsExplicitAndExpectedTypes() throws {
@@ -67,11 +64,8 @@ struct ReceiverBuilderInferenceTests {
             val expected: Buildee<UserKlass> = build { materialize() }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func nonUnitReceiverLambdaRejectsIncompatibleReturnType() throws {
@@ -81,11 +75,8 @@ struct ReceiverBuilderInferenceTests {
             val incompatible: Buildee<String> = build { materialize() }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func multipleCallbacksAndNestedCallsInferBuilderType() throws {
@@ -117,7 +108,7 @@ struct ReceiverBuilderInferenceTests {
                 if ("".hashCode() == 0) {
                     yield("OK")
                 } else {
-                    logger(this).error()
+                    logger(this).error(atLeast: true)
                 }
             }
         }
@@ -242,31 +233,33 @@ struct ReceiverBuilderInferenceTests {
     }
 
     @Test func extensionPropertyReceiverRejectsConflictingExpectedBuilderType() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Buildee<T>
         fun <FT> build(instructions: Buildee<FT>.() -> Unit): Buildee<FT> = null as Buildee<FT>
         class UserKlass
         val Buildee<UserKlass>.typeInfo: Unit get() = Unit
         fun box() { val wrong: Buildee<Int> = build { this.typeInfo } }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        """,
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func competingExtensionPropertyReceiversDoNotChooseAnArbitraryBuilderType() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Buildee<T>
         fun <FT> build(instructions: Buildee<FT>.() -> Unit): Buildee<FT> = null as Buildee<FT>
         val Buildee<Int>.typeInfo: Unit get() = Unit
         val Buildee<String>.typeInfo: Unit get() = Unit
         fun box() { build { this.typeInfo } }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        """,
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func memberExtensionCallbackInfersBuilderType() throws {
@@ -372,13 +365,8 @@ struct ReceiverBuilderInferenceTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
     @Test func localClassInnerReceiverShadowsOuterBuilderReceiver() throws {
@@ -397,13 +385,8 @@ struct ReceiverBuilderInferenceTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
     @Test func localClassInitializerRejectsIncompatibleBuilderReceiverType() throws {
@@ -419,13 +402,8 @@ struct ReceiverBuilderInferenceTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test func expectedTypeAndExplicitArgumentsRemainSupported() throws {
@@ -463,27 +441,24 @@ struct ReceiverBuilderInferenceTests {
         fun <R : Number> build(builder: Builder<R>.() -> Unit): R = null as R
         fun main() { val result = build { use { "wrong" } } }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func expectedTypeRejectsIncompatibleCallback() throws {
-        let ctx = makeContextFromSource(builder + """
+        let ctx = try semaContext(from: builder + """
 
         fun main() { val result: Int = build { use { "wrong" } } }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test(arguments: ["", "println(1)", "val unused = 1"])
     func builderWithoutTypeEvidenceReportsUninferredType(body: String) throws {
-        let ctx = makeContextFromSource(builder + """
+        let ctx = try semaContext(from: builder + """
 
         fun main() { val result = build { \(body) } }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
@@ -504,18 +479,17 @@ struct ReceiverBuilderInferenceTests {
     }
 
     @Test func partiallyInferredEmptyBuilderReportsMissingType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Builder<T>
         fun <R, S> build(seed: S, builder: Builder<R>.() -> Unit): R = null as R
         fun main() { val result = build(1) {} }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
     @Test func nonBuilderLambdaArgumentKeepsExpectedTypeFromEarlierArguments() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Collector<R> { fun emit(value: R) }
 
         internal fun <R, T> Collector<R>.probe(
@@ -528,26 +502,22 @@ struct ReceiverBuilderInferenceTests {
             probe(flows, { arrayOfNulls(flows.size) }, { emit(1) })
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     private func expectIntResult(_ source: String, callee: String = "build", callCount: Int = 1) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(calleeID, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(calleeID)
-                else { return false }
-                return ctx.interner.resolve(name) == callee
-            }
-            #expect(calls.count == callCount)
-            #expect(calls.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(calleeID, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(calleeID)
+            else { return false }
+            return ctx.interner.resolve(name) == callee
         }
+        #expect(calls.count == callCount)
+        #expect(calls.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
     }
 
     private func expectBuilderTypeArgument(
@@ -555,77 +525,69 @@ struct ReceiverBuilderInferenceTests {
         callCount: Int = 1,
         ignoreUnboundCallNodes: Bool = false
     ) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let userClass = try #require(
-                sema.symbols.lookupByShortName(ctx.interner.intern("UserKlass")).first
-            )
-            let userType = sema.types.make(.classType(ClassType(
-                classSymbol: userClass,
-                args: [],
-                nullability: .nonNull
-            )))
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(calleeID, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(calleeID)
-                else { return false }
-                return ctx.interner.resolve(name) == "build"
-            }
-            let resolvedCalls = ignoreUnboundCallNodes
-                ? calls.filter { sema.bindings.callBinding(for: $0) != nil }
-                : calls
-            #expect(resolvedCalls.count == callCount)
-            for call in resolvedCalls {
-                let binding = try #require(sema.bindings.callBinding(for: call))
-                #expect(binding.substitutedTypeArguments == [userType])
-            }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userClass = try #require(
+            sema.symbols.lookupByShortName(ctx.interner.intern("UserKlass")).first
+        )
+        let userType = sema.types.make(.classType(ClassType(
+            classSymbol: userClass,
+            args: [],
+            nullability: .nonNull
+        )))
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(calleeID, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(calleeID)
+            else { return false }
+            return ctx.interner.resolve(name) == "build"
+        }
+        let resolvedCalls = ignoreUnboundCallNodes
+            ? calls.filter { sema.bindings.callBinding(for: $0) != nil }
+            : calls
+        #expect(resolvedCalls.count == callCount)
+        for call in resolvedCalls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(binding.substitutedTypeArguments == [userType])
         }
     }
 
     private func expectBuilderResultType(_ source: String, expectedArgumentName: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let buildCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(calleeID, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(calleeID)
-                else { return false }
-                return ctx.interner.resolve(name) == "build"
-            }
-            #expect(buildCalls.count == 1)
-            let buildCall = try #require(buildCalls.first)
-            let resultType = try #require(sema.bindings.exprType(for: buildCall))
-            guard case let .classType(builderType) = sema.types.kind(of: resultType),
-                  let builderSymbol = sema.symbols.symbol(builderType.classSymbol)
-            else {
-                #expect(Bool(false), "Expected a generic builder result type")
-                return
-            }
-            #expect(ctx.interner.resolve(builderSymbol.name) == "Buildee")
-            #expect(builderType.args.count == 1)
-            guard let builderArgument = builderType.args.first else { return }
-            let inferredType: TypeID = switch builderArgument {
-            case let .invariant(type), let .in(type), let .out(type): type
-            case .star: .invalid
-            }
-            guard case let .classType(inferredClassType) = sema.types.kind(of: inferredType),
-                  let inferredSymbol = sema.symbols.symbol(inferredClassType.classSymbol)
-            else {
-                #expect(Bool(false), "Expected a concrete class type argument")
-                return
-            }
-            #expect(ctx.interner.resolve(inferredSymbol.name) == expectedArgumentName)
-            #expect(inferredClassType.args.isEmpty)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let buildCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(calleeID, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(calleeID)
+            else { return false }
+            return ctx.interner.resolve(name) == "build"
         }
+        #expect(buildCalls.count == 1)
+        let buildCall = try #require(buildCalls.first)
+        let resultType = try #require(sema.bindings.exprType(for: buildCall))
+        guard case let .classType(builderType) = sema.types.kind(of: resultType),
+              let builderSymbol = sema.symbols.symbol(builderType.classSymbol)
+        else {
+            #expect(Bool(false), "Expected a generic builder result type")
+            return
+        }
+        #expect(ctx.interner.resolve(builderSymbol.name) == "Buildee")
+        #expect(builderType.args.count == 1)
+        guard let builderArgument = builderType.args.first else { return }
+        let inferredType: TypeID = switch builderArgument {
+        case let .invariant(type), let .in(type), let .out(type): type
+        case .star: .invalid
+        }
+        guard case let .classType(inferredClassType) = sema.types.kind(of: inferredType),
+              let inferredSymbol = sema.symbols.symbol(inferredClassType.classSymbol)
+        else {
+            #expect(Bool(false), "Expected a concrete class type argument")
+            return
+        }
+        #expect(ctx.interner.resolve(inferredSymbol.name) == expectedArgumentName)
+        #expect(inferredClassType.args.isEmpty)
     }
 }
 #endif
