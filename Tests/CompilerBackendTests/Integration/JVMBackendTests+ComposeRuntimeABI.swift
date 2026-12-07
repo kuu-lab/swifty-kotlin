@@ -22,23 +22,17 @@ extension JVMBackendTests {
     @Test
     func repositoryDequeIsAvailableToJVMSource() throws {
         let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-                fun main() {
-                    val queue = ArrayDeque<String>()
-                    queue.addLast("right")
-                    queue.addFirst("left")
-                    val list: MutableList<String> = queue
-                    println(queue.removeFirst())
-                    println(list.removeAt(0))
-                }
-                """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Deque.kt", source)], name: "app.jar", classpath: [library.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let result = try java(["-Xverify:all", "-cp", app.path + ":" + library.path, "DequeKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "left\nright\n")
-        }
+        let source = """
+            fun main() {
+                val queue = ArrayDeque<String>()
+                queue.addLast("right")
+                queue.addFirst("left")
+                val list: MutableList<String> = queue
+                println(queue.removeFirst())
+                println(list.removeAt(0))
+            }
+            """
+        try assertJVMOutput(source, expected: "left\nright\n", moduleName: "M22", inputName: "Deque.kt", classpath: [library.path], mainClass: "DequeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
 }
 #endif
