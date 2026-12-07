@@ -6,21 +6,19 @@ import Testing
 struct CoroutineNominalSourceTests {
     @Test
     func explicitStartResolvesWithoutBundledStdlib() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.*
         fun startJob(job: Job): Boolean = job.start()
         fun startDeferred(deferred: Deferred): Boolean = deferred.start()
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let start = try #require(sema.symbols.lookup(fqName: [
-                "kotlinx", "coroutines", "Job", "start",
-            ].map(ctx.interner.intern)))
-            #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
-            #expect(sema.symbols.symbol(start)?.flags.contains(.synthetic) == true)
-        }
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let start = try #require(ctx.symbol("kotlinx.coroutines.Job.start"))
+        #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
+        #expect(sema.symbols.symbol(start)?.flags.contains(.synthetic) == true)
     }
 
     @Test
@@ -66,8 +64,7 @@ struct CoroutineNominalSourceTests {
         fun producerScope(scope: kotlinx.coroutines.channels.ProducerScope<Int>): CoroutineContext = scope.coroutineContext
         fun actorScope(scope: kotlinx.coroutines.channels.ActorScope<Int>): CoroutineContext = scope.coroutineContext
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { diagnostic in
             guard let range = diagnostic.primaryRange else { return diagnostic.message }
             return "\(ctx.sourceManager.path(of: range.start.file)): \(ctx.sourceManager.slice(range)): \(diagnostic.message)"

@@ -12,35 +12,34 @@ struct ContextStdlibHelperOptInTests {
     // `context(...) { }` call.
     @Test
     func contextScopeHelpersDoNotRequireOptIn() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun useContextHelpers(): String =
             context("one") { contextOf<String>() } +
                 context(1, 2) { contextOf<Int>().toString() }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        """
+        )
 
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     // The marker itself still gates user-declared APIs — matching kotlinc,
     // which keeps @RequiresOptIn on ExperimentalContextParameters.
     @Test
     func userDeclaredContextMarkerStillRequiresOptIn() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         @kotlin.ExperimentalContextParameters
         fun markedApi(): Int = 1
 
         fun caller(): Int = markedApi()
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)]
+        )
 
-            #expect(ctx.diagnostics.diagnostics.contains {
-                $0.code == "KSWIFTK-SEMA-OPT-IN"
-            }, "\(ctx.diagnostics.diagnostics)")
-        }
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-OPT-IN"
+        }, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
