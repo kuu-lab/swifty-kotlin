@@ -528,15 +528,12 @@ struct TailrecLoweringTests {
         fun main() = notRecursive(5)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "SemaTailrecWarn")
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, moduleName: "SemaTailrecWarn")
 
-            let hasTailrecWarning = ctx.diagnostics.diagnostics.contains { diag in
-                diag.code == "KSWIFTK-SEMA-TAILREC" && diag.severity == .warning
-            }
-            #expect(hasTailrecWarning, "Expected KSWIFTK-SEMA-TAILREC warning for non-recursive tailrec function")
+        let hasTailrecWarning = ctx.diagnostics.diagnostics.contains { diag in
+            diag.code == "KSWIFTK-SEMA-TAILREC" && diag.severity == .warning
         }
+        #expect(hasTailrecWarning, "Expected KSWIFTK-SEMA-TAILREC warning for non-recursive tailrec function")
     }
 
     @Test
@@ -549,45 +546,42 @@ struct TailrecLoweringTests {
         fun main(): Int = fact(100000)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "TailrecE2E", emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "TailrecE2E", emit: .kirDump)
 
-            let module = try #require(ctx.kir)
+        let module = try #require(ctx.kir)
 
-            let factFunction = try findKIRFunction(
-                named: "fact", in: module, interner: ctx.interner
-            )
+        let factFunction = try findKIRFunction(
+            named: "fact", in: module, interner: ctx.interner
+        )
 
-            #expect(factFunction.isTailrec)
+        #expect(factFunction.isTailrec)
 
-            let hasLoopLabel = factFunction.body.contains { instruction in
-                if case let .label(id) = instruction {
-                    return id >= tailrecLoopLabelBase
-                }
-                return false
+        let hasLoopLabel = factFunction.body.contains { instruction in
+            if case let .label(id) = instruction {
+                return id >= tailrecLoopLabelBase
             }
-            #expect(hasLoopLabel, "Expected loop-head label in tailrec function")
-
-            let hasJumpBack = factFunction.body.contains { instruction in
-                if case let .jump(target) = instruction {
-                    return target >= tailrecLoopLabelBase
-                }
-                return false
-            }
-            #expect(hasJumpBack, "Expected jump back to loop head in tailrec function")
-
-            let factName = ctx.interner.intern("fact")
-            let hasSelfCall = factFunction.body.contains { instruction in
-                if case let .call(_, callee, _, _, _, _, _, _) = instruction {
-                    return callee == factName
-                }
-                return false
-            }
-            #expect(!hasSelfCall, "Self-recursive call should have been eliminated by tailrec lowering")
-
-            #expect(!ctx.diagnostics.hasError, "Compilation should succeed without errors")
+            return false
         }
+        #expect(hasLoopLabel, "Expected loop-head label in tailrec function")
+
+        let hasJumpBack = factFunction.body.contains { instruction in
+            if case let .jump(target) = instruction {
+                return target >= tailrecLoopLabelBase
+            }
+            return false
+        }
+        #expect(hasJumpBack, "Expected jump back to loop head in tailrec function")
+
+        let factName = ctx.interner.intern("fact")
+        let hasSelfCall = factFunction.body.contains { instruction in
+            if case let .call(_, callee, _, _, _, _, _, _) = instruction {
+                return callee == factName
+            }
+            return false
+        }
+        #expect(!hasSelfCall, "Self-recursive call should have been eliminated by tailrec lowering")
+
+        #expect(!ctx.diagnostics.hasError, "Compilation should succeed without errors")
     }
 
     @Test
@@ -638,94 +632,86 @@ struct TailrecLoweringTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "TailrecWrappedCalls", emit: .kirDump
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "TailrecWrappedCalls", emit: .kirDump)
 
-            let module = try #require(ctx.kir)
-            #expect(!ctx.diagnostics.hasError, "The tailrec regression source should type-check")
+        let module = try #require(ctx.kir)
+        #expect(!ctx.diagnostics.hasError, "The tailrec regression source should type-check")
+        #expect(
+            !ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-TAILREC" },
+            "An explicit non-local return from inline run is still a tail call"
+        )
+        let optimizedNames = [
+            "tailCallInRun",
+            "tailCallInParentheses",
+            "tailCallInBlockInParentheses",
+            "returnInParentheses",
+            "infixRecursiveCall",
+            "extensionTailCall",
+            "g3",
+        ]
+        for name in optimizedNames {
+            let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
+            #expect(function.isTailrec, "Expected \(name) to retain its tailrec flag")
             #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-TAILREC" },
-                "An explicit non-local return from inline run is still a tail call"
-            )
-            let optimizedNames = [
-                "tailCallInRun",
-                "tailCallInParentheses",
-                "tailCallInBlockInParentheses",
-                "returnInParentheses",
-                "infixRecursiveCall",
-                "extensionTailCall",
-                "g3",
-            ]
-            for name in optimizedNames {
-                let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
-                #expect(function.isTailrec, "Expected \(name) to retain its tailrec flag")
-                #expect(
-                    function.body.contains { instruction in
-                        if case let .jump(target) = instruction { return target >= tailrecLoopLabelBase }
-                        return false
-                    },
-                    "Expected \(name) to jump back to its tailrec loop"
-                )
-                #expect(
-                    !function.body.contains { instruction in
-                        if case let .call(symbol, _, _, _, _, _, _, _) = instruction {
-                            return symbol == function.symbol
-                        }
-                        return false
-                    },
-                    "Expected \(name)'s self-call to be eliminated"
-                )
-            }
-
-            let nonTailControl = try findKIRFunction(
-                named: "nonTailControl", in: module, interner: ctx.interner
-            )
-            #expect(
-                nonTailControl.body.contains { instruction in
-                    if case let .call(symbol, _, _, _, _, _, _, _) = instruction {
-                        return symbol == nonTailControl.symbol
-                    }
-                    return false
-                },
-                "A recursive call followed by arithmetic must remain a call"
-            )
-            #expect(
-                !nonTailControl.body.contains { instruction in
+                function.body.contains { instruction in
                     if case let .jump(target) = instruction { return target >= tailrecLoopLabelBase }
                     return false
                 },
-                "A non-tail recursive call must not receive a loop rewrite"
+                "Expected \(name) to jump back to its tailrec loop"
+            )
+            #expect(
+                !function.body.contains { instruction in
+                    if case let .call(symbol, _, _, _, _, _, _, _) = instruction {
+                        return symbol == function.symbol
+                    }
+                    return false
+                },
+                "Expected \(name)'s self-call to be eliminated"
             )
         }
+
+        let nonTailControl = try findKIRFunction(
+            named: "nonTailControl", in: module, interner: ctx.interner
+        )
+        #expect(
+            nonTailControl.body.contains { instruction in
+                if case let .call(symbol, _, _, _, _, _, _, _) = instruction {
+                    return symbol == nonTailControl.symbol
+                }
+                return false
+            },
+            "A recursive call followed by arithmetic must remain a call"
+        )
+        #expect(
+            !nonTailControl.body.contains { instruction in
+                if case let .jump(target) = instruction { return target >= tailrecLoopLabelBase }
+                return false
+            },
+            "A non-tail recursive call must not receive a loop rewrite"
+        )
     }
 
     private func lowerTailrecSource(
         _ source: String, function name: String, module moduleName: String
     ) throws -> (hasSelfCall: Bool, hasLoopJump: Bool, hasSemaTailrecWarning: Bool, hasError: Bool) {
         var outcome = (hasSelfCall: false, hasLoopJump: false, hasSemaTailrecWarning: false, hasError: false)
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: moduleName, emit: .kirDump)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
-            let selfName = ctx.interner.intern(name)
-            let stubName = ctx.interner.intern(name + "$default")
-            let hasSelfCall = function.body.contains { instruction in
-                if case let .call(_, callee, _, _, _, _, _, _) = instruction {
-                    return callee == selfName || callee == stubName
-                }
-                return false
+        let ctx = try loweringContext(from: source, moduleName: moduleName, emit: .kirDump)
+        let module = try #require(ctx.kir)
+        let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
+        let selfName = ctx.interner.intern(name)
+        let stubName = ctx.interner.intern(name + "$default")
+        let hasSelfCall = function.body.contains { instruction in
+            if case let .call(_, callee, _, _, _, _, _, _) = instruction {
+                return callee == selfName || callee == stubName
             }
-            let hasLoopJump = function.body.contains { instruction in
-                if case let .jump(target) = instruction { return target >= tailrecLoopLabelBase }
-                return false
-            }
-            let hasWarning = ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-TAILREC" }
-            outcome = (hasSelfCall, hasLoopJump, hasWarning, ctx.diagnostics.hasError)
+            return false
         }
+        let hasLoopJump = function.body.contains { instruction in
+            if case let .jump(target) = instruction { return target >= tailrecLoopLabelBase }
+            return false
+        }
+        let hasWarning = ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-TAILREC" }
+        outcome = (hasSelfCall, hasLoopJump, hasWarning, ctx.diagnostics.hasError)
         return outcome
     }
 

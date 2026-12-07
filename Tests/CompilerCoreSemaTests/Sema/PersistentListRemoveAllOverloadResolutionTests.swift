@@ -64,8 +64,7 @@ struct PersistentListRemoveAllOverloadResolutionTests {
         if usingStdlibKklib {
             TestStdlibCache.shared.prepare()
         }
-        let ctx = makeContextFromSource(Self.source, allowDefaultStdlibLibrary: usingStdlibKklib)
-        try runSema(ctx)
+        let ctx = try semaContext(from: Self.source, allowDefaultStdlibLibrary: usingStdlibKklib)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map {
             "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
         }
