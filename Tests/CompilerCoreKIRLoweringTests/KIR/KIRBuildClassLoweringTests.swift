@@ -6,19 +6,18 @@ import Testing
 @Suite
 struct KIRBuildClassLoweringTests {
     @Test func testDelegatedGetterPreservesAccessorOnlyRuntimeBridge() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface View { val size: Int get() = 0 }
         class Wrapped(delegate: View) : View by delegate
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["View", "size"].map(ctx.interner.intern)))
+        let property = try #require(ctx.symbol("View.size"))
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
         sema.symbols.setExternalLinkName("__kk_list_size", for: getter)
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
-        let wrapped = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Wrapped")]))
+        let wrapped = try #require(ctx.symbol("Wrapped"))
         let forwardingProperty = try #require(sema.symbols.classDelegationForwardingPropertySymbols(forClass: wrapped).first)
         let forwardingGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: forwardingProperty)
         let function = try #require(findAllKIRFunctions(in: module).first { $0.symbol == forwardingGetter })
@@ -26,7 +25,7 @@ struct KIRBuildClassLoweringTests {
     }
 
     @Test func testNestedGenericOverrideMatchingPreservesUnrelatedOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box<T>
         interface Input {
             fun <T> evaluate(value: Box<Box<T>>): Int = 1
@@ -39,7 +38,6 @@ struct KIRBuildClassLoweringTests {
             fun evaluate(value: String): Int = 4
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let method = ctx.interner.intern("evaluate")
@@ -50,14 +48,14 @@ struct KIRBuildClassLoweringTests {
         let overrideMethod = try #require(sema.symbols.lookupAll(fqName: [overrideInput, method]).first {
             sema.symbols.symbol($0)?.flags.contains(.overrideMember) == true
         })
-        let defaultClass = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("DefaultInput")]))
+        let defaultClass = try #require(ctx.symbol("DefaultInput"))
 
         #expect(kirFindOverrideMethod(for: interfaceMethod, in: overrideClass, sema: sema, interner: ctx.interner) == overrideMethod)
         #expect(kirFindOverrideMethod(for: interfaceMethod, in: defaultClass, sema: sema, interner: ctx.interner) == interfaceMethod)
     }
 
     @Test func testObjectDelegatedPropertyAccessUsesSynthesizedAccessors() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Parent { var value: Int }
         class Impl : Parent { override var value: Int = 7 }
         object Delegated : Parent by Impl() {
@@ -77,7 +75,6 @@ struct KIRBuildClassLoweringTests {
             Outer.value = 10
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -167,8 +164,7 @@ struct KIRBuildClassLoweringTests {
         fun answer(): Int = 42
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 1)
@@ -176,7 +172,7 @@ struct KIRBuildClassLoweringTests {
     }
 
     @Test func testCompanionInitializerRegistersInterfaceMethods() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Factory<T> { fun create(): T }
         class Widget {
             companion object : Factory<Widget> {
@@ -185,7 +181,6 @@ struct KIRBuildClassLoweringTests {
         }
         fun main() { val factory: Factory<Widget> = Widget; factory.create() }
         """)
-        try runToKIR(ctx)
 
         let module = try #require(ctx.kir)
         let initializer = try #require(findAllKIRFunctions(in: module).first {
@@ -206,8 +201,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Host.answer
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -237,18 +231,17 @@ struct KIRBuildClassLoweringTests {
 
     @Test(arguments: ["class", "interface"])
     func testStatelessCompanionHasOneSingletonAllocation(ownerKind: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface TokenKey
         \(ownerKind) Host {
             companion object Key : TokenKey
         }
         fun main(): TokenKey = Host.Key
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let host = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Host")]))
+        let host = try #require(ctx.symbol("Host"))
         let companion = try #require(sema.symbols.companionObjectSymbol(for: host))
         #expect(sema.symbols.nominalLayout(for: companion)?.vtableSize == 0)
         let globals = module.arena.declarations.filter {
@@ -275,8 +268,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Box()
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let functionNames = findAllKIRFunctions(in: module).map { function in
@@ -298,8 +290,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Child()
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let childConstructors = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -327,8 +318,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Owner().value
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let ownerConstructor = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -351,8 +341,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = 0
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
 
@@ -388,13 +377,12 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Box(OverloadedSink()).evaluate(1)
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
 
         let sema = try #require(ctx.sema)
-        let box = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
+        let box = try #require(ctx.symbol("Box"))
         let forwarderSymbol = try #require(sema.symbols.classDelegationForwardingMethodSymbols(forClass: box).first)
         let forwarderFunction = findAllKIRFunctions(in: module).first { $0.symbol == forwarderSymbol }
 
@@ -452,13 +440,12 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
+        let boxSymbol = try #require(ctx.symbol("Box"))
         let forwardingSymbol = try #require(
             sema.symbols.classDelegationForwardingMethodSymbols(forClass: boxSymbol).first
         )
@@ -494,15 +481,14 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let boxSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Box")]))
+        let boxSymbol = try #require(ctx.symbol("Box"))
         let forwardingProperties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: boxSymbol)
-        let inputSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Input")]))
+        let inputSymbol = try #require(ctx.symbol("Input"))
         let declaredProperties = sema.bindings.declSymbols.values.filter {
             guard sema.bindings.isObjectLiteralPropertySymbol($0),
                   let owner = sema.symbols.parentSymbol(for: $0)
@@ -551,19 +537,12 @@ struct KIRBuildClassLoweringTests {
         }
         class StringSink : BaseSink<String, Int>()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let interfaceMethod = try #require(sema.symbols.lookup(
-            fqName: ["Sink", "accept"].map(ctx.interner.intern)
-        ))
-        let inheritedMethod = try #require(sema.symbols.lookup(
-            fqName: ["BaseSink", "accept"].map(ctx.interner.intern)
-        ))
-        let nominalSymbol = try #require(sema.symbols.lookup(
-            fqName: [ctx.interner.intern("StringSink")]
-        ))
+        let interfaceMethod = try #require(ctx.symbol("Sink.accept"))
+        let inheritedMethod = try #require(ctx.symbol("BaseSink.accept"))
+        let nominalSymbol = try #require(ctx.symbol("StringSink"))
         #expect(kirFindOverrideMethod(
             for: interfaceMethod,
             in: nominalSymbol,
@@ -582,16 +561,11 @@ struct KIRBuildClassLoweringTests {
             fun accept(payload: Payload<Int>) {}
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let interfaceMethod = try #require(sema.symbols.lookup(
-            fqName: ["Sink", "accept"].map(ctx.interner.intern)
-        ))
-        let nominalSymbol = try #require(sema.symbols.lookup(
-            fqName: [ctx.interner.intern("IntSink")]
-        ))
+        let interfaceMethod = try #require(ctx.symbol("Sink.accept"))
+        let nominalSymbol = try #require(ctx.symbol("IntSink"))
         #expect(kirFindOverrideMethod(
             for: interfaceMethod,
             in: nominalSymbol,
@@ -615,8 +589,7 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
@@ -624,7 +597,7 @@ struct KIRBuildClassLoweringTests {
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let classSymbol = try #require(
-            sema.symbols.lookup(fqName: [ctx.interner.intern("CustomMap")])
+            ctx.symbol("CustomMap")
         )
 
         let forwardingMethodNames = sema.symbols

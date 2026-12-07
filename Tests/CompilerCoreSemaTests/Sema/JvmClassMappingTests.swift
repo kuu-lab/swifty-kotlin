@@ -6,7 +6,7 @@ import Testing
 struct JvmClassMappingTests {
     @Test(arguments: ["", "import kotlin.jvm.kotlin\nimport kotlin.jvm.javaPrimitiveType\nimport kotlin.jvm.javaObjectType", "import kotlin.jvm.*"])
     func preservesMappingContracts(imports: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
         \(imports)
         fun mapped(type: java.lang.Class<String>): KClass<String> = type.kotlin
@@ -22,7 +22,6 @@ struct JvmClassMappingTests {
         fun objectClass(value: String): java.lang.Class<String> = value.javaClass
         fun main() {}
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -40,8 +39,7 @@ struct JvmClassMappingTests {
         "fun wrong(type: java.lang.Class<String?>) = type.kotlin",
     ])
     func rejectsInvalidMapping(source: String) throws {
-        let ctx = makeContextFromSource("import kotlin.reflect.KClass\n" + source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: "import kotlin.reflect.KClass\n" + source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, Comment(rawValue: source))
     }
 }
