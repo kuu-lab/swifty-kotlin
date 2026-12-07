@@ -10,12 +10,17 @@ extension JVMFunctionBuilder {
     /// Inline finally on each escaping edge. Split protected ranges so an
     /// exception from this copy cannot re-enter the same finally or catches.
     func emitFinalizers(leavingLoop: Int? = nil, leavingInline: Int? = nil) throws {
+        guard !finalizers.isEmpty else { return }
         let saved = finalizers
         defer { finalizers = saved }
-        while let frame = finalizers.last, leavingLoop.map({ frame.loops.count >= $0 }) ?? true, leavingInline.map({ finalizers.count > $0 }) ?? true {
-            finalizers.removeLast()
-            let indices = Array(frame.regionDepth..<activeRegions.count)
-            let live = indices.filter { activeRegions[$0].start != nil }
+        let indices = LeanParser.jvmExitedFinalizerIndices(
+            loopDepths: saved.map { $0.loops.count }, leavingLoop: leavingLoop, leavingInline: leavingInline
+        )
+        for index in indices {
+            let frame = finalizers.remove(at: index)
+            let live = LeanParser.jvmLiveFinalizerRegions(
+                regionDepth: frame.regionDepth, activeStarts: activeRegions.map { $0.start != nil }
+            )
             for i in live { closeRegion(i) }
             try emitFinalizer(frame)
             for i in live { activeRegions[i].start = boundary() }
