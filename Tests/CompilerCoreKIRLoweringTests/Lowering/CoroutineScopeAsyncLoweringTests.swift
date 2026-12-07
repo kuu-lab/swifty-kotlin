@@ -18,8 +18,7 @@ struct CoroutineScopeAsyncLoweringTests {
             scope.cancel()
         }
         """
-        let ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: useArtifact)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -33,7 +32,7 @@ struct CoroutineScopeAsyncLoweringTests {
     }
     @Test(arguments: [false, true])
     func launchContextUsesReceiverContinuation(useArtifact: Bool) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
         fun main() = runBlocking {
@@ -45,7 +44,6 @@ struct CoroutineScopeAsyncLoweringTests {
             this.launch(context, block = block).join()
         }
         """, allowDefaultStdlibLibrary: useArtifact)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         let module = try #require(ctx.kir)
