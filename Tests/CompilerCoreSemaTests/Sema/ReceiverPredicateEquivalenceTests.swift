@@ -338,7 +338,7 @@ struct ReceiverPredicateEquivalenceTests {
 
     @Test
     func sourceTypeAliasUsesItsResolvedReceiverType() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         package receiver.aliases
 
         typealias StringList = kotlin.collections.List<String>
@@ -346,11 +346,10 @@ struct ReceiverPredicateEquivalenceTests {
         fun fromAlias(value: StringList) {}
         fun direct(value: kotlin.collections.List<String>) {}
         """)
-        try runSema(context)
 
         let sema = try #require(context.sema)
-        let aliasSymbol = try #require(sema.symbols.lookup(fqName: ["receiver", "aliases", "fromAlias"].map(context.interner.intern)))
-        let directSymbol = try #require(sema.symbols.lookup(fqName: ["receiver", "aliases", "direct"].map(context.interner.intern)))
+        let aliasSymbol = try #require(context.symbol("receiver.aliases.fromAlias"))
+        let directSymbol = try #require(context.symbol("receiver.aliases.direct"))
         let aliasType = try #require(sema.symbols.functionSignature(for: aliasSymbol)?.parameterTypes.first)
         let directType = try #require(sema.symbols.functionSignature(for: directSymbol)?.parameterTypes.first)
         #expect(aliasType == directType, "A typealias should be erased to its resolved List receiver type")

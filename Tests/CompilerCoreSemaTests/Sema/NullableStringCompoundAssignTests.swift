@@ -11,20 +11,21 @@ struct NullableStringCompoundAssignTests {
         case "indexed": "slots[0] += 42"
         default: "var value: \(elementType) = null; value += 42; val normalized: String = value"
         }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Holder(var value: \(elementType))
         class Slots {
             operator fun get(index: Int): \(elementType) = null
             operator fun set(index: Int, value: \(elementType)) {}
         }
         fun test(holder: Holder, slots: Slots) { \(operation) }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError == (elementType != "String?"), "\(ctx.diagnostics.diagnostics)")
-            if elementType != "String?" {
-                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
-            }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError == (elementType != "String?"), "\(ctx.diagnostics.diagnostics)")
+        if elementType != "String?" {
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
         }
     }
 

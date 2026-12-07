@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -35,7 +36,7 @@ extension JVMBackendTests {
             let sema = try #require(context.sema)
             let counter = ["dep", "Counter", "Companion"].map(context.interner.intern)
             let absent = try #require(sema.symbols.lookup(fqName: counter + [context.interner.intern("absent")]))
-            let unused = try #require(sema.symbols.lookup(fqName: ["dep", "Init", "<init>"].map(context.interner.intern)))
+            let unused = try #require(context.symbol("dep.Init.<init>"))
             #expect(imports.methods[absent]?.descriptor == "()Ljava/lang/String;")
             #expect(imports.methods[unused] == nil)
 
