@@ -89,15 +89,30 @@ uint16_t kswiftk_scalar_ced5abede17e171a(uint8_t kind, uint8_t hasValidResolvedS
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_ced5abede17e171a_compute(kind, hasValidResolvedSymbol);
 }
+extern uint16_t kswiftk_scalar_1c915984274bedb4_compute(uint8_t isProperty, uint8_t hasEntriesName, uint8_t isSynthetic);
+uint16_t kswiftk_scalar_1c915984274bedb4(uint8_t isProperty, uint8_t hasEntriesName, uint8_t isSynthetic) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_1c915984274bedb4_compute(isProperty, hasEntriesName, isSynthetic);
+}
 extern uint32_t kswiftk_scalar_02719ffed554c847_compute(uint16_t occupied, uint16_t existing, uint8_t tag);
 uint32_t kswiftk_scalar_02719ffed554c847(uint16_t occupied, uint16_t existing, uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT32_MAX;
     return kswiftk_scalar_02719ffed554c847_compute(occupied, existing, tag);
 }
+extern uint16_t kswiftk_scalar_11055e562f16a978_compute(uint8_t hasNotice, uint8_t noticeIsError, uint8_t droppedIsError);
+uint16_t kswiftk_scalar_11055e562f16a978(uint8_t hasNotice, uint8_t noticeIsError, uint8_t droppedIsError) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_11055e562f16a978_compute(hasNotice, noticeIsError, droppedIsError);
+}
 extern uint16_t kswiftk_scalar_a6de0589930470a3_compute(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull);
 uint16_t kswiftk_scalar_a6de0589930470a3(uint8_t operation, uint8_t placeholderOpcode, uint8_t dimensions, uint8_t hasTypeArgument, uint8_t typeNullable, uint8_t markerNullable, uint8_t classCheckSupported, uint8_t stackMapHasNull) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_a6de0589930470a3_compute(operation, placeholderOpcode, dimensions, hasTypeArgument, typeNullable, markerNullable, classCheckSupported, stackMapHasNull);
+}
+extern uint16_t kswiftk_scalar_9c02b17ea4dbc018_compute(uint8_t shape);
+uint16_t kswiftk_scalar_9c02b17ea4dbc018(uint8_t shape) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_9c02b17ea4dbc018_compute(shape);
 }
 extern uint32_t kswiftk_scalar_0d8662100e79fff0_compute(uint8_t operation, uint8_t resultKind);
 uint32_t kswiftk_scalar_0d8662100e79fff0(uint8_t operation, uint8_t resultKind) {
@@ -109,20 +124,20 @@ uint64_t kswiftk_scalar_058966ac12a1be76(uint8_t sourceTag, uint8_t targetTag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_scalar_058966ac12a1be76_compute(sourceTag, targetTag);
 }
-extern uint16_t kswiftk_scalar_1859f9edc1f78ff4_compute(uint8_t localShadow, uint8_t specialJavaClass, uint8_t specialReceiverAvailable, uint8_t memberNameMatches, uint8_t contextualReceiverAvailable, uint8_t extensionReceiverAvailable, uint8_t thisReceiverAvailable);
-uint16_t kswiftk_scalar_1859f9edc1f78ff4(uint8_t localShadow, uint8_t specialJavaClass, uint8_t specialReceiverAvailable, uint8_t memberNameMatches, uint8_t contextualReceiverAvailable, uint8_t extensionReceiverAvailable, uint8_t thisReceiverAvailable) {
+extern uint16_t kswiftk_scalar_a97fa3441ed64440_compute(uint8_t sourceTag, uint8_t targetTag, uint8_t isTaggedIntegral, uint32_t intBits);
+uint16_t kswiftk_scalar_a97fa3441ed64440(uint8_t sourceTag, uint8_t targetTag, uint8_t isTaggedIntegral, uint32_t intBits) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
-    return kswiftk_scalar_1859f9edc1f78ff4_compute(localShadow, specialJavaClass, specialReceiverAvailable, memberNameMatches, contextualReceiverAvailable, extensionReceiverAvailable, thisReceiverAvailable);
-}
-extern uint16_t kswiftk_scalar_02fb0d002f251a40_compute(uint8_t propertyTag, uint8_t javaClassDeclaration, uint8_t receiverIsText, uint8_t receiverIsChar, uint8_t receiverIsArray, uint8_t receiverIsMap, uint8_t receiverIsCollection);
-uint16_t kswiftk_scalar_02fb0d002f251a40(uint8_t propertyTag, uint8_t javaClassDeclaration, uint8_t receiverIsText, uint8_t receiverIsChar, uint8_t receiverIsArray, uint8_t receiverIsMap, uint8_t receiverIsCollection) {
-    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
-    return kswiftk_scalar_02fb0d002f251a40_compute(propertyTag, javaClassDeclaration, receiverIsText, receiverIsChar, receiverIsArray, receiverIsMap, receiverIsCollection);
+    return kswiftk_scalar_a97fa3441ed64440_compute(sourceTag, targetTag, isTaggedIntegral, intBits);
 }
 extern uint16_t kswiftk_scalar_f420f4945be3ca8a_compute(uint8_t tag);
 uint16_t kswiftk_scalar_f420f4945be3ca8a(uint8_t tag) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_f420f4945be3ca8a_compute(tag);
+}
+extern uint16_t kswiftk_scalar_fead6aa751eadcd5_compute(uint32_t flags, uint8_t hasReceiver);
+uint16_t kswiftk_scalar_fead6aa751eadcd5(uint32_t flags, uint8_t hasReceiver) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_fead6aa751eadcd5_compute(flags, hasReceiver);
 }
 extern uint16_t kswiftk_scalar_1769727ea347ca6a_compute(uint8_t child, uint8_t base);
 uint16_t kswiftk_scalar_1769727ea347ca6a(uint8_t child, uint8_t base) {
@@ -168,4 +183,14 @@ extern uint16_t kswiftk_scalar_eb31efc109921687_compute(uint8_t opcode);
 uint16_t kswiftk_scalar_eb31efc109921687(uint8_t opcode) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
     return kswiftk_scalar_eb31efc109921687_compute(opcode);
+}
+extern uint16_t kswiftk_scalar_1859f9edc1f78ff4_compute(uint8_t localShadow, uint8_t specialJavaClass, uint8_t specialReceiverAvailable, uint8_t memberNameMatches, uint8_t contextualReceiverAvailable, uint8_t extensionReceiverAvailable, uint8_t thisReceiverAvailable);
+uint16_t kswiftk_scalar_1859f9edc1f78ff4(uint8_t localShadow, uint8_t specialJavaClass, uint8_t specialReceiverAvailable, uint8_t memberNameMatches, uint8_t contextualReceiverAvailable, uint8_t extensionReceiverAvailable, uint8_t thisReceiverAvailable) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_1859f9edc1f78ff4_compute(localShadow, specialJavaClass, specialReceiverAvailable, memberNameMatches, contextualReceiverAvailable, extensionReceiverAvailable, thisReceiverAvailable);
+}
+extern uint16_t kswiftk_scalar_02fb0d002f251a40_compute(uint8_t propertyTag, uint8_t javaClassDeclaration, uint8_t receiverIsText, uint8_t receiverIsChar, uint8_t receiverIsArray, uint8_t receiverIsMap, uint8_t receiverIsCollection);
+uint16_t kswiftk_scalar_02fb0d002f251a40(uint8_t propertyTag, uint8_t javaClassDeclaration, uint8_t receiverIsText, uint8_t receiverIsChar, uint8_t receiverIsArray, uint8_t receiverIsMap, uint8_t receiverIsCollection) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT16_MAX;
+    return kswiftk_scalar_02fb0d002f251a40_compute(propertyTag, javaClassDeclaration, receiverIsText, receiverIsChar, receiverIsArray, receiverIsMap, receiverIsCollection);
 }
