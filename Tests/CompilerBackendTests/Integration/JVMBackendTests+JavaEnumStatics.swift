@@ -14,22 +14,24 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Topic.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            package fixture
+                            fun main() {
+                                println(Topic.values().size)
+                                println(Topic.valueOf("HARDWARE") == Topic.HARDWARE)
+                                println(Topic.values()[0] == Topic.NONE)
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                package fixture
-                fun main() {
-                    println(Topic.values().size)
-                    println(Topic.valueOf("HARDWARE") == Topic.HARDWARE)
-                    println(Topic.values()[0] == Topic.NONE)
-                }
-                """)],
-                name: "app.jar", classpath: [classes]
+                expected: "2\ntrue\ntrue\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [classes],
+                mainClass: "fixture.MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes, "fixture.MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "2\ntrue\ntrue\n")
         }
     }
 }

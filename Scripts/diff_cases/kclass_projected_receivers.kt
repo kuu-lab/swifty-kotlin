@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU1988ProjectedKClassReceivers opt=O0 stderr=any
 import kotlin.reflect.KClass
 import kotlin.reflect.cast
 import kotlin.reflect.safeCast
