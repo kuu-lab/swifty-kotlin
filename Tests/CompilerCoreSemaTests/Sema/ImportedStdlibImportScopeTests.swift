@@ -29,12 +29,7 @@ struct ImportedStdlibImportScopeTests {
     @Test
     func userElementShadowsImportedNestedMemberUnderPrecompiledStdlib() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource(
-            shadowingSource,
-            emit: .executable,
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: shadowingSource, emit: .executable, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -69,12 +64,11 @@ struct ImportedStdlibImportScopeTests {
     @Test
     func packageOnlyImportStillContributesMembers() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -84,12 +78,11 @@ struct ImportedStdlibImportScopeTests {
     @Test
     func wildcardImportStillContributesMembers() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -99,7 +92,7 @@ struct ImportedStdlibImportScopeTests {
     /// visible by its short name.
     @Test
     func wildcardImportDoesNotExposeTypesFromOtherPackages() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "package kotlin.reflect\ninterface KProperty<out V>",
             "package kotlin.properties\nclass PropertyMarker",
             """
@@ -112,8 +105,7 @@ struct ImportedStdlibImportScopeTests {
             import kotlin.reflect.KProperty
             class Del { operator fun getValue(t: Any?, p: KProperty<*>) = 1 }
             """
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)])
         let unresolvedPropertyType = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0025" && $0.message == "Unresolved type 'KProperty'."
         }

@@ -61,7 +61,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
     @Test(arguments: [false, true])
     func expectedTypeSelectsSameNamedPropertyOrFunction(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KProperty1
 
         class A {
@@ -75,7 +75,6 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
             val function: (A) -> String = A::x
         }
         """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")

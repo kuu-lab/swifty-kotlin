@@ -8,20 +8,20 @@ import Testing
 struct IODeferredValCaptureTests {
     @Test
     func ordinaryDeferredValStillUsesBranchAssignments() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try loweringContext(
+            from: """
         fun choose(flag: Boolean): Int {
             val result: Int
             if (flag) result = 1 else result = 2
             return result
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let failures = KIRVerifier.verify(module: module, symbols: ctx.sema?.symbols, interner: ctx.interner)
-            #expect(failures.isEmpty)
-        }
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let failures = KIRVerifier.verify(module: module, symbols: ctx.sema?.symbols, interner: ctx.interner)
+        #expect(failures.isEmpty)
     }
 
     @Test

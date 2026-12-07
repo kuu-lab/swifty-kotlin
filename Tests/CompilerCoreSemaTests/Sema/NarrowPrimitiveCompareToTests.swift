@@ -7,7 +7,7 @@ import TestStdlibCache
 struct NarrowPrimitiveCompareToTests {
     @Test
     func byteAndShortResolveAllSignedNumericArgumentsAndComparableBounds() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Comparable<T>> compare(a: T, b: T): Int = a.compareTo(b)
         fun parity(b: Byte, s: Short, i: Int, l: Long, f: Float, d: Double) {
             val results: List<Int> = listOf(
@@ -29,13 +29,12 @@ struct NarrowPrimitiveCompareToTests {
             val lambdaResult: Int = comparator(-128, -127.5)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nonNumericArgumentsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(b: Byte, s: Short, nullable: Int?) {
             b.compareTo("1")
             s.compareTo(true)
@@ -44,15 +43,14 @@ struct NarrowPrimitiveCompareToTests {
             b.compareTo(1u)
             s.compareTo(null)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 6)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 6, "\(errors)")
     }
 
     @Test
     func userDefinedNonNumericCompareToExtensionStillResolves() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun Byte.compareTo(other: String): Int = 0
         fun Short.compareTo(other: Boolean): Int = 0
         fun parity(b: Byte, s: Short) {
@@ -60,7 +58,6 @@ struct NarrowPrimitiveCompareToTests {
             s.compareTo(true)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -76,7 +73,7 @@ struct NarrowPrimitiveCompareToTests {
         if allowDefaultStdlibLibrary {
             TestStdlibCache.shared.prepare()
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @OptIn(ExperimentalUnsignedTypes::class)
         fun checkUnsignedMembers() {
             val r1: Int = 1u.compareTo(2u)
@@ -87,7 +84,6 @@ struct NarrowPrimitiveCompareToTests {
             val n: UInt = uintArrayOf(1u, 2u).min()
         }
         """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

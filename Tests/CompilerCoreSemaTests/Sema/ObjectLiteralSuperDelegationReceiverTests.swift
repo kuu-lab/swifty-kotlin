@@ -45,17 +45,14 @@ struct ObjectLiteralSuperDelegationReceiverTests {
         fun OverloadedReceiver.chooseReceiver(): String =
             object : OverloadedReceiver(this) {}.selected
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let thisExpr = try #require(thisExprIDs(in: ast, path: path, ctx: ctx).first)
-            let base = try classSymbol(named: "OverloadedReceiver", in: ctx)
-            let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
-            #expect(sema.bindings.identifierSymbol(for: thisExpr) == companion)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let thisExpr = try #require(thisExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx).first)
+        let base = try classSymbol(named: "OverloadedReceiver", in: ctx)
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
+        #expect(sema.bindings.identifierSymbol(for: thisExpr) == companion)
     }
 
     @Test
@@ -66,22 +63,19 @@ struct ObjectLiteralSuperDelegationReceiverTests {
         }
         fun Base.make(): String = object : Base(TAG) {}.s
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let tagName = ctx.interner.intern("TAG")
-            let tagExpr = try #require(allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .nameRef(name, _) = expr else { return false }
-                return name == tagName
-            }.first)
-            let base = try classSymbol(named: "Base", in: ctx)
-            let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
-            let bound = try #require(sema.bindings.identifierSymbol(for: tagExpr))
-            #expect(sema.symbols.parentSymbol(for: bound) == companion)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let tagName = ctx.interner.intern("TAG")
+        let tagExpr = try #require(allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .nameRef(name, _) = expr else { return false }
+            return name == tagName
+        }.first)
+        let base = try classSymbol(named: "Base", in: ctx)
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
+        let bound = try #require(sema.bindings.identifierSymbol(for: tagExpr))
+        #expect(sema.symbols.parentSymbol(for: bound) == companion)
     }
 
     @Test
@@ -91,17 +85,14 @@ struct ObjectLiteralSuperDelegationReceiverTests {
         open class Marker
         fun Marker.probe(): Any? = object : AnyReceiver(this) {}.value
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let thisExpr = try #require(thisExprIDs(in: ast, path: path, ctx: ctx).first)
-            let marker = try classSymbol(named: "Marker", in: ctx)
-            let thisType = try #require(sema.bindings.exprType(for: thisExpr))
-            #expect(TypeCheckHelpers().nominalSymbol(of: thisType, types: sema.types) == marker)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let thisExpr = try #require(thisExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx).first)
+        let marker = try classSymbol(named: "Marker", in: ctx)
+        let thisType = try #require(sema.bindings.exprType(for: thisExpr))
+        #expect(TypeCheckHelpers().nominalSymbol(of: thisType, types: sema.types) == marker)
     }
 
     @Test
@@ -112,22 +103,19 @@ struct ObjectLiteralSuperDelegationReceiverTests {
         }
         object Impl : Base(TAG)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let tagName = ctx.interner.intern("TAG")
-            let tagExpr = try #require(allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .nameRef(name, _) = expr else { return false }
-                return name == tagName
-            }.first)
-            let base = try classSymbol(named: "Base", in: ctx)
-            let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
-            let bound = try #require(sema.bindings.identifierSymbol(for: tagExpr))
-            #expect(sema.symbols.parentSymbol(for: bound) == companion)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let tagName = ctx.interner.intern("TAG")
+        let tagExpr = try #require(allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .nameRef(name, _) = expr else { return false }
+            return name == tagName
+        }.first)
+        let base = try classSymbol(named: "Base", in: ctx)
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: base))
+        let bound = try #require(sema.bindings.identifierSymbol(for: tagExpr))
+        #expect(sema.symbols.parentSymbol(for: bound) == companion)
     }
 }
 #endif

@@ -54,11 +54,8 @@ struct CoroutineJvmApisTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "JVM coroutine APIs must type-check: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "JVM coroutine APIs must type-check: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
