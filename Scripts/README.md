@@ -23,7 +23,6 @@
 | `test_benchmark_preflight.sh` | ✓ | Regression test for benchmark preflight config and output guards |
 | `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
 | `check_todo_ids.sh` | ✓ | Detect duplicate task IDs in `TODO.md` |
-| `check_mutation_fuzzer_keywords.sh` | ✓ | Verify `mutate_diff_cases.py`'s `IDENTIFIER_KEYWORDS` matches the lexer's `Keyword` enum |
 | `check_workflow_npm_install.sh` | ✓ | Forbid ad-hoc `npm install`/`npx`/etc. in GitHub workflows/actions — npm-based CI tools go through `.github/ci-tools/` lockfile + `npm ci --ignore-scripts` |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
@@ -263,22 +262,6 @@ Detect duplicate task IDs in `TODO.md`:
 ```bash
 bash Scripts/check_todo_ids.sh
 ```
-
-## Mutation fuzzer keyword drift check
-
-`Scripts/mutate_diff_cases.py` classifies scanned tokens as `keyword` vs.
-`identifier` using its own `IDENTIFIER_KEYWORDS` set, kept independent of the
-Swift lexer for simplicity. Verify it still matches the hard-keyword
-`Keyword` enum in `Sources/CompilerCore/Lexer/TokenModel.swift`:
-
-```bash
-bash Scripts/check_mutation_fuzzer_keywords.sh
-```
-
-Soft keywords (`SoftKeyword` enum, e.g. `by`, `get`, `value`) are
-deliberately excluded from this comparison — they are valid identifiers in
-most contexts, so treating them as keywords would misclassify real
-identifier usages in the seed corpus.
 
 ## Golden update workflow
 

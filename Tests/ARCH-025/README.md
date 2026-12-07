@@ -1,6 +1,6 @@
 # ARCH-025 Kotlin compiler testData subset
 
-ARCH-025 は、JetBrains Kotlin compiler の `compiler/testData` から、Kotlin 2.3.10 に対応する小さな適合サブセットを輸入し、ローカルで受理／拒否と `box(): String` の実行契約を追跡するための専用台帳です。既存の Golden、`Scripts/diff_cases`、CI、ARCH-023 の fuzzer、ARCH-024 の診断 differential harness には接続しません。
+ARCH-025 は、JetBrains Kotlin compiler の `compiler/testData` から、Kotlin 2.3.10 に対応する小さな適合サブセットを輸入し、ローカルで受理／拒否と `box(): String` の実行契約を追跡するための専用台帳です。既存の Golden、`Scripts/diff_cases`、CI、ARCH-024 の診断 differential harness には接続しません。
 
 ## 固定点と帰属
 

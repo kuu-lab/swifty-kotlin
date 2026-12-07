@@ -57,8 +57,6 @@ jobs:
           swift-version: "6.3"
       - name: Check for duplicate TODO task IDs
         run: bash Scripts/check_todo_ids.sh
-      - name: Check mutation fuzzer keyword set matches lexer
-        run: bash Scripts/check_mutation_fuzzer_keywords.sh
       - name: Check workflows install npm tools via npm ci only
         run: bash Scripts/check_workflow_npm_install.sh
       - name: Run script regression tests

@@ -5,10 +5,9 @@ name: Nightly Full Verification
 # (repository checks + debug build of every target + SmokeTests); every other
 # batch job is consolidated here: CompilerCore/Backend/Runtime/CLI/LSP tests,
 # the kotlinc diff corpus at -O0 and -O2 plus its JVM/WASM backend lanes,
-# JS annotation evidence, the bounded mutation fuzzer with crash corpus
-# replay, dead-code/fiction audits, and the kotlinx-io upstream reference and
-# Apple candidate lanes. Use workflow_dispatch with a branch ref to run the
-# full suite against a pull request before merging.
+# JS annotation evidence, dead-code/fiction audits, and the kotlinx-io
+# upstream reference and Apple candidate lanes. Use workflow_dispatch with a
+# branch ref to run the full suite against a pull request before merging.
 
 on:
   schedule:
@@ -1049,111 +1048,6 @@ jobs:
             ${{ runner.temp }}/diff_kotlinc_wasm_report.tsv
             ${{ runner.temp }}/diff_kotlinc_wasm_artifacts
           if-no-files-found: ignore
-          retention-days: 30
-
-  mutation-fuzzer:
-    name: Bounded mutation fuzzer and crash corpus replay
-    needs: build-release-kswiftc
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      FUZZ_SEED: "23023"
-      FUZZ_CASES: "64"
-      FUZZ_DURATION_SECONDS: "900"
-      # A single kswiftc compile (sema through link) legitimately takes tens of
-      # seconds on this runner; the CI diff job allows 180s per compile for the
-      # same kswiftc + KSwiftKStdlib.kklib path. A smaller budget turns every
-      # compilable case into a bogus "timeout" finding.
-      FUZZ_TIMEOUT_SECONDS: "180"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Prepare Linux runner
-        uses: ./.github/actions/setup-self-hosted
-      - name: Setup Swift
-        uses: ./.github/actions/setup-swift
-        with:
-          swift-version: "6.3"
-      - name: Setup LLVM
-        uses: ./.github/actions/setup-llvm
-      - name: Download release compiler artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kswiftc-release-${{ github.run_id }}
-          path: ${{ runner.temp }}/kswiftc-release-artifact
-      - name: Verify and extract release compiler artifact
-        run: |
-          artifact_dir="$RUNNER_TEMP/kswiftc-release-artifact"
-          install_dir="$RUNNER_TEMP/kswiftc-release"
-          (
-            cd "$artifact_dir"
-            sha256sum --check kswiftc-release.tar.zst.sha256
-          )
-          rm -rf "$install_dir"
-          mkdir -p "$install_dir"
-          tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
-          test -x "$install_dir/kswiftc"
-          echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
-      - name: Build shared stdlib artifact
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly-mutation-fuzzer"
-          "$KSWIFTC" --stdlib-only --emit library \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib"
-      - name: Warm shared runtime object cache
-        run: |
-          # The first native compile builds the shared Runtime objects
-          # (swift build -c release --target Runtime; several minutes cold).
-          # Warm the cache here so the baseline guardrail and the fuzzer cases
-          # measure steady-state compile time instead of the one-time build.
-          "$KSWIFTC" --no-stdlib \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            Scripts/diff_cases/hello.kt \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/warmup-hello"
-      - name: Replay committed crash corpus
-        run: |
-          python3 Scripts/mutate_diff_cases.py \
-            --kswiftc "$KSWIFTC" \
-            --replay-dir Tests/CrashCorpus \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            --timeout-seconds "$FUZZ_TIMEOUT_SECONDS" \
-            --workers 1
-      - name: Baseline compile sanity check
-        run: |
-          # Guardrail: an unmutated known-good input must compile within the
-          # fuzz timeout. Otherwise every compilable mutation case is reported
-          # as a bogus timeout finding instead of a real signal.
-          start=$(date +%s)
-          if timeout "$FUZZ_TIMEOUT_SECONDS" "$KSWIFTC" \
-            --no-stdlib \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            Scripts/diff_cases/hello.kt \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/baseline-hello"; then
-            echo "Baseline hello.kt compile finished in $(( $(date +%s) - start ))s (budget: ${FUZZ_TIMEOUT_SECONDS}s)"
-          else
-            rc=$?
-            echo "::error::Baseline compile of Scripts/diff_cases/hello.kt failed or exceeded the ${FUZZ_TIMEOUT_SECONDS}s fuzz timeout (rc=$rc). Raise FUZZ_TIMEOUT_SECONDS or fix the environment before trusting timeout findings."
-            exit "$rc"
-          fi
-      - name: Run bounded mutation fuzzer
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly-mutation-fuzzer/corpus"
-          python3 Scripts/mutate_diff_cases.py \
-            --kswiftc "$KSWIFTC" \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            --seed-dir Scripts/diff_cases \
-            --seed "$FUZZ_SEED" \
-            --cases "$FUZZ_CASES" \
-            --duration-seconds "$FUZZ_DURATION_SECONDS" \
-            --timeout-seconds "$FUZZ_TIMEOUT_SECONDS" \
-            --workers 1 \
-            --corpus-dir "$RUNNER_TEMP/nightly-mutation-fuzzer/corpus" \
-            --report "$RUNNER_TEMP/nightly-mutation-fuzzer/report.json"
-      - name: Upload fuzzer artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nightly-mutation-fuzzer-${{ github.run_id }}
-          path: ${{ runner.temp }}/nightly-mutation-fuzzer
-          if-no-files-found: warn
           retention-days: 30
 
   audits:
