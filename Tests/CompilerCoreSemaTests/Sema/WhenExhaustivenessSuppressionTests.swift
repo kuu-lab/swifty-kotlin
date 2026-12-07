@@ -12,8 +12,11 @@ import Testing
 // deliberately has no mapping here either.
 @Suite
 struct WhenExhaustivenessSuppressionTests {
-    private func context(for source: String) throws -> CompilationContext {
-        try semaContext(for: [source])
+    private func context(
+        for source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        try semaContext(from: [source], expecting: expected)
     }
 
     @Test func noElseInWhenSuppressesSealedWhenOnFunction() throws {
@@ -115,7 +118,7 @@ struct WhenExhaustivenessSuppressionTests {
                     is B -> println("b")
                 }
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
         #expect(matching.count == 1, "Expected exactly one SEMA-0071 (from `g`), got: \(matching)")
     }
@@ -131,7 +134,7 @@ struct WhenExhaustivenessSuppressionTests {
                     is B -> println("b")
                 }
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
 
@@ -158,7 +161,7 @@ struct WhenExhaustivenessSuppressionTests {
                     else -> println("e")
                 }
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0032", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0032", in: ctx)
     }
 
@@ -176,7 +179,7 @@ struct WhenExhaustivenessSuppressionTests {
                     is B -> println("b")
                 }
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
 }

@@ -336,323 +336,319 @@ struct CompilerCoreTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
 
-            // testSemaBindsSimpleCallExpression
+        // testSemaBindsSimpleCallExpression
 
-            do {
+        do {
 
 
-                        let sema = try #require(ctx.sema)
-                        #expect(!(sema.bindings.callBindings.isEmpty))
+                    let sema = try #require(ctx.sema)
+                    #expect(!(sema.bindings.callBindings.isEmpty))
 
-            }
-            // testWhenExhaustivenessDiagnosticForBooleanWithoutElse
+        }
+        // testWhenExhaustivenessDiagnosticForBooleanWithoutElse
 
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessDiagnosticForNullableBooleanWithoutNullBranch
+        }
+        // testWhenExhaustivenessDiagnosticForNullableBooleanWithoutNullBranch
 
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessAcceptsNullableBooleanWithNullBranch
+        }
+        // testWhenExhaustivenessAcceptsNullableBooleanWithNullBranch
 
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessAcceptsEnumWithAllEntries
+        }
+        // testWhenExhaustivenessAcceptsEnumWithAllEntries
 
-            do {
-                let sample4Path = paths[4]
-                let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
+        do {
+            let sample4Path = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessAcceptsEnumWithGroupedBranches
+        }
+        // testWhenExhaustivenessAcceptsEnumWithGroupedBranches
 
-            do {
-                let sample5Path = paths[5]
-                let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
+        do {
+            let sample5Path = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessAcceptsEnumWithQualifiedGroupedBranches
+        }
+        // testWhenExhaustivenessAcceptsEnumWithQualifiedGroupedBranches
 
-            do {
-                let sample6Path = paths[6]
-                let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
+        do {
+            let sample6Path = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
 
-            }
-            // testWhenExhaustivenessAcceptsSealedWithAllDirectSubtypes
+        }
+        // testWhenExhaustivenessAcceptsSealedWithAllDirectSubtypes
 
-            do {
-                let sample7Path = paths[7]
-                let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
+        do {
+            let sample7Path = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
 
-            }
-            // testWhenQualifiedGroupedObjectBranchesResolveWithoutUnresolvedMemberErrors
+        }
+        // testWhenQualifiedGroupedObjectBranchesResolveWithoutUnresolvedMemberErrors
 
-            do {
-                let sample8Path = paths[8]
-                let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
+        do {
+            let sample8Path = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
 
-            }
-            // testWhenQualifiedGroupedObjectBranchesWithoutElseReportNonExhaustive
+        }
+        // testWhenQualifiedGroupedObjectBranchesWithoutElseReportNonExhaustive
 
-            do {
-                let sample9Path = paths[9]
-                let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
+        do {
+            let sample9Path = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
 
-            }
-            // testSealedInterfaceWhenGroupedIsBranchesAreExhaustive
+        }
+        // testSealedInterfaceWhenGroupedIsBranchesAreExhaustive
 
-            do {
-                let sample10Path = paths[10]
-                let sampleDiags = diagnosticsForPath(sample10Path, in: ctx)
+        do {
+            let sample10Path = ctx.inputPath(10)
+            let sampleDiags = diagnosticsForPath(sample10Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
 
-            }
-            // testSealedInterfaceWhenGroupedIsBranchesReportMissingSubtype
+        }
+        // testSealedInterfaceWhenGroupedIsBranchesReportMissingSubtype
 
-            do {
-                let sample11Path = paths[11]
-                let sampleDiags = diagnosticsForPath(sample11Path, in: ctx)
+        do {
+            let sample11Path = ctx.inputPath(11)
+            let sampleDiags = diagnosticsForPath(sample11Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
-                        let sealedDiag = sampleDiags.first { $0.code == "KSWIFTK-SEMA-0071" }
-                        #expect(sealedDiag != nil)
-                        #expect(
-                            sealedDiag?.message.contains("Multiply") == true,
-                            "Expected diagnostic message to mention missing subtype 'Multiply'"
-                        )
+                    assertHasDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
+                    let sealedDiag = sampleDiags.first { $0.code == "KSWIFTK-SEMA-0071" }
+                    #expect(sealedDiag != nil)
+                    #expect(
+                        sealedDiag?.message.contains("Multiply") == true,
+                        "Expected diagnostic message to mention missing subtype 'Multiply'"
+                    )
 
-            }
-            // testWhenExhaustivenessDiagnosticForSealedMissingSubtype
+        }
+        // testWhenExhaustivenessDiagnosticForSealedMissingSubtype
 
-            do {
-                let sample12Path = paths[12]
-                let sampleDiags = diagnosticsForPath(sample12Path, in: ctx)
+        do {
+            let sample12Path = ctx.inputPath(12)
+            let sampleDiags = diagnosticsForPath(sample12Path, in: ctx)
 
 
-                        // P5-78: sealed missing-branch diagnostic now uses KSWIFTK-SEMA-0071
-                        assertHasDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
+                    // P5-78: sealed missing-branch diagnostic now uses KSWIFTK-SEMA-0071
+                    assertHasDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
 
-                        // Also assert that the diagnostic text mentions missing branches and the missing subtype.
-                        let sealedDiag = sampleDiags.first { $0.code == "KSWIFTK-SEMA-0071" }
-                        #expect(sealedDiag != nil)
-                        #expect(
-                            sealedDiag?.message.contains("Missing branches") == true,
-                            "Expected diagnostic message to mention missing branches"
-                        )
-                        #expect(
-                            sealedDiag?.message.contains("B") == true,
-                            "Expected diagnostic message to mention missing subtype 'B'"
-                        )
+                    // Also assert that the diagnostic text mentions missing branches and the missing subtype.
+                    let sealedDiag = sampleDiags.first { $0.code == "KSWIFTK-SEMA-0071" }
+                    #expect(sealedDiag != nil)
+                    #expect(
+                        sealedDiag?.message.contains("Missing branches") == true,
+                        "Expected diagnostic message to mention missing branches"
+                    )
+                    #expect(
+                        sealedDiag?.message.contains("B") == true,
+                        "Expected diagnostic message to mention missing subtype 'B'"
+                    )
 
-            }
-            // testSealedInterfaceWhenExhaustivenessAcceptsAllBranches
+        }
+        // testSealedInterfaceWhenExhaustivenessAcceptsAllBranches
 
-            do {
-                let sample13Path = paths[13]
-                let sampleDiags = diagnosticsForPath(sample13Path, in: ctx)
+        do {
+            let sample13Path = ctx.inputPath(13)
+            let sampleDiags = diagnosticsForPath(sample13Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0004", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0071", in: sampleDiags)
 
-            }
-            // testWhenNullBranchSmartCastsLocalToNonNullInOtherBranches
+        }
+        // testWhenNullBranchSmartCastsLocalToNonNullInOtherBranches
 
-            do {
-                let sample14Path = paths[14]
-                let sampleDiags = diagnosticsForPath(sample14Path, in: ctx)
+        do {
+            let sample14Path = ctx.inputPath(14)
+            let sampleDiags = diagnosticsForPath(sample14Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testWhenBranchSmartCastsSealedSubjectToMatchedSubtype
+        }
+        // testWhenBranchSmartCastsSealedSubjectToMatchedSubtype
 
-            do {
-                let sample15Path = paths[15]
-                let sampleDiags = diagnosticsForPath(sample15Path, in: ctx)
+        do {
+            let sample15Path = ctx.inputPath(15)
+            let sampleDiags = diagnosticsForPath(sample15Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testWhenBooleanBranchSmartCastsNullableBooleanToNonNull
+        }
+        // testWhenBooleanBranchSmartCastsNullableBooleanToNonNull
 
-            do {
-                let sample16Path = paths[16]
-                let sampleDiags = diagnosticsForPath(sample16Path, in: ctx)
+        do {
+            let sample16Path = ctx.inputPath(16)
+            let sampleDiags = diagnosticsForPath(sample16Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testTypeCheckReportsReturnTypeMismatchForExpressionBody
+        }
+        // testTypeCheckReportsReturnTypeMismatchForExpressionBody
 
-            do {
-                let sample17Path = paths[17]
-                let sampleDiags = diagnosticsForPath(sample17Path, in: ctx)
+        do {
+            let sample17Path = ctx.inputPath(17)
+            let sampleDiags = diagnosticsForPath(sample17Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0469", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0469", in: sampleDiags)
 
-            }
-            // testPropertyInitializerInfersTypeForSubsequentCalls
+        }
+        // testPropertyInitializerInfersTypeForSubsequentCalls
 
-            do {
-                let sample18Path = paths[18]
-                let sampleDiags = diagnosticsForPath(sample18Path, in: ctx)
+        do {
+            let sample18Path = ctx.inputPath(18)
+            let sampleDiags = diagnosticsForPath(sample18Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testPropertyInitializerTypeMismatchReportsTypeDiagnostic
+        }
+        // testPropertyInitializerTypeMismatchReportsTypeDiagnostic
 
-            do {
-                let sample19Path = paths[19]
-                let sampleDiags = diagnosticsForPath(sample19Path, in: ctx)
+        do {
+            let sample19Path = ctx.inputPath(19)
+            let sampleDiags = diagnosticsForPath(sample19Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
 
-            }
-            // testParameterDefaultValueTypeMismatchReportsTypeDiagnostic
+        }
+        // testParameterDefaultValueTypeMismatchReportsTypeDiagnostic
 
-            do {
-                let sample20Path = paths[20]
-                let sampleDiags = diagnosticsForPath(sample20Path, in: ctx)
+        do {
+            let sample20Path = ctx.inputPath(20)
+            let sampleDiags = diagnosticsForPath(sample20Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
 
-            }
-            // testPrimaryConstructorParameterDefaultValueTypeMismatchReportsTypeDiagnostic
+        }
+        // testPrimaryConstructorParameterDefaultValueTypeMismatchReportsTypeDiagnostic
 
-            do {
-                let sample21Path = paths[21]
-                let sampleDiags = diagnosticsForPath(sample21Path, in: ctx)
+        do {
+            let sample21Path = ctx.inputPath(21)
+            let sampleDiags = diagnosticsForPath(sample21Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0468", in: sampleDiags)
 
-            }
-            // testPropertyGetterTypeMismatchReportsTypeDiagnostic
+        }
+        // testPropertyGetterTypeMismatchReportsTypeDiagnostic
 
-            do {
-                let sample22Path = paths[22]
-                let sampleDiags = diagnosticsForPath(sample22Path, in: ctx)
+        do {
+            let sample22Path = ctx.inputPath(22)
+            let sampleDiags = diagnosticsForPath(sample22Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0469", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0469", in: sampleDiags)
 
-            }
-            // testSetterOnValReportsDiagnostic
+        }
+        // testSetterOnValReportsDiagnostic
 
-            do {
-                let sample23Path = paths[23]
-                let sampleDiags = diagnosticsForPath(sample23Path, in: ctx)
+        do {
+            let sample23Path = ctx.inputPath(23)
+            let sampleDiags = diagnosticsForPath(sample23Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0005", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0005", in: sampleDiags)
 
-            }
-            // testClassInitBlockIsTypeChecked
+        }
+        // testClassInitBlockIsTypeChecked
 
-            do {
-                let sample24Path = paths[24]
-                let sampleDiags = diagnosticsForPath(sample24Path, in: ctx)
+        do {
+            let sample24Path = ctx.inputPath(24)
+            let sampleDiags = diagnosticsForPath(sample24Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0473", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0473", in: sampleDiags)
 
-            }
-            // testOverloadRejectsBooleanArgumentForIntParameter
+        }
+        // testOverloadRejectsBooleanArgumentForIntParameter
 
-            do {
-                let sample25Path = paths[25]
-                let sampleDiags = diagnosticsForPath(sample25Path, in: ctx)
+        do {
+            let sample25Path = ctx.inputPath(25)
+            let sampleDiags = diagnosticsForPath(sample25Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0473", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0473", in: sampleDiags)
 
-            }
-            // testCallSupportsMixedNamedAndPositionalArguments
+        }
+        // testCallSupportsMixedNamedAndPositionalArguments
 
-            do {
-                let sample26Path = paths[26]
-                let sampleDiags = diagnosticsForPath(sample26Path, in: ctx)
+        do {
+            let sample26Path = ctx.inputPath(26)
+            let sampleDiags = diagnosticsForPath(sample26Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testCallRejectsPositionalArgumentAfterNamedArgument
+        }
+        // testCallRejectsPositionalArgumentAfterNamedArgument
 
-            do {
-                let sample27Path = paths[27]
-                let sampleDiags = diagnosticsForPath(sample27Path, in: ctx)
+        do {
+            let sample27Path = ctx.inputPath(27)
+            let sampleDiags = diagnosticsForPath(sample27Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
-            }
-            // testCallSupportsNonTrailingVarargWithNamedTail
+        }
+        // testCallSupportsNonTrailingVarargWithNamedTail
 
-            do {
-                let sample28Path = paths[28]
-                let sampleDiags = diagnosticsForPath(sample28Path, in: ctx)
+        do {
+            let sample28Path = ctx.inputPath(28)
+            let sampleDiags = diagnosticsForPath(sample28Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-
-            }
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
 
         }
     }

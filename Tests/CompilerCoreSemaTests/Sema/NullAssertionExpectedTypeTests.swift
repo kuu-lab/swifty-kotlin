@@ -6,12 +6,9 @@ import Testing
 @Suite
 struct NullAssertionExpectedTypeTests {
     private func check(_ source: String) throws {
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
     }
 
     @Test
@@ -31,16 +28,13 @@ struct NullAssertionExpectedTypeTests {
                 val x: Int = f()!!
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let callExpr = try call(named: "f", path: path, in: ctx)
-            let binding = try #require(sema.bindings.callBinding(for: callExpr))
-            #expect(binding.substitutedTypeArguments == [sema.types.makeNullable(sema.types.intType)])
-        }
+        let sema = try #require(ctx.sema)
+        let callExpr = try call(named: "f", path: ctx.inputPath(), in: ctx)
+        let binding = try #require(sema.bindings.callBinding(for: callExpr))
+        #expect(binding.substitutedTypeArguments == [sema.types.makeNullable(sema.types.intType)])
     }
 
     @Test
@@ -146,20 +140,17 @@ struct NullAssertionExpectedTypeTests {
                 abstract operator fun provideDelegate(host: T, prop: Any): Inv<R>
             }
             """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "Owner", in: module, interner: ctx.interner)
-            let name = ctx.interner.intern("provideDelegate")
-            #expect(body.contains { instruction in
-                guard case let .virtualCall(_, callee, _, _, _, _, _, .vtable(_)) = instruction else {
-                    return false
-                }
-                return callee == name
-            })
-        }
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "Owner", in: module, interner: ctx.interner)
+        let name = ctx.interner.intern("provideDelegate")
+        #expect(body.contains { instruction in
+            guard case let .virtualCall(_, callee, _, _, _, _, _, .vtable(_)) = instruction else {
+                return false
+            }
+            return callee == name
+        })
     }
 
     @Test
@@ -179,21 +170,18 @@ struct NullAssertionExpectedTypeTests {
             }
             fun main() {}
             """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let module = try #require(ctx.kir)
-            let name = ctx.interner.intern("provideDelegate")
-            for functionName in ["main", "local"] {
-                let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
-                #expect(body.contains { instruction in
-                    guard case let .virtualCall(_, callee, _, _, _, _, _, .vtable(_)) = instruction else {
-                        return false
-                    }
-                    return callee == name
-                }, "Expected virtual provideDelegate in \(functionName)")
-            }
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let name = ctx.interner.intern("provideDelegate")
+        for functionName in ["main", "local"] {
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            #expect(body.contains { instruction in
+                guard case let .virtualCall(_, callee, _, _, _, _, _, .vtable(_)) = instruction else {
+                    return false
+                }
+                return callee == name
+            }, "Expected virtual provideDelegate in \(functionName)")
         }
     }
 
