@@ -30,3 +30,4 @@ firebase-debug.log
 *.kklib/
 
 /Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
+/Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
