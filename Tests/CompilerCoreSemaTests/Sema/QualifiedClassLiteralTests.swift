@@ -14,27 +14,24 @@ struct QualifiedClassLiteralTests {
         class Outer { class Nested\(parameters) { class Deep\(parameters) } }
         fun use() = \(receiver)::class
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let ref = try #require(firstExprID(in: ast) { _, expr in
-                if case .callableRef = expr { return true }
-                return false
-            })
-            let symbol = try #require(sema.symbols.lookup(fqName:
-                ["Sample", "deep", "Outer", "Nested", "Deep"].map { ctx.interner.intern($0) }
-            ))
-            #expect(sema.bindings.classRefTargetType(for: ref) == sema.types.make(.classType(ClassType(classSymbol: symbol))))
-            #expect(!sema.bindings.boundClassRefExprs.contains(ref))
-            let memberCalls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                if case .memberCall = expr { return true }
-                return false
-            }
-            #expect(memberCalls.allSatisfy { sema.bindings.callBinding(for: $0) == nil })
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let symbol = try #require(sema.symbols.lookup(fqName:
+            ["Sample", "deep", "Outer", "Nested", "Deep"].map { ctx.interner.intern($0) }
+        ))
+        #expect(sema.bindings.classRefTargetType(for: ref) == sema.types.make(.classType(ClassType(classSymbol: symbol))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+        let memberCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case .memberCall = expr { return true }
+            return false
         }
+        #expect(memberCalls.allSatisfy { sema.bindings.callBinding(for: $0) == nil })
     }
 
     @Test(arguments: ["parameter", "local", "property", "member", "call"])
@@ -47,7 +44,8 @@ struct QualifiedClassLiteralTests {
         case "member": use = "class Owner(val Outer: Value) { fun use() = Outer.Nested.Deep::class }"
         default: use = "fun use() = Value().Nested.Deep::class"
         }
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package selected\nclass Outer { class Nested { class Deep } }",
             """
             package consumer
@@ -57,29 +55,29 @@ struct QualifiedClassLiteralTests {
             class Value { val Nested: Middle = Middle() }
             \(use)
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let ref = try #require(firstExprID(in: ast) { _, expr in
-                if case .callableRef = expr { return true }
-                return false
-            })
-            let leaf = try #require(sema.symbols.lookup(fqName: ["consumer", "Leaf"].map { ctx.interner.intern($0) }))
-            #expect(sema.bindings.classRefTargetType(for: ref) == sema.types.make(.classType(ClassType(classSymbol: leaf))))
-            #expect(sema.bindings.boundClassRefExprs.contains(ref))
-        }
+        ],
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let leaf = try #require(sema.symbols.lookup(fqName: ["consumer", "Leaf"].map { ctx.interner.intern($0) }))
+        #expect(sema.bindings.classRefTargetType(for: ref) == sema.types.make(.classType(ClassType(classSymbol: leaf))))
+        #expect(sema.bindings.boundClassRefExprs.contains(ref))
     }
 
     @Test
     func privateNestedClassifierIsRejected() throws {
-        try withTemporaryFile(contents: "class Outer { class Nested { private class Deep } }\nfun use() = Outer.Nested.Deep::class") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("Deep") && $0.message.lowercased().contains("private") })
-        }
+        let ctx = try semaContext(
+            from: "class Outer { class Nested { private class Deep } }\nfun use() = Outer.Nested.Deep::class",
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("Deep") && $0.message.lowercased().contains("private") })
     }
 }

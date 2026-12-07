@@ -6,13 +6,12 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func memberExtensionHasDispatchAndExtensionReceiverParameters() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             fun Int.plusOffset(): Int = this + offset
             fun use(n: Int): Int = n.plusOffset()
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let function = try #require(findAllKIRFunctions(in: module).first {
             $0.name == ctx.interner.intern("plusOffset")
@@ -36,13 +35,12 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionDefaultStubForwardsBothReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             fun Int.plusOffset(extra: Int = offset): Int = this + offset + extra
             fun use(n: Int): Int = n.plusOffset()
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let original = try findKIRFunction(named: "plusOffset", in: module, interner: ctx.interner)
         let stub = try #require(findAllKIRFunctions(in: module).first {
@@ -59,7 +57,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionCallInsideLambdaCapturesDispatchReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             fun Int.plusOffset(): Int = this + offset
             fun use(n: Int): Int {
@@ -68,7 +66,6 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
         let member = try #require(functions.first {
@@ -86,12 +83,11 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionReturnedLambdaCapturesBothReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private var offset: Int) {
             fun Int.capture(): () -> Int = { this + offset }
         }
         """)
-        try runToKIR(ctx)
         _ = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first)
         #expect(lambda.params.count == 2)
@@ -107,12 +103,11 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionLambdaKeepsSameTypedReceiversDistinct() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             fun C.capture(): () -> Int = { offset + this@C.offset }
         }
         """)
-        try runToKIR(ctx)
         _ = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first)
         #expect(lambda.params.count == 2)
@@ -129,13 +124,12 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionOnOwnerTypeIsNotAnOrdinaryMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(val offset: Int) {
             fun C.sum(): Int = offset + this@C.offset
             fun use(other: C): Int = other.sum()
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let function = try #require(findAllKIRFunctions(in: module).first {
             $0.name == KnownCompilerNames(interner: ctx.interner).sum
@@ -147,7 +141,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func localExtensionCallPassesReceiverArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Scope {
             fun localCaller(): Int {
                 fun Scope.helper(): Int = 42
@@ -155,7 +149,6 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let helper = try #require(findAllKIRFunctions(in: module).first {
             $0.name == ctx.interner.intern("helper")
