@@ -1,5 +1,6 @@
-#if canImport(Testing)
 @testable import CompilerCore
+import Foundation
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -360,4 +361,159 @@ struct MemberPropertySmartCastTests {
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
 }
-#endif
+
+@Suite
+struct MemberExtensionStringIndicesTests {
+    @Test(arguments: [false, true])
+    func memberStringExtensionResolvesBareIndicesAndCountIt(useArtifact: Bool) throws {
+        if useArtifact {
+            TestStdlibCache.shared.prepare()
+        }
+        let ctx = try semaContext(from: """
+        class Solver {
+            private infix fun String.diff(other: String): Int = indices.count { this[it] != other[it] }
+            fun run(): Int = "abc" diff "axc"
+        }
+
+        private infix fun String.topLevelDiff(other: String): Int = indices.count { this[it] != other[it] }
+        fun topLevelRun(): Int = "abc" topLevelDiff "axc"
+        """, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let sourcePath = try #require(ctx.options.inputs.first)
+        let userErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
+            guard diagnostic.severity == .error,
+                  let range = diagnostic.primaryRange
+            else {
+                return false
+            }
+            return ctx.sourceManager.path(of: range.start.file) == sourcePath
+        }
+        #expect(userErrors.isEmpty, "Unexpected diagnostics: \(userErrors)")
+
+        func isUserSourceExpr(_ id: ExprID) -> Bool {
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.path(of: range.start.file) == sourcePath
+        }
+        let itName = ctx.interner.intern("it")
+        let itReferences = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(id),
+                  name == itName,
+                  sema.bindings.exprType(for: id) != nil
+            else {
+                return nil
+            }
+            return id
+        }
+        #expect(itReferences.count == 4)
+        let unresolvedItTypes = itReferences.compactMap { id -> String? in
+            guard let type = sema.bindings.exprType(for: id) else { return "<unbound>" }
+            return type == sema.types.intType
+                ? nil
+                : sema.types.displayName(of: type, symbols: sema.symbols, interner: ctx.interner)
+        }
+        #expect(unresolvedItTypes.isEmpty, "Expected Int for every it, got: \(unresolvedItTypes)")
+
+        let indicesName = ctx.interner.intern("indices")
+        let indicesReferences = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(id),
+                  name == indicesName,
+                  sema.bindings.exprType(for: id) != nil
+            else {
+                return nil
+            }
+            return id
+        }
+        #expect(indicesReferences.count == 2)
+        let indicesTypes = indicesReferences.map { id -> String in
+            guard let type = sema.bindings.exprType(for: id) else { return "<unbound>" }
+            return sema.types.displayName(of: type, symbols: sema.symbols, interner: ctx.interner)
+        }
+        #expect(indicesTypes == ["IntRange", "IntRange"], "indices types: \(indicesTypes)")
+        #expect(indicesReferences.allSatisfy {
+            sema.bindings.implicitReceiverMemberNames[$0] != nil
+        })
+        #expect(indicesReferences.allSatisfy {
+            guard let symbol = sema.bindings.identifierSymbol(for: $0),
+                  let receiver = sema.symbols.extensionPropertyReceiverType(for: symbol)
+            else {
+                return false
+            }
+            return sema.types.isSubtype(sema.types.stringType, receiver)
+        })
+    }
+}
+
+/// Regression test for stray debug output during regular member-call resolution.
+///
+/// A leftover debug `print("REGULAR ...")` pair in
+/// `CallTypeChecker+MemberCallInferenceRegularResolution.swift` used to dump
+/// candidate/chosen overload descriptions to the compiler's stdout whenever
+/// user code called a member named `sumOf` / `sumBy` / `sumByDouble`. The
+/// compiler must not interleave internal resolution traces with its regular
+/// output channel.
+@Suite
+struct MemberCallResolutionStdoutSilenceTests {
+
+    /// Redirects STDOUT to a pipe for the duration of `block` and returns
+    /// everything written to it. Same capture pattern as RuntimePrintlnTests.
+    private func captureStdout(_ block: () -> Void) -> String {
+        let pipe = Pipe()
+        let savedFD = dup(STDOUT_FILENO)
+        fflush(nil)
+        dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO)
+        block()
+        fflush(nil)
+        dup2(savedFD, STDOUT_FILENO)
+        close(savedFD)
+        pipe.fileHandleForWriting.closeFile()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    @Test
+    func testSemaEmitsNoResolutionTraceForUserDefinedSumMembers() throws {
+        let source = """
+        package sample
+
+        class Stats {
+            fun sumOf(x: Int): Int = x * 2
+            fun sumBy(x: Int): Int = x + 1
+            fun sumByDouble(x: Double): Double = x
+        }
+
+        fun main() {
+            val s = Stats()
+            println(s.sumOf(21))
+            println(s.sumBy(9))
+            println(s.sumByDouble(1.5))
+        }
+        """
+        let ctx = makeContextFromSource(source)
+        var semaError: Error?
+        let output = captureStdout {
+            do {
+                try runSema(ctx)
+            } catch {
+                semaError = error
+            }
+        }
+        if let semaError {
+            Issue.record("Sema pipeline threw: \(semaError)")
+        }
+        #expect(
+            !(ctx.diagnostics.hasError),
+            "expected a clean type-check, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+        // Other suites may run in parallel and share the process-wide stdout,
+        // so assert on the specific trace prefix instead of full emptiness.
+        #expect(
+            !output.contains("REGULAR "),
+            "member-call resolution leaked a debug trace to stdout: \(output)"
+        )
+    }
+}
