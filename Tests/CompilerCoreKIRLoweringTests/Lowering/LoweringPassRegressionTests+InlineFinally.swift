@@ -64,14 +64,13 @@ extension LoweringPassRegressionTests {
 
     @Test
     func inlineNonLocalReturnRunsCallerFinallyThroughContinuation() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         inline fun once(block: () -> Unit) { block() }
         fun escape(): Int {
             try { once { return 31 } } finally { println("outer-finally") }
             return -1
         }
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let escape = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
@@ -139,12 +138,11 @@ extension LoweringPassRegressionTests {
 
     @Test
     func finallyScopesAreResolvedWithoutAnyInlineFunctions() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         fun escape(): Int {
             try { return 31 } finally { println("ordinary-finally") }
         }
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         #expect(context.kir?.arena.declarations.allSatisfy { declaration in
             guard case let .function(function) = declaration else { return true }
