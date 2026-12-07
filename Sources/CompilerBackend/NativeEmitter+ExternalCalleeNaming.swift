@@ -1,39 +1,23 @@
 import CompilerCore
 
 extension NativeEmitter {
-    /// Declarations are keyed only by name; if the first emitted call is arity-0 bootstrap noise
-    /// (e.g. synthetic kotlin.math loads) and a later call passes arguments, LLVM must still
-    /// declare the symbol with the maximum arity seen for declareExternalFunction.
+    // LLVM declarations are keyed by name. A zero-argument bootstrap call can precede a
+    // wider call, while an indirect virtual call uses its own arity-qualified declaration.
     static func maxKIRArgumentCountByExternalCallee(
         body: [KIRInstruction],
         interner: StringInterner
     ) -> [String: Int] {
-        var maxCount: [String: Int] = [:]
-        for instruction in body {
-            switch instruction {
-            case let .call(_, callee, arguments, _, _, _, _, _):
-                let raw = interner.resolve(callee)
-                guard !raw.isEmpty else { continue }
-                let effective = effectiveExternalCalleeNameForArity(raw, argumentCount: arguments.count)
-                maxCount[effective, default: 0] = max(maxCount[effective, default: 0], arguments.count)
-            case .virtualCall:
-                // Generic virtual calls use an arity-qualified declaration
-                // (for example, `size__v1`) solely as the indirect-call type.
-                // Folding their receiver-plus-argument count into the plain
-                // external name can widen an unrelated direct runtime bridge
-                // declaration such as `__kk_map_size(i64)` to four parameters.
-                continue
-            default:
-                break
-            }
+        let calls = body.lazy.compactMap { instruction -> (name: String, argumentCount: Int)? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
+            return (interner.resolve(callee), arguments.count)
         }
-        return maxCount
+        return requireLeanResult(LeanExternalCalleePlanner.maxArgumentCounts(for: calls))
     }
 
     static func effectiveExternalCalleeNameForArity(_ calleeName: String, argumentCount: Int) -> String {
         let kind = LeanExternalCalleePlanner.kind(for: calleeName)
         let selection = requireLeanResult(LeanExternalCalleePlanner.selectEntry(kind: kind, argumentCount: argumentCount))
-        return selection == .canonicalStringLength ? "__kk_string_struct_get_length" : calleeName
+        return selection == .canonicalStringLength ? LeanExternalCalleePlanner.canonicalStringLengthName : calleeName
     }
 
     static func isStringLengthAggregateAccessorName(_ calleeName: String) -> Bool {

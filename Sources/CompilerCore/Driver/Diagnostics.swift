@@ -136,32 +136,30 @@ public final class DiagnosticEngine: @unchecked Sendable {
         diagnostic.primaryRange?.start.file ?? .invalid
     }
 
-    /// Escalates an existing softer notice to `.error` once an error diagnostic
-    /// is dropped, so a compile that lost error diagnostics cannot report
-    /// success.
     private func recordOverflow(in bucket: FileID, dropping dropped: Diagnostic) {
-        if let existing = _truncationNoticeByFile[bucket] {
-            guard dropped.severity == .error, existing.severity != .error else {
-                return
-            }
-            let upgraded = makeTruncationNotice(severity: .error, inPlaceOf: dropped)
+        let existing = _truncationNoticeByFile[bucket]
+        let action = LeanParser.diagnosticOverflowAction(existing: existing?.severity, dropped: dropped.severity)
+        guard action != .discard else { return }
+
+        let notice = makeTruncationNotice(inPlaceOf: dropped)
+        switch (action, existing) {
+        case (.create, nil):
+            _diagnostics.append(notice)
+        case (.promote, let existing?):
             if let index = _diagnostics.firstIndex(of: existing) {
-                _diagnostics[index] = upgraded
+                _diagnostics[index] = notice
             }
             _emittedDiagnostics.remove(existing)
-            _emittedDiagnostics.insert(upgraded)
-            _truncationNoticeByFile[bucket] = upgraded
-            return
+        default:
+            preconditionFailure("Lean diagnostic overflow action does not match the notice state")
         }
-        let notice = makeTruncationNotice(severity: dropped.severity, inPlaceOf: dropped)
-        _diagnostics.append(notice)
         _emittedDiagnostics.insert(notice)
         _truncationNoticeByFile[bucket] = notice
     }
 
-    private func makeTruncationNotice(severity: DiagnosticSeverity, inPlaceOf dropped: Diagnostic) -> Diagnostic {
+    private func makeTruncationNotice(inPlaceOf dropped: Diagnostic) -> Diagnostic {
         Diagnostic(
-            severity: severity,
+            severity: dropped.severity,
             code: Self.truncationNoticeCode,
             message: "Too many diagnostics for this file; further diagnostics were suppressed.",
             primaryRange: dropped.primaryRange,
