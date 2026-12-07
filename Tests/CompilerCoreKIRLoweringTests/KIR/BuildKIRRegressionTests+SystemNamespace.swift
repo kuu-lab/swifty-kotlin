@@ -15,8 +15,7 @@ extension BuildKIRRegressionTests {
             return millis + nanos + startedAt
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -43,8 +42,7 @@ extension BuildKIRRegressionTests {
             return System.processStartNanos()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError, "Default System.processStartNanos() must type-check")
 
@@ -72,8 +70,7 @@ extension BuildKIRRegressionTests {
             return millis + micros + nanos
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -99,8 +96,7 @@ extension BuildKIRRegressionTests {
             return measureTimeMillis(::work)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError, "measureTimeMillis(::work) must type-check")
 
