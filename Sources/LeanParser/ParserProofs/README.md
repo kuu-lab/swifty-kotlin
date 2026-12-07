@@ -74,7 +74,7 @@ Boxing decisions use the shared word-buffer entry point. JVM constant-pool place
 
 Declare the operation under `ParserProofs.Runtime`, import its module in `Scripts/lean_bindings/Describe.lean`, and register the function with `#describe word` or `#describe scalar`. The word ABI accepts records of unsigned words, word-sized natural numbers and booleans. The scalar ABI accepts fixed-width unsigned integer fields and packs the result into a single integer with a spare value for runtime failure. Both symbol lookup and dispatch distinguish schema revisions.
 
-Run `bash Scripts/build_lean.sh --generate-bindings` after a schema change and commit the generated Swift, C and Lean sources. A regular `bash Scripts/build_lean.sh` checks those files against the elaborated types before linking. To compare the migrated operations with a built pre-migration checkout, run `bash Scripts/experiments/typed_lean/run.sh /path/to/baseline`.
+Run `bash Scripts/build_lean.sh` to regenerate the Swift, C and Lean bindings from the elaborated types; they are build artifacts and are not committed. `bash Scripts/build_lean.sh --generate-bindings` regenerates them without relinking the parser library. To compare the migrated operations with a built pre-migration checkout, run `bash Scripts/experiments/typed_lean/run.sh /path/to/baseline`.
 
 ## Batch ABI for Sema, KIR, and code generation
 
