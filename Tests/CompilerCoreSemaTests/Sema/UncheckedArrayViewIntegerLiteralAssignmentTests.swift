@@ -7,7 +7,7 @@ import Testing
 struct UncheckedArrayViewIntegerLiteralAssignmentTests {
     @Test
     func directUncheckedArrayViewPreservesJvmIntegerLiteralAdaptation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun widen(values: Array<Long>): Array<Any?> = values as Array<Any?>
         fun assign(
             bytes: Array<Byte>, shorts: Array<Short>, ints: Array<Int>, longs: Array<Long>,
@@ -23,7 +23,6 @@ struct UncheckedArrayViewIntegerLiteralAssignmentTests {
             widen(longs)[0] = 7
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

@@ -9,16 +9,17 @@ struct UserCollectionClassResolutionTests {
     func privateUserCollectionConstructorRemainsInvisible(name: String) throws {
         let parameters = name.hasSuffix("Set") ? "T" : "K, V"
         let arguments = name.hasSuffix("Set") ? "Int" : "String, Int"
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package mypkg
         class \(name)<\(parameters)> private constructor()
         fun make() = \(name)<\(arguments)>()
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-0040"
-            }, "Expected inaccessible user constructor: \(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0040"
+        }, "Expected inaccessible user constructor: \(ctx.diagnostics.diagnostics)")
     }
 }

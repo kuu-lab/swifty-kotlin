@@ -25,19 +25,16 @@ struct CompanionAfterBodylessFunctionTests {
         #expect(parsed.diagnostics.diagnostics.isEmpty, "\(parsed.diagnostics.diagnostics)")
         #expect(functionNode.range.end.offset <= objectNode.range.start.offset)
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let host = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Host")]))
-            let companion = try #require(sema.symbols.companionObjectSymbol(for: host))
-            let companionName = try #require(sema.symbols.symbol(companion)).fqName
-            let property = sema.symbols.lookup(fqName: companionName + [context.interner.intern("ERROR_SEPARATOR")])
-            #expect(property != nil)
-            let method = try #require(sema.symbols.lookup(fqName: ["Host", "dropAll"].map(context.interner.intern)))
-            #expect(sema.symbols.functionSignature(for: method)?.returnType == sema.types.unitType)
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let host = try #require(context.symbol("Host"))
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: host))
+        let companionName = try #require(sema.symbols.symbol(companion)).fqName
+        let property = sema.symbols.lookup(fqName: companionName + [context.interner.intern("ERROR_SEPARATOR")])
+        #expect(property != nil)
+        let method = try #require(context.symbol("Host.dropAll"))
+        #expect(sema.symbols.functionSignature(for: method)?.returnType == sema.types.unitType)
     }
 
     @Test(arguments: [
@@ -47,16 +44,13 @@ struct CompanionAfterBodylessFunctionTests {
         "fun companion(): Int = 4\nfun call(): Int = if (true)\n companion()\nelse 0",
     ])
     func companionIdentifierCallsRemainExpressions(source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let ast = try #require(context.ast)
-            #expect(!ast.arena.decls.contains { declaration in
-                if case .objectDecl = declaration { return true }
-                return false
-            })
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        #expect(!ast.arena.decls.contains { declaration in
+            if case .objectDecl = declaration { return true }
+            return false
+        })
     }
 
     @Test(arguments: [
@@ -65,13 +59,10 @@ struct CompanionAfterBodylessFunctionTests {
     ])
     func sameLineCompanionTerminatesFunctionHeader(function: String) throws {
         let source = "abstract class Host { \(function) companion object { const val ERROR_SEPARATOR = 7 } }"
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            #expect(sema.symbols.lookup(fqName: ["Host", "Companion", "ERROR_SEPARATOR"].map(context.interner.intern)) != nil)
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        _ = try #require(context.sema)
+        #expect(context.symbol("Host.Companion.ERROR_SEPARATOR") != nil)
     }
 
     @Test(arguments: ["companion", "@Mark companion", "Outer.companion", "@Mark Outer.companion"])
@@ -106,11 +97,8 @@ struct CompanionAfterBodylessFunctionTests {
         infix fun Int.companion(other: Any): Int = this
         fun call(): Int = 1 companion object {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -128,8 +116,8 @@ struct CompanionAfterBodylessFunctionTests {
             let context = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            #expect(sema.symbols.lookup(fqName: ["Factory", "Companion", "ERROR_SEPARATOR"].map(context.interner.intern)) != nil)
+            _ = try #require(context.sema)
+            #expect(context.symbol("Factory.Companion.ERROR_SEPARATOR") != nil)
         }
     }
 }

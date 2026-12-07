@@ -57,20 +57,17 @@ struct DestinationHOFRequiredLambdaTests {
             \(call)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 1, "Expected exactly one rejection for \(call), got \(errors)")
-            // SEMA-0002 when same-named overloads exist but none accepts the
-            // arity; SEMA-0024 when the name does not exist on the receiver
-            // at all (e.g. mapKeysTo on List — kotlinc: unresolved reference);
-            // SEMA-0480 reports the missing parameter directly (KUU-4168).
-            #expect(
-                ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(errors.first?.code),
-                "Expected a compile-time rejection for \(call), got \(errors)"
-            )
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(count: 1)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Expected exactly one rejection for \(call), got \(errors)")
+        // SEMA-0002 when same-named overloads exist but none accepts the
+        // arity; SEMA-0024 when the name does not exist on the receiver
+        // at all (e.g. mapKeysTo on List — kotlinc: unresolved reference);
+        // SEMA-0480 reports the missing parameter directly (KUU-4168).
+        #expect(
+            ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(errors.first?.code),
+            "Expected a compile-time rejection for \(call), got \(errors)"
+        )
     }
 
     /// `filterTo()` and 3-argument destination calls are equally invalid
@@ -121,11 +118,8 @@ struct DestinationHOFRequiredLambdaTests {
             sq.filterNotNullTo(mutableListOf())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected well-formed destination calls to type-check, got \(errors)")
-        }
+        let ctx = try semaContext(from: source)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected well-formed destination calls to type-check, got \(errors)")
     }
 }
