@@ -29,7 +29,7 @@ struct ConstructorClassOptInTests {
         @ConstructorMarker class PrimaryBox(val value: Int)
         \(optedIn ? "@OptIn(ConstructorMarker::class)" : "")
         fun caller() { ExperimentalBox(); ExperimentalBox(7); PrimaryBox(9) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: expectedCount == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
         let diagnostics = context.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("ConstructorMarker")
         }

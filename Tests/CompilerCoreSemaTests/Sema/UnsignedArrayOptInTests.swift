@@ -10,7 +10,7 @@ struct UnsignedArrayOptInTests {
         frontendFlags: [String] = [],
         expectedWarningLines: Set<Int> = []
     ) throws -> [Diagnostic] {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], frontendFlags: frontendFlags)
+        let ctx = try semaContext(from: source, expecting: expectedWarningLines.isEmpty ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], frontendFlags: frontendFlags)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let bundledWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN"

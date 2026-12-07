@@ -340,7 +340,7 @@ struct InlineNonLocalReturnTypeTests {
         fun notContains() { ({ return }) !in Runner() }
         fun safeCall(runner: Runner?) { runner?.call { return } }
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
+            expecting: mode == "inline" ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
             includeStdlib: false
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -361,7 +361,7 @@ struct InlineNonLocalReturnTypeTests {
         var observed: Int = 0
             set(value) { invokeBlock { if (value == 0) return }; field = value }
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
+            expecting: isInline ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
             includeStdlib: false
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }

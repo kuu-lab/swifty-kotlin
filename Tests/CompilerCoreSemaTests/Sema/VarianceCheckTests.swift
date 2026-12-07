@@ -94,7 +94,7 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == expectedViolations, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
@@ -159,7 +159,7 @@ struct VarianceCheckTests {
             val value: Alias<T>
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == expectedViolations, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
@@ -188,7 +188,7 @@ struct VarianceCheckTests {
         interface Marker
         interface Subject<\(variance) T> : \(supertype)
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == expectedViolations, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
@@ -208,7 +208,7 @@ struct VarianceCheckTests {
         interface Cell<E>
         class Subject<\(variance) T : \(bound)>
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == expectedViolations, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
@@ -294,7 +294,7 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == expectedViolations, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
