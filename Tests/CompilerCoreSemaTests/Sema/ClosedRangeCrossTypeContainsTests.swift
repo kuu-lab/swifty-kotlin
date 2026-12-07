@@ -9,8 +9,7 @@ struct ClosedRangeCrossTypeContainsTests {
 
     @Test
     func allThirtyUpstreamOverloadsAreSourceBacked() throws {
-        let ctx = makeContextFromSource("fun noop() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun noop() {}")
         #expect(!ctx.diagnostics.hasError, "Unexpected bundled source diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -60,7 +59,7 @@ struct ClosedRangeCrossTypeContainsTests {
 
     @Test
     func visibleCrossTypeCallsBindToSourceOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun byteShort(range: ClosedRange<Byte>, value: Short) = range.contains(value)
         fun byteInt(range: ClosedRange<Byte>, value: Int) = range.contains(value)
         fun byteLong(range: ClosedRange<Byte>, value: Long) = range.contains(value)
@@ -76,7 +75,6 @@ struct ClosedRangeCrossTypeContainsTests {
         fun floatDouble(range: ClosedRange<Float>, value: Double) = range.contains(value)
         fun doubleFloat(range: ClosedRange<Double>, value: Float) = range.contains(value)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected Sema diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

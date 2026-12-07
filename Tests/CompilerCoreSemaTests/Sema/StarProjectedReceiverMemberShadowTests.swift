@@ -31,11 +31,8 @@ struct StarProjectedReceiverMemberShadowTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
