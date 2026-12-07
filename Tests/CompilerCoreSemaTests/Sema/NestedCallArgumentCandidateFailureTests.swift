@@ -397,10 +397,7 @@ struct NestedCallArgumentCandidateFailureTests {
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
         let comparatorSymbol = try #require(
-            sema.symbols.lookup(fqName: [
-                context.interner.intern("kotlin"),
-                context.interner.intern("Comparator"),
-            ])
+            context.symbol("kotlin.Comparator")
         )
         var compareByCallIDs: [ExprID] = []
         for index in ast.arena.exprs.indices {
@@ -456,10 +453,7 @@ struct NestedCallArgumentCandidateFailureTests {
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
         let comparatorSymbol = try #require(
-            sema.symbols.lookup(fqName: [
-                context.interner.intern("kotlin"),
-                context.interner.intern("Comparator"),
-            ])
+            context.symbol("kotlin.Comparator")
         )
         var compareByCallIDs: [ExprID] = []
         for index in ast.arena.exprs.indices {

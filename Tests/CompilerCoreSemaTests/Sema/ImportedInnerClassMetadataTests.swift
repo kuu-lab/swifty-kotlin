@@ -8,7 +8,8 @@ import Testing
 struct ImportedInnerClassMetadataTests {
     private func producerRecords() throws -> (records: [MetadataRecord], outerOffset: Int) {
         var result: (records: [MetadataRecord], outerOffset: Int)?
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package importedinner
         open class Parent(val marker: Int)
         class Outer {
@@ -20,22 +21,21 @@ struct ImportedInnerClassMetadataTests {
             VALUE;
             inner class Inner
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "InnerProducer", includeStdlib: false)
-            try runSema(ctx)
-            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let inner = try #require(sema.symbols.lookup(fqName:
-                ["importedinner", "Outer", "Inner"].map(ctx.interner.intern)))
-            let field = try #require(sema.symbols.outerInstanceFieldSymbol(for: inner))
-            let offset = try #require(sema.symbols.nominalLayout(for: inner)?.fieldOffsets[field])
-            // A base-class field precedes $outer; the importer cannot assume slot 2.
-            try #require(offset > 2)
-            result = (MetadataEncoder().buildRecords(
-                symbols: sema.symbols, types: sema.types, moduleName: "InnerProducer", interner: ctx.interner,
-                functionLinkNames: [:], includeNonPublic: false, includeSynthetic: false
-            ), offset)
-        }
+        """,
+            moduleName: "InnerProducer",
+            includeStdlib: false
+        )
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let inner = try #require(ctx.symbol("importedinner.Outer.Inner"))
+        let field = try #require(sema.symbols.outerInstanceFieldSymbol(for: inner))
+        let offset = try #require(sema.symbols.nominalLayout(for: inner)?.fieldOffsets[field])
+        // A base-class field precedes $outer; the importer cannot assume slot 2.
+        try #require(offset > 2)
+        result = (MetadataEncoder().buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "InnerProducer", interner: ctx.interner,
+            functionLinkNames: [:], includeNonPublic: false, includeSynthetic: false
+        ), offset)
         return try #require(result)
     }
 
@@ -79,8 +79,7 @@ struct ImportedInnerClassMetadataTests {
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let inner = try #require(sema.symbols.lookup(fqName:
-                ["importedinner", "Outer", "Inner"].map(ctx.interner.intern)))
+            let inner = try #require(ctx.symbol("importedinner.Outer.Inner"))
             try #require(sema.symbols.symbol(inner)?.flags.contains(.innerClass) == true)
             // Querying this map must materialize a lazy nominal before returning.
             let field = try #require(sema.symbols.outerInstanceFieldSymbol(for: inner))
@@ -88,8 +87,7 @@ struct ImportedInnerClassMetadataTests {
             try #require(sema.symbols.parentSymbol(for: field) == inner)
             try #require(sema.symbols.propertyType(for: field) != nil)
             try #require(sema.symbols.nominalLayout(for: inner)?.fieldOffsets[field] == producer.outerOffset)
-            let constructor = try #require(sema.symbols.lookup(fqName:
-                ["importedinner", "Outer", "Inner", "<init>"].map(ctx.interner.intern)))
+            let constructor = try #require(ctx.symbol("importedinner.Outer.Inner.<init>"))
             try #require(sema.symbols.functionSignature(for: constructor)?.parameterTypes.isEmpty == true)
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
