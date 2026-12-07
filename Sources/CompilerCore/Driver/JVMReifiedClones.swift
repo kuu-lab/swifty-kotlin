@@ -188,30 +188,6 @@ extension JVMFunctionBuilder {
         }
     }
 
-    /// Compatibility decision used only when the bundled Lean scalar binding
-    /// cannot be resolved. It mirrors ParserProofs.ReifiedPatchPlan.decide.
-    private func legacyReifiedPatchAction(_ facts: ReifiedPatchFacts) -> ReifiedPatchAction {
-        if !facts.hasTypeArgument { return .rejectMissingTypeArgument }
-        if facts.operation == 6, facts.placeholderOpcode == 0x01 {
-            if facts.dimensions != 0 { return .rejectTypeOfArray }
-            if facts.stackMapHasNull { return .rejectTypeOfNullStackMap }
-            return .typeOfHelper
-        }
-        if !facts.classCheckSupported { return .rejectUnsupportedClassType }
-        if facts.operation == 0, facts.placeholderOpcode == 0xBD { return .anewarray }
-        if facts.operation == 1, facts.placeholderOpcode == 0xC0 {
-            return facts.nullable ? .checkcast : .checkcastNotNull
-        }
-        if facts.operation == 2, facts.placeholderOpcode == 0xC0 { return .safeCastHelper }
-        if facts.operation == 3, facts.placeholderOpcode == 0xC1 {
-            return facts.nullable ? .isOrNullHelper : .instanceOf
-        }
-        if facts.operation == 4, facts.placeholderOpcode == 0x12 || facts.placeholderOpcode == 0x13 {
-            return .ldcClass
-        }
-        return .rejectUnsupportedForm
-    }
-
     /// Non-throwing form of the class-check support test in
     /// `reifiedClassName`; the throwing function remains the source of the
     /// detailed diagnostic after Lean rejects the type shape.
@@ -251,8 +227,8 @@ extension JVMFunctionBuilder {
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
             stackMapHasNull: analysis.code.stackMapHasNull
         )
-        let action = LeanParser.reifiedPatchPlanAction(facts.leanInput)
-            .flatMap(ReifiedPatchAction.init(rawValue:)) ?? legacyReifiedPatchAction(facts)
+        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(facts.leanInput)
+            .flatMap(ReifiedPatchAction.init(rawValue:)))
         let nullable = facts.nullable
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)
