@@ -31,7 +31,9 @@ struct VerifyLeanParser: BuildToolPlugin {
         let artifacts = ((libraries + [".lean-parser-fingerprint", ".build-id"])
             .map { resources.appendingPathComponent($0) } + [identity])
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        let directoriesAndSources = [resources, proofs, bridges, buildScript, bindingTools, bindingSwift] + sources
+        // GeneratedLeanBindings.swift is produced by build_lean.sh and may not exist yet on a fresh checkout.
+        let generatedInputs = FileManager.default.fileExists(atPath: bindingSwift.path) ? [bindingSwift] : []
+        let directoriesAndSources = [resources, proofs, bridges, buildScript, bindingTools] + sources + generatedInputs
         let inputs = directoriesAndSources + proofFiles + bridgeFiles + artifacts + generators
         return [
             .buildCommand(
