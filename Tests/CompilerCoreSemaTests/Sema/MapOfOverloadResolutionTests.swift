@@ -9,7 +9,7 @@ import Testing
 struct MapOfOverloadResolutionTests {
     @Test
     func testSinglePairUsesFixedArityOverload() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             val pair: Pair<String, Int> = Pair<String, Int>("key", 1)
             val singleton = mapOf(pair)
@@ -17,8 +17,6 @@ struct MapOfOverloadResolutionTests {
             println(singleton.size + multiple.size)
         }
         """)
-
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let ast = try #require(ctx.ast)
@@ -68,14 +66,12 @@ struct MapOfOverloadResolutionTests {
     /// "Conflicting bounds for type variable" error (KSWIFTK-TYPE-0001).
     @Test
     func testExplicitTypeArgsAllowVarargPairUpcast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             val projected: Map<Any?, Number?> = mapOf<Any?, Number?>("a" to 1, null to null)
             println(projected)
         }
         """)
-
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 }
