@@ -23,16 +23,16 @@ structure Plan where
   wrappers : List Nat
   deriving Repr, DecidableEq
 
-def terminal : List PathNode → Option (Nat × List Nat)
-  | [] => none
-  | .block expression :: rest =>
-    match terminal rest with
-    | some (reference, wrappers) => some (reference, wrappers ++ [expression])
-    | none => none
-  | .blockWithoutTrailing _ :: _ => none
-  | .functionReference expression :: _ => some (expression, [])
-  | .propertyReference _ :: _ => none
-  | .other _ :: _ => none
+private def terminalAux : List PathNode → List Nat → Option (Nat × List Nat)
+  | [], _ => none
+  | .block expression :: rest, wrappers => terminalAux rest (expression :: wrappers)
+  | .blockWithoutTrailing _ :: _, _ => none
+  | .functionReference expression :: _, wrappers => some (expression, wrappers)
+  | .propertyReference _ :: _, _ => none
+  | .other _ :: _, _ => none
+
+def terminal (path : List PathNode) : Option (Nat × List Nat) :=
+  terminalAux path []
 
 def planBranch (resultIsFunction : Bool) (index : Nat) (branch : BranchFacts) : Option Plan :=
   if resultIsFunction && !branch.sameType && branch.isFunctionType && branch.isSubtype then
