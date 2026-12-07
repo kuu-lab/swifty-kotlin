@@ -21,19 +21,18 @@ struct MemberPropertySmartCastTests {
         "fun shadow(args: Args) { println(args.x) }; if (args.x != null) println(args.x.length)"
     ])
     func neverReassignedVarReceiver(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Args(val x: String?)
         fun test(flag: Boolean) {
             var args = Args("hello")
             \(body)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func neverReassignedVarReceiverNestedAndTypeNarrowing() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Inner(val x: Any?)
         class Outer(val inner: Inner?)
         fun test() {
@@ -41,7 +40,6 @@ struct MemberPropertySmartCastTests {
             if (outer.inner != null && outer.inner.x is String) println(outer.inner.x.length)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -68,14 +66,13 @@ struct MemberPropertySmartCastTests {
         "requireNotNull(args.x); args = Args(null); println(args.x.length)"
     ])
     func reassignedReceiverIsNotStable(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Args(val x: String?)
         fun test(flag: Boolean) {
             var args = Args("hello")
             \(body)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -96,11 +93,10 @@ struct MemberPropertySmartCastTests {
         "when { args.x != null -> println(args.x.length); else -> println(0) }"
     ])
     func stableValNarrowing(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class Args(val x: String?)
         fun test(args: Args) { \(body) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -110,17 +106,16 @@ struct MemberPropertySmartCastTests {
         "when (outer.inner.x) { null -> println(0); else -> println(outer.inner.x.length) }"
     ])
     func nestedPropertyChain(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Inner(val x: String?)
         class Outer(val inner: Inner)
         fun test(outer: Outer) { \(body) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func typeCheckAndThisReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Args(val x: Any?) {
             fun test() {
                 if (this.x is String) println(this.x.length)
@@ -128,7 +123,6 @@ struct MemberPropertySmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -142,11 +136,10 @@ struct MemberPropertySmartCastTests {
         "when (a.x) { null -> println(a.x.length); else -> println(0) }"
     ])
     func narrowingDoesNotLeak(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Args(val x: String?, val y: String?)
         fun test(a: Args, b: Args) { \(body) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -159,44 +152,41 @@ struct MemberPropertySmartCastTests {
         "class Args { val x: String? by lazy { \"hello\" } }"
     ])
     func unstablePropertiesAreNotNarrowed(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(declaration)
         fun test(args: Args) {
             if (args.x != null) println(args.x.length)
             requireNotNull(args.x)
             println(args.x.length)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 2)
     }
 
     @Test func propertyChainRequiresStableIntermediateReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Inner(val x: String?)
         class Outer(var inner: Inner)
         fun test(outer: Outer) {
             if (outer.inner.x != null) println(outer.inner.x.length)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
     @Test func nullableIntermediateReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Inner(val x: String?)
         class Outer(val inner: Inner?)
         fun test(outer: Outer) {
             if (outer.inner != null && outer.inner.x != null) println(outer.inner.x.length)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func sourceContractNarrowsMember() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.contracts.*
         @OptIn(ExperimentalContracts::class)
         inline fun ensure(value: String?) {
@@ -209,7 +199,6 @@ struct MemberPropertySmartCastTests {
             println(args.x.length)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -232,7 +221,7 @@ struct MemberPropertySmartCastTests {
     }
 
     @Test func initBlockMemberValSmartCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -244,12 +233,11 @@ struct MemberPropertySmartCastTests {
             fun result(): String = panel.result
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func initBlockMemberValSmartCastAnonymousObject() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -264,12 +252,11 @@ struct MemberPropertySmartCastTests {
             fun result(): String = panel.result
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func initBlockMemberValSmartCastExplicitThis() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -283,12 +270,11 @@ struct MemberPropertySmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func initBlockMemberValSmartCastBranchJoinLUB() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Node
         open class Common : Node {
             fun extra(): String = "extra"
@@ -307,12 +293,11 @@ struct MemberPropertySmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func initBlockMemberVarNotSmartCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -325,14 +310,13 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
 
     @Test func initBlockOpenMemberValNotSmartCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -345,14 +329,13 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
 
     @Test func initBlockMemberValIncompatibleBranchJoinNotSmartCast() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface JPanel { val result: String }
         open class ActivePanel : JPanel {
             override var result: String = ""
@@ -372,8 +355,7 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
