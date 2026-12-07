@@ -16,12 +16,7 @@ struct ConstructorThisReceiverResolutionTests {
             companion object
         }
         """
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -31,7 +26,7 @@ struct ConstructorThisReceiverResolutionTests {
             return label == nil
         }?.offset
         let thisExpr = try #require(thisIndex.map { ExprID(rawValue: Int32($0)) })
-        let withCompanion = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("WithCompanion")]))
+        let withCompanion = try #require(ctx.symbol("WithCompanion"))
         let companion = try #require(sema.symbols.companionObjectSymbol(for: withCompanion))
         let selectedType = try #require(sema.bindings.exprType(for: thisExpr))
 

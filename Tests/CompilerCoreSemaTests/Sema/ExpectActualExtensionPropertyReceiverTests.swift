@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct ExpectActualExtensionReceiverTests {
     @Test func testSameNameExtensionPropertiesMatchTheirReceivers() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package io.ktor.utils.io.charsets
             expect abstract class CharsetEncoder
@@ -24,7 +24,6 @@ struct ExpectActualExtensionReceiverTests {
             actual val CharsetDecoder.charset: Charset get() = TODO()
             """,
         ])
-        try runSema(ctx)
 
         let errors = errorCodes(in: ctx)
         #expect(!errors.contains("KSWIFTK-MPP-AMBIGUOUS"), "Unexpected ambiguity: \(ctx.diagnostics.diagnostics)")
@@ -41,7 +40,7 @@ struct ExpectActualExtensionReceiverTests {
     }
 
     @Test func testDifferentReceiverDoesNotMatch() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class Encoder
@@ -54,8 +53,7 @@ struct ExpectActualExtensionReceiverTests {
             actual class Decoder
             actual val Decoder.label: Int = 1
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
 
         let errors = errorCodes(in: ctx)
         #expect(errors.contains("KSWIFTK-MPP-UNRESOLVED"), "Receiver mismatch should leave the expect unresolved: \(ctx.diagnostics.diagnostics)")
@@ -83,7 +81,7 @@ struct ExpectActualExtensionReceiverTests {
     }
 
     @Test func testNullableAndGenericReceiverTypesAreCompared() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class Box<T>
@@ -101,8 +99,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val Box<String>.nullabilityMismatch: Int = 3
             actual val Box<Int>.genericMismatch: Int = 4
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
 
         let sema = try #require(ctx.sema)
         for name in ["nullableMatch", "genericMatch"] {
@@ -118,7 +115,7 @@ struct ExpectActualExtensionReceiverTests {
     }
 
     @Test func testMutableAndPropertyTypeMismatchesRemainUnresolved() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect val mutableMismatch: Int
@@ -129,15 +126,14 @@ struct ExpectActualExtensionReceiverTests {
             actual var mutableMismatch: Int = 1
             actual val typeMismatch: Int = 1
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
 
         let unresolvedCount = errorCodes(in: ctx).filter { $0 == "KSWIFTK-MPP-UNRESOLVED" }.count
         #expect(unresolvedCount == 2, "Mutability and property-type mismatches must still reject candidates: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testDuplicateActualsWithMatchingReceiverRemainAmbiguous() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect val String.label: Int
@@ -147,8 +143,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val String.label: Int = 1
             actual val String.label: Int = 2
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-AMBIGUOUS", atLeast: true)])
 
         #expect(errorCodes(in: ctx).contains("KSWIFTK-MPP-AMBIGUOUS"), "Matching duplicate actuals should remain ambiguous: \(ctx.diagnostics.diagnostics)")
     }

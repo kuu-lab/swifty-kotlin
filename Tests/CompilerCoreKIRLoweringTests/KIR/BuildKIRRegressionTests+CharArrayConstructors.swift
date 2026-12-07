@@ -10,8 +10,7 @@ extension BuildKIRRegressionTests {
         fun make(size: Int): CharArray = CharArray(size) { Char(it + 65) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
