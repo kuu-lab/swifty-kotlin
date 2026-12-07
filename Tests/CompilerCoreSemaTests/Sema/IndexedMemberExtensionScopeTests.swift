@@ -6,7 +6,7 @@ import Testing
 struct IndexedMemberExtensionScopeTests {
     @Test
     func memberExtensionGetAndSetResolveForIndexedPostfixIncrementInWithScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun <T, R> with(receiver: T, block: T.() -> R): R = receiver.block()
         operator fun Long.inc() = 1L
 
@@ -22,7 +22,6 @@ struct IndexedMemberExtensionScopeTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

@@ -10,7 +10,7 @@ import Testing
 struct StarProjectionGenericInferenceTests {
     @Test
     func testStarProjectedFBoundedMemberRemainsCallable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> where T : Throwable, T : Copyable<T> {
             fun copy(): T?
             fun <U : Number> checked(value: U): U
@@ -18,19 +18,17 @@ struct StarProjectionGenericInferenceTests {
         fun copy(value: Copyable<*>): Throwable? = value.copy()
         fun checked(value: Copyable<*>): Int = value.checked(7)
         """)
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 
     @Test
     func testStarProjectedReceiverStillChecksMethodTypeParameterBounds() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Copyable<T> where T : Throwable, T : Copyable<T> {
             fun <U : Number> checked(value: U): U
         }
         fun invalid(value: Copyable<*>) = value.checked<String>("wrong")
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
         })
@@ -39,13 +37,12 @@ struct StarProjectionGenericInferenceTests {
     @Test
     func testStarProjectedFBoundDoesNotAcceptAnUpperBoundAsInput() throws {
         for member in ["fun accept(value: T)", "fun <U : T> accept(value: U)"] {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             interface Copyable<T> where T : Throwable, T : Copyable<T> {
                 \(member)
             }
             fun invalid(value: Copyable<*>) = value.accept(Exception())
-            """)
-            try runSema(ctx)
+            """, expecting: [.error(atLeast: true)])
             #expect(ctx.diagnostics.hasError)
         }
     }

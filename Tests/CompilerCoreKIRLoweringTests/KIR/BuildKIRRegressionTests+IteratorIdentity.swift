@@ -11,8 +11,7 @@ extension BuildKIRRegressionTests {
             iterator.iterator()
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "identity", in: module, interner: ctx.interner)

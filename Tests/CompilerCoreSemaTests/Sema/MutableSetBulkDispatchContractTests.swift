@@ -6,13 +6,12 @@ import Testing
 struct MutableSetBulkDispatchContractTests {
     @Test
     func iterableAndSequenceAddAllBindToSourceExtensions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(set: MutableSet<Int>, iterable: Iterable<Int>, sequence: Sequence<Int>) {
             set.addAll(iterable)
             set.addAll(sequence)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -35,7 +34,7 @@ struct MutableSetBulkDispatchContractTests {
 
     @Test
     func addAllExtensionsRejectWrongElementTypesAndProjections() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun wrongIterable(set: MutableSet<Int>, input: Iterable<String>) { set.addAll(input) }
         fun wrongSequence(set: MutableSet<Int>, input: Sequence<String>) { set.addAll(input) }
         fun projected(set: MutableSet<out Int>, input: Iterable<Int>) { set.addAll(input) }
@@ -45,8 +44,7 @@ struct MutableSetBulkDispatchContractTests {
         fun projectedHashSet(set: HashSet<out Int>, input: Iterable<Int>) { set.addAll(input) }
         fun starHashSet(set: HashSet<*>, input: Sequence<String>) { set.addAll(input) }
         fun nullableReceiver(set: MutableSet<Int>?, input: Iterable<Int>) { set.addAll(input) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let hasError = ctx.diagnostics.hasError
         #expect(hasError)
         let sema = try #require(ctx.sema)
@@ -65,13 +63,12 @@ struct MutableSetBulkDispatchContractTests {
 
     @Test
     func mutableSetSlotsPreserveExistingMutationAndBulkBridges() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(set: MutableSet<Int>) {
             set.removeAll(listOf(1))
             set.retainAll(listOf(2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableSet"].map(ctx.interner.intern)
