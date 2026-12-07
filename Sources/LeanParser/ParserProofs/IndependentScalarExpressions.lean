@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Lemmas
+
 set_option warningAsError true
 
 namespace ParserProofs.IndependentScalarExpressions
@@ -111,29 +113,31 @@ def traversalFuel (nodes : List ExpressionNode) (roots : List Nat) : Nat :=
 -- Depth-first graph traversal with explicit duplicate suppression. The fuel
 -- bounds every initial root or child edge that can ever be pushed onto the
 -- worklist, so cyclic serialized graphs cannot make the scan diverge.
-def traverse (nodes : List ExpressionNode) :
-    Nat → List Nat → List Nat → List Nat
-  | 0, _, visited => visited.reverse
-  | _ + 1, [], visited => visited.reverse
-  | fuel + 1, index :: rest, visited =>
+private def traverseFast (nodes : Array ExpressionNode) :
+    Nat → List Nat → Std.HashSet Nat → List Nat → List Nat
+  | 0, _, _, acc => acc.reverse
+  | _ + 1, [], _, acc => acc.reverse
+  | fuel + 1, index :: rest, visited, acc =>
     if visited.contains index then
-      traverse nodes fuel rest visited
+      traverseFast nodes fuel rest visited acc
     else
       match nodes[index]? with
-      | none => traverse nodes fuel rest visited
-      | some node => traverse nodes fuel (node.children ++ rest) (index :: visited)
+      | none => traverseFast nodes fuel rest visited acc
+      | some node => traverseFast nodes fuel (node.children ++ rest) (visited.insert index) (index :: acc)
 
 def rawReachableIndexes (nodes : List ExpressionNode) (roots : List Nat) : List Nat :=
-  traverse nodes (traversalFuel nodes roots) roots []
+  traverseFast nodes.toArray (traversalFuel nodes roots) roots {} []
 
 -- Report nodes in serialization order while using only the Lean-computed
 -- traversal result to decide membership.
 def reachableIndexes (nodes : List ExpressionNode) (roots : List Nat) : List Nat :=
-  let reached := rawReachableIndexes nodes roots
+  let reached := Std.HashSet.ofList (rawReachableIndexes nodes roots)
   (List.range nodes.length).filter fun index => reached.contains index
 
 def reachableNodes (nodes : List ExpressionNode) (roots : List Nat) : List ExpressionNode :=
-  (reachableIndexes nodes roots).filterMap (fun index => nodes[index]?)
+  let reached := Std.HashSet.ofList (rawReachableIndexes nodes roots)
+  nodes.zipIdx.filterMap (fun (node, index) =>
+    if reached.contains index then some node else none)
 
 def bodyNodes (candidate : Candidate) : List ExpressionNode :=
   reachableNodes candidate.nodes candidate.rootIndexes
@@ -158,16 +162,18 @@ def closedNames (parameterNames : List Nat) (nodes : List ExpressionNode) : List
   parameterNames ++ localDeclarationNames nodes
 
 def referenceClosure (parameterNames : List Nat) (nodes : List ExpressionNode) : Bool :=
-  (referencedNames nodes).all fun name => (closedNames parameterNames nodes).contains name
+  let closed := Std.HashSet.ofList (closedNames parameterNames nodes)
+  (referencedNames nodes).all fun name => closed.contains name
 
 def isReferenceNode (node : ExpressionNode) : Prop :=
   node.form = .nameRef ∨ node.form = .localAssign
 
 def eligible (candidate : Candidate) : Bool :=
+  let body := bodyNodes candidate
   functionShape candidate.function &&
   bodyPresent candidate.body &&
-  (bodyNodes candidate).all validNode &&
-  referenceClosure candidate.function.parameterNames (bodyNodes candidate)
+  body.all validNode &&
+  referenceClosure candidate.function.parameterNames body
 
 def selectedExpressions (candidate : Candidate) : List Nat :=
   if eligible candidate then (bodyNodes candidate).map (·.id) else []
@@ -201,7 +207,7 @@ theorem eligible_iff_spec (candidate : Candidate) :
       unfold referenceClosure
       apply List.all_eq_true.mpr
       intro name present
-      rw [List.contains_eq_mem]
+      rw [Std.HashSet.contains_ofList, List.contains_eq_mem]
       exact decide_eq_true_eq.mpr (spec.referencesClosed name present)
     simp [eligible, spec.functionShape, spec.bodyPresent, nodesSupported, closure]
 
