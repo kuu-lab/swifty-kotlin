@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=InferredCompareToOperator artifact=fresh
 // DIFF_JVM
 // KUU-2213: Based on Kotlin 2.3.10's operatorConventions/compareTo/extensionArray.kt.
 fun checkLess(x: Array<Int>, y: Array<Int>) = when {

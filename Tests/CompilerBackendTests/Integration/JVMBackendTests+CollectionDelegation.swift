@@ -56,8 +56,8 @@ extension JVMBackendTests {
                 val keyed: Map<String, Int> = Keys(mapOf("one" to 1)); println(keyed.keys.contains("chosen"))
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
+
+            let expected = "0\n2\none\ntrue\n2\n1\n20\ntrue\n10\n11\n2\n5\ntrue\ntrue\ntrue\ntrue\n2\n2\ntrue\n2\nfalse\ntrue\n106\n102\n8\ntrue\n109\ntrue\n"
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let abi = try javap(["-p", "-s", "-classpath", output.path, "ReadOnlyList", "ListWrapper", "Keys"])
             #expect(abi.exitCode == 0)
@@ -65,11 +65,7 @@ extension JVMBackendTests {
             #expect(abi.stdout.contains("<T> T[] toArray(T[]);"))
             #expect(abi.stdout.contains("descriptor: ([Ljava/lang/Object;)[Ljava/lang/Object;"))
             #expect(!abi.stdout.contains(" getOrDefault("))
-            let execution = try java(["-Xverify:all", "-cp", output.path + ":" + library.path, "HelloKt"])
-            let expected = "0\n2\none\ntrue\n2\n1\n20\ntrue\n10\n11\n2\n5\ntrue\ntrue\ntrue\ntrue\n2\n2\ntrue\n2\nfalse\ntrue\n106\n102\n8\ntrue\n109\ntrue\n"
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = root.appendingPathComponent("reference.jar")
             #expect(try java(["-Xverify:all", "-cp", reference.path + ":" + m11Runtime(), "HelloKt"]).stdout == expected)

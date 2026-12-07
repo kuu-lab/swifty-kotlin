@@ -46,21 +46,20 @@ extension JVMBackendTests {
     @Test
     func kuu4670DurationParseFunctionReferenceCompilesWithoutClasspath() throws {
         let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let compiled = try compile("""
-            import kotlin.time.Duration
+        try assertJVMOutput(
+            """
+        import kotlin.time.Duration
 
-            fun main() {
-                println(Duration.parseIsoStringOrNull("PT1H"))
-                val parse = Duration.Companion::parseOrNull
-                println(parse("1s"))
-            }
-            """, root: root, mode: .jvmJar)
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let result = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path, "HelloKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "1h\n1s\n")
+        fun main() {
+            println(Duration.parseIsoStringOrNull("PT1H"))
+            val parse = Duration.Companion::parseOrNull
+            println(parse("1s"))
         }
+        """,
+            expected: "1h\n1s\n",
+            runtimeClasspath: [library.path],
+            useJarLauncher: false
+        )
     }
 }
 #endif
