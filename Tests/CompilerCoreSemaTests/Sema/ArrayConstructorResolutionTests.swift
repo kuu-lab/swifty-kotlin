@@ -8,10 +8,9 @@ import TestStdlibCache
 struct ArrayConstructorResolutionTests {
     @Test
     func initializerConstructorResolvesToBundledSource() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun make(): Array<Int> = Array(3) { it * 2 }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Expected Array initializer to resolve: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -33,10 +32,9 @@ struct ArrayConstructorResolutionTests {
 
     @Test
     func sizeOnlyConstructorUsesCheckedCompilerAllocation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun make(): Array<String?> = Array(2)
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Expected Array(size) to resolve: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

@@ -1,6 +1,5 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -44,28 +43,28 @@ struct EnumEntryInitBlockTests {
                 init { if (true) value = 1 }
             }
         }
-        """)
+        """, expecting: [.error("KSWIFTK-SEMA-0424", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0424" })
     }
 
     @Test
     func entryPropertyWithoutInitializerOrInitBlockIsRejected() throws {
-        let ctx = try semaContext("enum class E { A { val value: Int } }")
+        let ctx = try semaContext("enum class E { A { val value: Int } }", expecting: [.error("KSWIFTK-SEMA-0424", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0424" })
     }
 
-    private func semaContext(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        try source.write(toFile: path, atomically: true, encoding: .utf8)
-        let ctx = makeCompilationContext(
-            inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
+    private func semaContext(
+        _ source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        try CompilerTestSupport.semaContext(
+            from: source,
+            expecting: expected,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
-        try runSema(ctx)
-        return ctx
     }
 }
 #endif

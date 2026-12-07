@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct SafeChainIndexedAccessTests {
     @Test func safeChainIndexedAccessResolvesOperatorOnNonNullReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class StreamConfig
         class SourceConfig(val streamConfigs: Map<String, StreamConfig>)
         class Box(val values: List<Int>)
@@ -19,7 +19,6 @@ struct SafeChainIndexedAccessTests {
         fun nonNullAssertLookup(box: Box?): Int = box?.values!![0]
         fun tokenLookup(source: TokenSource?): Int? = source?.token[0]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -45,34 +44,31 @@ struct SafeChainIndexedAccessTests {
     }
 
     @Test func safeChainIndexedAccessRejectsNullableMemberAndParentheses() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class NullableConfig(val streamConfigs: Map<String, String>?)
         class NonNullConfig(val streamConfigs: Map<String, String>)
 
         fun nullablePropertyLookup(source: NullableConfig?): String? = source?.streamConfigs["x"]
         fun parenthesizedLookup(source: NonNullConfig?): String? = (source?.streamConfigs)["x"]
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func safeChainIndexedAccessSupportsNestedNonNullElements() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Matrix(val rows: List<List<Int>>)
 
         fun nestedLookup(box: Matrix?): Int? = box?.rows[1][0]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func safeChainIndexedAccessRejectsNestedNullableElements() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Matrix(val rows: List<List<Int>?>)
 
         fun nestedLookup(box: Matrix?): Int? = box?.rows[0][0]
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

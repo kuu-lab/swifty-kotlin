@@ -34,17 +34,11 @@ struct WildcardImportSupertypeResolutionTests {
         class F : Foo
         """
 
-        let ctx = makeContextFromSources([probeSource, mainSource])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [probeSource, mainSource])
 
         let sema = try #require(ctx.sema)
-        let interner = ctx.interner
-
-        let fooSym = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("probe"),
-            interner.intern("Foo"),
-        ]))
-        let fSym = try #require(sema.symbols.lookup(fqName: [interner.intern("F")]))
+        let fooSym = try #require(ctx.symbol("probe.Foo"))
+        let fSym = try #require(ctx.symbol("F"))
 
         let directSupertypes = sema.symbols.directSupertypes(for: fSym)
         #expect(
@@ -68,8 +62,7 @@ struct WildcardImportSupertypeResolutionTests {
         }
         """
 
-        let ctx = makeContextFromSources([probeSource, mainSource])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [probeSource, mainSource])
 
         #expect(
             ctx.diagnostics.diagnostics.isEmpty,
@@ -95,8 +88,7 @@ struct WildcardImportSupertypeResolutionTests {
         fun useIt(): String = F().act()
         """
 
-        let ctx = makeContextFromSources([probeSource, mainSource])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [probeSource, mainSource])
 
         #expect(
             ctx.diagnostics.diagnostics.isEmpty,
@@ -114,17 +106,11 @@ struct WildcardImportSupertypeResolutionTests {
         }
         """
 
-        let ctx = makeContextFromSources([probeSource, mainSource])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [probeSource, mainSource])
 
         let sema = try #require(ctx.sema)
-        let interner = ctx.interner
-
-        let comparableSym = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("Comparable"),
-        ]))
-        let boxSym = try #require(sema.symbols.lookup(fqName: [interner.intern("Box")]))
+        let comparableSym = try #require(ctx.symbol("kotlin.Comparable"))
+        let boxSym = try #require(ctx.symbol("Box"))
 
         #expect(
             sema.symbols.directSupertypes(for: boxSym).contains(comparableSym),
@@ -155,21 +141,12 @@ struct WildcardImportSupertypeResolutionTests {
         class F : Foo
         """
 
-        let ctx = makeContextFromSources([probeSource, otherProbeSource, mainSource])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [probeSource, otherProbeSource, mainSource])
 
         let sema = try #require(ctx.sema)
-        let interner = ctx.interner
-
-        let otherFooSym = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("otherprobe"),
-            interner.intern("Foo"),
-        ]))
-        let probeFooSym = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("probe"),
-            interner.intern("Foo"),
-        ]))
-        let fSym = try #require(sema.symbols.lookup(fqName: [interner.intern("F")]))
+        let otherFooSym = try #require(ctx.symbol("otherprobe.Foo"))
+        let probeFooSym = try #require(ctx.symbol("probe.Foo"))
+        let fSym = try #require(ctx.symbol("F"))
 
         let directSupertypes = sema.symbols.directSupertypes(for: fSym)
         #expect(

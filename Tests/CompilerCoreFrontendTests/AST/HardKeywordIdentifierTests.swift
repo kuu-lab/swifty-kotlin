@@ -47,12 +47,9 @@ struct HardKeywordIdentifierTests {
             return import + named(import) + apply({ x -> x * 2 }, 3) + g(1)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            #expect(!context.diagnostics.hasError, "Expected 'import' to stay usable as an identifier inside blocks: \(context.diagnostics.diagnostics)")
-        }
+        #expect(!context.diagnostics.hasError, "Expected 'import' to stay usable as an identifier inside blocks: \(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -78,12 +75,9 @@ struct HardKeywordIdentifierTests {
             return `class` + `fun` + `when`
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            #expect(!context.diagnostics.hasError, "Backticked hard keywords should remain valid: \(context.diagnostics.diagnostics)")
-        }
+        #expect(!context.diagnostics.hasError, "Backticked hard keywords should remain valid: \(context.diagnostics.diagnostics)")
     }
 }
 #endif
