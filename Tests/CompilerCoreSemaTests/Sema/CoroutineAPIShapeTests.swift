@@ -7,7 +7,7 @@ import TestStdlibCache
 struct CoroutineAPIShapeTests {
     @Test
     func internalCoroutineDispatchAndStackTraceHelpersResolve() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
@@ -21,13 +21,12 @@ struct CoroutineAPIShapeTests {
         fun dispatcherMethod(dispatcher: CoroutineDispatcher, context: CoroutineContext): Boolean =
             dispatcher.isDispatchNeeded(context)
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localInvisibleSuppressionAllowsWildcardInternalCoroutineImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.internal.*
 
@@ -38,13 +37,12 @@ struct CoroutineAPIShapeTests {
             exception
         }
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localInvisibleSuppressionAllowsExplicitInternalCoroutineImport() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.internal.recoverStackTrace
 
@@ -55,20 +53,18 @@ struct CoroutineAPIShapeTests {
             exception
         }
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func wildcardInternalCoroutineImportStillChecksUnsuppressedUse() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.internal.*
 
         fun recover(exception: Throwable, continuation: Continuation<*>): Throwable =
             recoverStackTrace(exception, continuation)
-        """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], allowDefaultStdlibLibrary: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                 "\(ctx.diagnostics.diagnostics)")
     }
@@ -78,7 +74,7 @@ struct CoroutineAPIShapeTests {
         // KUU-3920: ktor-utils reaches `kotlinx.coroutines.internal` by FQN
         // under @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE"), both at
         // expression position and on a local `val` declaration.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
 
@@ -95,24 +91,22 @@ struct CoroutineAPIShapeTests {
             return recovered
         }
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func explicitJobImportResolvesFactoryAlongsideInterface() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.Job
         fun f() = Job()
         fun child(parent: Job?) = Job(parent)
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func jobFactoriesAndLaunchMatchPublicCoroutineShape() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.*
 
@@ -137,7 +131,6 @@ struct CoroutineAPIShapeTests {
             job.join()
         }
         """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
@@ -210,7 +203,7 @@ struct CoroutineAPIShapeTests {
         #expect(launches.count == 1, "Expected one bundled launch declaration, got: \(launches)")
         let launch = try #require(launches.first)
         let launchSignature = try #require(sema.symbols.functionSignature(for: launch))
-        let extensionSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("launchWithContext")]))
+        let extensionSymbol = try #require(ctx.symbol("launchWithContext"))
         let extensionSignature = try #require(sema.symbols.functionSignature(for: extensionSymbol))
         let extensionReceiver = try #require(extensionSignature.receiverType)
         #expect(launchSignature.receiverType == extensionReceiver)

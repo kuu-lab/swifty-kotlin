@@ -79,11 +79,8 @@ struct KClassCaptureInferenceTests {
         "val k: KClass<in Int> = Any::class; k.consume(42)",
     ])
     func classLiteralAndStoredReceivers(statement: String) throws {
-        try withTemporaryFile(contents: Self.declarations + "\nfun probe() { \(statement) }") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: Self.declarations + "\nfun probe() { \(statement) }", includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func capturedBoundsAndIdentityRemainDistinct() throws {
@@ -111,11 +108,8 @@ struct KClassCaptureInferenceTests {
             val method: String = result.get()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func metadataApproximationPreservesWritableAndNullableBounds() throws {
@@ -143,11 +137,8 @@ struct KClassCaptureInferenceTests {
         fun str(k: KClass<out String>): String = k.read() + "x"
         fun bool(k: KClass<out Boolean>): Boolean = !k.read()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
 #endif

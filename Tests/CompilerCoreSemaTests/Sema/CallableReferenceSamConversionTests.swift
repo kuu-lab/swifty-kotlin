@@ -9,8 +9,7 @@ struct CallableReferenceSamConversionTests {
     @Test func testCallableRefPassedToFunInterfaceParameter() throws {
         let source = try diffCaseSource("callable_ref_sam_as_argument.kt", file: #filePath)
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -31,8 +30,7 @@ struct CallableReferenceSamConversionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(
             ctx.diagnostics.hasError,
             "A callable reference whose signature does not match the SAM method should be rejected"
