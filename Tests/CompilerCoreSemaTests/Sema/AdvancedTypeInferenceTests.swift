@@ -78,20 +78,18 @@ struct AdvancedTypeInferenceTests {
         "val values = sequence<Int> { val range: IntRange? = null; yieldAll(range) }",
     ])
     func testSequenceBuilderBootstrapPreservesRealErrors(statement: String) throws {
-        let ctx = makeContextFromSource("fun demo() { \(statement) }")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun demo() { \(statement) }", expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func testSequenceBuilderBootstrapKeepsNullableElementType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun demo() {
             val value = "outer"
             val values = sequence { val value: Int? = null; yield(value) }
             val result: Int? = values.first()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -108,14 +106,13 @@ struct AdvancedTypeInferenceTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected collect's receiver lambda to infer T from add(), got: \(diagnostics)")
     }
 
     @Test func testReceiverLambdaMemberExtensionSolvesOuterTypeVariable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface R<V, E>
         interface Scope<E> { fun <V> R<V, E>.bind(): V }
         fun <V, E> binding(block: Scope<E>.() -> V): R<V, E> = TODO()
@@ -128,7 +125,6 @@ struct AdvancedTypeInferenceTests {
             }
         }
         """)
-        try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected bind() to solve the builder's E, got: \(diagnostics)")
 
@@ -153,7 +149,7 @@ struct AdvancedTypeInferenceTests {
     }
 
     @Test func testReceiverLambdaMemberExtensionKeepsUninferredDiagnostic() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface R<V, E>
         interface Q<V, E>
         interface Scope<E> { fun <V> R<V, E>.bind(): V }
@@ -166,8 +162,7 @@ struct AdvancedTypeInferenceTests {
                 a + 1
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected an inference failure for the unmatched bind() receiver")
     }
 
@@ -210,21 +205,19 @@ struct AdvancedTypeInferenceTests {
         }.toList()
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected yieldAll(List<Int>) to select Iterable<T>, got: \(diagnostics)")
     }
 
     @Test(arguments: [("1L..3L", "Long"), ("'a'..'c'", "Char")])
     func testSequenceBuilderYieldAllInfersRangeElementType(range: String, element: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun demo() {
             val values = sequence { yieldAll(\(range)) }
             val result: \(element) = values.first()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -243,21 +236,18 @@ struct AdvancedTypeInferenceTests {
             return \(access)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .call(callee, _, _, _) = expr,
-                      case let .nameRef(name, _) = ast.arena.expr(callee)
-                else { return false }
-                return name == ctx.interner.intern("gather")
-            })
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(binding.substitutedTypeArguments == [sema.types.intType])
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == ctx.interner.intern("gather")
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [sema.types.intType])
     }
 
     @Test func testExperimentalTypeInferenceInfersCustomBuilderElementTypeWithoutExpectedType() throws {
@@ -299,7 +289,7 @@ struct AdvancedTypeInferenceTests {
     }
 
     @Test func testGenericCollectionBuilderPreservesOtherTypeEvidence() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> gather(action: MutableList<T>.() -> Unit): List<T> = buildList<T>(action)
         fun <T> gatherSeed(seed: T, action: MutableList<T>.() -> Unit): List<T> = buildList<T>(action)
         fun demo() {
@@ -312,7 +302,6 @@ struct AdvancedTypeInferenceTests {
             val checkedExplicit: List<Int> = explicit
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -387,9 +376,7 @@ struct AdvancedTypeInferenceTests {
         fun demo() {}
         """
 
-        let ctx = makeContextFromSource(source)
-
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
 
         #expect(

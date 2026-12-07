@@ -119,11 +119,8 @@ struct JvmRecordValidationTests {
             """,
         ]
         for source in sources {
-            try withTemporaryFile(contents: source) { path in
-                let ctx = makeCompilationContext(inputs: [path], frontendFlags: ["full-value-classes"], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
-                try runSema(ctx)
-                #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            }
+            let ctx = try semaContext(from: source, frontendFlags: ["full-value-classes"], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
     }
 
@@ -153,31 +150,28 @@ struct JvmRecordValidationTests {
         @JvmRecord interface NotAClass
         fun local() { @JvmRecord data class Local(val x: Int) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
-            #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let classNames = ["NotData", "Mutable", "AdditionalField", "DelegatedField", "GetterField",
-                              "SetterField", "Inherits", "ExplicitAny", "Delegates", "Local"]
-            for name in classNames {
-                let declaration = try #require(ast.arena.decls.compactMap { decl -> ClassDecl? in
-                    guard case let .classDecl(record) = decl, ctx.interner.resolve(record.name) == name else { return nil }
-                    return record
-                }.first)
-                #expect(errors.filter { error in
-                    error.primaryRange.map { declaration.range.contains($0) } ?? false
-                }.count == 1, "Expected one @JvmRecord error for \(name): \(errors)")
-            }
-            let interface = try #require(ast.arena.decls.compactMap { decl -> InterfaceDecl? in
-                guard case let .interfaceDecl(value) = decl, ctx.interner.resolve(value.name) == "NotAClass" else { return nil }
-                return value
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-JVM-RECORD", atLeast: true)], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
+        #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let classNames = ["NotData", "Mutable", "AdditionalField", "DelegatedField", "GetterField",
+                          "SetterField", "Inherits", "ExplicitAny", "Delegates", "Local"]
+        for name in classNames {
+            let declaration = try #require(ast.arena.decls.compactMap { decl -> ClassDecl? in
+                guard case let .classDecl(record) = decl, ctx.interner.resolve(record.name) == name else { return nil }
+                return record
             }.first)
             #expect(errors.filter { error in
-                error.primaryRange.map { interface.range.contains($0) } ?? false
-            }.count == 1, "Expected one @JvmRecord error for NotAClass: \(errors)")
+                error.primaryRange.map { declaration.range.contains($0) } ?? false
+            }.count == 1, "Expected one @JvmRecord error for \(name): \(errors)")
         }
+        let interface = try #require(ast.arena.decls.compactMap { decl -> InterfaceDecl? in
+            guard case let .interfaceDecl(value) = decl, ctx.interner.resolve(value.name) == "NotAClass" else { return nil }
+            return value
+        }.first)
+        #expect(errors.filter { error in
+            error.primaryRange.map { interface.range.contains($0) } ?? false
+        }.count == 1, "Expected one @JvmRecord error for NotAClass: \(errors)")
     }
 
     @Test(arguments: [false, true])

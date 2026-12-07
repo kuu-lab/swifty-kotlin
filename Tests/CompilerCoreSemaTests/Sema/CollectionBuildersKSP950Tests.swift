@@ -7,12 +7,11 @@ import Testing
 struct CollectionBuildersKSP950Tests {
     @Test(arguments: ["action", "4, action"])
     func genericBuildMapForwardingPreservesKeyType(arguments: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> gather(action: MutableMap<String, T>.() -> Unit): Map<String, T> = buildMap<String, T>(\(arguments))
         fun <K, V> gatherBoth(action: MutableMap<K, V>.() -> Unit): Map<K, V> = buildMap<K, V>(\(arguments))
         fun concrete(action: MutableMap<String, Int>.() -> Unit): Map<String, Int> = buildMap<String, Int>(\(arguments))
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             .map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty, "\(errors)")
@@ -20,17 +19,15 @@ struct CollectionBuildersKSP950Tests {
 
     @Test
     func buildMapDoesNotWidenInvariantKey() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(action: MutableMap<String, Int>.() -> Unit): Map<Any, Int> = buildMap<String, Int>(action)
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
     @Test
     func buildFamilyHasSourceBackedPublicAndInternalOverloads() throws {
-        let ctx = makeContextFromSource("fun useBuilders() = buildList { add(1) }")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun useBuilders() = buildList { add(1) }")
 
         let sema = try #require(ctx.sema)
         let packageFQName = ["kotlin", "collections"].map(ctx.interner.intern)

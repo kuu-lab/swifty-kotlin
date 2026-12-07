@@ -34,17 +34,14 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
         fun serializer(type: KType): KType = type
         fun TypeInfo.probe(): KType = serializer(kotlinType)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "serializer", in: ast, interner: ctx.interner))
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let topLevel = try callableSymbol(named: "serializer", receiver: false, in: ctx)
-            #expect(chosen == topLevel)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "serializer", in: ast, interner: ctx.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let topLevel = try callableSymbol(named: "serializer", receiver: false, in: ctx)
+        #expect(chosen == topLevel)
     }
 
     @Test
@@ -56,17 +53,14 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
         fun serializer(type: KType): Int = 0
         fun TypeInfo.probe(): KType = serializer(kotlinType)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "serializer", in: ast, interner: ctx.interner))
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let extension_ = try callableSymbol(named: "serializer", receiver: true, in: ctx)
-            #expect(chosen == extension_)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "serializer", in: ast, interner: ctx.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let extension_ = try callableSymbol(named: "serializer", receiver: true, in: ctx)
+        #expect(chosen == extension_)
     }
 
     /// KUU-4271: an unqualified `invoke(element)` inside an extension on a
@@ -89,15 +83,12 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
             handler.callIt("x")
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "invoke", in: ast, interner: ctx.interner))
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
     /// KUU-4093: inside an extension body, a receiver lambda's own members
@@ -115,23 +106,20 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
         fun Recv.indexOf(s: String): String = "outer"
         fun Recv.probe(): Int = withIdx { indexOf("x") }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try runToKIR(ctx)
-            let module = try #require(ctx.kir)
-            let sema = try #require(ctx.sema)
-            let callees = findAllKIRFunctions(in: module).flatMap(\.body).compactMap { instruction -> SymbolID? in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "indexOf"
-                else { return nil }
-                return symbol
-            }
-            let chosen = try #require(callees.first)
-            let chosenSymbol = try #require(sema.symbols.symbol(chosen))
-            #expect(chosenSymbol.fqName == [ctx.interner.intern("Idx"), ctx.interner.intern("indexOf")])
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try runToKIR(ctx)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let callees = findAllKIRFunctions(in: module).flatMap(\.body).compactMap { instruction -> SymbolID? in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "indexOf"
+            else { return nil }
+            return symbol
         }
+        let chosen = try #require(callees.first)
+        let chosenSymbol = try #require(sema.symbols.symbol(chosen))
+        #expect(chosenSymbol.fqName == [ctx.interner.intern("Idx"), ctx.interner.intern("indexOf")])
     }
 }
 #endif
