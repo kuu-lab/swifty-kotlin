@@ -16,7 +16,7 @@ private def Marked (visited : Array Bool) (block : Nat) : Prop :=
 private def Covered (pending : List Nat) (visited : Array Bool) (block : Nat) : Prop :=
   Marked visited block ∨ block ∈ pending
 
-private theorem mark_decreases {visited : Array Bool} {block : Nat}
+theorem mark_decreases {visited : Array Bool} {block : Nat}
     (bound : block < visited.size) (unseen : visited[block] = false) :
     (visited.set block true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
@@ -134,9 +134,12 @@ private theorem initial_invariant (graph : Graph) : Invariant graph [0] (initial
   · intro source target marked
     by_cases valid : source < graph.size <;> simp [Marked, initial, valid] at marked
 
+def reachableMask (graph : Graph) (roots : List Nat) : Array Bool :=
+  visit graph roots (initial graph)
+
 -- Resume labels follow the original CFG numbering.
 def blockOrder (graph : Graph) : List Nat :=
-  let visited := visit graph [0] (initial graph)
+  let visited := reachableMask graph [0]
   (List.range graph.size).filter fun block => visited[block]?.getD false
 
 theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder graph ↔ Reachable graph block := by
@@ -145,7 +148,7 @@ theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder grap
       (visit graph [0] (initial graph))[i]?.getD false = true ↔
       Marked (visit graph [0] (initial graph)) i := by
     simp [Marked, show i < (visit graph [0] (initial graph)).size from inv.size.symm ▸ valid]
-  simp only [blockOrder, List.mem_filter, List.mem_range]
+  simp only [blockOrder, reachableMask, List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨valid, mark⟩
     exact inv.sound (Or.inl ((mark_iff valid).mp mark)) valid
