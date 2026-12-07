@@ -25,8 +25,7 @@ struct StarImportNominalTypeResolutionTests {
         fun use(charset: Charset): Int = charset.newEncoder()
         fun encode(charset: Charset = Charsets.UTF_8): Int = charset.newEncoder()
         """
-        let ctx = makeContextFromSources([declarations, use])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [declarations, use])
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -58,8 +57,7 @@ struct StarImportNominalTypeResolutionTests {
 
         fun choose(value: Charset): Charset = value
         """
-        let ctx = makeContextFromSources([declarations, other, use])
-        try runSema(ctx)
+        let ctx = try semaContext(from: [declarations, other, use])
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

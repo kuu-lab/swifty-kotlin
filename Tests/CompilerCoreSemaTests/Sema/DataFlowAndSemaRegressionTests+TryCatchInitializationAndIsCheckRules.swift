@@ -310,14 +310,14 @@ extension DataFlowAndSemaRegressionTests {
     }
 
     @Test func testUnknownQualifiedCatchDoesNotUseShortNameFallback() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package known; class Error",
             "fun caught() = try { 1 } catch (e: unknown.Error) { 2 }",
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0085" })
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0085", atLeast: true)]
+        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0085" })
     }
 
     @Test func testFunctionTypeParameterWithUpperBound() throws {
@@ -325,7 +325,7 @@ extension DataFlowAndSemaRegressionTests {
         let samplePath = paths[0]
             let sema = try #require(ctx.sema)
             let sourceFileID = try #require(ctx.sourceManager.fileID(forPath: samplePath))
-            let wrapSymbol = try #require(sema.symbols.lookup(fqName: ["sample0", "wrap"].map(ctx.interner.intern)))
+            let wrapSymbol = try #require(ctx.symbol("sample0.wrap"))
             #expect(sema.symbols.sourceFileID(for: wrapSymbol) == sourceFileID)
             let signature = try #require(sema.symbols.functionSignature(for: wrapSymbol))
             #expect(!signature.typeParameterSymbols.isEmpty)
@@ -336,12 +336,12 @@ extension DataFlowAndSemaRegressionTests {
 
             let sema = try #require(ctx.sema)
 
-            let castSymbol = try #require(sema.symbols.lookup(fqName: ["sample1", "castOrThrow"].map(ctx.interner.intern)))
+            let castSymbol = try #require(ctx.symbol("sample1.castOrThrow"))
             let castSignature = try #require(sema.symbols.functionSignature(for: castSymbol))
             #expect(castSignature.reifiedTypeParameterIndices == Set([0]))
             #expect(castSignature.typeParameterSymbols.count == 1)
 
-            let boundedSymbol = try #require(sema.symbols.lookup(fqName: ["sample1", "boundedTypeName"].map(ctx.interner.intern)))
+            let boundedSymbol = try #require(ctx.symbol("sample1.boundedTypeName"))
             let boundedSignature = try #require(sema.symbols.functionSignature(for: boundedSymbol))
             #expect(boundedSignature.reifiedTypeParameterIndices == Set([0]))
             #expect(boundedSignature.typeParameterSymbols.count == 1)
@@ -499,7 +499,7 @@ extension DataFlowAndSemaRegressionTests {
     @Test func testSuspendFunctionSignature() throws {
         let (ctx, _) = try sharedDataFlowTryCatchCtx()
             let sema = try #require(ctx.sema)
-            let delayedSymbol = try #require(sema.symbols.lookup(fqName: ["sample12", "delayed"].map(ctx.interner.intern)))
+            let delayedSymbol = try #require(ctx.symbol("sample12.delayed"))
             let signature = try #require(sema.symbols.functionSignature(for: delayedSymbol))
             #expect(signature.isSuspend)
     }
