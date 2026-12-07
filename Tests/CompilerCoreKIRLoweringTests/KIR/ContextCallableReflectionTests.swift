@@ -6,12 +6,11 @@ import Testing
 struct ContextCallableReflectionTests {
     @Test
     func reflectionInvokerForwardsContextArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         context(c: String) fun ctxLen(): Int = c.length
         fun <T> withCtx(v: String, f: context(String) () -> T): T = with(v) { f() }
         fun main() { println(withCtx("hi", ::ctxLen)) }
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "ctxLen", in: module, interner: ctx.interner)
@@ -34,12 +33,11 @@ struct ContextCallableReflectionTests {
 
     @Test
     func unboundReceiverPrecedesContextAndValueArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         context(c: String) fun Int.plusContext(delta: Int): Int = this + delta + c.length
         fun apply(f: context(String) (Int, Int) -> Int): Int = with("hi") { f(3, 4) }
         fun main() { println(apply(Int::plusContext)) }
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "plusContext", in: module, interner: ctx.interner)
@@ -61,12 +59,11 @@ struct ContextCallableReflectionTests {
 
     @Test
     func reflectionInvokerForwardsMultipleContextsAndValueArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         context(c: String, offset: Int) fun combine(value: Int): Int = c.length + offset + value
         fun apply(f: context(String, Int) (Int) -> Int): Int = f("hi", 3, 4)
         fun main() { println(apply(::combine)) }
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "combine", in: module, interner: ctx.interner)
@@ -88,7 +85,7 @@ struct ContextCallableReflectionTests {
 
     @Test
     func memberPropertyInvokerForwardsContextArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box<E>(val x: E)
         class A<X, Y : Number> {
             context(box: Box<X>, y: Y)
@@ -102,7 +99,6 @@ struct ContextCallableReflectionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let getter = try #require(findAllKIRFunctions(in: module).first {

@@ -14,17 +14,10 @@ struct ContextPropertyRedeclarationTests {
         fun read(): Int = b
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -42,17 +35,10 @@ struct ContextPropertyRedeclarationTests {
         """
         let sources = reverse ? [ordinarySource, contextSource] : [contextSource, ordinarySource]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -64,17 +50,10 @@ struct ContextPropertyRedeclarationTests {
         context(b: B) val value: Int get() = 2
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Different context parameter types should distinguish properties: \(errors)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Different context parameter types should distinguish properties: \(errors)")
     }
 
     @Test
@@ -85,17 +64,10 @@ struct ContextPropertyRedeclarationTests {
         context(other: A) val value: Int get() = 2
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let duplicates = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0001" }
-            #expect(duplicates.count == 1, "Identical context parameter types should conflict: \(ctx.diagnostics.diagnostics)")
-        }
+        let duplicates = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0001" }
+        #expect(duplicates.count == 1, "Identical context parameter types should conflict: \(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
