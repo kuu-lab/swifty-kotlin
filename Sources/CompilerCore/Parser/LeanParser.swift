@@ -992,10 +992,7 @@ enum LeanParser {
                 bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard let required = Int(exactly: count) else { return nil }
-        if required > output.count {
-            return signatureClassRefs(input, outputCapacity: required)
-        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
 
@@ -1251,8 +1248,11 @@ enum LeanParser {
                 bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard let required = Int(exactly: count) else { return nil }
+        if required > output.count {
+            return signatureClassRefs(input, outputCapacity: required)
+        }
+        return Array(output.prefix(required))
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
