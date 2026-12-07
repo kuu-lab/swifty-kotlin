@@ -20,28 +20,25 @@ struct FunctionTypeIsCheckTests {
         fun negatedBranch(x: Any) = when (x) { !is suspend (Int) -> Int -> true; else -> false }
         fun narrowedResult(x: (Int) -> Any) = x is (Int) -> Int
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 11)
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ERASED-TYPE" })
-            #expect(errors.allSatisfy { $0.message.contains("Cannot check for instance of erased type") })
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let checks = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                if case .isCheck = expr { return true }
-                return false
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-ERASED-TYPE", count: 11)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 11)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ERASED-TYPE" })
+        #expect(errors.allSatisfy { $0.message.contains("Cannot check for instance of erased type") })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let checks = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case .isCheck = expr { return true }
+            return false
+        }
+        #expect(checks.count == 11)
+        for check in checks {
+            let target = try #require(sema.bindings.isCheckTargetType(for: check))
+            guard case .functionType = sema.types.kind(of: target) else {
+                Issue.record("The check target should resolve to a function type")
+                continue
             }
-            #expect(checks.count == 11)
-            for check in checks {
-                let target = try #require(sema.bindings.isCheckTargetType(for: check))
-                guard case .functionType = sema.types.kind(of: target) else {
-                    Issue.record("The check target should resolve to a function type")
-                    continue
-                }
-                #expect(sema.bindings.exprType(for: check) == sema.types.booleanType)
-            }
+            #expect(sema.bindings.exprType(for: check) == sema.types.booleanType)
         }
     }
 
@@ -53,13 +50,10 @@ struct FunctionTypeIsCheckTests {
         fun known(x: suspend (Int) -> Int) = x is suspend (Int) -> Int
         fun unknown(x: Any) = x is suspend (Int) -> Int
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-ERASED-TYPE")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-ERASED-TYPE", count: 1)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-ERASED-TYPE")
     }
 
     @Test
@@ -79,12 +73,9 @@ struct FunctionTypeIsCheckTests {
         fun branch(x: (Int) -> Int) = when (x) { is (Int) -> Int -> true; else -> false }
         fun negatedBranch(x: (Int) -> Int) = when (x) { !is (Int) -> Int -> true; else -> false }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
-            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ERASED-TYPE" })
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ERASED-TYPE" })
     }
 
     @Test

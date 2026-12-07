@@ -116,14 +116,13 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 continue
             }
-            emitGCRootStore(slot: slot, value: value, name: "gc_param_store_\(parameterIndex)")
+            emitGCRootStore(slot: slot, value: value)
         }
     }
 
     func emitGCRootStore(
         slot: LLVMCAPIBindings.LLVMValueRef,
-        value: LLVMCAPIBindings.LLVMValueRef,
-        name: String
+        value: LLVMCAPIBindings.LLVMValueRef
     ) {
         guard !bindings.isAggregateStructValue(value) else { return }
         // The collector reads these slots only after the mutator parks at a
@@ -137,7 +136,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let slot = gcRootSlotsByExpression[expressionID.rawValue] else {
             return
         }
-        emitGCRootStore(slot: slot, value: value, name: "gc_expr_store_\(expressionID.rawValue)")
+        emitGCRootStore(slot: slot, value: value)
     }
 
     func hasGCRootSlot(for expressionID: KIRExprID?) -> Bool {
