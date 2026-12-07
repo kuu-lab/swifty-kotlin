@@ -33,9 +33,7 @@ extension JVMBackendTests {
     @Test
     func kotlinStringDoesNotExposeJavaStaticMembers() throws {
         try withWorkspace { root in
-            let result = try compile("fun main() { String.valueOf(5) }", root: root, mode: .jvmClass)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.message.contains("valueOf") })
+            try assertJVMDiagnosticsInWorkspace("fun main() { String.valueOf(5) }", root: root, messageContains: "valueOf", mode: .jvmClass)
 
             let instanceResult = try compile("fun main() { String(\"text\").getChars(0, 1, CharArray(1), 0) }", root: root, mode: .jvmClass)
             #expect(instanceResult.0 != 0)
