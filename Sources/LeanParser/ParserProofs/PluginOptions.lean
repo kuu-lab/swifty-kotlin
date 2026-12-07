@@ -1,55 +1,14 @@
+import ParserProofs.CLIArguments
+
 set_option warningAsError true
 
 namespace ParserProofs.PluginOptions
 
+open ParserProofs.CLIArguments
+
 def pluginPrefix : List UInt8 := [0x70, 0x6c, 0x75, 0x67, 0x69, 0x6e, 0x3a]
 def colonByte : UInt8 := 0x3a
 def equalsByte : UInt8 := 0x3d
-
-def asciiBytes (text : String) : List UInt8 := text.toUTF8.data.toList
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Nat :=
-  (List.range 8).foldl (fun acc index =>
-    acc + (bytes.getD (pos + index) 0).toNat * 256 ^ index) 0
-
-def writeU64 (value : Nat) : List UInt8 :=
-  (List.range 8).map fun index => UInt8.ofNat ((value / 256 ^ index) % 256)
-
-def slice (bytes : List UInt8) (start count : Nat) : List UInt8 :=
-  (bytes.drop start).take count
-
-def appendU64 (bytes : List UInt8) (value : Nat) : List UInt8 :=
-  bytes ++ writeU64 value
-
-def appendFrame (bytes payload : List UInt8) : List UInt8 :=
-  appendU64 bytes payload.length ++ payload
-
-/-- Internal binary input: a count, followed by length-prefixed UTF-8 flag
-    byte strings. Length prefixes make separators inside values unambiguous. -/
-def parseInputLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List (List UInt8)) : Nat → Option (List (List UInt8))
-  | 0 => none
-  | fuel + 1 =>
-    if remaining == 0 then
-      if pos == bytes.length then some acc else none
-    else if pos + 8 > bytes.length then
-      none
-    else
-      let length := readU64 bytes pos
-      let start := pos + 8
-      if start + length > bytes.length then
-        none
-      else
-        parseInputLoop bytes (start + length) (remaining - 1) (acc ++ [slice bytes start length]) fuel
-
-def parseInput (bytes : List UInt8) : Option (List (List UInt8)) :=
-  if bytes.length < 8 then
-    none
-  else
-    let count := readU64 bytes 0
-    parseInputLoop bytes 8 count [] (count + 1)
-
-def encodeInput (flags : List (List UInt8)) : List UInt8 :=
-  flags.foldl (fun acc flag => appendFrame acc flag) (writeU64 flags.length)
 
 def findByteLoop (bytes : List UInt8) (pos finish : Nat) (needle : UInt8) : Nat → Option Nat
   | 0 => none
