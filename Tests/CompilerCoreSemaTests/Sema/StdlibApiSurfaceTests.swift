@@ -1,8 +1,8 @@
 @testable import CompilerCore
-@testable import CompilerTestSupport
 import Foundation
 import TestStdlibCache
 import Testing
+@testable import CompilerTestSupport
 
 @Suite(.serialized)
 struct KotlinxIOUtf8ContractSurfaceTests {
@@ -311,5 +311,183 @@ struct KotlinxIOUtf8ContractSurfaceTests {
             \(forbiddenCall)
         }
         """, library: library, expectsErrors: true)
+    }
+}
+
+@Suite
+struct KotlinxCoroutinesZipInferenceTests {
+    @Test
+    func combineAndSelectCallShapesInferWithoutStdlib() throws {
+        let sources = [
+            """
+            package flowtest.internal
+
+            import flowtest.Flow
+            import flowtest.FlowCollector
+
+            internal suspend fun <R, T> FlowCollector<R>.combineInternal(
+                flows: Array<out Flow<T>>,
+                arrayFactory: () -> Array<T?>?,
+                transform: suspend FlowCollector<R>.(Array<T>) -> Unit
+            ) { }
+            """,
+            """
+            package flowtest
+
+            import flowtest.internal.*
+            import flowtest.selects.ReceiveChannel
+            import flowtest.selects.select
+
+            interface Flow<out T>
+            interface FlowCollector<R> { suspend fun emit(value: R) }
+
+            fun <T> arrayOf(vararg values: T): Array<out T> = values
+            private fun <T> nullArrayFactory(): () -> Array<T>? = { null }
+            fun <T> safeFlow(block: suspend FlowCollector<T>.() -> Unit): Flow<T> = null as Flow<T>
+
+            fun <T1, T2, R> Flow<T1>.combineProbe(
+                other: Flow<T2>, transform: suspend (T1, T2) -> R
+            ): Flow<R> = safeFlow {
+                combineInternal(
+                    arrayOf(this@combineProbe, other),
+                    nullArrayFactory(),
+                    { emit(transform(it[0] as T1, it[1] as T2)) }
+                )
+            }
+
+            fun <T, R> combineProbe(
+                flows: Array<out Flow<T>>, transform: suspend (Array<T>) -> R
+            ): Flow<R> = safeFlow {
+                combineInternal(flows, nullArrayFactory(), { emit(transform(it)) })
+            }
+
+            fun <T, R> combineTransformProbe(
+                flows: Array<out Flow<T>>,
+                transform: suspend FlowCollector<R>.(Array<T>) -> Unit
+            ): Flow<R> = safeFlow {
+                combineInternal(flows, nullArrayFactory(), { transform(it) })
+            }
+
+            suspend fun <T> FlowCollector<T>.selectProbe(values: ReceiveChannel<T>) {
+                var open = true
+                var pending = false
+                var last: T? = null
+                while (open) {
+                    select<Unit> {
+                        values.onReceiveCatching { result ->
+                            if (result.isSuccess) {
+                                last = result.getOrThrow()
+                                pending = true
+                            } else {
+                                if (pending) {
+                                    emit(last as T)
+                                    pending = false
+                                    last = null
+                                }
+                                open = false
+                            }
+                        }
+                    }
+                }
+            }
+            """,
+            """
+            package flowtest.selects
+
+            interface ChannelResult<T> {
+                val isSuccess: Boolean
+                fun getOrThrow(): T
+            }
+            interface ReceiveChannel<E>
+
+            interface SelectBuilder<R> {
+                fun <E> ReceiveChannel<E>.onReceiveCatching(block: suspend (ChannelResult<E>) -> R)
+            }
+            suspend fun <R> select(builder: SelectBuilder<R>.() -> Unit): R = null as R
+            """,
+            "package kotlin\nobject Unit",
+        ]
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let paths = sources.indices.map { tempDir.appendingPathComponent("input\($0).kt").path }
+        let ctx = makeCompilationContext(
+            inputs: paths,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        for (path, source) in zip(paths, sources) {
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        }
+
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected the kotlinx.coroutines combine/select call shapes to infer without errors: \(ctx.diagnostics.render(ctx.sourceManager))"
+        )
+    }
+}
+
+/// KUU-3919: the bundled stdlib ships the kotlinx.serialization API surface
+/// that Ktor's common sources import (`Serializable`/`KSerializer`/
+/// `descriptors`/`encoding`/`modules`/`serializer()`). The source below
+/// mirrors `io.ktor.http.Url`'s `UrlSerializer`, `io.ktor.util.date.GMTDate`'s
+/// `@Serializable` marker and `io.ktor.util.reflect.TypeInfo.serializer()`
+/// (whose `serializer(it)` must fall through the inapplicable same-name
+/// extension to the imported `serializer(KType)` overload).
+@Suite
+struct KotlinxSerializationApiSurfaceTests {
+    @Test
+    func ktorSerializerPatternsResolveAgainstBundledStdlib() throws {
+        TestStdlibCache.shared.prepare()
+        let source = """
+        import kotlinx.serialization.InternalSerializationApi
+        import kotlinx.serialization.KSerializer
+        import kotlinx.serialization.Serializable
+        import kotlinx.serialization.builtins.nullable
+        import kotlinx.serialization.descriptors.PrimitiveKind
+        import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+        import kotlinx.serialization.descriptors.SerialDescriptor
+        import kotlinx.serialization.encoding.Decoder
+        import kotlinx.serialization.encoding.Encoder
+        import kotlinx.serialization.modules.SerializersModule
+        import kotlinx.serialization.serializer
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KType
+
+        class Url(val raw: String)
+
+        @Serializable(with = UrlSerializer::class)
+        class UrlHolder(val url: Url)
+
+        object UrlSerializer : KSerializer<Url> {
+            override val descriptor: SerialDescriptor =
+                PrimitiveSerialDescriptor("io.ktor.http.Url", PrimitiveKind.STRING)
+            override fun deserialize(decoder: Decoder): Url = Url(decoder.decodeString())
+            override fun serialize(encoder: Encoder, value: Url) {
+                encoder.encodeString(value.toString())
+            }
+        }
+
+        @Serializable
+        class GMTDate(val timestamp: Long)
+
+        class TypeInfo(
+            val type: KClass<*>,
+            val isNullable: Boolean,
+            val kotlinType: KType? = null,
+        )
+
+        @OptIn(InternalSerializationApi::class)
+        fun TypeInfo.serializer(): KSerializer<out Any?> {
+            val serializer = kotlinType?.let { serializer(it) } ?: type.serializer()
+            return if (isNullable) (serializer as KSerializer<Any>).nullable else serializer
+        }
+
+        fun contextualLookup(module: SerializersModule): KSerializer<*>? =
+            module.getContextual(Url::class)
+        """
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
