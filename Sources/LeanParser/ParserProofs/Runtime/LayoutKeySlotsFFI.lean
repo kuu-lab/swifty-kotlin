@@ -25,11 +25,19 @@ def encodePair (pair : KeySlotPair) : Array Nat :=
 def encodeWarning (warning : KeySlotWarning) : Array Nat :=
   #[warning.entryStart, warning.entryEnd, reasonCode warning.reason]
 
-def encodePairs (pairs : List KeySlotPair) : Array Nat :=
-  pairs.foldl (fun words pair => words ++ encodePair pair) #[]
+def encodePairs (pairs : List KeySlotPair) : Array Nat := Id.run do
+  let mut words := #[]
+  for pair in pairs do
+    for word in encodePair pair do
+      words := words.push word
+  return words
 
-def encodeWarnings (warnings : List KeySlotWarning) : Array Nat :=
-  warnings.foldl (fun words warning => words ++ encodeWarning warning) #[]
+def encodeWarnings (warnings : List KeySlotWarning) : Array Nat := Id.run do
+  let mut words := #[]
+  for warning in warnings do
+    for word in encodeWarning warning do
+      words := words.push word
+  return words
 
 @[export kswiftk_lean_layout_key_slots_parse]
 def parse (buffer count : USize) (separator : UInt8) : Array Nat :=
