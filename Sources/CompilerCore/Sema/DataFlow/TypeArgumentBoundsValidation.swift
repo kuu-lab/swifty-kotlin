@@ -235,20 +235,28 @@ final class TypeArgumentBoundsValidator {
         )))
     }
 
-    private func resolve(_ argument: TypeArg, substitutions: [SymbolID: TypeArg], seen: Set<SymbolID> = []) -> TypeArg {
-        let (projection, inner) = split(argument)
-        guard let projection, let inner,
+    func resolve(_ argument: TypeArg, substitutions: [SymbolID: TypeArg]) -> TypeArg {
+        guard !substitutions.isEmpty else { return argument }
+        var (variance, terminal) = split(argument)
+        var seen: Set<SymbolID> = []
+        var chain: [UInt8] = []
+        while let projection = variance, let inner = terminal,
               case let .typeParam(parameter) = types.kind(of: inner),
-              !seen.contains(parameter.symbol),
-              let replacement = substitutions[parameter.symbol]
-        else { return argument }
-        let resolved = resolve(replacement, substitutions: substitutions, seen: seen.union([parameter.symbol]))
-        let (replacementProjection, replacementType) = split(resolved)
-        guard let replacementProjection, let replacementType else { return .star }
-        switch projection == .invariant ? replacementProjection : projection {
-        case .invariant: return .invariant(replacementType)
-        case .in: return .in(replacementType)
-        case .out: return .out(replacementType)
+              let replacement = substitutions[parameter.symbol],
+              seen.insert(parameter.symbol).inserted
+        {
+            chain.append(LeanParser.TypeArgumentProjection(projection).rawValue)
+            (variance, terminal) = split(replacement)
+        }
+
+        guard !chain.isEmpty else { return argument }
+        chain.append(LeanParser.TypeArgumentProjection(variance).rawValue)
+        switch (LeanParser.typeArgumentSubstitutionProjection(chain), terminal) {
+        case (.star, nil): return .star
+        case let (.invariant, type?): return .invariant(type)
+        case let (.in, type?): return .in(type)
+        case let (.out, type?): return .out(type)
+        default: preconditionFailure("Lean returned a type argument projection incompatible with its terminal type")
         }
     }
 
