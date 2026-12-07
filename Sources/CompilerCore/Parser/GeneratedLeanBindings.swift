@@ -936,6 +936,37 @@ extension KlibBinaryEncodingInput: LeanWordRequest {
         KlibBinaryEncodingResult(first: words[start + 0], second: words[start + 1], start: words[start + 2], finish: words[start + 3], projectionIsStar: words[start + 4], projectionOrdinal: words[start + 5], projectionTypeIndex: words[start + 6])
     }
 }
+struct ProtoFixed32Input: Equatable {
+    let bytes: [UInt8]
+}
+struct ProtoFixed32Result: Equatable {
+    let success: Bool
+    let consumed: UInt8
+    let value: UInt32
+}
+extension ProtoFixed32Input: LeanScanRequest {
+    static let key: UInt64 = 6805157903309526678
+    static let outputWidth = 3
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 3 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ProtoFixed32Result {
+        ProtoFixed32Result(success: words[start + 0] == 1, consumed: UInt8(words[start + 1]), value: UInt32(words[start + 2]))
+    }
+}
 struct IntegerNarrowingInput: Equatable {
     let operation: UInt8
     let resultKind: UInt8
@@ -1336,6 +1367,26 @@ extension CoroutineReachabilityScanInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 1 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> CoroutineReachabilityScanResult {
         CoroutineReachabilityScanResult(valid: UInt8(words[start + 0]), order: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
+struct FreshFlowOwnershipInput: Equatable {
+    let words: [UInt64]
+}
+struct FreshFlowOwnershipResult: Equatable {
+    let valid: UInt8
+    let functions: [UInt64]
+}
+extension FreshFlowOwnershipInput: LeanScanRequest {
+    static let key: UInt64 = 12448573159248661856
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> FreshFlowOwnershipResult {
+        FreshFlowOwnershipResult(valid: UInt8(words[start + 0]), functions: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
     }
 }
 struct GCRootClearanceScanInput: Equatable {
@@ -2040,6 +2091,38 @@ extension PluginOptionsInput: LeanScanRequest {
         PluginOptionsResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
+struct WatchIncrementalInput: Equatable {
+    let bytes: [UInt8]
+    let isJVM: Bool
+}
+struct WatchIncrementalResult: Equatable {
+    let valid: Bool
+    let shouldAppend: Bool
+}
+extension WatchIncrementalInput: LeanScanRequest {
+    static let key: UInt64 = 5252126003937777924
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        words.append(self.isJVM ? 1 : 0)
+        return words
+    }
+    static var fixedOutputWidth: Int { 2 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WatchIncrementalResult {
+        WatchIncrementalResult(valid: words[start + 0] == 1, shouldAppend: words[start + 1] == 1)
+    }
+}
 struct LombokPropertySelectionInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2162,6 +2245,35 @@ extension ReflectionMetadataSerializationInput: LeanScanRequest {
     static var fixedOutputWidth: Int { 0 }
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ReflectionMetadataSerializationResult {
         ReflectionMetadataSerializationResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
+    }
+}
+struct ParcelMethodSelectionInput: Equatable {
+    let bytes: [UInt8]
+}
+struct ParcelMethodSelectionResult: Equatable {
+    let words: [UInt64]
+}
+extension ParcelMethodSelectionInput: LeanScanRequest {
+    static let key: UInt64 = 15033606114387024505
+    static let outputWidth = 1
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(bytes.count)]
+        var index = 0
+        while index < bytes.count {
+            var word: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                word |= UInt64(bytes[index]) << shift
+                index += 1
+                shift += 8
+            }
+            words.append(word)
+        }
+        return words
+    }
+    static var fixedOutputWidth: Int { 0 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> ParcelMethodSelectionResult {
+        ParcelMethodSelectionResult(words: (0 ..< max(0, written - 0)).map { words[start + 0 + $0] })
     }
 }
 struct AllOpenSelectionInput: Equatable {

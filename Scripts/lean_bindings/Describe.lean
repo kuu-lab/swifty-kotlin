@@ -1,5 +1,5 @@
 import Lean
-import ParserProofs.Runtime.ASTDeclarationModifierPrefix
+import ParserProofs.Runtime.ParcelMethodSelection
 import ParserProofs.Runtime.AllOpenSelection
 import ParserProofs.Runtime.CaptureVariance
 import ParserProofs.Runtime.GlbDecision
@@ -52,6 +52,7 @@ import ParserProofs.Runtime.ControlFlowBlocks
 import ParserProofs.Runtime.KlibIrIndex
 import ParserProofs.Runtime.KlibUVarint
 import ParserProofs.Runtime.KlibBinaryEncoding
+import ParserProofs.Runtime.ProtoFixed32
 import ParserProofs.Runtime.IntegerNarrowing
 import ParserProofs.Runtime.JVMNumericConversion
 import ParserProofs.Runtime.JVMAnnotationPrimitive
@@ -80,6 +81,7 @@ import ParserProofs.Runtime.SuspendArgumentReshape
 import ParserProofs.Runtime.AdaptedReferenceRouting
 import ParserProofs.Runtime.GCFrameExit
 import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.FreshFlowOwnership
 import ParserProofs.Runtime.GCRootClearanceScan
 import ParserProofs.Runtime.ConstantIntegerArithmetic
 import ParserProofs.Runtime.InlineExpansionBudget
@@ -113,9 +115,11 @@ import ParserProofs.Runtime.OptInFirstDiagnostics
 import ParserProofs.Runtime.AnnotationMemberType
 import ParserProofs.Runtime.IntroducedAtVersion
 import ParserProofs.Runtime.PluginOptions
+import ParserProofs.Runtime.WatchIncremental
 import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
+import ParserProofs.Runtime.ASTDeclarationModifierPrefix
 
 open Lean Meta Elab Command
 
@@ -169,7 +173,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.BacktickedIdentifier.run
 #describe word ParserProofs.Runtime.LexerTrivia.run
 #describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
+#describe scalar ParserProofs.Runtime.PoolPlacement.run
+#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
 #describe word ParserProofs.Runtime.MethodTypeParameterBounds.run
 #describe word ParserProofs.Runtime.SuppressionRange.run
 #describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
@@ -199,6 +204,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.KlibIrIndex.run
 #describe word ParserProofs.Runtime.KlibUVarint.run
 #describe word ParserProofs.Runtime.KlibBinaryEncoding.run
+#describe word ParserProofs.Runtime.ProtoFixed32.run
 #describe scalar ParserProofs.Runtime.IntegerNarrowing.run
 #describe scalar ParserProofs.Runtime.JVMNumericConversion.run
 #describe scalar ParserProofs.Runtime.JVMAnnotationPrimitive.run
@@ -226,6 +232,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
 #describe word ParserProofs.Runtime.GCFrameExit.run
 #describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
+#describe word ParserProofs.Runtime.FreshFlowOwnership.run
 #describe word ParserProofs.Runtime.GCRootClearanceScan.run
 #describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
 #describe word ParserProofs.Runtime.InlineExpansionBudget.run
@@ -253,10 +260,12 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.EntryPointSelection.run
 #describe word ParserProofs.Runtime.IntroducedAtVersion.run
 #describe word ParserProofs.Runtime.PluginOptions.run
+#describe word ParserProofs.Runtime.WatchIncremental.run
 #describe word ParserProofs.Runtime.LombokPropertySelection.run
 #describe word ParserProofs.Runtime.FingerprintIDNormalization.run
 #describe word ParserProofs.Runtime.AnnotationMemberType.run
 #describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
+#describe word ParserProofs.Runtime.ParcelMethodSelection.run
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
