@@ -3,6 +3,7 @@ Typed word transport for KClass ancestor registration planning. The flat input
 keeps only Sema facts; traversal state, edge eligibility, ordering, missing-node
 requests, and the resulting activation script are owned by the proof module.
 -/
+import Std.Data.HashSet
 import ParserProofs.KClassAncestorRegistration
 
 namespace ParserProofs.Runtime.KClassAncestorRegistration
@@ -64,9 +65,12 @@ private def decodeNodes (values : Array UInt64) : Nat → Nat → List ClassNode
     else
       none
 
-private def duplicates : List Nat → Bool
-  | [] => false
-  | x :: rest => rest.contains x || duplicates rest
+private def duplicates (values : List Nat) : Bool := Id.run do
+  let mut seen : Std.HashSet Nat := {}
+  for value in values do
+    if seen.contains value then return true
+    seen := seen.insert value
+  return false
 
 private structure TransportInput where
   mode : RootMode
@@ -103,13 +107,29 @@ private def decodeInput (values : Array UInt64) : Option TransportInput :=
             else
               some ⟨mode, root, initialVisited, nodes⟩
 
-private def encodeEvent : Event → List UInt64
-  | .enter symbol => [1, UInt64.ofNat symbol]
-  | .exit => [2]
-  | .token symbol => [3, UInt64.ofNat symbol]
-  | .preMetadata symbol => [4, UInt64.ofNat symbol]
-  | .postMetadata symbol => [5, UInt64.ofNat symbol]
-  | .sealedEdge parent child => [6, UInt64.ofNat parent, UInt64.ofNat child]
+private def encodeEvents (events : List Event) : Array UInt64 := Id.run do
+  let mut words := #[]
+  for event in events do
+    match event with
+    | .enter symbol =>
+      words := words.push 1
+      words := words.push (UInt64.ofNat symbol)
+    | .exit =>
+      words := words.push 2
+    | .token symbol =>
+      words := words.push 3
+      words := words.push (UInt64.ofNat symbol)
+    | .preMetadata symbol =>
+      words := words.push 4
+      words := words.push (UInt64.ofNat symbol)
+    | .postMetadata symbol =>
+      words := words.push 5
+      words := words.push (UInt64.ofNat symbol)
+    | .sealedEdge parent child =>
+      words := words.push 6
+      words := words.push (UInt64.ofNat parent)
+      words := words.push (UInt64.ofNat child)
+  return words
 
 def run (input : ScanInput) : ScanResult :=
   match decodeInput input.values with
@@ -117,7 +137,7 @@ def run (input : ScanInput) : ScanResult :=
   | some decoded =>
     match plan decoded.nodes decoded.mode decoded.root decoded.initialVisited with
     | .complete events _ =>
-      ⟨1, 0, 0, (events.flatMap encodeEvent).toArray⟩
+      ⟨1, 0, 0, encodeEvents events⟩
     | .needsSymbol symbol =>
       ⟨1, 1, UInt64.ofNat symbol, #[]⟩
     | .fuelExhausted =>

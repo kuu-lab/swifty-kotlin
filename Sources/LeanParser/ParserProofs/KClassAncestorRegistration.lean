@@ -1,3 +1,6 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.KClassAncestorRegistration
@@ -67,23 +70,29 @@ def emit (event : Event) (state : MachineState) : MachineState :=
 def findNode (nodes : List ClassNode) (symbol : Nat) : Option ClassNode :=
   nodes.find? (·.symbol == symbol)
 
-def run (nodes : List ClassNode) : Nat → MachineState → MachineOutcome
-    | 0, _ => .fuelExhausted
-    | fuel + 1, state =>
+private def nodeMapOf (nodes : List ClassNode) : Std.HashMap Nat ClassNode :=
+  nodes.foldl (fun map node =>
+    match map[node.symbol]? with
+    | some _ => map
+    | none => map.insert node.symbol node) {}
+
+def run (nodes : Std.HashMap Nat ClassNode) : Nat → MachineState → Std.HashSet Nat → MachineOutcome
+    | 0, _, _ => .fuelExhausted
+    | fuel + 1, state, visitedSet =>
       match state.stack with
       | [] => .complete state.eventsRev.reverse state.visited
       | task :: rest =>
         match task with
         | .visit symbol =>
           let entered := emit (.enter symbol) { state with stack := rest }
-          if entered.visited.contains symbol then
-            run nodes fuel (emit .exit entered)
+          if visitedSet.contains symbol then
+            run nodes fuel (emit .exit entered) visitedSet
           else
-            match findNode nodes symbol with
+            match nodes[symbol]? with
             | none => .needsSymbol symbol
             | some node =>
               if !node.valid then
-                run nodes fuel (emit .exit entered)
+                run nodes fuel (emit .exit entered) visitedSet
               else
                 let expanded := emit (.preMetadata symbol)
                   { entered with visited := symbol :: entered.visited }
@@ -94,32 +103,32 @@ def run (nodes : List ClassNode) : Nat → MachineState → MachineOutcome
                   else
                     withoutSealed
                 let stack := (Task.superEdges symbol node.directSupertypes) :: withSealed
-                run nodes fuel { expanded with stack := stack }
+                run nodes fuel { expanded with stack := stack } (visitedSet.insert symbol)
         | .superEdges owner edges =>
           match edges with
-          | [] => run nodes fuel { state with stack := rest }
+          | [] => run nodes fuel { state with stack := rest } visitedSet
           | edge :: remaining =>
-            if state.visited.contains edge.symbol || !isNominalToken edge.token then
-              run nodes fuel { state with stack := (Task.superEdges owner remaining) :: rest }
+            if visitedSet.contains edge.symbol || !isNominalToken edge.token then
+              run nodes fuel { state with stack := (Task.superEdges owner remaining) :: rest } visitedSet
             else
               let prepared := emit (.token edge.symbol) state
               run nodes fuel
                 { prepared with stack :=
-                    (Task.visit edge.symbol) :: (Task.superEdges owner remaining) :: rest }
+                    (Task.visit edge.symbol) :: (Task.superEdges owner remaining) :: rest } visitedSet
         | .sealedEdges owner edges =>
           match edges with
-          | [] => run nodes fuel { state with stack := rest }
+          | [] => run nodes fuel { state with stack := rest } visitedSet
           | edge :: remaining =>
             let prepared := emit (.token edge.symbol) state
             run nodes fuel
               { prepared with stack :=
                   (Task.visit edge.symbol) :: (Task.registerSealedEdge owner edge.symbol) ::
-                    (Task.sealedEdges owner remaining) :: rest }
+                    (Task.sealedEdges owner remaining) :: rest } visitedSet
         | .registerSealedEdge parent child =>
-          run nodes fuel (emit (.sealedEdge parent child) { state with stack := rest })
+          run nodes fuel (emit (.sealedEdge parent child) { state with stack := rest }) visitedSet
         | .finish symbol =>
           let finished := emit .exit (emit (.postMetadata symbol) { state with stack := rest })
-          run nodes fuel finished
+          run nodes fuel finished visitedSet
 
 def edgeCount (nodes : List ClassNode) : Nat :=
   nodes.foldl (fun total node =>
@@ -133,16 +142,18 @@ def stepBudget (nodes : List ClassNode) : Nat :=
 
 def plan (nodes : List ClassNode) (mode : RootMode) (root : Nat)
     (initialVisited : List Nat) : MachineOutcome :=
+  let nodeMap := nodeMapOf nodes
+  let visitedSet := Std.HashSet.ofList initialVisited
   match mode with
   | .fullVisit =>
-    run nodes (stepBudget nodes)
-      ⟨initialVisited, [Task.visit root], []⟩
+    run nodeMap (stepBudget nodes)
+      ⟨initialVisited, [Task.visit root], []⟩ visitedSet
   | .transitiveOnly =>
-    match findNode nodes root with
+    match nodeMap[root]? with
     | none => .needsSymbol root
     | some node =>
-      run nodes (stepBudget nodes)
-        ⟨initialVisited, [Task.superEdges root node.directSupertypes], []⟩
+      run nodeMap (stepBudget nodes)
+        ⟨initialVisited, [Task.superEdges root node.directSupertypes], []⟩ visitedSet
 
 private def nominal : UInt64 := 6
 private def nonNominal : UInt64 := 3
