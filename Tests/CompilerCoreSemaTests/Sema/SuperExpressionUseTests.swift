@@ -5,10 +5,10 @@ import Testing
 
 @Suite struct SuperExpressionUseTests {
     @Test func rejectsBareSuperAsAnExpression() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         class A { fun s() = super }
         fun main() {}
-        """])
+        """], expecting: [.error("KSWIFTK-SEMA-0057")])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -17,10 +17,10 @@ import Testing
     }
 
     @Test func rejectsSuperAsACallCallee() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         open class Base { open fun f() = 1 }
         class A : Base() { fun s() = super() }
-        """])
+        """], expecting: [.error("KSWIFTK-SEMA-0057")])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -39,7 +39,7 @@ import Testing
     }
 
     @Test func acceptsSuperAsAReceiver() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         open class Base {
             open fun f() = 1
             operator fun plus(other: Int) = other

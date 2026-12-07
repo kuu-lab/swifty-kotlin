@@ -34,7 +34,7 @@ struct NonCallablePropertyCallShadowingTests {
         // The ticket's reproducer: inside the companion initializer the
         // member `val` binds `allStatusCodes` for value reads, but
         // `allStatusCodes()` must still reach the top-level function.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class StatusCode {
             companion object {
                 public val allStatusCodes: List<StatusCode> = allStatusCodes()
@@ -42,7 +42,6 @@ struct NonCallablePropertyCallShadowingTests {
         }
         internal fun allStatusCodes(): List<StatusCode> = listOf(StatusCode())
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let function = try topLevelFunction(named: "allStatusCodes", in: ctx)
@@ -54,13 +53,12 @@ struct NonCallablePropertyCallShadowingTests {
 
     @Test
     func classMemberPropertyDoesNotShadowTopLevelFunctionCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class StatusCode {
             val allStatusCodes: List<StatusCode> = allStatusCodes()
         }
         internal fun allStatusCodes(): List<StatusCode> = listOf(StatusCode())
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let function = try topLevelFunction(named: "allStatusCodes", in: ctx)
@@ -73,7 +71,7 @@ struct NonCallablePropertyCallShadowingTests {
     @Test
     func memberPropertyDoesNotShadowTopLevelFunctionInsideMethod() throws {
         // The same rule applies from a member body, not only an initializer.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class StatusCode {
             companion object {
                 val allStatusCodes: List<StatusCode> = listOf()
@@ -82,7 +80,6 @@ struct NonCallablePropertyCallShadowingTests {
         }
         internal fun allStatusCodes(): List<StatusCode> = listOf(StatusCode())
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let function = try topLevelFunction(named: "allStatusCodes", in: ctx)
@@ -96,14 +93,13 @@ struct NonCallablePropertyCallShadowingTests {
     func callableMemberPropertyStillShadowsOuterFunction() throws {
         // A function-typed member `val` IS a call candidate, so the nearer
         // property keeps winning over the outer-tier function.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun f(): Int = 100
         class A {
             val f: () -> Int = { 42 }
             fun test() = f()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let function = try topLevelFunction(named: "f", in: ctx)
@@ -121,7 +117,7 @@ struct NonCallablePropertyCallShadowingTests {
     /// a same-file `private fun` share the name `totalMonths`).
     @Test
     func memberPropertyDoesNotShadowTopLevelFunctionInDelegationCall() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class Base { internal abstract val totalMonths: Long }
         class D internal constructor(override val totalMonths: Long, val days: Int) : Base() {
             constructor(y: Int = 0, m: Int = 0, d: Int = 0) : this(totalMonths(y, m), d) {
@@ -130,7 +126,6 @@ struct NonCallablePropertyCallShadowingTests {
         }
         private fun totalMonths(y: Int, m: Int): Long = y * 12L + m
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let function = try topLevelFunction(named: "totalMonths", in: ctx)
@@ -180,8 +175,7 @@ struct NonCallablePropertyCallShadowingTests {
         "open class B { private val f: Int = 1 }\nclass D : B()\nfun test(d: D) { d.f() }",
     ])
     func privateNonCallableMemberPropertyDoesNotReportPrivateAccessOnCall(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-0024"), "\(ctx.diagnostics.diagnostics)")
         #expect(!codes.contains("KSWIFTK-SEMA-0040"), "\(ctx.diagnostics.diagnostics)")
@@ -195,8 +189,7 @@ struct NonCallablePropertyCallShadowingTests {
         "class A { private val f: (() -> Int)? = null }\nfun test(a: A) { a.f() }",
     ])
     func privateCallableMemberPropertyStillReportsPrivateAccessOnCall(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-0040"), "\(ctx.diagnostics.diagnostics)")
     }

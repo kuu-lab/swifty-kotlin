@@ -7,11 +7,10 @@ import Testing
 struct CallableRefTypeIdentityTests {
     @Test(arguments: ["Box<String>", "Box<List<String?>>", "Box<*>", "Box<out String>"])
     func testExplicitTypeReceiverIsUnboundAndRetainsArguments(_ receiver: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T> { fun echo(value: Int): Int = value }
         fun main() { val ref = \(receiver)::echo }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -34,11 +33,10 @@ struct CallableRefTypeIdentityTests {
     }
 
     @Test func testExplicitTypeReceiverSpecializesGenericOwnerSignature() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box<T> { fun echo(value: T): T = value }
         fun main() { val ref = Box<String>::echo }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -66,11 +64,10 @@ struct CallableRefTypeIdentityTests {
         "val ref = Int<String>::plus",
     ])
     func testInvalidExplicitTypeReceiverIsRejected(_ declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T> { fun echo(value: Int): Int = value }
         fun main() { \(declaration) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -80,7 +77,7 @@ struct CallableRefTypeIdentityTests {
         "val instance = Outer.Nested<String>(1)",
     ])
     func testNestedGenericConstructorCanSupplyUnboundReceiver(_ declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Outer {
             class Nested<T>(val initial: Int = 0) { fun echo(value: Int): Int = value }
         }
@@ -90,19 +87,17 @@ struct CallableRefTypeIdentityTests {
             val result: Int = ref(instance, 42)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func testExplicitTypeReceiverSelectsSpecializedOverload() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T> {
             fun echo(value: T): T = value
             fun echo(value: Int): Int = value
         }
         fun main() { val ref: (Box<String>, String) -> String = Box<String>::echo }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -116,7 +111,7 @@ struct CallableRefTypeIdentityTests {
     }
 
     @Test func testFunctionValueDescriptionsIncludeReferenceSignaturesAndFunctionTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun top(): Int = 7
         fun main() {
             val f = { 1 }
@@ -125,7 +120,6 @@ struct CallableRefTypeIdentityTests {
             println(anon())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -149,7 +143,7 @@ struct CallableRefTypeIdentityTests {
     }
 
     @Test func testInferredFunctionReferenceNameResolvesAndLowersToMetadata() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun topFun() = 3
         val topVal = 4
         class Box { fun member(x: Int) = x }
@@ -172,7 +166,6 @@ struct CallableRefTypeIdentityTests {
             println(vr.name)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -190,29 +183,27 @@ struct CallableRefTypeIdentityTests {
         "val ref = ::topFun; val f: () -> Int = ref; println(f.name)",
     ])
     func testPlainFunctionValuesDoNotExposeReflectionName(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun topFun() = 3
         fun main() { \(body) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("'name'")
         })
     }
 
     @Test func testLambdaCannotBeAssignedToKFunction() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KFunction
         fun main() {
             val f: KFunction<Int> = { 3 }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func testCallableReferenceCanBeAssignedToKFunction1AndInvoked() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KFunction1
         fun length(value: String): Int = value.length
         fun main() {
@@ -220,12 +211,11 @@ struct CallableRefTypeIdentityTests {
             println(function("Kotlin!"))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testGenericCallableReferenceAdaptsABIButKeepsKCallable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KFunction1
         fun <T> id(v: T): T = v
         fun main() {
@@ -233,7 +223,6 @@ struct CallableRefTypeIdentityTests {
             println(g.name)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -247,14 +236,13 @@ struct CallableRefTypeIdentityTests {
     }
 
     @Test func testSignatureAdaptedCallableReferenceHidesKCallable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun vsum(vararg xs: Int): Int { var s = 0; for (x in xs) s += x; return s }
         fun main() {
             val g: (Int, Int) -> Int = ::vsum
             println(g(1, 2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -268,7 +256,7 @@ struct CallableRefTypeIdentityTests {
     }
 
     @Test func testBoxedFunctionReferencesResolveInheritedReflectionMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun defaultFun(x: Int = 2) = x + 1
         class Box { fun member(x: Int) = x }
         fun <T> identity(value: T): T = value
@@ -280,7 +268,6 @@ struct CallableRefTypeIdentityTests {
             println(identity(box::member).call(3))
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -289,11 +276,10 @@ struct CallableRefTypeIdentityTests {
         "val f: () -> Int = ::topFun; println(f.call())",
     ])
     func testPlainFunctionValuesDoNotExposeReflectionCall(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun topFun() = 3
         fun main() { \(body) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -348,8 +334,7 @@ struct CallableRefTypeIdentityTests {
             val f = ::inc
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -369,8 +354,7 @@ struct CallableRefTypeIdentityTests {
             val ref = ::answer
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -392,8 +376,7 @@ struct CallableRefTypeIdentityTests {
             val f = box::value
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -414,8 +397,7 @@ struct CallableRefTypeIdentityTests {
             val ref: (Int) -> Int = ::target
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -435,8 +417,7 @@ struct CallableRefTypeIdentityTests {
             val list = listOf(Counter::v)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -477,8 +458,7 @@ struct CallableRefTypeIdentityTests {
             return (erased as Function\(arity)<\(typeArguments)>)(\(arguments))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let invoke = try #require(kirCalls(to: .functionInvoke(arity: arity), in: mainBody, interner: ctx.interner).first)
@@ -497,8 +477,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -533,8 +512,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -571,8 +549,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -592,8 +569,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -619,8 +595,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let rBody = try findKIRFunctionBody(named: "r", in: module, interner: ctx.interner)
@@ -641,8 +616,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let allBodies = findAllKIRFunctions(in: module).flatMap(\.body)
@@ -665,8 +639,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -716,8 +689,7 @@ struct CallableRefTypeIdentityTests {
     @Test func testKIRKFunctionTagForBoundCallableRef() throws {
         let source = KotlinSourceFixtures.boundCallableReferenceReceiverTypeIdentity
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -738,8 +710,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -761,8 +732,7 @@ struct CallableRefTypeIdentityTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)

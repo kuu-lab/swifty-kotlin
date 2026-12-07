@@ -33,34 +33,26 @@ struct IntroducedAtVersionComparisonTests {
             @IntroducedAt("1ga") release: Int = 2,
         ): Int = value + rc + release
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "IntroducedAtVersionComparison",
-                emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let module = try #require(ctx.kir)
+        let ctx = try loweringContext(from: source, moduleName: "IntroducedAtVersionComparison", emit: .kirDump, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
 
-            func syntheticParameterCounts(_ name: String) -> [Int] {
-                module.arena.declarations.compactMap { declaration in
-                    guard case let .function(function) = declaration,
-                          function.name == ctx.interner.intern(name),
-                          let sema = ctx.sema,
-                          sema.symbols.symbol(function.symbol)?.flags.contains(.synthetic) == true,
-                          let signature = sema.symbols.functionSignature(for: function.symbol)
-                    else { return nil }
-                    return signature.parameterTypes.count
-                }.sorted()
-            }
-
-            #expect(syntheticParameterCounts("sameRank") == [1])
-            #expect(syntheticParameterCounts("numericLengths") == [1, 2])
-            #expect(syntheticParameterCounts("unknownQualifier") == [1, 2])
-            #expect(syntheticParameterCounts("releaseCandidate") == [1, 2])
+        func syntheticParameterCounts(_ name: String) -> [Int] {
+            module.arena.declarations.compactMap { declaration in
+                guard case let .function(function) = declaration,
+                      function.name == ctx.interner.intern(name),
+                      let sema = ctx.sema,
+                      sema.symbols.symbol(function.symbol)?.flags.contains(.synthetic) == true,
+                      let signature = sema.symbols.functionSignature(for: function.symbol)
+                else { return nil }
+                return signature.parameterTypes.count
+            }.sorted()
         }
+
+        #expect(syntheticParameterCounts("sameRank") == [1])
+        #expect(syntheticParameterCounts("numericLengths") == [1, 2])
+        #expect(syntheticParameterCounts("unknownQualifier") == [1, 2])
+        #expect(syntheticParameterCounts("releaseCandidate") == [1, 2])
     }
 }
 #endif
