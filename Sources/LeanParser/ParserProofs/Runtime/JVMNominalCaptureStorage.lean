@@ -84,8 +84,12 @@ private def encodePlan (plan : CapturePlan) : Array UInt64 :=
     boolWord plan.usesCapturedLocalType
   ]
 
-private def encodePlans (plans : List CapturePlan) : Array UInt64 :=
-  plans.foldl (fun output plan => output ++ encodePlan plan) #[]
+private def encodePlans (plans : List CapturePlan) : Array UInt64 := Id.run do
+  let mut output := #[]
+  for plan in plans do
+    for word in encodePlan plan do
+      output := output.push word
+  return output
 
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
