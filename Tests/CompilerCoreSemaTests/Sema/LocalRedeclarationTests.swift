@@ -25,19 +25,12 @@ struct LocalRedeclarationTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0001" && $0.message.contains("Conflicting local declarations")
-            }
-            #expect(conflicts.count == 4, "Expected one diagnostic for each redeclaration, got \(ctx.diagnostics.diagnostics)")
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0001" && $0.message.contains("Conflicting local declarations")
         }
+        #expect(conflicts.count == 4, "Expected one diagnostic for each redeclaration, got \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -52,16 +45,9 @@ struct LocalRedeclarationTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -79,15 +65,8 @@ struct LocalRedeclarationTests {
             }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

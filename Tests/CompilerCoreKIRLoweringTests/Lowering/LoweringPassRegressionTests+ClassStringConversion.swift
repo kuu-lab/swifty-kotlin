@@ -27,21 +27,18 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ClassInterpolation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("toString"),
-                    "the interpolated class value must call its own toString() override; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "the class value must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(callees.contains("toString"),
+                "the interpolated class value must call its own toString() override; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "the class value must not reach the generic Any conversion; callees: \(callees)")
     }
 
     @Test
@@ -57,21 +54,18 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ClassConcatenation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ClassConcatenation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("toString"),
-                    "the `+`-concatenated class value must call its own toString() override; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "the class value must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(callees.contains("toString"),
+                "the `+`-concatenated class value must call its own toString() override; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "the class value must not reach the generic Any conversion; callees: \(callees)")
     }
 
     // A nullable class-typed value must still print "null" for an actual null
@@ -93,20 +87,17 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NullableClassConcatenation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "NullableClassConcatenation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("toString"),
-                    "a nullable class value must still call its own toString() override on the non-null path; callees: \(callees)")
-            #expect(body.contains(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
-                    "the non-null path must be guarded by an explicit null check, not an unconditional call")
-        }
+        #expect(callees.contains("toString"),
+                "a nullable class value must still call its own toString() override on the non-null path; callees: \(callees)")
+        #expect(body.contains(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
+                "the non-null path must be guarded by an explicit null check, not an unconditional call")
     }
 
     // A base-typed receiver holding a derived instance must call the runtime
@@ -128,24 +119,21 @@ extension LoweringPassRegressionTests {
             println(render(Dog()))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ClassPolyConcatenation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "ClassPolyConcatenation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
 
-            #expect(virtualCallees.contains("toString"),
-                    "an open-class receiver must dispatch toString() virtually; virtualCallees: \(virtualCallees)")
-            #expect(!callees.contains("toString"),
-                    "toString() must not also be emitted as a direct call; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "the class value must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(virtualCallees.contains("toString"),
+                "an open-class receiver must dispatch toString() virtually; virtualCallees: \(virtualCallees)")
+        #expect(!callees.contains("toString"),
+                "toString() must not also be emitted as a direct call; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "the class value must not reach the generic Any conversion; callees: \(callees)")
     }
 
     // A derived class that does not redeclare toString() must resolve the
@@ -164,22 +152,19 @@ extension LoweringPassRegressionTests {
             println(render(Derived()))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "InheritedClassConcatenation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "InheritedClassConcatenation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
 
-            #expect(virtualCallees.contains("toString"),
-                    "an inherited open-class toString() must use virtual dispatch; virtualCallees: \(virtualCallees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "an inherited class value must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(virtualCallees.contains("toString"),
+                "an inherited open-class toString() must use virtual dispatch; virtualCallees: \(virtualCallees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "an inherited class value must not reach the generic Any conversion; callees: \(callees)")
     }
 
     // A data class's toString() is synthesized (by DataEnumSealedSynthesisPass,
@@ -201,21 +186,18 @@ extension LoweringPassRegressionTests {
             println(render(Point(1, 2)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "DataClassInterpolation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "DataClassInterpolation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("toString"),
-                    "the interpolated data class value must call its synthesized toString(); callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "the data class value must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(callees.contains("toString"),
+                "the interpolated data class value must call its synthesized toString(); callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "the data class value must not reach the generic Any conversion; callees: \(callees)")
     }
 }
 #endif
