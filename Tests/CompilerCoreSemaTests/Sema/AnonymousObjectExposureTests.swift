@@ -34,16 +34,16 @@ struct AnonymousObjectExposureTests {
 
     @Test
     func publicPropertyAndFunctionExposeTheirGenericSupertype() throws {
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         interface Getter<T> { fun get(): T }
         fun <T> make(value: T) = object: Getter<T> { override fun get(): T = value }
         class Holder { val value = object: Getter<Int> { override fun get(): Int = 42 } }
         fun use(): Int = make(Holder().value.get()).get()
-        """) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        """,
+            includeStdlib: false
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
 #endif

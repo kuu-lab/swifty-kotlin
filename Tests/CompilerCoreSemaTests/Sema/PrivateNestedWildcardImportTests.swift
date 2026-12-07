@@ -18,23 +18,20 @@ struct PrivateNestedWildcardImportTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[0]))
-            let scope = try #require(TypeCheckScopeBuilder().buildFileScopes(
-                ast: ast,
-                sema: sema,
-                interner: ctx.interner,
-                sourceManager: ctx.sourceManager
-            )[fileID.rawValue])
-            let nestedType = try #require(sema.symbols.lookup(fqName: ["sample", "A", "B", "D"].map(ctx.interner.intern)))
-            #expect(scope.lookup(ctx.interner.intern("D")).contains(nestedType))
-        }
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fileID = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath()))
+        let scope = try #require(TypeCheckScopeBuilder().buildFileScopes(
+            ast: ast,
+            sema: sema,
+            interner: ctx.interner,
+            sourceManager: ctx.sourceManager
+        )[fileID.rawValue])
+        let nestedType = try #require(ctx.symbol("sample.A.B.D"))
+        #expect(scope.lookup(ctx.interner.intern("D")).contains(nestedType))
     }
 
     @Test
@@ -57,10 +54,10 @@ struct PrivateNestedWildcardImportTests {
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             do { try runSema(ctx) } catch {}
             let sema = try #require(ctx.sema)
-            let privateOwner = try #require(sema.symbols.lookup(fqName: ["sample", "A", "B"].map(ctx.interner.intern)))
-            let nestedType = try #require(sema.symbols.lookup(fqName: ["sample", "A", "B", "D"].map(ctx.interner.intern)))
+            let privateOwner = try #require(ctx.symbol("sample.A.B"))
+            let nestedType = try #require(ctx.symbol("sample.A.B.D"))
             #expect(sema.symbols.parentSymbol(for: nestedType) == privateOwner)
-            let outside = try #require(sema.symbols.lookup(fqName: ["client", "Outside"].map(ctx.interner.intern)))
+            let outside = try #require(ctx.symbol("client.Outside"))
             #expect(sema.symbols.parentSymbol(for: outside) == nil)
             let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[1]))
             let ast = try #require(ctx.ast)
@@ -92,11 +89,8 @@ struct PrivateNestedWildcardImportTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -115,10 +109,7 @@ struct PrivateNestedWildcardImportTests {
 
         fun box(): Any = Obj.make()
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

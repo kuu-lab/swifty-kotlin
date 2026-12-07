@@ -1,4 +1,5 @@
 import ParserProofs.LinkerArgumentShape
+import ParserProofs.LinkerForceLoadPlan
 
 /-!
 Word-plan FFI for macOS linker `-force_load` pair planning.
@@ -36,23 +37,27 @@ def lfEncodePlan (plan : LFPlan) : List UInt64 :=
 def lfBytesAreValid (words : List UInt64) : Bool :=
   words.all fun word => word.toNat <= 255
 
-def lfParseArguments : Nat → List UInt64 → List LFArgument → Option (List LFArgument)
-  | 0, words, reversed =>
-    if words.isEmpty then some reversed.reverse else none
-  | count + 1, lengthWord :: rest, reversed =>
+def lfParseArguments : Nat → List UInt64 → Nat → List LFArgument → Option (List LFArgument)
+  | 0, words, wordCount, reversed =>
+    if wordCount == 0 && words.isEmpty then some reversed.reverse else none
+  | count + 1, lengthWord :: rest, wordCount, reversed =>
     let byteCount := lengthWord.toNat
-    let (byteWords, tail) := rest.splitAt byteCount
-    if byteWords.length == byteCount && lfBytesAreValid byteWords then
-      let bytes := byteWords.map fun word => word.toUInt8
-      lfParseArguments count tail (bytes :: reversed)
-    else
+    let restCount := wordCount - 1
+    if restCount < byteCount then
       none
-  | _ + 1, [], _ => none
+    else
+      let byteWords := rest.take byteCount
+      if lfBytesAreValid byteWords then
+        let bytes := byteWords.map fun word => word.toUInt8
+        lfParseArguments count (rest.drop byteCount) (restCount - byteCount) (bytes :: reversed)
+      else
+        none
+  | _ + 1, [], _, _ => none
 
 def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
   match words with
   | [] => none
-  | countWord :: rest => lfParseArguments countWord.toNat rest []
+  | countWord :: rest => lfParseArguments countWord.toNat rest rest.length []
 
 def lfReadAll (context : USize) (count : Nat) : IO (List UInt64) := do
   let mut words : Array UInt64 := #[]
@@ -68,13 +73,15 @@ def lfWriteWords (context : USize) : List UInt64 → Nat → IO Unit
 
 @[export kswiftk_lean_linker_force_load_plan_compute]
 def lfCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let failure : UInt64 := 18446744073709551615
   let input ← lfReadAll context inputCount.toNat
   match lfParseInput input with
-  | none => return invalidInput
+  | none => return failure
   | some arguments =>
     let encoded := lfEncodePlan (lfPlan arguments)
     lfWriteWords context encoded 0
     return UInt64.ofNat encoded.length
+
 
 /--
 Input: `[fromDriver, executableInitial]`, then the shared length-prefixed
