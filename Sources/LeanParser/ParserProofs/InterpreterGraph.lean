@@ -1,5 +1,3 @@
-import Std.Data.HashSet
-
 set_option warningAsError true
 
 namespace ParserProofs.InterpreterGraph
@@ -24,8 +22,9 @@ structure GraphResult where
   deriving Repr, DecidableEq
 
 structure ScanState where
-  visited : Std.HashSet Nat
+  visited : List Nat
   worklist : List Nat
+  deriving Repr, DecidableEq
 
 def parseInsts : List UInt8 → Nat → (List Inst × List UInt8)
   | rest, 0 => ([], rest)
@@ -49,15 +48,18 @@ def nthFunc : List Func → Nat → Option Func
   | func :: _, 0 => some func
   | _ :: rest, index + 1 => nthFunc rest index
 
+def containsNat (values : List Nat) (needle : Nat) : Bool :=
+  values.any (· == needle)
+
 def success : GraphResult := ⟨1, 0, 0, 0, 0⟩
 def failure (functionIndex instructionIndex reasonCode aux : Nat) : GraphResult :=
   ⟨0, functionIndex, instructionIndex, reasonCode, aux⟩
 
 def remember (target : Nat) (state : ScanState) : ScanState :=
-  if state.visited.contains target then
+  if containsNat state.visited target then
     state
   else
-    ⟨state.visited.insert target, target :: state.worklist⟩
+    ⟨state.visited ++ [target], state.worklist ++ [target]⟩
 
 def scanInstructions (functionIndex : Nat) : List Inst → Nat → ScanState → (ScanState × Option GraphResult)
   | [], _, state => (state, none)
@@ -69,13 +71,14 @@ def scanInstructions (functionIndex : Nat) : List Inst → Nat → ScanState →
     else
       (state, some (failure functionIndex instructionIndex inst.action inst.aux))
 
-def visitGraph (funcs : Array Func) (worklist : List Nat) (visited : Std.HashSet Nat) : Nat → GraphResult
+def visitGraph (funcs : List Func) (worklist visited : List Nat) : Nat → GraphResult
   | 0 => success
   | fuel + 1 =>
-    match worklist with
+    match worklist.reverse with
     | [] => success
-    | functionIndex :: remainingWorklist =>
-      match funcs[functionIndex]? with
+    | functionIndex :: reversedRest =>
+      let remainingWorklist := reversedRest.reverse
+      match nthFunc funcs functionIndex with
       | none => visitGraph funcs remainingWorklist visited fuel
       | some func =>
         if func.isSuspend then
@@ -87,7 +90,7 @@ def visitGraph (funcs : Array Func) (worklist : List Nat) (visited : Std.HashSet
           | none => visitGraph funcs state.worklist state.visited fuel
 
 def analyze (funcs : List Func) (entryIndex : Nat) : GraphResult :=
-  visitGraph funcs.toArray [entryIndex] (Std.HashSet.ofList [entryIndex]) (funcs.length + 1)
+  visitGraph funcs [entryIndex] [entryIndex] (funcs.length + 1)
 
 def encodeResult (result : GraphResult) : List Nat :=
   [result.status, result.functionIndex, result.instructionIndex, result.reasonCode, result.aux]
