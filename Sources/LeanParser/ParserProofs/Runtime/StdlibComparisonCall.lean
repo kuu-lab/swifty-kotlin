@@ -51,6 +51,7 @@ private def encodeKind : Kind → UInt8
   | .minOfByte3 => 19
   | .minOfShort3 => 20
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let kind := classify (input.shadowed != 0) (input.hasStdlibCandidate != 0)
     (input.hasOtherTopLevelCandidate != 0) (decodeOperation input.operation)
