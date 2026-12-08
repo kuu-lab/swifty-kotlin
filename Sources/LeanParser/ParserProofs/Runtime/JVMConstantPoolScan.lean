@@ -10,6 +10,7 @@ structure ScanResult where
   endOffset : UInt64
   sizes : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match ParserProofs.JVMConstantPoolScan.scan input.bytes input.start.toNat with
   | none => ⟨0, #[]⟩
