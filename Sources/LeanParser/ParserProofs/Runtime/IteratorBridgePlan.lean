@@ -61,6 +61,7 @@ private def encodeThrownChannel : ThrownChannel → UInt8
   | .keepSlot => 1
   | .preserve => 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let receiver : Receiver := {
     ulongRange := input.ulongRange != 0
