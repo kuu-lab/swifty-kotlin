@@ -20,6 +20,7 @@ structure Result where
 
 private def asTag (value : Bool) : UInt8 := if value then 1 else 0
 
+-- @describe word
 def run (input : Input) : Result :=
   let decision := ParserProofs.FlowHandleConsumePlan.plan {
     isSymbolBacked := input.isSymbolBacked != 0

@@ -17,6 +17,7 @@ structure Result where
 private def natAt (values : Array UInt64) (index : Nat) : Nat :=
   (values.getD index 0).toNat
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.size < 1 then
     return ⟨#[0, 0]⟩
