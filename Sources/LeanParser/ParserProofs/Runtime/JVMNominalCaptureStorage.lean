@@ -91,6 +91,7 @@ private def encodePlans (plans : List CapturePlan) : Array UInt64 := Id.run do
       output := output.push word
   return output
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let rowCount := words.size / inputWidth

@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   recheck : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if ParserProofs.MemberPropertyRecheck.needsRecheck
       (input.hasGetter != 0) (input.hasInitializer != 0) (input.hasDelegate != 0)
