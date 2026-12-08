@@ -60,6 +60,7 @@ private def decode (words : Array UInt64) : Option ParserProofs.ImplicitItUsage.
   | some (nodes, cursor) =>
     if cursor == words.size then some nodes else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decode input.words with
   | none => ⟨0, 0⟩
