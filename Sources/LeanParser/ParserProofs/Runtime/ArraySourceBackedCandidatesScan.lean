@@ -69,6 +69,7 @@ private def decodeRequest (values : Array UInt64) :
     suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf
   }
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeRequest input.values with
   | none => ⟨0, #[]⟩
