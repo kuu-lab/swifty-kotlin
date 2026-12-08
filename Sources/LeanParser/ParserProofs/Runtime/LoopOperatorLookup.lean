@@ -31,6 +31,7 @@ private def encodeStep : LookupStep → UInt8
   | .accept => 3
   | .stop => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeStep input.step, decodeOutcome input.outcome with
   | some step, some outcome => ⟨encodeStep (nextLookup step outcome)⟩

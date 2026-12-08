@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   receiver : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match ParserProofs.LoopOperatorResolution.iteratorReceiver
     (input.resolvedCall != 0) (input.directIterator != 0) (input.identityExtension != 0) with

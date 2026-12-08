@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   eligible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if ParserProofs.LoopOperatorResolution.eligible
     (input.memberExtension != 0) (input.expectedMemberExtension != 0)
