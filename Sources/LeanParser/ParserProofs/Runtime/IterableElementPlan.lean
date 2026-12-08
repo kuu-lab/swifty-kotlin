@@ -33,6 +33,7 @@ private def policyCode : SourceBindPolicy → UInt8
   | .none => 0
   | .listThenIterable => 1
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let facts : ReceiverFacts := ⟨
     input.isSequenceReceiver,
