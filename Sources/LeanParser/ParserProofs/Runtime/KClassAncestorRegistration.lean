@@ -131,6 +131,7 @@ private def encodeEvents (events : List Event) : Array UInt64 := Id.run do
       words := words.push (UInt64.ofNat child)
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeInput input.values with
   | none => ⟨0, 0, 0, #[]⟩
