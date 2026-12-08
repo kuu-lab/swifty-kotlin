@@ -8,6 +8,7 @@ structure ScanInput where
 structure ScanResult where
   secondLane : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.StdlibSnapshotFingerprint.secondLane input.bytes⟩
 
