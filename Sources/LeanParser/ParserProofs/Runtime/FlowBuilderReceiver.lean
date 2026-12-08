@@ -14,6 +14,7 @@ structure ReceiverResult where
 private def decodeSymbol (word : UInt64) : Option UInt32 :=
   if word == 0 then none else some (word - 1).toUInt32
 
+-- @describe scalar
 def run (input : ReceiverInput) : ReceiverResult :=
   ⟨if ParserProofs.FlowBuilderInference.shouldLookupEmit
       (input.hasSession != 0) (input.hasReceiver != 0)

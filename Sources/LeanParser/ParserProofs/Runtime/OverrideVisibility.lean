@@ -27,6 +27,7 @@ private def encodeComparison : Comparison → UInt8
   | .wider => 2
   | .incomparable => 3
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeVisibility input.child, decodeVisibility input.base with
   | some child, some base => ⟨encodeComparison (compare child base)⟩

@@ -22,6 +22,7 @@ private def decodeProjection (kind : UInt8) (type : UInt32) : Option Projection 
   | 4 => some .star
   | _ => none
 
+-- @describe scalar
 def run (input : ElementInput) : ElementResult :=
   let preferred := if input.hasPreferred != 0 then some input.preferredType else none
   match selectElement preferred (decodeProjection input.projectionKind input.projectedType)
