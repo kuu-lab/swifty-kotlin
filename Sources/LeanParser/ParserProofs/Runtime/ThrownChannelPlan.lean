@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   planCode : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match plan (input.hasSlot != 0) (input.hasResult != 0) (input.hasCopyTarget != 0) with
   | .missingSlot => 0

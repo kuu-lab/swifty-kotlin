@@ -27,6 +27,7 @@ def row (declaration : Variance) : UInt64 :=
     (encode (compose declaration .«in») <<< 8) |||
     (encode (compose declaration .star) <<< 12)
 
+-- @describe word
 def run (_ : Input) : Result :=
   ⟨row .invariant ||| (row .out <<< 16) ||| (row .«in» <<< 32)⟩
 
