@@ -67,6 +67,7 @@ private def scan (input : ScanInput) : Option (Array UInt64) := do
     words := words.push word
   pure words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := ⟨(scan input).getD #[]⟩
 
 end ParserProofs.Runtime.CompactMetadataStrings
