@@ -88,32 +88,29 @@ struct MapHOFLoweringRoutingTests {
             m.forEach(::visit)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MapForEachArity", emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "MapForEachArity", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let sema = try #require(ctx.sema)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = Self.mapHOFCalls(in: body, interner: ctx.interner).filter { $0.name == "forEach" }
-            #expect(calls.count == 6)
-            var arities: [Int] = []
-            for call in calls {
-                let symbol = try #require(call.symbol)
-                #expect(sema.symbols.isSourceBackedSymbol(symbol))
-                let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                let callback = try #require(signature.parameterTypes.first)
-                guard case let .functionType(functionType) = sema.types.kind(of: callback) else {
-                    Issue.record("forEach must take a function-typed callback")
-                    continue
-                }
-                arities.append(functionType.params.count)
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let sema = try #require(ctx.sema)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = Self.mapHOFCalls(in: body, interner: ctx.interner).filter { $0.name == "forEach" }
+        #expect(calls.count == 6)
+        var arities: [Int] = []
+        for call in calls {
+            let symbol = try #require(call.symbol)
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let callback = try #require(signature.parameterTypes.first)
+            guard case let .functionType(functionType) = sema.types.kind(of: callback) else {
+                Issue.record("forEach must take a function-typed callback")
+                continue
             }
-            #expect(arities == [2, 1, 1, 1, 2, 2])
-            #expect(LoweringTestRuntime.operations(in: Self.allCallees(in: module, interner: ctx.interner))
-                .intersection(Self.legacyMapHOFRuntimeOperations).isEmpty)
+            arities.append(functionType.params.count)
         }
+        #expect(arities == [2, 1, 1, 1, 2, 2])
+        #expect(LoweringTestRuntime.operations(in: Self.allCallees(in: module, interner: ctx.interner))
+            .intersection(Self.legacyMapHOFRuntimeOperations).isEmpty)
     }
 
     @Test(arguments: [
@@ -127,65 +124,55 @@ struct MapHOFLoweringRoutingTests {
             m.forEach \(callback)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MapForEachInvalid", emit: .kirDump)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "incompatible callback must not reach codegen")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], moduleName: "MapForEachInvalid", emit: .kirDump)
+        #expect(ctx.diagnostics.hasError, "incompatible callback must not reach codegen")
     }
 
     @Test
     func sourceBackedMapHOFCallsSurviveCollectionLiteralLowering() throws {
-        try withTemporaryFile(contents: Self.mapHOFSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapHOFRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: Self.mapHOFSource, moduleName: "MapHOFRouting", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let initialModule = try #require(ctx.kir)
-            let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
-            let sourceCalls = Self.mapHOFCalls(in: initialBody, interner: ctx.interner)
-            #expect(sourceCalls.count == Self.expectedSourceCallees.count, "expected \(Self.expectedSourceCallees.count) Map HOF calls; got \(sourceCalls.count)")
+        let sema = try #require(ctx.sema)
+        let initialModule = try #require(ctx.kir)
+        let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
+        let sourceCalls = Self.mapHOFCalls(in: initialBody, interner: ctx.interner)
+        #expect(sourceCalls.count == Self.expectedSourceCallees.count, "expected \(Self.expectedSourceCallees.count) Map HOF calls; got \(sourceCalls.count)")
 
-            for call in sourceCalls {
-                let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
-                let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
+        for call in sourceCalls {
+            let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
+            let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
 
-                #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(call.name) must not carry an external link name"
-                )
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
-                let sourcePath = ctx.sourceManager.path(of: fileID)
-                #expect(
-                    sourcePath.hasPrefix("__bundled_kotlin/"),
-                    "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
-                )
-            }
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let survivors = Set(Self.mapHOFCalls(in: body, interner: ctx.interner).map(\.name))
-            let missing = Self.expectedSourceCallees.subtracting(survivors).sorted()
+            #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
             #expect(
-                survivors == Self.expectedSourceCallees,
-                "every Map HOF call must stay a source call; missing: \(missing)"
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(call.name) must not carry an external link name"
             )
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyMapHOFRuntimeOperations)
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
+            let sourcePath = ctx.sourceManager.path(of: fileID)
             #expect(
-                redirects.isEmpty,
-                "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
+                sourcePath.hasPrefix("__bundled_kotlin/"),
+                "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
             )
         }
+
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let survivors = Set(Self.mapHOFCalls(in: body, interner: ctx.interner).map(\.name))
+        let missing = Self.expectedSourceCallees.subtracting(survivors).sorted()
+        #expect(
+            survivors == Self.expectedSourceCallees,
+            "every Map HOF call must stay a source call; missing: \(missing)"
+        )
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyMapHOFRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     @Test
@@ -201,27 +188,20 @@ struct MapHOFLoweringRoutingTests {
             println(m.mapValues("m"))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapHOFShadowing",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "MapHOFShadowing", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-            #expect(mainCallees.contains("filterKeys"), "the user filterKeys must stay; callees: \(mainCallees)")
-            #expect(mainCallees.contains("mapValues"), "the user mapValues must stay; callees: \(mainCallees)")
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+        #expect(mainCallees.contains("filterKeys"), "the user filterKeys must stay; callees: \(mainCallees)")
+        #expect(mainCallees.contains("mapValues"), "the user mapValues must stay; callees: \(mainCallees)")
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            #expect(
-                LoweringTestRuntime.operations(in: callees).intersection(Self.legacyMapHOFRuntimeOperations).isEmpty,
-                "a user function may never be rewritten to a runtime bridge; callees: \(callees.sorted())"
-            )
-        }
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        #expect(
+            LoweringTestRuntime.operations(in: callees).intersection(Self.legacyMapHOFRuntimeOperations).isEmpty,
+            "a user function may never be rewritten to a runtime bridge; callees: \(callees.sorted())"
+        )
     }
 
     @Test
@@ -252,39 +232,32 @@ struct MapHOFLoweringRoutingTests {
             println(holder.useIt())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapHOFVirtualDispatch",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "MapHOFVirtualDispatch", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let virtualCallees = Set(findAllKIRFunctions(in: module).flatMap {
-                extractVirtualCallees(from: $0.body, interner: ctx.interner)
-            })
-            #expect(
-                !virtualCallees.isEmpty,
-                "the source must actually exercise virtual dispatch (interface property / abstract method); got none"
-            )
-            #expect(
-                virtualCallees.isDisjoint(with: ["mapValues", "filterKeys"]),
-                "Map HOF names must never be dispatched as a virtualCall; got \(virtualCallees.sorted())"
-            )
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let virtualCallees = Set(findAllKIRFunctions(in: module).flatMap {
+            extractVirtualCallees(from: $0.body, interner: ctx.interner)
+        })
+        #expect(
+            !virtualCallees.isEmpty,
+            "the source must actually exercise virtual dispatch (interface property / abstract method); got none"
+        )
+        #expect(
+            virtualCallees.isDisjoint(with: ["mapValues", "filterKeys"]),
+            "Map HOF names must never be dispatched as a virtualCall; got \(virtualCallees.sorted())"
+        )
 
-            let allCallees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            #expect(
-                allCallees.isSuperset(of: ["mapValues", "filterKeys"]),
-                "the Map HOF source calls must survive as direct calls; callees: \(allCallees.sorted())"
-            )
-            let redirects = LoweringTestRuntime.operations(in: allCallees).intersection(Self.legacyMapHOFRuntimeOperations)
-            #expect(
-                redirects.isEmpty,
-                "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
-            )
-        }
+        let allCallees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        #expect(
+            allCallees.isSuperset(of: ["mapValues", "filterKeys"]),
+            "the Map HOF source calls must survive as direct calls; callees: \(allCallees.sorted())"
+        )
+        let redirects = LoweringTestRuntime.operations(in: allCallees).intersection(Self.legacyMapHOFRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_map_* HOF rewrite may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 }
 #endif
