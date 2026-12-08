@@ -10,14 +10,41 @@ package func planMacOSLinkerForceLoadsWithLean(_ arguments: [String]) -> LeanLin
     LeanParser.linkerForceLoadPlan(arguments)
 }
 
+package func acceptsMacOSLinkerArgumentsWithLean(
+    executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
+) -> Bool? {
+    LeanParser.linkerArgumentShape(
+        executable: executable, arguments: arguments, outputMarker: outputMarker, fromDriver: fromDriver
+    )
+}
+
 extension LeanParser {
-    static func linkerForceLoadPlan(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
-        var input: [UInt64] = [UInt64(arguments.count)]
+    private static func linkerArgumentWords(_ arguments: [String]) -> [UInt64] {
+        var words: [UInt64] = [UInt64(arguments.count)]
         for argument in arguments {
-            let bytes = Array(argument.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
+            let bytes = argument.utf8
+            words.append(UInt64(bytes.count))
+            words.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
+        return words
+    }
+
+    static func linkerArgumentShape(
+        executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
+    ) -> Bool? {
+        let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
+        let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
+        var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
+        input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
+        guard let result = runScan(
+            LinkerArgumentShapeInput(words: input),
+            capacityBoost: 4
+        ), result.valid != 0, result.accepted <= 1 else { return nil }
+        return result.accepted == 1
+    }
+
+    static func linkerForceLoadPlan(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
+        let input = linkerArgumentWords(arguments)
 
         // No argument appears in both output arrays: a valid extracted path is
         // removed from the kept arguments, so the serialized output is bounded
