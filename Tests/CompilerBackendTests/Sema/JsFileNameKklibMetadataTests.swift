@@ -15,14 +15,13 @@
             @kotlin.js.ExperimentalJsFileName
             class ExperimentalApi
             """
-            let sourceInjected = makeContextFromSource("""
+            let sourceInjected = try semaContext(from: """
             package jscontract
 
             @kotlin.js.ExperimentalJsFileName
             class ExperimentalApi
             fun use(value: ExperimentalApi) {}
-            """)
-            try runSema(sourceInjected)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
             let sourceOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { ($0.code, $0.severity) }
@@ -81,7 +80,7 @@
                     #expect(importedOptInDiagnostics.map(\.1) == sourceOptInDiagnostics.map(\.1))
 
                     let sema = try #require(imported.sema)
-                    let importedApi = try #require(sema.symbols.lookup(fqName: ["jscontract", "ExperimentalApi"].map(imported.interner.intern)))
+                    let importedApi = try #require(imported.symbol("jscontract.ExperimentalApi"))
                     #expect(sema.symbols.annotations(for: importedApi).filter {
                         $0.annotationFQName == "kotlin.js.ExperimentalJsFileName"
                     } == sourceApiMarkerAnnotations)
