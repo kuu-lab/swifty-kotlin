@@ -141,31 +141,6 @@ public enum DeclarationGraphBuilder {
     }
 
     static func identifiers(in data: Data) -> Set<String> {
-        var result = Set<String>()
-        var index = data.startIndex
-        let end = data.endIndex
-        func isStart(_ b: UInt8) -> Bool { (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F || b >= 0x80 }
-        func isPart(_ b: UInt8) -> Bool { isStart(b) || (b >= 0x30 && b <= 0x39) }
-        while index < end {
-            let byte = data[index]
-            if byte == 0x60 {
-                var close = index + 1
-                while close < end, data[close] != 0x60, data[close] != 0x0A { close += 1 }
-                if close < end, data[close] == 0x60 {
-                    result.insert(String(decoding: data[(index + 1) ..< close], as: UTF8.self))
-                    index = close + 1
-                    continue
-                }
-                index += 1
-            } else if isStart(byte) {
-                var close = index + 1
-                while close < end, isPart(data[close]) { close += 1 }
-                result.insert(String(decoding: data[index ..< close], as: UTF8.self))
-                index = close
-            } else {
-                index += 1
-            }
-        }
-        return result
+        requireLeanResult(LeanParser.declarationIdentifiers(in: data))
     }
 }
