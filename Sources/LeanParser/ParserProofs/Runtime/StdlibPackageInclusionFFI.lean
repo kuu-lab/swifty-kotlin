@@ -18,47 +18,49 @@ opaque readWord (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_stdlib_package_inclusion_write"]
 opaque writeWord (context : USize) (word : UInt64) : IO Unit
 
-private def parseStringBytes (words : List UInt64) : Option (SPBytes × List UInt64) :=
+private def parseStringBytes (words : List UInt64) (wordCount : Nat) :
+    Option (SPBytes × List UInt64 × Nat) :=
   match words with
   | [] => none
   | countWord :: rest =>
     let count := countWord.toNat
-    if rest.length < count then
+    let restCount := wordCount - 1
+    if restCount < count then
       none
     else
       let bytes := (rest.take count).map fun word => UInt8.ofNat (word.toNat % 256)
-      some (bytes, rest.drop count)
+      some (bytes, rest.drop count, restCount - count)
 
-private def parseStrings : Nat → List UInt64 → Option (List SPBytes × List UInt64)
-  | 0, rest => some ([], rest)
-  | count + 1, words =>
-    match parseStringBytes words with
+private def parseStrings : Nat → List UInt64 → Nat → Option (List SPBytes × List UInt64 × Nat)
+  | 0, rest, wordCount => some ([], rest, wordCount)
+  | count + 1, words, wordCount =>
+    match parseStringBytes words wordCount with
     | none => none
-    | some (bytes, rest) =>
-      match parseStrings count rest with
+    | some (bytes, rest, restCount) =>
+      match parseStrings count rest restCount with
       | none => none
-      | some (strings, remaining) => some (bytes :: strings, remaining)
+      | some (strings, remaining, remainingCount) => some (bytes :: strings, remaining, remainingCount)
 
 private def parseCountedInput (words : List UInt64) : Option SPInput :=
   match words with
   | [] => none
   | profileWord :: exactCountWord :: rest =>
-    match parseStrings exactCountWord.toNat rest with
+    match parseStrings exactCountWord.toNat rest (words.length - 2) with
     | none => none
-    | some (exact, afterExact) =>
+    | some (exact, afterExact, exactCount) =>
       match afterExact with
       | [] => none
       | prefixCountWord :: afterPrefixCount =>
-        match parseStrings prefixCountWord.toNat afterPrefixCount with
+        match parseStrings prefixCountWord.toNat afterPrefixCount (exactCount - 1) with
         | none => none
-        | some (prefixes, afterPrefixes) =>
+        | some (prefixes, afterPrefixes, prefixCount) =>
           match afterPrefixes with
           | [] => none
           | packageCountWord :: afterPackageCount =>
-            match parseStrings packageCountWord.toNat afterPackageCount with
+            match parseStrings packageCountWord.toNat afterPackageCount (prefixCount - 1) with
             | none => none
-            | some (packages, remaining) =>
-              if remaining.isEmpty then
+            | some (packages, _, remainingCount) =>
+              if remainingCount == 0 then
                 some {
                   profile := profileWord.toNat,
                   exactExcluded := exact,
