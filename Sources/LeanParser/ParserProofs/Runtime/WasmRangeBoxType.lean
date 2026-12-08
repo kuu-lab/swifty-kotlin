@@ -8,6 +8,7 @@ structure ScanInput where
 structure ScanResult where
   bytes : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let helper := (String.fromUTF8? input.helper).getD ""
   let name := ParserProofs.WasmRangeBoxType.classify helper

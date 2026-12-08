@@ -13,6 +13,7 @@ structure ScanResult where
   consumed : UInt64
   value : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes
   let result := ProtoVarint.decode ⟨bytes.size, fun index => (bytes.get! index).toNat⟩
