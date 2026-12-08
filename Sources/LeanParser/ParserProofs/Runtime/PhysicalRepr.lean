@@ -11,6 +11,7 @@ structure ReprInput where
 structure ReprResult where
   repr : UInt8
 
+-- @describe scalar
 def run (input : ReprInput) : ReprResult :=
   match ParserProofs.physicalRepr (input.isStringStruct != 0) with
   | .int64Scalar => ⟨0⟩
