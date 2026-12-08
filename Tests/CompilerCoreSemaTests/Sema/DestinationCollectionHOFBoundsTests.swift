@@ -32,14 +32,13 @@ struct DestinationCollectionHOFBoundsTests {
 
     @Test
     func acceptsCollectionAndMapDestinationsForTheirOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun validDestinations() {
             listOf(1, 2).filterTo(mutableListOf()) { it > 0 }
             listOf(1, 2).associateTo(mutableMapOf<Int, Int>()) { it to it * 3 }
             mapOf(1 to 2).filterTo(mutableMapOf<Int, Int>()) { it.value > 0 }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid destination overloads to type-check, got: \(errors)")
@@ -51,14 +50,13 @@ struct DestinationCollectionHOFBoundsTests {
     /// element must diagnose even though it is in the right nominal family.
     @Test
     func rejectsDestinationsViolatingTheContravariantBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun contravariantViolations() {
             listOf("a").filterTo(ArrayList<Int>(5)) { it.isNotEmpty() }
             listOf("a").mapTo(ArrayList<String>(5)) { it.length }
             mapOf(1 to "a").filterTo(mutableMapOf<Int, Int>()) { true }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
@@ -76,7 +74,7 @@ struct DestinationCollectionHOFBoundsTests {
     /// `MutableMap<in K, in V>`.
     @Test
     func acceptsDestinationsWithSupertypeElements() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun supertypeDestinations() {
             listOf("a").filterTo(ArrayList<String>(5)) { it.isNotEmpty() }
             listOf("a").filterTo(ArrayList<CharSequence>(5)) { it.isNotEmpty() }
@@ -87,7 +85,6 @@ struct DestinationCollectionHOFBoundsTests {
             sequenceOf("x").filterNotTo(ArrayList<CharSequence>()) { true }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected supertype destinations to type-check, got: \(errors)")
@@ -98,12 +95,11 @@ struct DestinationCollectionHOFBoundsTests {
     /// still applies under type parameters.
     @Test
     func rejectsContravariantViolationUnderTypeParameters() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> genericViolation(list: List<T>, dest: ArrayList<Int>) {
             list.filterTo(dest) { true }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
@@ -121,7 +117,8 @@ struct DestinationCollectionHOFBoundsTests {
     /// below only type-checks when `list` is `MutableList<String>`.
     @Test
     func capacityConstructorDestinationBindsElementThroughContravariantBound() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun filter(entries: Set<Map.Entry<String, List<String>>>,
                    keepEmpty: Boolean,
                    predicate: (String, String) -> Boolean) {
@@ -133,32 +130,30 @@ struct DestinationCollectionHOFBoundsTests {
                 }
             }
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        """
+        )
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected the KUU-3917 reproducer to type-check, got: \(errors)")
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected the KUU-3917 reproducer to type-check, got: \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let callID = try #require(memberCallExprIDs(
-                named: "filterTo",
-                in: ast,
-                path: path,
-                ctx: ctx,
-                interner: ctx.interner
-            ).first)
-            let resultType = try #require(sema.bindings.exprType(for: callID))
-            guard case let .classType(classType) = sema.types.kind(of: resultType) else {
-                Issue.record("Expected filterTo to return a class type, got \(sema.types.renderType(resultType))")
-                return
-            }
-            #expect(
-                classType.args == [.invariant(sema.types.stringType)],
-                "Expected filterTo destination to infer ArrayList<String>, got \(sema.types.renderType(resultType))"
-            )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callID = try #require(memberCallExprIDs(
+            named: "filterTo",
+            in: ast,
+            path: ctx.inputPath(),
+            ctx: ctx,
+            interner: ctx.interner
+        ).first)
+        let resultType = try #require(sema.bindings.exprType(for: callID))
+        guard case let .classType(classType) = sema.types.kind(of: resultType) else {
+            Issue.record("Expected filterTo to return a class type, got \(sema.types.renderType(resultType))")
+            return
         }
+        #expect(
+            classType.args == [.invariant(sema.types.stringType)],
+            "Expected filterTo destination to infer ArrayList<String>, got \(sema.types.renderType(resultType))"
+        )
     }
 
     /// The declared-type expectation participates in steering too: with the
@@ -166,7 +161,8 @@ struct DestinationCollectionHOFBoundsTests {
     /// collapse to `Any` the same way kotlinc resolves it.
     @Test
     func declaredExpectedTypeSteersCapacityConstructorDestination() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun loose() {
             val anyDestination: MutableCollection<Any> =
                 listOf("a", "b").filterTo(ArrayList(1)) { it.isNotEmpty() }
@@ -176,32 +172,30 @@ struct DestinationCollectionHOFBoundsTests {
             val stringDestination: MutableCollection<String> =
                 listOf("a", "b").filterTo(ArrayList(1)) { it.isNotEmpty() }
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        """
+        )
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected declared-type steering to type-check, got: \(errors)")
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected declared-type steering to type-check, got: \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let calls = memberCallExprIDs(named: "filterTo", in: ast, path: path, ctx: ctx, interner: ctx.interner)
-            #expect(calls.count == 2)
-            let expectedArgs: [[TypeArg]] = [
-                [.invariant(sema.types.anyType)],
-                [.invariant(sema.types.stringType)],
-            ]
-            for (callID, args) in zip(calls, expectedArgs) {
-                let resultType = try #require(sema.bindings.exprType(for: callID))
-                guard case let .classType(classType) = sema.types.kind(of: resultType) else {
-                    Issue.record("Expected class type, got \(sema.types.renderType(resultType))")
-                    continue
-                }
-                #expect(
-                    classType.args == args,
-                    "Unexpected inferred destination, got \(sema.types.renderType(resultType))"
-                )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "filterTo", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        #expect(calls.count == 2)
+        let expectedArgs: [[TypeArg]] = [
+            [.invariant(sema.types.anyType)],
+            [.invariant(sema.types.stringType)],
+        ]
+        for (callID, args) in zip(calls, expectedArgs) {
+            let resultType = try #require(sema.bindings.exprType(for: callID))
+            guard case let .classType(classType) = sema.types.kind(of: resultType) else {
+                Issue.record("Expected class type, got \(sema.types.renderType(resultType))")
+                continue
             }
+            #expect(
+                classType.args == args,
+                "Unexpected inferred destination, got \(sema.types.renderType(resultType))"
+            )
         }
     }
 
@@ -240,7 +234,7 @@ struct DestinationCollectionHOFBoundsTests {
     /// still satisfy the aggregate destination bounds.
     @Test
     func aggregateDestinationHOFsAcceptValidDestinations() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class User(val name: String, val age: Int)
         fun valid(users: List<User>) {
             users.associateByTo(mutableMapOf<String, Any>()) { it.name }
@@ -260,7 +254,6 @@ struct DestinationCollectionHOFBoundsTests {
             users.associateByTo(LinkedHashMap<String, Any>()) { it.name }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid aggregate destinations to type-check, got: \(errors)")
@@ -272,7 +265,7 @@ struct DestinationCollectionHOFBoundsTests {
     /// kotlinc accepts every call below.
     @Test
     func deferredDestinationFactoriesDoNotReportStaleInferenceErrors() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         data class User(val name: String, val age: Int)
         fun deferred(users: List<User>) {
             users.mapTo(mutableListOf()) { it.name }
@@ -285,7 +278,6 @@ struct DestinationCollectionHOFBoundsTests {
             scores.mapValuesTo(mutableMapOf()) { it.value * 2 }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected deferred destination factories to type-check, got: \(errors)")
@@ -302,7 +294,7 @@ struct DestinationCollectionHOFBoundsTests {
     /// even though kotlinc accepts it.
     @Test
     func customListSubtypeAcceptsSupertypeMapDestinations() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class StringList : List<String>
         fun supertypeDestinations(users: StringList) {
             val d1 = mutableMapOf<Any, Int>()
@@ -319,7 +311,6 @@ struct DestinationCollectionHOFBoundsTests {
             users.associateTo(d6) { it to it.length }
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected supertype destinations on a custom List subtype to type-check, got: \(errors)")
@@ -331,13 +322,12 @@ struct DestinationCollectionHOFBoundsTests {
     /// type mismatch against `MutableMap<in String, in Int>`.
     @Test
     func customListSubtypeRejectsNonSupertypeMapDestination() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class StringList : List<String>
         fun violation(users: StringList) {
             users.associateWithTo(mutableMapOf<Int, Int>()) { it.length }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001"
@@ -351,36 +341,33 @@ struct DestinationCollectionHOFBoundsTests {
     /// compare `!= false` as a reference and made `filterTo` retain everything).
     @Test
     func destinationPredicateKeepsBooleanReturnType() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(from: """
         fun pick() {
             listOf("a", "b").filterTo(ArrayList(1)) { it.length > 1 }
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        """)
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected filterTo with ArrayList destination to type-check, got: \(errors)")
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected filterTo with ArrayList destination to type-check, got: \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let lambdaID = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                if case .lambdaLiteral = expr { return true }
-                return false
-            })
-            let lambdaType = try #require(sema.bindings.exprType(for: lambdaID))
-            guard case let .functionType(functionType) = sema.types.kind(of: lambdaType) else {
-                Issue.record("Expected the filterTo predicate to stay a function type, got \(sema.types.renderType(lambdaType))")
-                return
-            }
-            #expect(
-                functionType.returnType == sema.types.booleanType,
-                "Expected predicate return Boolean, got \(sema.types.renderType(functionType.returnType))"
-            )
-            #expect(
-                functionType.params == [sema.types.stringType],
-                "Expected predicate param String, got \(functionType.params.map { sema.types.renderType($0) })"
-            )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let lambdaID = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case .lambdaLiteral = expr { return true }
+            return false
+        })
+        let lambdaType = try #require(sema.bindings.exprType(for: lambdaID))
+        guard case let .functionType(functionType) = sema.types.kind(of: lambdaType) else {
+            Issue.record("Expected the filterTo predicate to stay a function type, got \(sema.types.renderType(lambdaType))")
+            return
         }
+        #expect(
+            functionType.returnType == sema.types.booleanType,
+            "Expected predicate return Boolean, got \(sema.types.renderType(functionType.returnType))"
+        )
+        #expect(
+            functionType.params == [sema.types.stringType],
+            "Expected predicate param String, got \(functionType.params.map { sema.types.renderType($0) })"
+        )
     }
 }

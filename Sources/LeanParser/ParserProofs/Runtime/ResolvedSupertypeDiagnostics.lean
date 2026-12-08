@@ -12,6 +12,7 @@ structure ScanResult where
   diagnosticCount : UInt64
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes.toList
   let declaration := input.declarationKind.toNat
