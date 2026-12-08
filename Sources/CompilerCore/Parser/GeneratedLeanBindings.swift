@@ -631,6 +631,26 @@ struct JVMReifiedTypeInput: Equatable {
 struct JVMReifiedTypeResult: Equatable {
     let step: UInt8
 }
+struct JVMNominalCaptureStorageInput: Equatable {
+    let words: [UInt64]
+}
+struct JVMNominalCaptureStorageResult: Equatable {
+    let valid: UInt8
+    let rows: [UInt64]
+}
+extension JVMNominalCaptureStorageInput: LeanScanRequest {
+    static let key: UInt64 = 17024889843143397556
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> JVMNominalCaptureStorageResult {
+        JVMNominalCaptureStorageResult(valid: UInt8(words[start + 0]), rows: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
+}
 struct LambdaBodyPlanStatementInput: Equatable {
     let bytes: [UInt8]
 }
@@ -2291,6 +2311,30 @@ struct JVMInverseBranchInput: Equatable {
 }
 struct JVMInverseBranchResult: Equatable {
     let inverse: UInt8
+}
+struct PowerAssertCapturesInput: Equatable {
+    let words: [UInt64]
+    let rootIndex: UInt64
+    let baseOffset: UInt64
+}
+struct PowerAssertCapturesResult: Equatable {
+    let valid: UInt8
+    let captures: [UInt64]
+}
+extension PowerAssertCapturesInput: LeanScanRequest {
+    static let key: UInt64 = 12695166450140241182
+    static let outputWidth = 2
+    func encodeWords() -> [UInt64] {
+        var words: [UInt64] = [UInt64(words.count)]
+        words.append(contentsOf: self.words)
+        words.append(UInt64(self.rootIndex))
+        words.append(UInt64(self.baseOffset))
+        return words
+    }
+    static var fixedOutputWidth: Int { 1 }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> PowerAssertCapturesResult {
+        PowerAssertCapturesResult(valid: UInt8(words[start + 0]), captures: (0 ..< max(0, written - 1)).map { words[start + 1 + $0] })
+    }
 }
 struct CaptureVarianceScalar: Sendable {
     private typealias Entry = @convention(c) (UInt8, UInt8) -> UInt16
