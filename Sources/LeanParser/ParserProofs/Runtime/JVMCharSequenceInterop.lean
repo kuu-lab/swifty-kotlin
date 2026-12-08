@@ -59,6 +59,7 @@ private def decode (words : Array UInt64) : Option
     occupied := occupied.insert (← words[index]?).toNat
   return (graph, methods.reverse, properties.reverse, occupied)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input.words with
   | none => ⟨false, 0, 0⟩
