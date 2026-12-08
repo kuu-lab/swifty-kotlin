@@ -99,6 +99,7 @@ def packOutput (bytes : List UInt8) : Array UInt64 :=
   let packed := packBytesLoop bytes 0 #[] (bytes.length / 8 + 1)
   #[UInt64.ofNat bytes.length] ++ packed
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseEvents input.bytes.toList with
   | some events => ⟨packOutput (serializeEvents events)⟩
