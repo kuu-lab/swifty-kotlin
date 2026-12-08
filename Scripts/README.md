@@ -345,15 +345,14 @@ bash Scripts/swift_test.sh --filter Golden
 
 ## Candidate-only Kotlin cases
 
-Cases under `Scripts/candidate_cases/` do not use the JVM `kotlinc` reference.
-The runner compiles the case and any supplied support sources into one
-candidate module, runs the native executable, and diffs stdout with the
-adjacent `.expected` file:
+Cases marked `// CANDIDATE-ONLY` under `Scripts/diff_cases/` do not use the JVM
+`kotlinc` reference. The runner compiles each case and any supplied support
+sources into one candidate module, runs the native executable, and compares
+output against its sibling `.expected.stdout`, `.expected.stderr`, or
+`.expected` file:
 
 ```bash
-bash Scripts/run_candidate_only.sh \
-  Scripts/candidate_cases/logging_basic.kt \
-  Scripts/candidate_cases/support/slf4j_minimal.kt
+bash Scripts/run_candidate_only.sh Scripts/diff_cases
 ```
 
 The runner reuses `.artifacts/diff_kotlinc/KSwiftKStdlib.kklib` when present.
