@@ -48,6 +48,7 @@ private def indexPlusOne : Option Nat → UInt64
   | some index => UInt64.ofNat (index + 1)
   | none => 0
 
+-- @describe word
 def run (input : SelectionInput) : SelectionResult :=
   match decodeOperation input.operation, decodeOwnerKind input.ownerKind with
   | some operation, some owner =>
