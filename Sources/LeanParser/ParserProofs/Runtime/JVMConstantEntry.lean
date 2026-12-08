@@ -8,6 +8,7 @@ structure Input where
   kind : UInt8
   bits : UInt64
 
+-- @describe word
 def run (input : Input) : Entry :=
   match input.kind with
   | 1 => encode (.int input.bits.toUInt32)

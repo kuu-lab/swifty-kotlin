@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let leftLength := input.leftLength.toNat
   let bytes := input.bytes.toList
