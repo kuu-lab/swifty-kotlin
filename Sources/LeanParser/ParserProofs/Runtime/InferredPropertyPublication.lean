@@ -26,6 +26,7 @@ private def decodeAccessorBody : UInt8 → AccessorBody
   | 2 => .expression
   | _ => .absentOrUnit
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match select {
     hasDeclaredType := input.hasDeclaredType != 0
