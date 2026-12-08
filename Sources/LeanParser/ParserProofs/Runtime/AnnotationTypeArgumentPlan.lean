@@ -47,6 +47,7 @@ def encodeDecision (decision : ParserProofs.AnnotationTypeArgumentPlan.ArgumentD
   [UInt64.ofNat decision.action, UInt64.ofNat (if decision.hasRange then 1 else 0),
     UInt64.ofNat decision.rangeStart, UInt64.ofNat decision.rangeEnd]
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes
   let count := input.argumentCount.toNat
