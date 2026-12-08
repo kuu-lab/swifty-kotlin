@@ -157,18 +157,20 @@ extension JVMBackendTests {
             #expect(generatedRun.stdout == "one\n17\ntwo\n24\ntrue\n")
             #expect(generatedRun.stderr.isEmpty)
 
-            let rejected = try compile("""
+            try assertJVMDiagnosticsInWorkspace(
+                """
             import dev.zacsweers.metro.createGraphFactory
             import example.Graph
 
             fun main() {
                 createGraphFactory<Graph.Missing>()
             }
-            """, root: root, mode: .jvmJar, classpath: [classpath])
-            #expect(rejected.0 != 0)
-            #expect(rejected.1.contains {
-                $0.code == "KSWIFTK-JVM-0001" && $0.message.contains("requires a concrete type and its Metro-generated JVM artifact")
-            })
+            """,
+                root: root,
+                code: "KSWIFTK-JVM-0001",
+                messageContains: "requires a concrete type and its Metro-generated JVM artifact",
+                classpath: [classpath]
+            )
         }
     }
 }

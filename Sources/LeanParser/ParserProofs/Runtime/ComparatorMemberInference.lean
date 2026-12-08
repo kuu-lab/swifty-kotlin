@@ -20,6 +20,7 @@ private def decodeMember (tag : UInt8) : Member :=
   | 4 => .thenDescending
   | _ => .other
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match plan (decodeMember input.member) input.argumentCount.toNat (input.isLambdaOrCallableRef != 0) with
   | .skip => ⟨0⟩
