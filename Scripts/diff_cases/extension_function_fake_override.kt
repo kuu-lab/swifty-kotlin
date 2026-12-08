@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=ExtensionFunctionFakeOverride artifact=fresh
 open class Base {
     open val <T> (Int.() -> T).bar: T
         get() = this(1)

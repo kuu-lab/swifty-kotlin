@@ -28,6 +28,7 @@ private def decodeCandidates (words : Array UInt64) (count : Nat) : Option (List
     offset := endOffset
   if offset == words.size then some candidates.toList else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeCandidates input.candidates input.candidateCount.toNat with
   | none => ⟨0, 0⟩

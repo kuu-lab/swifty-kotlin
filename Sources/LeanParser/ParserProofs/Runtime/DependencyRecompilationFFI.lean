@@ -101,12 +101,76 @@ private def readInputData (context : USize) (inputCount : Nat) : Option DGInputD
   return { files := files, symbolCount := symbolCount, packageCount := packageCount,
            changed := changed, allFiles := allFilesList.toArray }
 
+private def affectedPositionsFast (input : DGInputData) : Array Nat := Id.run do
+  if input.changed.isEmpty then
+    return #[]
+
+  let fileCount := input.files.size
+  let symbolCount := input.symbolCount
+  let packageCount := input.packageCount
+
+  let mut depFilesBySym : Array (Array Nat) := Array.replicate symbolCount #[]
+  let mut wildcardFilesByPkg : Array (Array Nat) := Array.replicate packageCount #[]
+
+  for file in input.allFiles do
+    if h : file < fileCount then
+      let record := input.files[file]
+      for sym in record.depended do
+        if sym < symbolCount then
+          depFilesBySym := depFilesBySym.modify sym (·.push file)
+      for pkg in record.wildcards do
+        if pkg < packageCount then
+          wildcardFilesByPkg := wildcardFilesByPkg.modify pkg (·.push file)
+
+  let mut visitedFile : Array Bool := Array.replicate fileCount false
+  let mut visitedSym : Array Bool := Array.replicate symbolCount false
+  let mut visitedPkg : Array Bool := Array.replicate packageCount false
+  let mut queue : Array Nat := #[]
+
+  for file in input.changed do
+    if file < fileCount && !visitedFile[file]! then
+      visitedFile := visitedFile.set! file true
+      queue := queue.push file
+
+  if packageCount > 0 then
+    for file in wildcardFilesByPkg[0]! do
+      if file < fileCount && !visitedFile[file]! then
+        visitedFile := visitedFile.set! file true
+        queue := queue.push file
+
+  let mut head : Nat := 0
+  while head < queue.size do
+    let file := queue[head]!
+    head := head + 1
+    if h : file < fileCount then
+      let record := input.files[file]
+      for sym in record.provided do
+        if sym < symbolCount && !visitedSym[sym]! then
+          visitedSym := visitedSym.set! sym true
+          for depFile in depFilesBySym[sym]! do
+            if depFile < fileCount && !visitedFile[depFile]! then
+              visitedFile := visitedFile.set! depFile true
+              queue := queue.push depFile
+      if let some pkg := record.package then
+        if pkg < packageCount && !visitedPkg[pkg]! then
+          visitedPkg := visitedPkg.set! pkg true
+          for wcFile in wildcardFilesByPkg[pkg]! do
+            if wcFile < fileCount && !visitedFile[wcFile]! then
+              visitedFile := visitedFile.set! wcFile true
+              queue := queue.push wcFile
+
+  let mut result : Array Nat := #[]
+  for pos in [:input.allFiles.size] do
+    let file := input.allFiles[pos]!
+    if file < fileCount && visitedFile[file]! then
+      result := result.push pos
+  return result
+
 @[export kswiftk_lean_dependency_recompilation_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   let some input := readInputData context inputCount.toNat | return failure
-  let positions := dgAffectedPositions input.files input.symbolCount input.packageCount
-    input.changed input.allFiles
+  let positions := affectedPositionsFast input
   let mut written := 0
   for position in positions do
     writeWord context position.toUInt64
