@@ -14,6 +14,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let plan := ParserProofs.JvmRecordValidation.diagnostics
     input.bytes.toList input.paramCount.toNat input.superCount.toNat input.propertyCount.toNat
