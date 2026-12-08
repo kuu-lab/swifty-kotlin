@@ -16,6 +16,7 @@ structure Result where
   decision : UInt8
   deriving DecidableEq
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match input.propertyTag with
   | 1 => if input.javaClassDeclaration != 2 then ⟨1⟩ else ⟨0⟩

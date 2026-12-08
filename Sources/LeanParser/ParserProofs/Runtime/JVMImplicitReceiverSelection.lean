@@ -16,6 +16,7 @@ structure Result where
   decision : UInt8
   deriving DecidableEq
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.localShadow == 1 then ⟨0⟩
   else if input.specialJavaClass == 1 && input.specialReceiverAvailable == 1 then ⟨1⟩
