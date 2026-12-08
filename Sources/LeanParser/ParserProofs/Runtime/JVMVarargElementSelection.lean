@@ -25,6 +25,7 @@ private def actionCode : ElementAction → UInt8
   | .specialized => 1
   | .needsSubstitution => 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let facts : SelectionFacts := {
     hasBinding := input.hasBinding != 0

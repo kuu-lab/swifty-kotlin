@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   copyArray : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let representation : ArrayRepresentation :=
     if input.componentIsReference != 0 then .reference else .primitive
