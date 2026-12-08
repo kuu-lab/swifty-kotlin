@@ -40,6 +40,7 @@ private def decodeCalleeKind (tag : UInt64) : ParserProofs.BroadcastChannelPrope
   | 3 => .setterAccessor
   | _ => .other
 
+-- @describe word
 def run (input : Input) : Result :=
   let semanticInput : ParserProofs.BroadcastChannelPropertyGetterDispatch.Input := {
     receiverSymbol := optionalWord input.receiverSymbol

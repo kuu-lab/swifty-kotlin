@@ -18,12 +18,12 @@ import Testing
             fun readThisProperty(): String = this.label
         }
         """
-        let ctx = try semaContext(for: [source])
+        let ctx = try semaContext(from: [source])
         #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["Deep", "label"].map(ctx.interner.intern)))
-        let function = try #require(sema.symbols.lookup(fqName: ["DeepFunction", "label"].map(ctx.interner.intern)))
+        let property = try #require(ctx.symbol("Deep.label"))
+        let function = try #require(ctx.symbol("DeepFunction.label"))
         let memberCalls = memberCallExprIDs(named: "label", in: ast, interner: ctx.interner)
         let superProperty = try #require(memberCalls.first { id in
             guard !ast.arena.isExplicitCall(id),
@@ -49,14 +49,14 @@ import Testing
     }
 
     @Test func rejectsAmbiguousUnqualifiedSuperProperties() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         interface Left { val label: String get() = "LEFT" }
         interface Right { val label: String get() = "RIGHT" }
         class Both : Left, Right {
             override val label: String get() = "BOTH"
             fun read(): String = super.label
         }
-        """])
+        """], expecting: [.error("KSWIFTK-SEMA-0056")])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0056")
@@ -64,7 +64,7 @@ import Testing
     }
 
     @Test func resolvesLabeledQualifiedSuperPropertyInObjectDelegation() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         interface A { fun foo(): String }
         open class Base(val p: String) {
             open val a = object : A { override fun foo() = p }
@@ -80,7 +80,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let baseProperty = try #require(
-            sema.symbols.lookup(fqName: ["Base", "a"].map(ctx.interner.intern))
+            ctx.symbol("Base.a")
         )
         let delegatedProperty = try #require(memberCallExprIDs(named: "a", in: ast, interner: ctx.interner).first { id in
             guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id),
