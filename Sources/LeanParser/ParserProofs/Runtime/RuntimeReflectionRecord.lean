@@ -27,6 +27,7 @@ private def encodeProjection (projection : CallableProjection) : UInt64 :=
     | .index => 2
   source ||| (if projection.isSuspend then 4 else 0) ||| (if projection.isInline then 8 else 0)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let kinds := (Array.range input.kindCount.toNat).map (fun kind => encodeInputs (recordInputs kind))
   let lookups := #[encodeLookup (signatureLookup false), encodeLookup (signatureLookup true)]

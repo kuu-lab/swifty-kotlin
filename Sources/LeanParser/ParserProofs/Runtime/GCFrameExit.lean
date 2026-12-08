@@ -21,6 +21,7 @@ def eventCode : ParserProofs.GCFrameExitPlan.FrameExitEvent → UInt64
   | .stackTraceExit => 2
   | .returnValue => 3
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := ParserProofs.GCFrameExitPlan.plan (input.rootFrameInstalled != 0) (input.handoffReturn != 0) (input.exceptional != 0)
   ⟨UInt64.ofNat plan.rootFrameExitCount,
