@@ -35,15 +35,7 @@ extension JVMBackendTests {
             println(firstOf("a", "b"))
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
-            #expect(execution.stdout == "42\n42\n42\na\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "42\n42\n42\na\n", mode: mode)
     }
 }
 #endif

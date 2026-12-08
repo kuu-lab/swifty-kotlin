@@ -12,8 +12,7 @@ struct LateinitKIRTests {
             fun read(): String = name
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!(ctx.diagnostics.hasError),
                        "lateinit read should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -33,8 +32,7 @@ struct LateinitKIRTests {
             fun ready(): Boolean = ::name.isInitialized
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!(ctx.diagnostics.hasError),
                        "lateinit isInitialized should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -63,8 +61,7 @@ struct LateinitKIRTests {
             println(::top.isInitialized)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!(ctx.diagnostics.hasError),
                        "bound lateinit isInitialized should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -92,8 +89,7 @@ struct LateinitKIRTests {
             println(c::name.isInitialized)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
 
         #expect(
             ctx.diagnostics.diagnostics.contains { diagnostic in
@@ -112,8 +108,7 @@ struct LateinitKIRTests {
         class C { lateinit var name: String }
         fun check(): Boolean = C::name.isInitialized
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
 
         #expect(ctx.diagnostics.hasError,
                 "unbound C::name.isInitialized should be rejected: \(ctx.diagnostics.diagnostics.map { $0.message })")
@@ -128,8 +123,7 @@ struct LateinitKIRTests {
             lateinit var s: Short
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
 
         let primitiveErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
             diagnostic.code == "KSWIFTK-SEMA-LATEINIT"
@@ -146,8 +140,7 @@ struct LateinitKIRTests {
 
         fun invalid(property: KProperty0<*>): Boolean = property.isInitialized
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
 
         #expect(
             ctx.diagnostics.diagnostics.contains { diagnostic in
@@ -168,8 +161,7 @@ struct LateinitKIRTests {
             fun read(): String = name
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
@@ -193,15 +185,14 @@ struct LateinitKIRTests {
             override fun setup() { s = "ready" }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "Derived", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)
         let sema = try #require(ctx.sema)
-        let base = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Base")]))
+        let base = try #require(ctx.symbol("Base"))
         let superCallIndex = try #require(calls.first {
             guard let symbol = $0.symbol else { return false }
             return sema.symbols.symbol(symbol)?.kind == .constructor
@@ -226,8 +217,7 @@ struct LateinitKIRTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
@@ -259,8 +249,7 @@ struct LateinitKIRTests {
             override fun read() = v
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)

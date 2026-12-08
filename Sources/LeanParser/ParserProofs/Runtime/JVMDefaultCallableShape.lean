@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   parameterStartPlusOne : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let start := ParserProofs.JVMDefaultCallableShape.parameterStart
     input.parameterCount.toNat input.defaultParameterCount.toNat

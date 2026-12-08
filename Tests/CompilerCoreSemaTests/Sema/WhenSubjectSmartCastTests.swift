@@ -56,8 +56,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let nonExhaustiveDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }
@@ -83,8 +82,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -103,8 +101,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -122,8 +119,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
         #expect(diagnostics.count == 1)
         #expect(diagnostics.first?.message == "Non-exhaustive when expression on sealed type. Missing branches: OrG.")
@@ -143,8 +139,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
         #expect(errors.first?.code == "KSWIFTK-SEMA-0004")
@@ -167,8 +162,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
         #expect(diagnostics.count == 2)
         #expect(diagnostics.allSatisfy { $0.message.contains("Missing branches: Leaf.") })
@@ -211,8 +205,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -228,8 +221,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
         #expect(diagnostics.count == 1)
         #expect(diagnostics.first?.message == "Non-exhaustive when expression on sealed type. Missing branches: Flexible.")
@@ -252,8 +244,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         let exhaustivenessErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0004" }
         #expect(exhaustivenessErrors.count == 2)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
@@ -274,8 +265,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
 
@@ -292,8 +282,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -311,8 +300,7 @@ struct WhenSubjectSmartCastTests {
         fun Top.t() = when (this) { is A1 -> "a$a"; is B1 -> "b$b" }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -341,8 +329,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
@@ -359,8 +346,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
 
@@ -443,8 +429,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0004" }
         #expect(errors.count == 1, "Got: \(errors)")
     }
@@ -467,11 +452,8 @@ struct WhenSubjectSmartCastTests {
             element.mark()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let invalid = source + """
 
@@ -481,11 +463,8 @@ struct WhenSubjectSmartCastTests {
             element.mark()
         }
         """
-        try withTemporaryFile(contents: invalid) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "Expected the unproven Marker call to be rejected: \(ctx.diagnostics.diagnostics)")
-        }
+        let invalidCtx = try semaContext(from: invalid, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(invalidCtx.diagnostics.hasError, "Expected the unproven Marker call to be rejected: \(invalidCtx.diagnostics.diagnostics)")
     }
 
 }
