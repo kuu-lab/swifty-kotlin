@@ -86,74 +86,25 @@ extension BuildASTPhase {
                 return nil
             }
 
-            var typeAnnotation: TypeRefID?
-            var colonIndex: Int?
-            var colonDepth = BuildASTPhase.BracketDepth()
-            var scan = statementTokens.index(after: nameIndex)
-            while scan < statementTokens.endIndex {
-                let token = statementTokens[scan]
-                if colonDepth.isAtTopLevel {
-                    if token.kind == .symbol(.colon) {
-                        colonIndex = scan
-                        break
-                    }
-                    if token.kind == .symbol(.assign) || token.kind == .symbol(.semicolon) {
-                        break
-                    }
-                }
-                colonDepth.track(token.kind)
-                scan = statementTokens.index(after: scan)
+            let tail = statementTokens[statementTokens.index(after: nameIndex)...]
+            guard let plan = LeanParser.localDeclarationTail(tail, diagnostics: context.diagnostics) else {
+                return nil
             }
 
-            if let colonIndex {
-                var typeTokens: [Token] = []
-                var typeDepth = BuildASTPhase.BracketDepth()
-                var index = statementTokens.index(after: colonIndex)
-                while index < statementTokens.endIndex {
-                    let token = statementTokens[index]
-                    if typeDepth.isAtTopLevel,
-                       token.kind == .symbol(.assign)
-                        || token.kind == .symbol(.semicolon)
-                        || token.kind == .softKeyword(.by)
-                    {
-                        break
-                    }
-                    typeDepth.track(token.kind)
-                    typeTokens.append(token)
-                    index = statementTokens.index(after: index)
-                }
-                typeAnnotation = context.parseTypeReference(typeTokens)
+            var typeAnnotation: TypeRefID?
+            if let annotation = plan.annotation {
+                typeAnnotation = context.parseTypeReference(Array(tail[annotation.tokens]))
                 if typeAnnotation == nil {
-                    let following = index < statementTokens.endIndex ? statementTokens[index] : nil
                     context.diagnostics?.error(
                         "KSWIFTK-PARSE-0020",
                         "Expected type after ':'.",
-                        range: following?.range ?? statementTokens[colonIndex].range
+                        range: tail[annotation.diagnosticIndex].range
                     )
                 }
             }
 
-            var initializerStartIndex: Int?
-            var isDelegated = false
-            var assignDepth = BuildASTPhase.BracketDepth()
-            var index = statementTokens.index(after: nameIndex)
-            while index < statementTokens.endIndex {
-                let token = statementTokens[index]
-                if assignDepth.isAtTopLevel {
-                    if token.kind == .symbol(.assign)
-                        || token.kind == .softKeyword(.by)
-                    {
-                        isDelegated = token.kind == .softKeyword(.by)
-                        initializerStartIndex = statementTokens.index(after: index)
-                        break
-                    }
-                }
-                assignDepth.track(token.kind)
-                index = statementTokens.index(after: index)
-            }
-
             var initializerExpr: ExprID?
-            if let initializerStartIndex {
+            if let initializerStartIndex = plan.initializerStart {
                 let initTokens = stripSemicolons(statementTokens[initializerStartIndex ..< statementTokens.endIndex])
                 guard !initTokens.isEmpty else {
                     return nil
@@ -182,7 +133,7 @@ extension BuildASTPhase {
                 isMutable: isMutable,
                 typeAnnotation: typeAnnotation,
                 initializer: initializerExpr,
-                isDelegated: isDelegated,
+                isDelegated: plan.isDelegated,
                 isLateinit: isLateinit,
                 range: range
             ))
