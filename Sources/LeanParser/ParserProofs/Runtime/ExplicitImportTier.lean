@@ -101,6 +101,7 @@ private def encodeSelection : Option (List (CandidateFact × Nat)) → Array UIn
   | some entries =>
     ([(1 : UInt64)] ++ entries.map fun entry => UInt64.ofNat entry.2).toArray
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeFacts input.words, decodePhase input.phase with
   | some facts, some phase =>
