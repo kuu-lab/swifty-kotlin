@@ -20,11 +20,7 @@ struct ArrayWithIndexTests {
             }
             """
         }.joined(separator: "\n") + "\nfun main() {}"
-        let ctx = makeContextFromSource(
-            source, emit: useArtifact ? .executable : .kirDump,
-            allowDefaultStdlibLibrary: useArtifact
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -64,11 +60,7 @@ struct ArrayWithIndexTests {
             }
             fun main() {}
             """
-        let ctx = makeContextFromSource(
-            source, emit: useArtifact ? .executable : .kirDump,
-            allowDefaultStdlibLibrary: useArtifact
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -113,8 +105,7 @@ struct ArrayWithIndexTests {
             }
             fun main() {}
             """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error

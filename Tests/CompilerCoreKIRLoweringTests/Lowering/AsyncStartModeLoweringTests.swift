@@ -77,8 +77,7 @@ struct AsyncStartModeLoweringTests {
             println(deferred.await())
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         try LoweringPhase().run(ctx)
 
         #expect(
