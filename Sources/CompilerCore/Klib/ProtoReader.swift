@@ -173,27 +173,9 @@ package struct ProtoCursor {
     }
 
     package mutating func readFixed32() throws -> UInt32 {
-        guard position + 4 <= bytes.endIndex else {
-            throw KlibFormatError.corruptProto("truncated fixed32")
-        }
-        var value: UInt32 = 0
-        for i in 0 ..< 4 {
-            value |= UInt32(bytes[position + i]) << (8 * i)
-        }
-        position += 4
-        return value
-    }
-
-    package mutating func readFixed64() throws -> UInt64 {
-        guard position + 8 <= bytes.endIndex else {
-            throw KlibFormatError.corruptProto("truncated fixed64")
-        }
-        var value: UInt64 = 0
-        for i in 0 ..< 8 {
-            value |= UInt64(bytes[position + i]) << (8 * i)
-        }
-        position += 8
-        return value
+        let decoded = try LeanParser.decodeProtoFixed32(bytes[position...])
+        position += decoded.consumed
+        return decoded.value
     }
 
     package mutating func readBytes(_ count: Int) throws -> ArraySlice<UInt8> {
