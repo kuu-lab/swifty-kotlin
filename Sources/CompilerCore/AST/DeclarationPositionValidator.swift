@@ -1098,29 +1098,15 @@ struct DeclarationPositionValidator {
     }
 
     private func validateCollectionLiteralOfOverloadSet(_ memberFunctions: [DeclID]) {
-        var ofDecls: [FunDecl] = []
-        var hasVarargOf = false
-        for declID in memberFunctions {
-            guard let decl = astArena.decl(declID),
-                  case .funDecl(let funDecl) = decl,
-                  funDecl.modifiers.contains(.operator),
-                  interner.resolve(funDecl.name) == "of"
-            else {
-                continue
-            }
-            ofDecls.append(funDecl)
-            if funDecl.valueParams.contains(where: \.isVararg) {
-                hasVarargOf = true
-            }
+        let declarations = memberFunctions.compactMap { declID -> FunDecl? in
+            guard case let .funDecl(decl)? = astArena.decl(declID) else { return nil }
+            return decl
         }
-        guard !ofDecls.isEmpty, !hasVarargOf else {
-            return
-        }
-        for funDecl in ofDecls {
+        for index in LeanParser.collectionLiteralOfDiagnosticTargets(declarations, interner: interner) {
             diagnostics?.error(
                 "KSWIFTK-SEMA-0455",
                 "one of the overloads of operator 'of' must have a single 'vararg' parameter.",
-                range: funDecl.range
+                range: declarations[index].range
             )
         }
     }
@@ -1428,6 +1414,11 @@ struct DeclarationPositionValidator {
         isCompanionMember: Bool = false,
         valueParams: [ValueParamDecl]
     ) -> String? {
+        if name == "of" {
+            return LeanParser.collectionLiteralOfInvalidSite(isCompanionMember: isCompanionMember)
+                ? "must be a member of companion"
+                : nil
+        }
         guard let rules = operatorEligibilityRules(for: name) else {
             return nil
         }
@@ -1436,7 +1427,6 @@ struct DeclarationPositionValidator {
                 isMember: isMember,
                 isExtension: isExtension,
                 isSuspend: isSuspend,
-                isCompanionMember: isCompanionMember,
                 valueParams: valueParams
             ) {
                 return violation
@@ -1471,8 +1461,6 @@ struct DeclarationPositionValidator {
             [.memberOrExtension, .noParams]
         case "inc", "dec":
             [.memberOrExtension]
-        case "of":
-            [.memberOfCompanion]
         case "equals":
             [.member, .overridesAnyEquals]
         default:
@@ -1491,7 +1479,6 @@ struct DeclarationPositionValidator {
     enum OperatorEligibilityRule {
         case memberOrExtension
         case member
-        case memberOfCompanion
         case noParams
         case singleParam
         case atLeast(Int)
@@ -1506,7 +1493,6 @@ struct DeclarationPositionValidator {
             isMember: Bool,
             isExtension: Bool,
             isSuspend: Bool,
-            isCompanionMember: Bool,
             valueParams: [ValueParamDecl]
         ) -> String? {
             switch self {
@@ -1514,8 +1500,6 @@ struct DeclarationPositionValidator {
                 return (isMember || isExtension) ? nil : "must be a member or an extension function"
             case .member:
                 return isMember ? nil : "must be a member function"
-            case .memberOfCompanion:
-                return isCompanionMember ? nil : "must be a member of companion"
             case .noParams:
                 return valueParams.isEmpty ? nil : "must have no value parameters"
             case .singleParam:
