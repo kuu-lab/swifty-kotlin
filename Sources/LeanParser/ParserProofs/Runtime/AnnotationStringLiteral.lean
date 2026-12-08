@@ -18,6 +18,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match extract input.bytes.toList (input.legacy != 0) with
   | some extraction =>
