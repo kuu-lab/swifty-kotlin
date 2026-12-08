@@ -19,10 +19,9 @@ structure Result where
 -- @describe word
 def run (input : Input) : Result :=
   let prev := input.prevClasses.toList.map UInt64.toNat
-  let prevLast := prev.getLast?.getD 0
-  let prevPrev := match prev with
-    | _ :: _ :: _ => (prev.drop (prev.length - 2)).head?.getD 0
-    | _ => 0
+  let prevCount := input.prevClasses.size
+  let prevLast := if prevCount > 0 then (input.prevClasses[prevCount - 1]!).toNat else 0
+  let prevPrev := if prevCount > 1 then (input.prevClasses[prevCount - 2]!).toNat else 0
   ⟨cbDecide prev prevLast prevPrev input.nextFirst.toNat input.nextSecond.toNat input.oracle.toNat⟩
 
 end ParserProofs.Runtime.ContinuationBoundary
