@@ -24,6 +24,7 @@ private def decodeReceiver (tag : UInt8) (ownerComponentCount : Nat) (owner : By
   | 5 => (String.fromUTF8? owner).map (.nominal ownerComponentCount)
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   let helper := do
     guard (input.memberByteCount <= input.bytes.size)
