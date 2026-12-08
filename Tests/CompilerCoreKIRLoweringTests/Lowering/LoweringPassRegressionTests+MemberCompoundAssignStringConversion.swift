@@ -17,18 +17,15 @@ extension LoweringPassRegressionTests {
             println(h.s)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MemberCompoundAssignInt", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignInt", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "appendInt", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "appendInt", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains(RuntimeCall.anyToString.name),
-                    "a non-String RHS must be converted before __kk_string_concat_flat; callees: \(callees)")
-        }
+        #expect(callees.contains(RuntimeCall.anyToString.name),
+                "a non-String RHS must be converted before __kk_string_concat_flat; callees: \(callees)")
     }
 
     @Test
@@ -47,18 +44,15 @@ extension LoweringPassRegressionTests {
             println(h.s)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MemberCompoundAssignClass", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignClass", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "appendFoo", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "appendFoo", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("toString"),
-                    "the RHS class value must call its own toString() override; callees: \(callees)")
-        }
+        #expect(callees.contains("toString"),
+                "the RHS class value must call its own toString() override; callees: \(callees)")
     }
 }
 #endif
