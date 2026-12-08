@@ -15,7 +15,8 @@ struct WeakReferenceValueTypeTests {
             TestStdlibCache.shared.prepare()
         }
 
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
         import kotlin.native.ref.WeakReference
@@ -29,14 +30,10 @@ struct WeakReferenceValueTypeTests {
         fun readStarProjected(reference: WeakReference<*>): Any? = reference.value
         fun readGenericGet(reference: WeakReference<String>): String? = reference.get()
         fun clearStarProjected(reference: WeakReference<*>) { reference.clear() }
-        """) { path in
-            let context = makeCompilationContext(
-                inputs: [path],
-                emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }

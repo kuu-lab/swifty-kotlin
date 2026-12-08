@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=BareObjectCompoundAssign artifact=fresh configs=source:O0,artifact:O0,artifact:O2
 // KUU-2259: mirrors JetBrains/kotlin's kt45022.kt and checks the singleton call executes.
 fun box(): String {
     X += 1

@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   shouldDefer : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let untyped := input.hasDeclaration = 1 ∧ input.hasExplicitType = 0
   ⟨if untyped ∧
