@@ -364,14 +364,7 @@ extension JVMBackendTests {
         "fun first(x: List<Int>): Int = 1; fun first(x: List<String>): Int = 2",
     ])
     func unsupportedOrInvalidM5PreservesExistingOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar"), previous = Data("existing output".utf8)
-            try previous.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == previous)
-        }
+        try assertJVMDiagnostics(source, forbidICE: true, preserveExistingOutput: true)
     }
 
 }
