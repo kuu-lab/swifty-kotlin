@@ -24,6 +24,7 @@ private def natAt (values : Array UInt64) (index : Nat) : Nat :=
 private def boolWord (value : Bool) : UInt64 :=
   if value then 1 else 0
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 14 || natAt values 13 + 14 != values.size then ⟨0, #[]⟩ else

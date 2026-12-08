@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   plan : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let nullable := if input.hasInitialBox == 0 then none else some (input.boxIsNullable != 0)
   match planJVMValueCoroutineReturn (input.isAbstract != 0) nullable with
