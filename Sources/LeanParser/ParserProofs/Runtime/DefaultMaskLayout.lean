@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let maskWords := ParserProofs.maskWordCount input.paramCount.toNat
   let pairs := (List.range input.layoutCount.toNat).flatMap fun index =>

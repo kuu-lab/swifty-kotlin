@@ -103,6 +103,7 @@ def findFast (tokens : Array Nat) : Nat := Id.run do
     afterNavigation := kind == 24
   return 0
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (findFast (input.tokens.map UInt64.toNat))⟩
 
