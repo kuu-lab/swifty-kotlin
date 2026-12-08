@@ -61,6 +61,7 @@ private def defaultValue (kind : Kind) (nullable : Bool) (input : Input) : Optio
   | .string, 9, false => some (9, bits)
   | _, _, _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.nullability > 1 then ⟨0, false, 0, 0⟩
   else
