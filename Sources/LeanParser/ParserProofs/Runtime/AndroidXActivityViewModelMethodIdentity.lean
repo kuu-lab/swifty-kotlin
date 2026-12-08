@@ -45,6 +45,7 @@ def parseInput (bytes : List UInt8) : Option (String × String × String × Bool
   let (flags, finish) ← readU64 bytes afterDescriptor
   if finish == bytes.length then some (owner, name, descriptor, hasBit flags 1) else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨0, 0, 0⟩

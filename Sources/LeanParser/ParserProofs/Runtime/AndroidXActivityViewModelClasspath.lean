@@ -97,6 +97,7 @@ def encode (wellFormed : UInt8) (selection : Selection) : ScanResult :=
 def malformed : ScanResult :=
   encode 0 (incomplete .missingLazyConstructor 0)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => malformed

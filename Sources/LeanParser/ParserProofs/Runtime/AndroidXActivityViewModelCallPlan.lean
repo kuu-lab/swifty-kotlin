@@ -47,6 +47,7 @@ def encode (plan : CallPlan) : Result :=
    if plan.fallbackBeforeToken then 1 else 0,
    if plan.storeBeforeLazy then 1 else 0⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   encode (planCall {
     hasProvidedValue := input.hasProvidedValue != 0
