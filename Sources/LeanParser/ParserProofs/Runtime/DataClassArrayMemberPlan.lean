@@ -32,6 +32,7 @@ private def selectedCandidateIndex (input : Input) : UInt64 :=
   | some index => index.toUInt64
   | none => 0xffffffffffffffff
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.isArrayLike == 0 then
     ⟨Route.fallback.tag, 0xffffffffffffffff⟩
