@@ -6,10 +6,9 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func dataClassEqualsUsesNullAwareCanonicalDoubleEquality() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class D(val x: Double?)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -23,10 +22,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsUsesNullAwareCanonicalFloatEquality() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class F(val x: Float?)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -40,10 +38,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsUsesStructuralEqualityForOtherNullablePrimitives() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class M(val i: Int?, val l: Long?, val b: Boolean?)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -57,10 +54,9 @@ extension BuildKIRRegressionTests {
 
     @Test
     func dataClassEqualsMixesNullAndNonNullFloatingCallees() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class X(val a: Double, val b: Double?, val c: Int)
         """)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)

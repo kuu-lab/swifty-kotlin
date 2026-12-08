@@ -8,6 +8,7 @@ structure Decision where
   accepted : Bool
   takesArguments : Bool
 
+-- @describe word
 def run (input : Input) : Decision :=
   match resolve input with
   | some .noArguments => ⟨true, false⟩
