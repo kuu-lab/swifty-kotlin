@@ -9,6 +9,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨(ParserProofs.LombokPropertySelection.plan input.bytes.toList).map UInt64.ofNat |>.toArray⟩
 

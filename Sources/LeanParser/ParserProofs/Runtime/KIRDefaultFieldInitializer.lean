@@ -40,6 +40,7 @@ private def decodeLiteral : UInt8 → LiteralKind
   | 7 => .double
   | _ => .other
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeNullability input.nullability with
   | some nullability =>

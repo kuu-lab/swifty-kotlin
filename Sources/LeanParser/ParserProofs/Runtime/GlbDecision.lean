@@ -17,6 +17,7 @@ structure DecisionResult where
 
 private def isValid (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   match ParserProofs.glbSelect (isValid input.isEmpty) (isValid input.allEqual) (isValid input.containsNothing) (isValid input.containsNullableNothing) (isValid input.nullableNothingSubsumesAll) with
   | .errorType => ⟨0⟩
