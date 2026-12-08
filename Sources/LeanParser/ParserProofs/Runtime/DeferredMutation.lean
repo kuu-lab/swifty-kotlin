@@ -38,6 +38,7 @@ private def decodeScope (word : UInt64) : ScopeEvidence :=
   let bit := fun (index : UInt64) => ((word >>> index) &&& 1).toUInt8
   ⟨bit 0 != 0, bit 1 != 0, ⟨bit 2, bit 3, bit 4, bit 5⟩⟩
 
+-- @describe word
 def run (input : DeferredMutationInput) : DeferredMutationResult :=
   ⟨if isDeferredMutation (input.words.toList.map decodeScope) then 1 else 0⟩
 

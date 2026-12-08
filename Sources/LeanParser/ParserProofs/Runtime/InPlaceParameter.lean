@@ -13,6 +13,7 @@ def isInPlaceParameter (input : InPlaceParameterInput) : Bool :=
   input.hasParameter != 0 &&
     ((input.isInline != 0 && input.allowsNonLocalReturn != 0) || input.hasCallsInPlaceEffect != 0)
 
+-- @describe scalar
 def run (input : InPlaceParameterInput) : InPlaceParameterResult :=
   ⟨if isInPlaceParameter input then 1 else 0⟩
 
