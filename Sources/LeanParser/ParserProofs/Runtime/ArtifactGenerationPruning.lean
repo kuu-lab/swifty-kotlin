@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   indices : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let indices := ParserProofs.ArtifactGenerationPruning.deletionIndices
     (input.modificationTimeBits.toList.map Float.ofBits) input.currentIndex.toNat
