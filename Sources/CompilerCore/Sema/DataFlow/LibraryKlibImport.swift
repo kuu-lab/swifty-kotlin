@@ -141,24 +141,39 @@ extension DataFlowSemaPhase {
                 collect(declaration, fileIndex: index)
             }
         }
-        func defaultOwner(_ symbol: SymbolID, visiting: Set<SymbolID>) -> SymbolID? {
-            guard !visiting.contains(symbol) else { return nil }
-            if symbols.functionSignature(for: symbol)?.valueParameterHasDefaultValues.contains(true) == true {
-                return symbols.overrideDefaultsBaseSymbol(for: symbol) ?? symbol
-            }
-            var visiting = visiting
-            visiting.insert(symbol)
-            for base in overriddenBySymbol[symbol] ?? [] {
-                if let owner = defaultOwner(base, visiting: visiting) { return owner }
-            }
-            return nil
+        let roots = Array(overriddenBySymbol.keys)
+        guard !roots.isEmpty else { return }
+        var nodesBySymbol: [SymbolID: Int] = [:]
+        var nodeSymbols: [SymbolID] = []
+        func intern(_ symbol: SymbolID) -> Int {
+            if let existing = nodesBySymbol[symbol] { return existing }
+            let index = nodeSymbols.count
+            nodeSymbols.append(symbol)
+            nodesBySymbol[symbol] = index
+            return index
         }
-        for symbol in overriddenBySymbol.keys {
-            guard let signature = symbols.functionSignature(for: symbol),
-                  !signature.valueParameterHasDefaultValues.contains(true),
-                  let owner = defaultOwner(symbol, visiting: []),
-                  let defaults = symbols.functionSignature(for: owner)?.valueParameterHasDefaultValues,
-                  defaults.count == signature.parameterTypes.count else { continue }
+
+        let rootIndices = roots.map(intern)
+        var nodes: [LeanParser.KlibDefaultNode] = []
+        while nodes.count < nodeSymbols.count {
+            let symbol = nodeSymbols[nodes.count]
+            let signature = symbols.functionSignature(for: symbol)
+            let defaults = signature?.valueParameterHasDefaultValues ?? []
+            nodes.append(LeanParser.KlibDefaultNode(
+                arity: signature?.parameterTypes.count,
+                flagCount: defaults.count,
+                hasDefault: defaults.contains(true),
+                knownOwner: symbols.overrideDefaultsBaseSymbol(for: symbol).map(intern),
+                bases: (overriddenBySymbol[symbol] ?? []).map(intern)
+            ))
+        }
+
+        let owners = LeanParser.klibDefaultOwners(nodes: nodes, roots: rootIndices)
+        for (symbol, index) in zip(roots, owners) {
+            guard let index else { continue }
+            let owner = nodeSymbols[index]
+            let signature = requireLeanResult(symbols.functionSignature(for: symbol))
+            let defaults = requireLeanResult(symbols.functionSignature(for: owner)).valueParameterHasDefaultValues
             symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType,
                 contextReceiverTypes: signature.contextReceiverTypes,
