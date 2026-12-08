@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   resolvedFacts : UInt32
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨(ParserProofs.SequenceProvenanceFacts.resolveProvenance input.facts.toNat).toUInt32⟩
 

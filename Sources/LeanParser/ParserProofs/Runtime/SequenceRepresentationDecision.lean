@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   representation : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨ParserProofs.SequenceProvenanceFacts.representationTag input.facts.toNat⟩
 
