@@ -36,6 +36,7 @@ private def decode (words : Array UInt64) (nodeCount : Nat) :
   guard (cursor == words.size)
   return producers
 
+-- @describe word
 def run (input : Input) : Result :=
   let primitive := (decode input.words input.nodeCount).bind (infer input.nodeCount 0)
   ⟨match primitive with

@@ -47,7 +47,11 @@ oracle=none
 if [[ -n "${TEST_ORACLE:-}" ]]; then
     oracle=$(cat "$TEST_ORACLE")
 fi
-printf 'swift %s oracle=%s kir=%s feature=%s\n' "$2" "$oracle" "${KSWIFTK_KIR_VERIFY:-unset}" "${KSWIFTK_FEATURE_FLAG:-unset}" >> "$TEST_LEAN_LOG"
+second_oracle=none
+if [[ -n "${TEST_SECOND_ORACLE:-}" ]]; then
+    second_oracle=$(cat "$TEST_SECOND_ORACLE")
+fi
+printf 'swift %s oracle=%s second=%s kir=%s feature=%s\n' "$2" "$oracle" "$second_oracle" "${KSWIFTK_KIR_VERIFY:-unset}" "${KSWIFTK_FEATURE_FLAG:-unset}" >> "$TEST_LEAN_LOG"
 [[ "$2" != "${FAIL_TEST_FILTER:-}" ]] || exit 4
 EOF
 chmod +x "$test_dir/bin/lean" "$test_dir/bin/lake"
@@ -55,7 +59,7 @@ cat > "$test_dir/repo/Scripts/lean_checks/01-oracle.sh" <<'EOF'
 run_lean_oracle_check Example.lean TEST_ORACLE '^CompilerCoreFrontendTests\.ExampleLeanCheck/' "$@"
 EOF
 cat > "$test_dir/repo/Scripts/lean_checks/02-shared-oracle.sh" <<'EOF'
-run_lean_oracle_check Example.lean TEST_ORACLE '^CompilerCoreFrontendTests\.SharedOracleLeanCheck/' "$@"
+run_lean_oracle_check Example.lean TEST_SECOND_ORACLE '^CompilerCoreFrontendTests\.SharedOracleLeanCheck/' "$@"
 EOF
 cat > "$test_dir/repo/Scripts/lean_checks/03-kir-labels.sh" <<'EOF'
 KSWIFTK_KIR_VERIFY=1 run_lean_check '^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels' "$@"
@@ -67,7 +71,8 @@ cat > "$test_dir/repo/Scripts/lean_checks/05-feature-flag.sh" <<'EOF'
 KSWIFTK_FEATURE_FLAG=1 run_lean_check '^CompilerCoreFrontendTests\.FeatureFlagLeanCheck/' "$@"
 EOF
 
-unset TEST_ORACLE KSWIFTK_KIR_VERIFY KSWIFTK_FEATURE_FLAG
+unset TEST_ORACLE TEST_SECOND_ORACLE KSWIFTK_KIR_VERIFY KSWIFTK_FEATURE_FLAG
+export SWIFT_BUILD_SYSTEM=native
 run_checks() {
     (cd "$test_dir" && LEAN=bin/lean ./repo/Scripts/check_lean.sh "$@")
 }
@@ -75,10 +80,9 @@ run_checks() {
 cat > "$test_dir/expected" <<'EOF'
 lake build
 oracle Example.lean
-swift ^CompilerCoreFrontendTests\.ExampleLeanCheck/|^CompilerCoreFrontendTests\.SharedOracleLeanCheck/ oracle=Example.lean kir=unset feature=unset
-swift ^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels oracle=none kir=1 feature=unset
-swift ^CompilerCoreTests\.FollowingLeanCheck/ oracle=none kir=unset feature=unset
-swift ^CompilerCoreFrontendTests\.FeatureFlagLeanCheck/ oracle=none kir=unset feature=1
+swift ^CompilerCoreFrontendTests\.ExampleLeanCheck/|^CompilerCoreFrontendTests\.SharedOracleLeanCheck/|^CompilerCoreTests\.FollowingLeanCheck/ oracle=Example.lean second=Example.lean kir=unset feature=unset
+swift ^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels oracle=none second=none kir=1 feature=unset
+swift ^CompilerCoreFrontendTests\.FeatureFlagLeanCheck/ oracle=none second=none kir=unset feature=1
 EOF
 
 EXPECT_FORWARDED_ARGS=yes run_checks --skip-build -Xswiftc 'argument with spaces'
