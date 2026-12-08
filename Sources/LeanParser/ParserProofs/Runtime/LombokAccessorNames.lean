@@ -37,6 +37,7 @@ def stringFrame (text : String) : List UInt8 :=
   let bytes := text.toUTF8.toList
   u64Bytes bytes.length ++ bytes
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨packOutput [0]⟩

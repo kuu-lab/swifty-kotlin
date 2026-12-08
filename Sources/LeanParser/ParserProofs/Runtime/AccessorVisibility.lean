@@ -22,6 +22,7 @@ def decode : UInt8 → Option Visibility
   | 4 => some .protectedScope
   | _ => none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let effective := decode input.property
   ⟨(if getterMismatch effective (decode input.getter) then 1 else 0) |||
