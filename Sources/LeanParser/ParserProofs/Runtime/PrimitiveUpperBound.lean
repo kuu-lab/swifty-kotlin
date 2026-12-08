@@ -65,6 +65,7 @@ private def decode (words : Array UInt64) : Option (Array Node) := do
     cursor := next
   if cursor == words.size then some graph else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   if input.arithmetic > 1 then ⟨0, 0, 0⟩
   else match decode input.words with
