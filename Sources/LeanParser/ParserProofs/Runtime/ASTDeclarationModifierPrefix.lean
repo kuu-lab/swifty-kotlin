@@ -15,6 +15,7 @@ structure Result where
   repeatedCount : UInt64
   indices : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let tokens := input.words.toList.map fun word => decodeToken word.toNat
   let result := scan tokens input.target.toNat
