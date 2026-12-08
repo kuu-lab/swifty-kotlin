@@ -18,6 +18,7 @@ private def decodeArgument (row : String) : Argument :=
   | 3 => .namedLevel (row.drop 1)
   | _ => .ignored
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let records := (String.fromUTF8? input.bytes).getD ""
   let arguments := (records.splitOn (String.singleton (Char.ofNat 0))).map decodeArgument

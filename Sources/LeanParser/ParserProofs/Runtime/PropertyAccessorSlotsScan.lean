@@ -25,6 +25,7 @@ private def encodeOptional : Option Nat → UInt64
   | none => 0
   | some slot => UInt64.ofNat (slot + 1)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 2 then ⟨0, #[]⟩ else

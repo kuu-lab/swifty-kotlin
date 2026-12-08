@@ -57,20 +57,15 @@ struct DelegatedPropertyExtensionGetValueTests {
             fun box(): String = Klass().enumeration.toString()
             """,
         ]
-        let ctx = makeContextFromSources(sources, allowDefaultStdlibLibrary: useArtifact)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let hasErrors = ctx.diagnostics.hasError
         #expect(!hasErrors, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
         let sema = try #require(ctx.sema)
-        let enumerationProperty = try #require(sema.symbols.lookup(
-            fqName: ["kuu2133", "enumBound", "Klass", "enumeration"].map(ctx.interner.intern)
-        ))
-        let readWriteProperty = try #require(sema.symbols.lookup(
-            fqName: ["kotlin", "properties", "ReadWriteProperty"].map(ctx.interner.intern)
-        ))
+        let enumerationProperty = try #require(ctx.symbol("kuu2133.enumBound.Klass.enumeration"))
+        let readWriteProperty = try #require(ctx.symbol("kotlin.properties.ReadWriteProperty"))
         let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: enumerationProperty))
         let setValue = try #require(sema.symbols.delegateSetValueSymbol(for: enumerationProperty))
         let getValueOwner = try #require(sema.symbols.parentSymbol(for: getValue))
@@ -107,20 +102,15 @@ struct DelegatedPropertyExtensionGetValueTests {
         fun box(): String = C().s + C().t + local()
         """
 
-        let ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: useArtifact)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
-        let anyGetValue = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("kuu3206"), interner.intern("forwardDeclared"), interner.intern("getValue"),
-        ]))
-        let anySetValue = try #require(sema.symbols.lookup(fqName: [
-            interner.intern("kuu3206"), interner.intern("forwardDeclared"), interner.intern("setValue"),
-        ]))
+        let anyGetValue = try #require(ctx.symbol("kuu3206.forwardDeclared.getValue"))
+        let anySetValue = try #require(ctx.symbol("kuu3206.forwardDeclared.setValue"))
 
         let classChildren = sema.symbols.children(ofFQName: [
             interner.intern("kuu3206"), interner.intern("forwardDeclared"), interner.intern("C"),

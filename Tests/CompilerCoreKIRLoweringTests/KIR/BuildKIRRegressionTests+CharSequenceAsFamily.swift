@@ -11,8 +11,7 @@ extension BuildKIRRegressionTests {
         fun sequence(value: CharSequence): Sequence<Char> = value.asSequence()
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)

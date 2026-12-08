@@ -25,16 +25,8 @@ extension JVMBackendTests {
             // Put the repository facade before kotlin-stdlib so execution uses this implementation.
             _ = try jvmTool("kotlinc", ["-nowarn", "-Xallow-kotlin-package", implementation.path, "-d", implementationJar.path], root: root)
 
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
             let runtime = try m11Runtime()
-            let output = mode == .jvmJar
-                ? root.appendingPathComponent("hello.jar").path
-                : root.appendingPathComponent("classes").path
-            let execution = try java(["-cp", output + ":" + implementationJar.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 }
