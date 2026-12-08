@@ -19,6 +19,7 @@ def routeCode (route : ParserProofs.TailResultConversion.CallRoute) : UInt8 :=
   | .suspendedToken => 1
   | .forwardDerivedResult => 2
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨routeCode (ParserProofs.TailResultConversion.classifyCall input.bytes.toList
     input.isVirtual input.hasSymbol input.isSuspendCall input.hasDerivedArgument input.hasResult)⟩
