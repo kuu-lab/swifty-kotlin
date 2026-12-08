@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func openClassWithoutSubtypesRegistersVirtualMethodsAndGetters() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         open class Leaf {
             open fun value(): Int = 7
             open val count: Int get() = 9
@@ -16,10 +16,9 @@ extension BuildKIRRegressionTests {
             return leaf.value() + leaf.count
         }
         """)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
-        let leaf = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Leaf")]))
+        let leaf = try #require(context.symbol("Leaf"))
         #expect(sema.symbols.directSubtypes(of: leaf).isEmpty)
         let body = try findKIRFunctionBody(named: "probe", in: try #require(context.kir), interner: context.interner)
         let constants = body.reduce(into: [KIRExprID: Int]()) { values, instruction in
@@ -38,7 +37,7 @@ extension BuildKIRRegressionTests {
             return slot
         })
         #expect(!dispatched.isEmpty)
-        let property = try #require(sema.symbols.lookup(fqName: ["Leaf", "count"].map(context.interner.intern)))
+        let property = try #require(context.symbol("Leaf.count"))
         let layout = try #require(sema.symbols.nominalLayout(for: leaf))
         let getterSlots = Set(layout.vtableSlots.compactMap { accessor, slot -> Int? in
             guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessor),
