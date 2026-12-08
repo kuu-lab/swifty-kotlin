@@ -27,6 +27,7 @@ def packOutput (bytes : List UInt8) : Array UInt64 := Id.run do
     words := words.push word
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨packOutput ((ParserProofs.MetroQualifierKey.canonicalQualifierKey input.bytes.toList).getD [])⟩
 

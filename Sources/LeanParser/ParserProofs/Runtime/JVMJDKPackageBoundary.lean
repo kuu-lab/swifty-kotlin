@@ -8,6 +8,7 @@ structure ScanInput where
 structure ScanResult where
   packageEnd : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let uppercase := input.uppercaseFlags.toList.map (· != 0)
   ⟨UInt64.ofNat (ParserProofs.JVMJDKPackageBoundary.packagePrefixLength uppercase)⟩
