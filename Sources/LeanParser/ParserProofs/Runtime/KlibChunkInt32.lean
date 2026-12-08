@@ -12,6 +12,7 @@ structure Result where
   valid : Bool
   bits : UInt32
 
+-- @describe word
 def run (input : Input) : Result :=
   let offset := input.offsetBits.toInt64.toInt
   if 0 ≤ offset ∧ offset + 4 ≤ (input.byteCount.toNat : Int) then
