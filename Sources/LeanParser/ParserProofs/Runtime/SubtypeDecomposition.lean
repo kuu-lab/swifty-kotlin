@@ -19,6 +19,7 @@ private def decodeShape (tag : UInt8) : ParserProofs.SubtypeShape :=
   | 2 => .nothingNullable
   | _ => .other
 
+-- @describe scalar
 def run (input : DecompScalarInput) : DecompScalarResult :=
   match ParserProofs.decomposeToVariable (input.rightIsNullable != 0) (decodeShape input.shape) with
   | .varToVar => ⟨0⟩

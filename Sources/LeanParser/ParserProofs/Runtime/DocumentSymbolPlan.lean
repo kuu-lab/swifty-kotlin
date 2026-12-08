@@ -33,6 +33,7 @@ private def decodeRole : UInt64 → Option Role
   | 6 => some .companion
   | _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   if input.words.size % 4 != 0 || input.children > 1 then return ⟨#[]⟩
   let count := input.words.size / 4
