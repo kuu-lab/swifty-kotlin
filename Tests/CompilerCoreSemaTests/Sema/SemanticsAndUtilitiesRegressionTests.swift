@@ -333,7 +333,7 @@ struct SemanticsAndUtilitiesRegressionTests {
                 let diagnostics = ctx.diagnostics.diagnostics.map(\.message)
                 let helpers = TypeCheckHelpers()
 
-                let builderSymbol = try #require(sema.symbols.lookup(fqName: [interner.intern("sample2"), interner.intern("Config"), interner.intern("Builder")]))
+                let builderSymbol = try #require(ctx.symbol("sample2.Config.Builder"))
                 let builderType = sema.types.make(.classType(ClassType(classSymbol: builderSymbol, args: [], nullability: .nonNull)))
                 let portCandidates = helpers.collectMemberFunctionCandidates(
                     named: interner.intern("port"),

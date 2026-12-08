@@ -8,19 +8,19 @@ import Testing
 struct AnonymousExtensionFunctionTests {
     @Test
     func anonymousExtensionFunctionResolvesReceiverFunctionType() throws {
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         fun probe(): Int.() -> String = fun Int.(): String { return "OK" }
         fun control(): Int.() -> String = { "OK" }
-        """) { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        """
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
     func extensionFunctionFakeOverrideOriginalFixtureSema() throws {
-        try withTemporaryFile(contents: """
+        let context = try semaContext(
+            from: """
         open class Base {
             open val <T> (Int.() -> T).bar: T
                 get() = this(1)
@@ -38,11 +38,9 @@ struct AnonymousExtensionFunctionTests {
         fun box(): String {
             return A().test()
         }
-        """) { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        """
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
 #endif

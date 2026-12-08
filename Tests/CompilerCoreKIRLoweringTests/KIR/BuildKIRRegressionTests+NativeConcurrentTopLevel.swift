@@ -46,8 +46,7 @@ extension BuildKIRRegressionTests {
 
         // Executable KIR includes bundled stdlib bodies; kirDump consumer
         // modules intentionally omit them in favor of the stdlib artifact.
-        let context = makeContextFromSource(source, emit: .executable)
-        try runToKIR(context)
+        let context = try kirContext(from: source, emit: .executable)
 
         let sema = try #require(context.sema)
         let module = try #require(context.kir)

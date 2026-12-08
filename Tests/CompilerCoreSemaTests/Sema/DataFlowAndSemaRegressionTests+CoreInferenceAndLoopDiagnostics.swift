@@ -298,22 +298,16 @@ extension DataFlowAndSemaRegressionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
+        let ctx = try kirContext(from: sources, emit: .kirDump)
 
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+        _ = try #require(ctx.kir)
 
-            try runToKIR(ctx)
+        _ = try #require(ctx.ast)
 
-            _ = try #require(ctx.kir)
-
-            _ = try #require(ctx.ast)
-
-            let sema = try #require(ctx.sema)
+        let sema = try #require(ctx.sema)
 
 
-            #expect(!sema.bindings.exprTypes.isEmpty)
-
-        }
+        #expect(!sema.bindings.exprTypes.isEmpty)
     }
 
 }
