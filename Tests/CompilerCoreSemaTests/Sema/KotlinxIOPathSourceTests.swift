@@ -21,8 +21,7 @@ struct KotlinxIOPathSourceTests {
         fun temporary(): Path = SystemTemporaryDirectory
         fun missing(): FileNotFoundException = FileNotFoundException("missing")
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

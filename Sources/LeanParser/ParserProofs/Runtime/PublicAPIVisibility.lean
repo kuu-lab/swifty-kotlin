@@ -76,6 +76,7 @@ structure Result where
   | .inheritOwner => 2
   | .checkOwnerAllowingProtected => 3
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨encodeAction (next (decodeVisibility input.visibility) (input.allowProtected != 0)
     (input.packageRestricted != 0) (input.inheritsOwner != 0) (decodePublishedAPI input.publishedAPI))⟩
