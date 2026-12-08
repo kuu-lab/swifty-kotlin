@@ -15,6 +15,7 @@ private def rangeValue : UInt8 := 0
 private def operands : UInt8 := 1
 private def readExternalLink : UInt8 := 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if input.hasResultClass = 0 then operands
    else if input.lhsIsInt = 0 ∨ input.rhsIsInt = 0 then rangeValue

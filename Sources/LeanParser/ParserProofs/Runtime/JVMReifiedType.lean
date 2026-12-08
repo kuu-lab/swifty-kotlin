@@ -27,6 +27,7 @@ private def stepCode : Step → UInt8
   | .useParameter => 2
   | .visitElement => 3
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   ⟨((decodeShape input.shape).map (stepCode ∘ decide)).getD 255⟩
 
