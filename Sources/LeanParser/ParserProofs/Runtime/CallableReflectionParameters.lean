@@ -27,6 +27,7 @@ private def encodeOptionalNat : Option Nat → UInt64
   | none => 0
   | some index => UInt64.ofNat (index + 1)
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let values := input.values
   if values.size < 11 then return ⟨0, #[]⟩
