@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   steps : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := KlibFinallyPlan.plan (input.handlerDepths.toList.map UInt64.toNat) input.destinationDepth
   ⟨(plan.flatMap fun step =>
