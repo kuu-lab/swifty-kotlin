@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import ParserProofs.MethodTypeParameterBounds
 
 namespace ParserProofs.Runtime.MethodTypeParameterBounds
@@ -29,10 +30,22 @@ def run (input : ScanInput) : ScanResult := Id.run do
     let rowEnd := storedStart + (words.getD (cursor + 1) 0).toNat
     if rowEnd > words.size then return ⟨false, #[]⟩
     if binder >= input.classBinderCount.toNat then
-      let declared := (words.extract declaredStart storedStart).toList
-      let stored := (words.extract storedStart rowEnd).toList
-      let bounds := merge input.defaultBound declared stored
-      output := (output.push bounds.length.toUInt64).appendList bounds
+      let declared := words.extract declaredStart storedStart
+      let stored := words.extract storedStart rowEnd
+      let mut declaredSet : Std.HashSet UInt64 := {}
+      for bound in declared do
+        declaredSet := declaredSet.insert bound
+      let mut merged := #[]
+      for bound in declared do
+        merged := merged.push bound
+      for bound in stored do
+        if !declaredSet.contains bound then
+          merged := merged.push bound
+      if merged.isEmpty then
+        merged := merged.push input.defaultBound
+      output := output.push merged.size.toUInt64
+      for bound in merged do
+        output := output.push bound
     cursor := rowEnd
   if cursor != words.size then return ⟨false, #[]⟩
   return ⟨true, output⟩
