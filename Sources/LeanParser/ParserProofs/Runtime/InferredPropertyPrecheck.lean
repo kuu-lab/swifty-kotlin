@@ -34,6 +34,7 @@ private def decodeSetter : UInt8 → SetterShape
   | 1 => .unit
   | _ => .body
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match select {
     hasDeclaredType := input.hasDeclaredType != 0
