@@ -30,6 +30,7 @@ def decodeComponent : UInt64 → Component
   | 2 => .integerLiteral
   | _ => .expression
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeTarget input.target with
   | none => ⟨255, #[]⟩
