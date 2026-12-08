@@ -80,11 +80,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func userExtensionShadowsBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSources(
-            [userExtension],
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: [userExtension], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -100,11 +96,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func bundledStdlibExtensionStillResolvesWithoutUserDeclaration() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSources(
-            [bundledOnly],
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: [bundledOnly], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -123,11 +115,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func inapplicableUserExtensionDoesNotShadowBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSources(
-            [inapplicableUserExtension],
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: [inapplicableUserExtension], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -148,11 +136,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func userPartitionExtensionKeepsPairResultType() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSources(
-            [userPartitionExtension],
-            allowDefaultStdlibLibrary: true
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: [userPartitionExtension], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 

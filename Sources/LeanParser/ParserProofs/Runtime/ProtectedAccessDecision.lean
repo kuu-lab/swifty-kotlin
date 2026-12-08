@@ -19,6 +19,7 @@ structure Input where
 structure Result where
   accessible : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨protectedAccess input.facts input.declaringOwner input.companionContainer
     input.ownerIsCompanion input.jvmStatic input.isClasspathStub input.receiverIsExplicit

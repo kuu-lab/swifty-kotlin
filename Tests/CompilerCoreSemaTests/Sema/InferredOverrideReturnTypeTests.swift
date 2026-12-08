@@ -7,11 +7,10 @@ import Testing
 struct InferredOverrideReturnTypeTests {
     @Test
     func rejectsStringReturnForImplicitUnitAbstractMethod() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class A { abstract fun a(); fun b() = "b" }
         class B : A() { override fun a() = "a" }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -25,7 +24,7 @@ struct InferredOverrideReturnTypeTests {
 
     @Test
     func acceptsInferredCovariantAndUnitReturns() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class A {
             open fun value(): Any = "base"
             open fun action() {}
@@ -35,7 +34,6 @@ struct InferredOverrideReturnTypeTests {
             override fun action() = Unit
         }
         """)
-        try runSema(ctx)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -49,11 +47,10 @@ struct InferredOverrideReturnTypeTests {
         // The header check compares `String` against the parent's `anyType`
         // placeholder and passes silently; the deferred pass must re-check
         // once the inferred `Int` is published.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class A { open fun f() = 5 }
         class B : A() { override fun f(): String = "s" }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -63,22 +60,20 @@ struct InferredOverrideReturnTypeTests {
 
     @Test
     func acceptsMatchingExplicitReturnOverInferredParentReturn() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class A { open fun f() = "x" }
         class B : A() { override fun f(): String = "y" }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func rejectsInferredReturnInsideObjectLiteral() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = "s" }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -88,11 +83,10 @@ struct InferredOverrideReturnTypeTests {
 
     @Test
     func rejectsExplicitReturnOverInferredParentInsideObjectLiteral() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val q = object : B() { override fun g(): String = "s" }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -102,11 +96,10 @@ struct InferredOverrideReturnTypeTests {
 
     @Test
     func rejectsInferredReturnInsideLocalClass() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         fun f() { class L : B() { override fun g() = 1.5 } }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -116,12 +109,11 @@ struct InferredOverrideReturnTypeTests {
 
     @Test
     func acceptsMatchingInferredReturnInsideObjectLiteral() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = 7 }
         fun f() { class L : B() { override fun g() = 9 } }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }

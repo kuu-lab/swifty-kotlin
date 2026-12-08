@@ -8,19 +8,18 @@ import Testing
 struct GenericGetterNullableTraversalTests {
     @Test
     func inferredNestedNodeReturnPreservesNullableGetterTraversal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Chain<T>(private var head:Node<T>?) {
         val list:List<T> get(){val nodes=mutableListOf<T>();var node=head;while(node!=null){val value=node.value();if(value!=null)nodes.add(value);node=node.next()};return nodes}
         class Node<T>(private var value:T?=null,private var previous:Node<T>?=null,private var next:Node<T>?=null){fun next()=next;fun previous()=previous;fun value()=value}}
         fun main(){val tail=Chain.Node(value=2);val head=Chain.Node(value=1,next=tail);println(Chain(head).list)}
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let chainSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Chain")]))
+        let chainSymbol = try #require(ctx.symbol("Chain"))
         let chainParameter = try #require(sema.types.nominalTypeParameterSymbols(for: chainSymbol).first)
-        let nodeSymbol = try #require(sema.symbols.lookup(fqName: ["Chain", "Node"].map(ctx.interner.intern)))
+        let nodeSymbol = try #require(ctx.symbol("Chain.Node"))
         let nodeParameter = try #require(sema.types.nominalTypeParameterSymbols(for: nodeSymbol).first)
         let nodeArgument = sema.types.make(.typeParam(TypeParamType(symbol: nodeParameter)))
         let chainArgument = sema.types.make(.typeParam(TypeParamType(symbol: chainParameter)))
