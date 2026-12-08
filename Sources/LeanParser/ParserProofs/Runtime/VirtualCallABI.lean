@@ -32,6 +32,7 @@ private def encodeOptionalBoolean (value : Option Bool) : UInt8 :=
   | some false => 0
   | some true => 1
 
+-- @describe scalar
 def run (input : VirtualCallABIInput) : VirtualCallABIResult :=
   let decision := ParserProofs.decideVirtualCallABI {
     typeLoweringAvailable := input.typeLoweringAvailable != 0,

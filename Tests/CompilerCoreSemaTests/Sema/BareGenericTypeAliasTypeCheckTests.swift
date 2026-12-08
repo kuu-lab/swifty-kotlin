@@ -18,7 +18,7 @@ struct BareGenericTypeAliasTypeCheckTests {
     @Test
     func publicBareTypeAliasFixtureIsAccepted() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         typealias L<T> = List<T>
 
         fun box(): String {
@@ -29,7 +29,6 @@ struct BareGenericTypeAliasTypeCheckTests {
             return "OK"
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0062" })
