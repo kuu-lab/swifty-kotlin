@@ -95,6 +95,7 @@ def parseInput (bytes : Array UInt8) : Option (Bool × Bool × Nat × List Graph
             else
               return none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.data with
   | none => ⟨#[0]⟩
