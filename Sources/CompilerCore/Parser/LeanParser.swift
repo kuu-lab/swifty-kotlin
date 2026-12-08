@@ -66,8 +66,8 @@ enum LeanParser {
     typealias PropagateConstraintBounds = @convention(c) (
         UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
     ) -> Int32
-    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
-    typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int, Int) -> UInt64
+    typealias SelectOverload = @convention(c) (Int, Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -1130,11 +1130,12 @@ enum LeanParser {
 
     static func selectOverload(
         candidateCount: Int,
+        argumentCount: Int,
         context: UnsafeRawPointer,
         query: OverloadQuery
     ) -> OverloadDecision? {
         guard let bindings else { return nil }
-        switch bindings.selectOverload(candidateCount, context, query) {
+        switch bindings.selectOverload(candidateCount, argumentCount, context, query) {
         case 0 where candidateCount == 0:
             return .noCandidates
         case 1 where candidateCount > 1:
