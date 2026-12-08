@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -286,6 +287,139 @@ struct AssertionHelperRegressionTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
+    }
+}
+
+@Suite
+struct Bug218PrivateTopLevelConflictTests {
+    @Test
+    func testPrivateTopLevelFunctionsInDifferentFilesDoNotConflictOrMerge() throws {
+        let sources = [
+            """
+            package demo
+
+            private fun helper(): Int = 1
+            fun callFromA(): Int = helper()
+            """,
+            """
+            package demo
+
+            private fun helper(): Int = 2
+            fun callFromB(): Int = helper()
+            """,
+        ]
+
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics")
+
+        let sema = try #require(ctx.sema)
+        let helperFQName = [
+            ctx.interner.intern("demo"),
+            ctx.interner.intern("helper"),
+        ]
+        let helperSymbols = sema.symbols.lookupAll(fqName: helperFQName)
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(helperSymbols.count == 2, "Expected one helper symbol per source file")
+
+        let helperFileIDs = Set(helperSymbols.compactMap { sema.symbols.sourceFileID(for: $0) })
+        #expect(helperFileIDs.count == 2, "Expected distinct source-file identities")
+
+        let boundHelperSymbols = Set(
+            sema.bindings.callBindings.values
+                .map(\.chosenCallee)
+                .filter { helperSymbols.contains($0) }
+        )
+        #expect(
+            boundHelperSymbols == Set(helperSymbols),
+            "Each file-local call should bind to its own helper symbol"
+        )
+    }
+
+    @Test
+    func testPrivateTopLevelFunctionsInSameFileStillConflict() throws {
+        let source = """
+        package demo
+
+        private fun helper(): Int = 1
+        private fun helper(): Int = 2
+        """
+
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
+    }
+
+    @Test
+    func testPublicTopLevelFunctionsAcrossFilesStillConflict() throws {
+        let sources = [
+            """
+            package demo
+            fun helper(): Int = 1
+            """,
+            """
+            package demo
+            fun helper(): Int = 2
+            """,
+        ]
+
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
+    }
+
+    @Test
+    func testInternalTopLevelFunctionsAcrossFilesStillConflict() throws {
+        let sources = [
+            """
+            package demo
+            internal fun helper(): Int = 1
+            """,
+            """
+            package demo
+            internal fun helper(): Int = 2
+            """,
+        ]
+
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
+    }
+}
+
+@Suite
+struct Bug219GenericLambdaMemberResolutionTests {
+    @Test func testConcreteMemberCallInfersNestedLambdaReturnTypeParameter() throws {
+        let source = """
+        class Sample(val suffix: String) {
+            fun describeList(): List<String> = listOf(suffix)
+        }
+
+        fun <R> apply(block: () -> List<R>): List<R> = block()
+        fun <R> applyRelated(value: R, block: (R) -> List<R>): List<R> = block(value)
+
+        fun probe(): List<String> {
+            val sample = Sample("x")
+            val result = apply { sample.describeList() }
+            val relatedResult = applyRelated("related") { sample.describeList() }
+            return result + relatedResult
+        }
+        """
+
+        let ctx = try semaContext(from: source)
+        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
+        assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func testPrimitiveAndFunctionValueControlsRemainValid() throws {
+        let source = """
+        fun <T, R> apply(value: T, block: (T) -> R): R = block(value)
+
+        fun probe(): Int {
+            val increment: (Int) -> Int = { it.plus(1) }
+            return apply(1) { increment(it) }
+        }
+        """
+
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
 #endif
