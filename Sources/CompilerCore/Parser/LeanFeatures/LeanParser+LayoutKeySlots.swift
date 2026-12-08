@@ -76,4 +76,31 @@ extension LeanParser {
         }
         return LayoutKeySlotParse(pairs: pairs, warnings: warnings)
     }
+
+    enum ImportedNominalLayoutValueKind: UInt8 {
+        case dimension = 0
+        case legacySlots = 1
+        case vtableSlots = 2
+    }
+
+    static func validateImportedNominalLayoutValue(
+        _ value: Substring,
+        kind: ImportedNominalLayoutValueKind,
+        maximum: Int
+    ) -> Bool? {
+        guard maximum >= 0 else { return nil }
+        // An ASCII scalar inside a larger grapheme was not a standalone Swift Character delimiter.
+        let bytes = value.utf8.allSatisfy { $0 < 0x80 }
+            ? Array(value.utf8)
+            : value.map { $0.asciiValue ?? 0x80 }
+        guard let result = runScan(
+            ImportedNominalLayoutValidationInput(
+                bytes: bytes,
+                kind: UInt64(kind.rawValue),
+                maximum: UInt64(maximum)
+            ),
+            capacityBoost: 2
+        ), result.valid != 0, result.accepted <= 1 else { return nil }
+        return result.accepted == 1
+    }
 }
