@@ -33,6 +33,7 @@ private def shape (tag : UInt8) (classSymbol : UInt32) : Shape :=
     | _ => .other,
     classSymbol⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   let symbol := shape input.symbolRepresentation input.symbolClass
   let target := shape input.targetRepresentation input.targetClass
