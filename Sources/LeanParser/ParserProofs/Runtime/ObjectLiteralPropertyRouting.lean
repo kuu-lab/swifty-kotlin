@@ -15,6 +15,7 @@ private def encodeSuffix : ObjectLiteralPropertySuffix → UInt64
   | .accessors position => UInt64.ofNat (2 * position)
   | .delegate position => UInt64.ofNat (2 * position + 1)
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := planObjectLiteralProperty (input.tokens.toList.map UInt64.toNat)
   ⟨UInt64.ofNat plan.declarationPosition, plan.useDeclarationBuilder,

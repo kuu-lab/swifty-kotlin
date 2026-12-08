@@ -25,6 +25,7 @@ private def decode (word : UInt64) : ParserProofs.LabeledLambdaBinding.Kind :=
     | 11 => .closeBrace
     | _ => .other
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := (wordAt words 0).toNat

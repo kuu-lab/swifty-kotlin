@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU1908
 package other
 
 import java.lang.Integer.min
