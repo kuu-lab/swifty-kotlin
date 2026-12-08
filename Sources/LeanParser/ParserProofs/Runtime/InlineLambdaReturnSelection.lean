@@ -10,6 +10,7 @@ structure SelectionInput where
 structure SelectionResult where
   indexPlusOne : UInt64
 
+-- @describe word
 def run (input : SelectionInput) : SelectionResult :=
   let invoked := if input.hasInvokedSymbol then some input.invokedSymbol else none
   match ParserProofs.InlineLambdaReturnSelection.select input.symbols invoked with
