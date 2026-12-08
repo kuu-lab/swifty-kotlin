@@ -179,18 +179,15 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "FlowSuspendFunctionCapture", emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "FlowSuspendFunctionCapture", emit: .kirDump)
 
-            let module = try #require(ctx.kir, "KIR module not produced after lowering.")
-            let allCallees = findAllKIRFunctions(in: module).flatMap { function in
-                extractCallees(from: function.body, interner: ctx.interner)
-            }
-
-            #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity)")))
-            #expect(!allCallees.contains("operation"))
+        let module = try #require(ctx.kir, "KIR module not produced after lowering.")
+        let allCallees = findAllKIRFunctions(in: module).flatMap { function in
+            extractCallees(from: function.body, interner: ctx.interner)
         }
+
+        #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity)")))
+        #expect(!allCallees.contains("operation"))
     }
 
     @Test
@@ -204,16 +201,13 @@ struct LoweringFlowCodegenTests {
         ): Boolean = predicate(collector, IllegalStateException("retry"), 0L)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "SuspendReceiverPredicate", emit: .kirDump)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let callees = findAllKIRFunctions(in: module).flatMap {
-                extractCallees(from: $0.body, interner: ctx.interner)
-            }
-            #expect(callees.contains(try runtimeABICallee("suspend_function_invoke_3")))
-            #expect(!callees.contains("predicate"))
+        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverPredicate", emit: .kirDump)
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
         }
+        #expect(callees.contains(try runtimeABICallee("suspend_function_invoke_3")))
+        #expect(!callees.contains("predicate"))
     }
 
     @Test
@@ -435,45 +429,39 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "FlowLoweringRewrite", emit: .kirDump,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "FlowLoweringRewrite", emit: .kirDump, allowDefaultStdlibLibrary: false)
 
-            let module = try #require(ctx.kir, "KIR module not produced after lowering.")
-            let allCallees = findAllKIRFunctions(in: module).filter { !$0.isInlineOnly }
-                .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
-            let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir, "KIR module not produced after lowering.")
+        let allCallees = findAllKIRFunctions(in: module).filter { !$0.isInlineOnly }
+            .flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
+        let sema = try #require(ctx.sema)
 
-            #expect(allCallees.contains(try runtimeABICallee("flow_create")))
-            #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
-            #expect(allCallees.contains("collect"))
-            #expect(allCallees.contains("single"))
-            #expect(allCallees.contains("transform"))
-            #expect(!allCallees.contains("flow"))
-            #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
+        #expect(allCallees.contains(try runtimeABICallee("flow_create")))
+        #expect(allCallees.contains(try runtimeABICallee("flow_emit")))
+        #expect(allCallees.contains("collect"))
+        #expect(allCallees.contains("single"))
+        #expect(allCallees.contains("transform"))
+        #expect(!allCallees.contains("flow"))
+        #expect(!allCallees.contains(try runtimeABICallee("flow_single")))
 
-            for function in findAllKIRFunctions(in: module) where !function.isInlineOnly {
-                for instruction in function.body {
-                    guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                          ["transform", "emit", "collect"].contains(ctx.interner.resolve(callee))
-                    else { continue }
-                    let chosenSymbol = try #require(symbol, "Unresolved Flow call remains after lowering")
-                    #expect(sema.symbols.isSourceBackedSymbol(chosenSymbol))
-                    let declaration = try #require(sema.symbols.symbol(chosenSymbol))
-                    let fqName = declaration.fqName.map(ctx.interner.resolve).joined(separator: ".")
-                    #expect(fqName.hasPrefix("kotlinx.coroutines.flow."))
-                }
+        for function in findAllKIRFunctions(in: module) where !function.isInlineOnly {
+            for instruction in function.body {
+                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                      ["transform", "emit", "collect"].contains(ctx.interner.resolve(callee))
+                else { continue }
+                let chosenSymbol = try #require(symbol, "Unresolved Flow call remains after lowering")
+                #expect(sema.symbols.isSourceBackedSymbol(chosenSymbol))
+                let declaration = try #require(sema.symbols.symbol(chosenSymbol))
+                let fqName = declaration.fqName.map(ctx.interner.resolve).joined(separator: ".")
+                #expect(fqName.hasPrefix("kotlinx.coroutines.flow."))
             }
-
-            try assertFlowExecutableOutput(
-                source: source,
-                moduleName: "FlowLoweringRewriteExecutable",
-                expectedStdout: "2\n3\n4\n5\n7\n"
-            )
         }
+
+        try assertFlowExecutableOutput(
+            source: source,
+            moduleName: "FlowLoweringRewriteExecutable",
+            expectedStdout: "2\n3\n4\n5\n7\n"
+        )
     }
 
     @Test
@@ -537,25 +525,22 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "SuspendReceiverCancellation", emit: .kirDump)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let functions = findAllKIRFunctions(in: module)
-            let allCallees = functions.flatMap {
-                extractCallees(from: $0.body, interner: ctx.interner)
-            }
-            #expect(allCallees.contains(try runtimeABICallee("suspend_function_create")))
-            #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity + 1)")))
-            #expect(!allCallees.contains("transform"))
-            let invokeCallee = ctx.interner.intern(try runtimeABICallee("suspend_function_invoke_\(arity + 1)"))
-            for function in functions {
-                for instruction in function.body {
-                    guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                          callee == invokeCallee
-                    else { continue }
-                    #expect(arguments.count == arity + 3)
-                }
+        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverCancellation", emit: .kirDump)
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let allCallees = functions.flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
+        }
+        #expect(allCallees.contains(try runtimeABICallee("suspend_function_create")))
+        #expect(allCallees.contains(try runtimeABICallee("suspend_function_invoke_\(arity + 1)")))
+        #expect(!allCallees.contains("transform"))
+        let invokeCallee = ctx.interner.intern(try runtimeABICallee("suspend_function_invoke_\(arity + 1)"))
+        for function in functions {
+            for instruction in function.body {
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      callee == invokeCallee
+                else { continue }
+                #expect(arguments.count == arity + 3)
             }
         }
         try assertFlowExecutableOutput(

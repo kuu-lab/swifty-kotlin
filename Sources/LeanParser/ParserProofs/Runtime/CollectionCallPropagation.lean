@@ -14,6 +14,7 @@ structure Output where
   addList : UInt8
   addMap : UInt8
 
+-- @describe scalar
 def run (input : Input) : Output :=
   let result := propagate (Operation.ofCode input.operation)
     (input.listReceiver != 0) (input.mapReceiver != 0) (input.rangeReceiver != 0)
