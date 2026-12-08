@@ -76,6 +76,7 @@ private def mergePaths (words : Array UInt64) (catchEntry : Bool) : Option (Arra
   else
     some (if catchEntry then writeState #[] ⟨caught, entry.definite⟩ else result)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match mergePaths input.words input.catchEntry with
   | some states => ⟨true, states⟩
