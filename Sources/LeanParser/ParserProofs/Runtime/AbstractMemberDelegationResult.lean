@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   matchPlan : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match resultMatch (input.resultsEqual != 0) (input.requiredMutable != 0)
       (input.hasTypeParameters != 0) with

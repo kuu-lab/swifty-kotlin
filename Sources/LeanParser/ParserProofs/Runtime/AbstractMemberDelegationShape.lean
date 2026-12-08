@@ -21,6 +21,7 @@ structure Input where
 structure Result where
   eligible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let provided : MemberShape :=
     ⟨input.providedName, input.providedKind, input.providedParameterCount,
