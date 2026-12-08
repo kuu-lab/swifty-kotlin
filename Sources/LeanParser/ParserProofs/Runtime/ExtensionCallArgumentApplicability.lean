@@ -56,6 +56,7 @@ def encodeAction : ArgumentAction → UInt8
   | .needIntegerLiteral => 5
   | .needParameterSAM => 6
 
+-- @describe word
 def run (input : Input) : Result :=
   let facts : ArgumentFacts := {
     shape := decodeShape input.shape

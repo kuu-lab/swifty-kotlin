@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   operatorCode : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match binaryOperator (inputFromCode input.token.toNat) (identifierFromCode input.identifier.toNat) with
   | some op => ⟨UInt8.ofNat (operatorCode op)⟩

@@ -70,15 +70,12 @@ struct SecondaryConstructorThisReadTests {
     }
 
     private func check(_ source: String, expectedThisAccessErrors: Int) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.filter { $0.code == "KSWIFTK-SEMA-0058" }.count == expectedThisAccessErrors,
-                "\(source): \(errors)"
-            )
-            if expectedThisAccessErrors == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
-        }
+        let ctx = try semaContext(from: source, expecting: expectedThisAccessErrors == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0058", count: expectedThisAccessErrors, atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.filter { $0.code == "KSWIFTK-SEMA-0058" }.count == expectedThisAccessErrors,
+            "\(source): \(errors)"
+        )
+        if expectedThisAccessErrors == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }
     }
 }

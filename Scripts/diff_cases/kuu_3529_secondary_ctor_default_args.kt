@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=SecondaryConstructorDefaultsAndSuperArguments surfaces=artifact opt=O0 stderr=any
 // DIFF_JVM
 // KUU-3529: overloaded secondary constructors whose call sites rely on
 // default arguments must delegate to the resolved overload; default-argument
