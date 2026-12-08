@@ -55,6 +55,7 @@ private def scan (lastBatch : Bool) (lookahead : Nat) :
 
 -- Token classes 0–10 match the annotation type-argument scan. 11 is `->`
 -- and 12 is either property keyword (`val` or `var`). Tokens start after `(`.
+-- @describe word
 def run (input : Input) : Result :=
   if !input.typeContext then decided true
   else if input.firstBatch && input.tokens[0]? == some 12 then decided false

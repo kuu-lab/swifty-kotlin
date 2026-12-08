@@ -34,6 +34,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decideAction (input.hasNotice != 0) (input.noticeIsError != 0) (input.droppedIsError != 0) with
   | .create => ⟨0⟩
