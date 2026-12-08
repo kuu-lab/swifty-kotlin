@@ -31,6 +31,7 @@ private def acceptsSymbol (input : Input) : Bool :=
     (input.declaration == 1 && input.isKotlinPackage == 1 && input.member == input.operation &&
       (input.nameCount == 2 || (input.nameCount == 3 && input.owner == input.receiver)))
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if !acceptsArguments input || !acceptsSymbol input then ⟨0⟩
   else if (input.operation == 1 || input.operation == 2) &&
