@@ -9,6 +9,17 @@ extension LeanParser {
         "kswiftk_lean_parser_compare_maven_versions", as: CompareMavenVersions.self
     )
 
+    static func encodeMavenVersion(_ version: String) -> [UInt64] {
+        let bytes = [UInt8](version.utf8)
+        guard let result = runScan(
+            MavenVersionScanInput(bytes: bytes),
+            capacityBoost: bytes.count * 2 + 64
+        ) else {
+            preconditionFailure("Lean Maven version encoding is unavailable")
+        }
+        return result.words
+    }
+
     static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
         guard let compare = compareMavenVersionsEntry else {
             preconditionFailure("Lean Maven version comparison is unavailable")

@@ -26,6 +26,7 @@ private def decodeLambdas : List UInt64 → Option (List ParserProofs.Suspension
     | some lambda, some tail => some (lambda :: tail)
     | _, _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeLambdas input.values.toList with
   | some lambdas =>
