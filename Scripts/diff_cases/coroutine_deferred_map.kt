@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=DeferredMap artifact=fresh stderr=any
 import kotlinx.coroutines.*
 
 // KUU-1977: List.map and Iterable.map inherit suspension through inline lambdas.
