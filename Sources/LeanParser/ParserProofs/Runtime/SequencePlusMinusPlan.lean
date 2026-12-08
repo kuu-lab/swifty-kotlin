@@ -37,6 +37,7 @@ def actionTag (action : ParserProofs.SequencePlusMinusAction) : UInt8 :=
   | .minusElement => 4
   | .preserveSourceCall => 5
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   let plan := match operationFromTag input.operation, argumentFromTag input.argument with
     | some operation, some argument =>

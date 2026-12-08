@@ -369,7 +369,7 @@ struct SuspendCallContextTests {
 
     @Test
     func listAndIterableMapInheritSuspensionContexts() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.*
         inline fun direct(block: () -> Int): Int = block()
         suspend fun good(list: List<Deferred<Int>>, iterable: Iterable<Deferred<Int>>) {
@@ -381,7 +381,6 @@ struct SuspendCallContextTests {
             iterable.map { direct { it.await() } }
         }
         """)
-        try runSema(ctx)
         let hasErrors = ctx.diagnostics.hasError
         #expect(!hasErrors, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -484,7 +483,7 @@ struct SuspendCallContextTests {
         // outer-tier package extension: without it the nested
         // `transform(it)` lambda loses its suspend function type and Sema
         // reports a bogus KSWIFTK-SEMA-0308.
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package kotlinx.coroutines.flow.internal
 
@@ -514,7 +513,6 @@ struct SuspendCallContextTests {
             }
             """,
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
