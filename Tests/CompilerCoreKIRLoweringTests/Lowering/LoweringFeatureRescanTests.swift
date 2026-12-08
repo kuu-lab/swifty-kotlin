@@ -24,36 +24,28 @@ struct LoweringFeatureRescanTests {
             val h = p.hashCode()
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "FeatureRescan",
-                emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "FeatureRescan", emit: .kirDump, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let mul = ctx.interner.intern(LoweringTestRuntime.intrinsic("op_mul"))
-            let narrow = ctx.interner.intern(LoweringTestRuntime.intrinsic("int_narrow"))
-            var sawSynthesizedMul = false
-            var sawNarrowing = false
-            for decl in module.arena.declarations {
-                guard case let .function(function) = decl else { continue }
-                for instruction in function.body {
-                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { continue }
-                    if callee == mul { sawSynthesizedMul = true }
-                    if callee == narrow { sawNarrowing = true }
-                }
+        let module = try #require(ctx.kir)
+        let mul = ctx.interner.intern(LoweringTestRuntime.intrinsic("op_mul"))
+        let narrow = ctx.interner.intern(LoweringTestRuntime.intrinsic("int_narrow"))
+        var sawSynthesizedMul = false
+        var sawNarrowing = false
+        for decl in module.arena.declarations {
+            guard case let .function(function) = decl else { continue }
+            for instruction in function.body {
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { continue }
+                if callee == mul { sawSynthesizedMul = true }
+                if callee == narrow { sawNarrowing = true }
             }
-            #expect(sawSynthesizedMul, "data class hashCode synthesis should emit kk_op_mul")
-            #expect(
-                sawNarrowing,
-                Comment(rawValue: "IntegerNarrowingPass must narrow the synthesized hashCode arithmetic "
-                    + "even though the pre-pipeline feature scan saw no arithmetic")
-            )
         }
+        #expect(sawSynthesizedMul, "data class hashCode synthesis should emit kk_op_mul")
+        #expect(
+            sawNarrowing,
+            Comment(rawValue: "IntegerNarrowingPass must narrow the synthesized hashCode arithmetic "
+                + "even though the pre-pipeline feature scan saw no arithmetic")
+        )
     }
 
     @Test

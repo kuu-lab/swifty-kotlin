@@ -199,128 +199,124 @@ struct OverloadResolutionByLambdaReturnTypeTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
 
-            // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
-            do {
-                let samplePath = paths[0]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+        // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
-                    "Expected ambiguous overload resolution without annotation, got: \(sampleDiags)"
-                )
-            }
-            // testAnnotatedLambdaReturnTypeOverloadSelectsMatchingTopLevelOverload
-            do {
-                let samplePath = paths[1]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguous overload resolution without annotation, got: \(sampleDiags)"
+            )
+        }
+        // testAnnotatedLambdaReturnTypeOverloadSelectsMatchingTopLevelOverload
+        do {
+            let samplePath = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected annotated overload to resolve cleanly, got: \(sampleDiags)")
-            }
-            // testAnnotatedLambdaReturnTypeOverloadCanSelectNonAnnotatedCandidate
-            do {
-                let samplePath = paths[2]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected annotated overload to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testAnnotatedLambdaReturnTypeOverloadCanSelectNonAnnotatedCandidate
+        do {
+            let samplePath = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected refinement to keep the matching non-annotated overload, got: \(sampleDiags)")
-            }
-            // testDifferentLambdaInputShapesRemainAmbiguous
-            do {
-                let samplePath = paths[3]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected refinement to keep the matching non-annotated overload, got: \(sampleDiags)")
+        }
+        // testDifferentLambdaInputShapesRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
-                    "Expected ambiguity when lambda parameter shapes differ, got: \(sampleDiags)"
-                )
-            }
-            // testMultipleLambdaArgumentsRemainAmbiguous
-            do {
-                let samplePath = paths[4]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguity when lambda parameter shapes differ, got: \(sampleDiags)"
+            )
+        }
+        // testMultipleLambdaArgumentsRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
-                    "Expected ambiguity when multiple lambda return types participate, got: \(sampleDiags)"
-                )
-            }
-            // testImplicitItParameterOverloadAmbiguityIsDetected
-            do {
-                let samplePath = paths[5]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguity when multiple lambda return types participate, got: \(sampleDiags)"
+            )
+        }
+        // testImplicitItParameterOverloadAmbiguityIsDetected
+        do {
+            let samplePath = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
-                    "Expected a clean ambiguity diagnostic (DEBT-SEMA-004), got: \(sampleDiags)"
-                )
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0022" }.count == 1,
-                    "Expected the unresolved 'it' reference cascade, got: \(sampleDiags)"
-                )
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0002" }.isEmpty,
-                    "Expected no additional no-viable-overload cascade once ambiguity is detected directly, got: \(sampleDiags)"
-                )
-            }
-            // testExplicitlyTypedLambdaParameterResolvesDespiteDifferingCandidateShapes
-            do {
-                let samplePath = paths[6]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected a clean ambiguity diagnostic (DEBT-SEMA-004), got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0022" }.count == 1,
+                "Expected the unresolved 'it' reference cascade, got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0002" }.isEmpty,
+                "Expected no additional no-viable-overload cascade once ambiguity is detected directly, got: \(sampleDiags)"
+            )
+        }
+        // testExplicitlyTypedLambdaParameterResolvesDespiteDifferingCandidateShapes
+        do {
+            let samplePath = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(
-                    sampleDiags.isEmpty,
-                    "Expected an explicitly-typed lambda parameter to disambiguate normally, got: \(sampleDiags)"
-                )
-            }
-            // testCallableReferenceStillResolvesNormally
-            do {
-                let samplePath = paths[7]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(
+                sampleDiags.isEmpty,
+                "Expected an explicitly-typed lambda parameter to disambiguate normally, got: \(sampleDiags)"
+            )
+        }
+        // testCallableReferenceStillResolvesNormally
+        do {
+            let samplePath = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected callable reference overload resolution to keep working, got: \(sampleDiags)")
-            }
-            // testMemberCallRefinesByLambdaReturnType
-            do {
-                let samplePath = paths[8]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected callable reference overload resolution to keep working, got: \(sampleDiags)")
+        }
+        // testMemberCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected member-call refinement to resolve cleanly, got: \(sampleDiags)")
-            }
-            // testSafeMemberCallRefinesByLambdaReturnType
-            do {
-                let samplePath = paths[9]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected member-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testSafeMemberCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected safe member-call refinement to resolve cleanly, got: \(sampleDiags)")
-            }
-            // testExtensionCallRefinesByLambdaReturnType
-            do {
-                let samplePath = paths[10]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected safe member-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testExtensionCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(10)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                #expect(sampleDiags.isEmpty, "Expected extension-call refinement to resolve cleanly, got: \(sampleDiags)")
-            }
-            // testParenthesizedLambdaConstructorOverloadRemainsAmbiguous
-            do {
-                let samplePath = paths[11]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+            #expect(sampleDiags.isEmpty, "Expected extension-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testParenthesizedLambdaConstructorOverloadRemainsAmbiguous
+        do {
+            let samplePath = ctx.inputPath(11)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
 
-                // The trailing-lambda calls resolve to the `() -> Unit`
-                // secondary constructor, matching kotlinc; only the two
-                // parenthesized lambda calls are ambiguous.
-                #expect(
-                    sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 2,
-                    "Expected ambiguity on both parenthesized lambda calls, got: \(sampleDiags)"
-                )
-                #expect(
-                    sampleDiags.filter { $0.severity == .error }.count == 2,
-                    "Expected no diagnostics beyond the two ambiguity errors, got: \(sampleDiags)"
-                )
-            }
-
+            // The trailing-lambda calls resolve to the `() -> Unit`
+            // secondary constructor, matching kotlinc; only the two
+            // parenthesized lambda calls are ambiguous.
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 2,
+                "Expected ambiguity on both parenthesized lambda calls, got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.severity == .error }.count == 2,
+                "Expected no diagnostics beyond the two ambiguity errors, got: \(sampleDiags)"
+            )
         }
     }
 
