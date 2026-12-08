@@ -118,6 +118,7 @@ import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
 import ParserProofs.Runtime.JVMConstantPoolSeeding
+import ParserProofs.Runtime.MavenVersionScan
 import ParserProofs.Runtime.SignatureVariance
 import ParserProofs.Runtime.PowerAssertCaptures
 
@@ -268,5 +269,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe word ParserProofs.Runtime.JVMConstantPoolSeeding.run
+#describe word ParserProofs.Runtime.MavenVersionScan.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
 #describe word ParserProofs.Runtime.PowerAssertCaptures.run
