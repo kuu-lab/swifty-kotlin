@@ -13,6 +13,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let nodes := parseNodes input.bytes.toList input.nodeCount.toNat
   let result := step (input.mode == 0) nodes [] input.startRaw.toNat (nodes.length + 1)

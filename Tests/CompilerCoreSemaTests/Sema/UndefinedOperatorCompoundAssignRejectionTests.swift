@@ -6,49 +6,46 @@ import Testing
 struct UndefinedOperatorCompoundAssignRejectionTests {
     @Test
     func localVariableWithoutOperatorRejectsCompoundAssignment() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val s: String)
         fun test() {
             var c = C("a")
             c += C("b")
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
 
     @Test
     func localVariableWithoutMultiplyOperatorRejectsTimesAssign() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val s: String)
         fun test() {
             var c = C("a")
             c *= C("b")
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
 
     @Test
     func memberPropertyWithoutOperatorRejectsCompoundAssignment() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val s: String)
         class Container(var item: C)
         fun test(container: Container) {
             container.item += C("b")
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
 
     @Test
     func indexedElementWithoutOperatorRejectsCompoundAssignment() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val s: String)
         class CustomList {
             operator fun get(index: Int): C = C("a")
@@ -57,15 +54,14 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
         fun test(list: CustomList) {
             list[0] += C("b")
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
 
     @Test
     func classWithPlusAssignAcceptsCompoundAssignment() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(var s: String) {
             operator fun plusAssign(other: C) {
                 s += other.s
@@ -76,7 +72,6 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
             c += C("b")
         }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }

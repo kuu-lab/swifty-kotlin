@@ -62,6 +62,7 @@ private def decodeRole (role : UInt8) : ChildRole :=
   | 5 => .tryBody
   | _ => .operand
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let state : State := ⟨input.resultPosition != 0, input.nested != 0, input.inTry != 0⟩
   let child := step state (decodeRole input.role) (input.includeLabeledReturns != 0)
