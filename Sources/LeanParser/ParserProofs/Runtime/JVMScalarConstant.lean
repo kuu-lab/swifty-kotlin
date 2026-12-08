@@ -89,6 +89,7 @@ def primitiveTag : Primitive → UInt8
   | .ubyte => 10
   | .ushort => 11
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeFrame input.bytes.toList with
   | none => ⟨0, 0, 0⟩
