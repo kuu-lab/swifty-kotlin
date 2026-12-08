@@ -17,6 +17,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let nodes := parseNodes input.bytes.toList input.nodeCount.toNat
   match argumentCastPlan nodes input.implementationRaw.toNat input.dispatchRaw.toNat

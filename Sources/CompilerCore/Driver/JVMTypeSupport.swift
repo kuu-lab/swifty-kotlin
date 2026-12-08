@@ -110,15 +110,20 @@ extension JVMProgramBuilder {
     }
     func signatureType(
         _ id: TypeID, boxed: Bool = false, parameterPosition: Bool = false,
-        sourceType: TypeRefID? = nil, sourceFile: ASTFile? = nil, suppressWildcards: Bool = false
+        sourceType: TypeRefID? = nil, sourceFile: ASTFile? = nil,
+        suppressWildcards: Bool = false, unsuppressWildcards: Bool = false
     ) throws -> String {
         var source = sourceType
         var suppress = suppressWildcards
+        var unsuppress = unsuppressWildcards
         while let ref = source, case let .annotated(base, annotations) = ast.arena.typeRef(ref) {
-            if let value = wildcardSuppression(annotations, in: sourceFile) { suppress = value }
+            if let value = wildcardSuppression(annotations, in: sourceFile) {
+                suppress = value
+                unsuppress = !value
+            }
             source = base
         }
-        let useWildcards = parameterPosition && !suppress
+        let useWildcards = (parameterPosition || unsuppress) && !suppress
         switch sema.types.kind(of: id) {
         case let .functionType(f):
             let name = try type(id).referenceName!
@@ -158,7 +163,8 @@ extension JVMProgramBuilder {
                 switch arg {
                 case let .invariant(id), let .out(id):
                     return "[" + (try signatureType(id, boxed: true, sourceType: sourceArgument(0),
-                                                    sourceFile: sourceFile, suppressWildcards: suppress))
+                                                    sourceFile: sourceFile, suppressWildcards: suppress,
+                                                    unsuppressWildcards: unsuppress))
                 default: return "[Ljava/lang/Object;"
                 }
             }
@@ -167,30 +173,40 @@ extension JVMProgramBuilder {
             let variances = sema.types.nominalTypeParameterVariances(for: t.classSymbol)
             func argument(_ id: TypeID, source: TypeRefID?) throws -> String {
                 if binaryName == "kotlin/coroutines/Continuation", case .unit = sema.types.kind(of: id) { return "Lkotlin/Unit;" }
-                return try signatureType(id, boxed: true, parameterPosition: parameterPosition,
-                                         sourceType: source, sourceFile: sourceFile, suppressWildcards: suppress)
+                return try signatureType(id, boxed: true, parameterPosition: parameterPosition || unsuppress,
+                                         sourceType: source, sourceFile: sourceFile, suppressWildcards: suppress,
+                                         unsuppressWildcards: unsuppress)
             }
             func arguments(_ values: [TypeArg], variances: [TypeVariance], useSource: Bool = false) throws -> String {
                 try values.enumerated().map { i, arg -> String in
                     let source = useSource ? sourceArgument(i) : nil
-                    let argumentSuppresses: Bool
-                    if let source, case let .annotated(_, annotations) = ast.arena.typeRef(source) {
-                        argumentSuppresses = wildcardSuppression(annotations, in: sourceFile) ?? suppress
-                    } else {
-                        argumentSuppresses = suppress
+                    var argumentSuppresses = suppress
+                    var argumentUnsuppresses = unsuppress
+                    var argumentForcesWildcard = false
+                    var annotatedSource = source
+                    while let ref = annotatedSource, case let .annotated(base, annotations) = ast.arena.typeRef(ref) {
+                        if let value = wildcardSuppression(annotations, in: sourceFile) {
+                            argumentSuppresses = value
+                            argumentUnsuppresses = !value
+                        }
+                        if let value = wildcardForcing(annotations, in: sourceFile) { argumentForcesWildcard = value }
+                        annotatedSource = base
                     }
                     let varianceCode = variances.indices.contains(i)
                         ? (variances[i] == .out ? 2 : (variances[i] == .in ? 1 : 0)) : 0
-                    func prefix(_ kind: Int) -> String {
+                    func prefix(_ kind: Int, argumentType: TypeID? = nil) -> String {
                         LeanSignatureVariancePlanner.authoritativePrefix(
                             kind: kind, declVariance: varianceCode,
-                            parameterPosition: parameterPosition, suppressed: argumentSuppresses
+                            parameterPosition: parameterPosition || argumentUnsuppresses,
+                            suppressed: argumentSuppresses,
+                            argumentFinal: argumentType.map(argumentIsDefinitelyFinal) ?? false,
+                            forcedWildcard: argumentForcesWildcard
                         )
                     }
                     switch arg {
-                    case let .invariant(t): return prefix(0) + (try argument(t, source: source))
-                    case let .in(t): return prefix(1) + (try argument(t, source: source))
-                    case let .out(t): return prefix(2) + (try argument(t, source: source))
+                    case let .invariant(t): return prefix(0, argumentType: t) + (try argument(t, source: source))
+                    case let .in(t): return prefix(1, argumentType: t) + (try argument(t, source: source))
+                    case let .out(t): return prefix(2, argumentType: t) + (try argument(t, source: source))
                     case .star: return prefix(3)
                     }
                 }.joined()
@@ -241,9 +257,11 @@ extension JVMProgramBuilder {
             return (boxed ? JVMClasspathIndex.boxed(t) : t).descriptor
         }
     }
-    private func wildcardSuppression(_ annotations: [AnnotationNode], in file: ASTFile?) -> Bool? {
+    private func wildcardAnnotationValue(
+        _ simpleName: String, annotations: [AnnotationNode], in file: ASTFile?
+    ) -> Bool? {
         guard let file else { return nil }
-        let expected = ["kotlin", "jvm", "JvmSuppressWildcards"].map(context.interner.intern)
+        let expected = ["kotlin", "jvm", simpleName].map(context.interner.intern)
         for annotation in annotations {
             guard let symbol = resolveAnnotationSymbol(
                 named: annotation.name, in: file, symbols: sema.symbols, interner: context.interner,
@@ -252,6 +270,53 @@ extension JVMProgramBuilder {
             let argument = annotation.arguments.first?.split(separator: "=").last?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return argument != "false"
+        }
+        return nil
+    }
+
+    private func wildcardSuppression(_ annotations: [AnnotationNode], in file: ASTFile?) -> Bool? {
+        wildcardAnnotationValue("JvmSuppressWildcards", annotations: annotations, in: file)
+    }
+
+    private func wildcardForcing(_ annotations: [AnnotationNode], in file: ASTFile?) -> Bool? {
+        wildcardAnnotationValue("JvmWildcard", annotations: annotations, in: file)
+    }
+
+    /// Kotlin/JVM uses argument finality when deciding whether an implicit
+    /// covariant wildcard can name a subtype. Enum types are the exception:
+    /// even simple enums are not final for this rule because enum entries can
+    /// refine the enum type.
+    private func argumentIsDefinitelyFinal(_ type: TypeID) -> Bool {
+        switch sema.types.kind(of: type) {
+        case .primitive(_, _), .stringStruct(_), .unit, .nullableUnit, .nothing(_):
+            return true
+        case let .classType(classType):
+            guard let symbol = sema.symbols.symbol(classType.classSymbol) else { return false }
+            switch symbol.kind {
+            case .interface, .enumClass, .annotationClass:
+                return false
+            default:
+                return !symbol.flags.contains(.openType)
+                    && !symbol.flags.contains(.abstractType)
+                    && !symbol.flags.contains(.sealedType)
+            }
+        default:
+            return false
+        }
+    }
+
+    private func declarationWildcardSuppression(for symbol: SymbolID) -> Bool? {
+        var current: SymbolID? = symbol
+        var visited: Set<SymbolID> = []
+        while let id = current, visited.insert(id).inserted {
+            if let record = sema.symbols.annotations(for: id).first(where: {
+                $0.annotationFQName == "kotlin.jvm.JvmSuppressWildcards" && $0.useSiteTarget == nil
+            }) {
+                let argument = record.arguments.first?.split(separator: "=").last?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return argument != "false"
+            }
+            current = sema.symbols.parentSymbol(for: id)
         }
         return nil
     }
@@ -334,15 +399,24 @@ extension JVMProgramBuilder {
         f.kotlinResult = try kotlinType(signature.returnType)
         if !f.isConstructor && f.reference.parameters.count == signature.parameterTypes.count + 1 { f.kotlinReceiver = try signature.receiverType.map(kotlinType) }
         let sourceFile = declaration.flatMap { ast.file(for: $0.range.start.file) }
+        let declarationSuppression = sourceDeclaration.flatMap { declarationWildcardSuppression(for: $0.key) }
         let parameterSignatures = try signature.parameterTypes.enumerated().map { index, type in
             let source = declaration?.valueParams[index].type
-            return try signatureType(type, parameterPosition: true, sourceType: source, sourceFile: sourceFile)
+            return try signatureType(
+                type, parameterPosition: true, sourceType: source, sourceFile: sourceFile,
+                suppressWildcards: declarationSuppression == true,
+                unsuppressWildcards: declarationSuppression == false
+            )
         }
         let receiverSignature = try f.kotlinReceiver == nil ? "" : signatureType(
-            signature.receiverType!, parameterPosition: true, sourceType: declaration?.receiverType, sourceFile: sourceFile
+            signature.receiverType!, parameterPosition: true, sourceType: declaration?.receiverType,
+            sourceFile: sourceFile, suppressWildcards: declarationSuppression == true,
+            unsuppressWildcards: declarationSuppression == false
         )
         let returnSignature = try f.isConstructor ? "V" : signatureType(
-            signature.returnType, sourceType: declaration?.returnType, sourceFile: sourceFile
+            signature.returnType, sourceType: declaration?.returnType, sourceFile: sourceFile,
+            suppressWildcards: declarationSuppression == true,
+            unsuppressWildcards: declarationSuppression == false
         )
         let typeParameters = f.typeParameters.isEmpty ? "" : "<" + f.typeParameters.map(\.signature).joined() + ">"
         f.genericSignature = typeParameters + "(" + receiverSignature + parameterSignatures.joined() + ")" + returnSignature
