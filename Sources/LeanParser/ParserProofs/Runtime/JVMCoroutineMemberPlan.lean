@@ -19,6 +19,7 @@ structure Result where
   evaluateReceiver : Bool
   argumentEvaluation : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   let decision := ParserProofs.JVMCoroutineMemberPlan.decide {
     member := decodeMemberName input.memberName.toList
