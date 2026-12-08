@@ -24,6 +24,7 @@ structure Result where
 private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
   UInt64.ofNat (bytes.getD index 0)
 
+-- @describe word
 def run (input : Input) : Result :=
   let bytes := ParserProofs.LEB128.encodeSigned input.bits.toInt64.toInt
   ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,

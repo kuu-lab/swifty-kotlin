@@ -149,6 +149,7 @@ def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
     let (files, rest) ← readSourceFiles rest fileCount
     if rest.isEmpty then some (rows, files) else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[0]⟩
