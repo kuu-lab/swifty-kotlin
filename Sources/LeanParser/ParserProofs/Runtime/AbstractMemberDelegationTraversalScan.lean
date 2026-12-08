@@ -44,6 +44,7 @@ private def decodeRows (values : Array UInt64) (remaining cursor : Nat)
     currentCursor := delegatedStart + delegatedCount
   return some (currentNodes, currentCursor)
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let values := input.values
   let symbolCount := input.symbolCount.toNat

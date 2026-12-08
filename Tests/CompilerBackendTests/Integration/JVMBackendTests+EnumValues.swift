@@ -76,14 +76,7 @@ extension JVMBackendTests {
     ])
     func reifiedEnumValuesRejectInvalidTypeArguments(source: String) throws {
         let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [library.path])
-            #expect(result.0 == 1)
-            #expect(result.1.contains {
-                $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("non-nullable enum")
-            })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-        }
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0002", messageContains: "non-nullable enum", expectedExitCode: 1, forbidICE: true, classpath: [library.path])
     }
 }
 #endif
