@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   length : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let pc := input.pc.toNat
   let inst := ParserProofs.JVMReifiedBody.instructionWithLimit input.code pc input.codeSize.toNat

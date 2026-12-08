@@ -12,6 +12,7 @@ structure Result where
   status : UInt8
   sites : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let code := input.words.extract 0 input.codeSize.toNat
   let pool := input.words.extract input.codeSize.toNat input.words.size
