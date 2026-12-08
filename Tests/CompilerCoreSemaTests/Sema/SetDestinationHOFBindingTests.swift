@@ -39,33 +39,30 @@ struct SetDestinationHOFBindingTests {
             \(call)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected \(call) to type-check, got \(errors)")
+        let ctx = try semaContext(from: source)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected \(call) to type-check, got \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let callID = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else {
-                    return false
-                }
-                return ctx.interner.resolve(callee) == calleeName
-            })
-            let chosenCallee = try #require(
-                sema.bindings.callBindings[callID]?.chosenCallee,
-                "\(call) must bind a concrete callee, not a phantom symbol"
-            )
-            let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
-            let receiverType = try #require(signature.receiverType)
-            let (_, receiverSymbol) = try #require(resolveClassTypeSymbol(receiverType, sema: sema))
-            #expect(receiverSymbol.fqName == [
-                ctx.interner.intern("kotlin"),
-                ctx.interner.intern("collections"),
-                ctx.interner.intern("Iterable"),
-            ], "Expected \(call) to bind the bundled Iterable.\(calleeName) declaration")
-        }
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callID = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else {
+                return false
+            }
+            return ctx.interner.resolve(callee) == calleeName
+        })
+        let chosenCallee = try #require(
+            sema.bindings.callBindings[callID]?.chosenCallee,
+            "\(call) must bind a concrete callee, not a phantom symbol"
+        )
+        let signature = try #require(sema.symbols.functionSignature(for: chosenCallee))
+        let receiverType = try #require(signature.receiverType)
+        let (_, receiverSymbol) = try #require(resolveClassTypeSymbol(receiverType, sema: sema))
+        #expect(receiverSymbol.fqName == [
+            ctx.interner.intern("kotlin"),
+            ctx.interner.intern("collections"),
+            ctx.interner.intern("Iterable"),
+        ], "Expected \(call) to bind the bundled Iterable.\(calleeName) declaration")
     }
 
     /// The issue's sample form. kotlin-stdlib has no

@@ -16,6 +16,7 @@ structure FlowRewriteScalarResult where
   isRewriteCandidate : UInt8
   isTransformEmitCall : UInt8
 
+-- @describe scalar
 def run (input : FlowRewriteScalarInput) : FlowRewriteScalarResult :=
   let decision := ParserProofs.flowRewriteDecision {
     hasSymbol := input.hasSymbol

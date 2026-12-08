@@ -24,11 +24,11 @@ opaque readWord (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_argument_mapping_write"]
 opaque writeWord (context : USize) (word : UInt64) : IO Unit
 
-private def bools (context : USize) (base count : Nat) : IO (List Bool) := do
-  let mut acc : List Bool := []
+private def bools (context : USize) (base count : Nat) : IO (Array Bool) := do
+  let mut acc : Array Bool := #[]
   for i in [0:count] do
-    acc := ((readWord context (UInt64.ofNat (base + i))).toNat != 0) :: acc
-  return acc.reverse
+    acc := acc.push ((readWord context (UInt64.ofNat (base + i))).toNat != 0)
+  return acc
 
 @[export kswiftk_lean_argument_mapping_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
@@ -70,7 +70,8 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       return 4
   | some (ctxMap, valueIndices) =>
     -- compact value arguments and scan
-    let valueArgs := valueIndices.filterMap (fun i => argList[i]?)
+    let argArray := argList.toArray
+    let valueArgs := valueIndices.filterMap (fun i => argArray[i]?)
     match amScan params p valueArgs.length valueArgs with
     | .failure =>
         writeWord context 0
@@ -93,8 +94,9 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
           writeWord context (UInt64.ofNat ai)
           writeWord context (UInt64.ofNat pi)
         writeWord context (UInt64.ofNat compactMapping.length)
+        let valueIndexArray := valueIndices.toArray
         for (ci, pi) in compactMapping do
-          match valueIndices[ci]? with
+          match valueIndexArray[ci]? with
           | some orig =>
             writeWord context (UInt64.ofNat orig)
             writeWord context (UInt64.ofNat pi)
