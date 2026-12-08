@@ -58,6 +58,7 @@ private def extensionCode : Extension → UInt8
   | .signExtend32 => 1
   | .zeroExtend32 => 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decode input.builtin with
   | none => ⟨0, 0, 0, 0⟩
