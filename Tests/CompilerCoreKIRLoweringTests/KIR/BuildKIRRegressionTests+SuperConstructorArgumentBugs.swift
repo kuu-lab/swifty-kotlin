@@ -69,8 +69,7 @@ extension BuildKIRRegressionTests {
         open class Base(val x: Int = 7, val y: Int = 8)
         object O : Base()
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let delegatesThroughStub = findAllKIRFunctions(in: module).contains { function in
@@ -86,8 +85,7 @@ extension BuildKIRRegressionTests {
             constructor(msg: String) : super(msg)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let ctorCallees = findAllKIRFunctions(in: module)
@@ -103,8 +101,7 @@ extension BuildKIRRegressionTests {
         let source = """
         class E(c: Throwable) : Exception(c)
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         let ctorCallees = findAllKIRFunctions(in: module)

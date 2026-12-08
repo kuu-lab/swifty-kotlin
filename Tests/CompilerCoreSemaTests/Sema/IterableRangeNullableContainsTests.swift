@@ -6,8 +6,7 @@ import Testing
 @Suite
 struct IterableRangeNullableContainsTests {
     @Test func progressionAndRangeInterfacesAreSourceBacked() throws {
-        let ctx = makeContextFromSource("fun main() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun main() {}")
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
 
@@ -30,7 +29,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func nullableCallsAndOperatorsBindToSourceExtensions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun check(range: IntRange, value: Int?): Boolean = range.contains(value)
         fun checkNull(range: IntRange): Boolean = range.contains(null)
         fun checkIn(range: IntRange, value: Int?): Boolean = value in range
@@ -40,7 +39,6 @@ struct IterableRangeNullableContainsTests {
         fun checkUInt(range: UIntRange, value: UInt?): Boolean = range.contains(value)
         fun checkULong(range: ULongRange, value: ULong?): Boolean = range.contains(value)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -63,8 +61,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func allFourUpstreamDeclarationsArePresent() throws {
-        let ctx = makeContextFromSource("fun noop() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun noop() {}")
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols.lookupAll(fqName: ["kotlin", "ranges", "contains"].map(ctx.interner.intern))
@@ -94,15 +91,14 @@ struct IterableRangeNullableContainsTests {
             "fun bad(range: IntRange, value: String?): Boolean = range.contains(value)",
             "fun bad(range: IntRange, value: String?): Boolean = value in range"
         ] {
-            let ctx = makeContextFromSource(source)
-            try runSema(ctx)
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
             #expect(ctx.diagnostics.hasError, "\(source)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0009" })
         }
     }
 
     @Test func genericClosedAndOpenIterableReceiversResolveNullableExtensions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T, R> closed(range: R, element: T?): Boolean where T : Comparable<T>, R : ClosedRange<T>, R : Iterable<T> {
             return range.contains(element)
         }
@@ -111,7 +107,6 @@ struct IterableRangeNullableContainsTests {
         }
         fun test(range: IntRange): Boolean = closed(range, null)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -132,7 +127,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func viableMemberStillShadowsExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box {
             operator fun contains(value: Int?): Boolean = true
         }
@@ -140,7 +135,6 @@ struct IterableRangeNullableContainsTests {
         fun explicit(box: Box, value: Int?): Boolean = box.contains(value)
         fun implicit(box: Box, value: Int?): Boolean = value in box
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -160,8 +154,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func genericExtensionBodiesCallRangeMemberInsteadOfRecursing() throws {
-        let ctx = makeContextFromSource("fun main() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun main() {}")
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -194,14 +187,13 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func smartcastNullableLongGetsNarrowedKIRCopy() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun consume(value: Long): Long = value
         fun check(value: Long?): Long {
             if (value != null) return consume(value)
             return 0L
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
