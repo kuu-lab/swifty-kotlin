@@ -58,6 +58,7 @@ private def expand (roots : Array UInt64) (bindings : Bindings) (arguments : Arg
    locals and delegates. Each remaining row is a function symbol, argument
    count, and (value, symbol-ref or UInt64.max) pairs in callable argument
    order. IDs carry the low 32 bits of the original signed IDs. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let words := input.values
   if words.size < 3 then return ⟨false, #[]⟩

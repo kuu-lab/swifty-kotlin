@@ -18,8 +18,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"].map(ctx.interner.intern)
