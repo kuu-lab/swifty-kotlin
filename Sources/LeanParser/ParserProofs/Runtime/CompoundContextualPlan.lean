@@ -65,6 +65,7 @@ private def decode (words : Array UInt64) : Option (Bool × List CandidateFact) 
   else
     none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input.words with
   | none => ⟨0, 0, noExpectedType⟩

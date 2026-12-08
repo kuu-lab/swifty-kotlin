@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   restore : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   let restore := shouldRestoreDiagnostics
     (input.retryEmittedError != 0) (input.recoveredIsError != 0)

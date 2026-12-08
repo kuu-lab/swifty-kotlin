@@ -15,6 +15,7 @@ structure Result where
   eligible : UInt8
   shouldRetry : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   let eligible := contextualEligibility
     (input.isInferableNestedCall != 0) (input.originalIsError != 0) (input.originalContainsNothing != 0)
