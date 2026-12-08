@@ -831,56 +831,50 @@ struct DataFlowAndSemaRegressionTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
+        let ctx = try kirContext(from: sources, emit: .kirDump)
 
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+        _ = try #require(ctx.kir)
 
-            try runToKIR(ctx)
+        _ = try #require(ctx.ast)
 
-            _ = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
 
-            _ = try #require(ctx.ast)
+        let interner = ctx.interner
 
-            let sema = try #require(ctx.sema)
+        // === testExpressionBodyFunctionBindsReturnType ===
 
-            let interner = ctx.interner
-
-            // === testExpressionBodyFunctionBindsReturnType ===
-
-            do {
+        do {
 
 
 
 
-                let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
-                #expect(!exprTypesEmpty)
+            let exprTypesEmpty = sema.bindings.exprTypes.isEmpty
+            #expect(!exprTypesEmpty)
 
-            }
+        }
 
-            // === testPropertyDeclBindsIdentifierAndType ===
+        // === testPropertyDeclBindsIdentifierAndType ===
 
-            do {
-
-
-
-
-                let greetingSymbol = try #require(sema.symbols.lookup(fqName: ["sample1", "greeting"].map(interner.intern)))
-                #expect(sema.symbols.symbol(greetingSymbol)?.kind == .property)
-
-            }
-
-            // === testNullableTypeAnnotationResolvesCorrectly ===
-
-            do {
+        do {
 
 
 
 
-                let nullableSymbol = try #require(sema.symbols.lookup(fqName: ["sample2", "nullable"].map(interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: nullableSymbol))
-                #expect(signature.parameterTypes.count == 1)
+            let greetingSymbol = try #require(sema.symbols.lookup(fqName: ["sample1", "greeting"].map(interner.intern)))
+            #expect(sema.symbols.symbol(greetingSymbol)?.kind == .property)
 
-            }
+        }
+
+        // === testNullableTypeAnnotationResolvesCorrectly ===
+
+        do {
+
+
+
+
+            let nullableSymbol = try #require(sema.symbols.lookup(fqName: ["sample2", "nullable"].map(interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: nullableSymbol))
+            #expect(signature.parameterTypes.count == 1)
 
         }
     }
@@ -900,11 +894,8 @@ struct DataFlowAndSemaRegressionTests {
         """,
     ])
     func testClassConstructorSignatureMatchStillConflicts(source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 
     // kotlinc exempts a @LowPriorityInOverloadResolution constructor or
@@ -925,11 +916,8 @@ struct DataFlowAndSemaRegressionTests {
         """,
     ])
     func testLowPriorityConstructorOrFunctionDoesNotConflict(source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 
     // KUU-3922: an `expect class` declares no implicit constructor — every
@@ -953,36 +941,33 @@ struct DataFlowAndSemaRegressionTests {
         fun UtcOffset(): UtcOffset = UtcOffset.ZERO
         fun use(): UtcOffset = UtcOffset()
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
-            let sema = try #require(ctx.sema)
-            let initName = ctx.interner.intern("<init>")
-            let ctorParents = sema.symbols.lookupAll(fqName: [
-                ctx.interner.intern("UtcOffset"), initName,
-            ]).compactMap {
-                sema.symbols.parentSymbol(for: $0).flatMap { sema.symbols.symbol($0) }
-            }
-            // Only the actual class's declared `private constructor(Int)`
-            // exists; the expect class contributes no implicit `()` ctor.
-            #expect(ctorParents.count == 1)
-            #expect(ctorParents.allSatisfy { $0.flags.contains(.actualDeclaration) })
-
-            // The no-arg call in `use()` binds the top-level function.
-            let utcOffsetFQName = [ctx.interner.intern("UtcOffset")]
-            let funSymbols = Set(sema.symbols.lookupAll(fqName: utcOffsetFQName).filter {
-                sema.symbols.symbol($0)?.kind == .function
-            })
-            let ctorSymbols = Set(sema.symbols.lookupAll(fqName: utcOffsetFQName + [
-                ctx.interner.intern("<init>"),
-            ]))
-            let chosenCallees = sema.bindings.callBindings.values.map(\.chosenCallee)
-            #expect(chosenCallees.filter { funSymbols.contains($0) }.count == 1)
-            #expect(chosenCallees.filter { ctorSymbols.contains($0) }.count == 1)
+        let sema = try #require(ctx.sema)
+        let initName = ctx.interner.intern("<init>")
+        let ctorParents = sema.symbols.lookupAll(fqName: [
+            ctx.interner.intern("UtcOffset"), initName,
+        ]).compactMap {
+            sema.symbols.parentSymbol(for: $0).flatMap { sema.symbols.symbol($0) }
         }
+        // Only the actual class's declared `private constructor(Int)`
+        // exists; the expect class contributes no implicit `()` ctor.
+        #expect(ctorParents.count == 1)
+        #expect(ctorParents.allSatisfy { $0.flags.contains(.actualDeclaration) })
+
+        // The no-arg call in `use()` binds the top-level function.
+        let utcOffsetFQName = [ctx.interner.intern("UtcOffset")]
+        let funSymbols = Set(sema.symbols.lookupAll(fqName: utcOffsetFQName).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        })
+        let ctorSymbols = Set(sema.symbols.lookupAll(fqName: utcOffsetFQName + [
+            ctx.interner.intern("<init>"),
+        ]))
+        let chosenCallees = sema.bindings.callBindings.values.map(\.chosenCallee)
+        #expect(chosenCallees.filter { funSymbols.contains($0) }.count == 1)
+        #expect(chosenCallees.filter { ctorSymbols.contains($0) }.count == 1)
     }
 
     // KUU-3922: the same-signature low-priority function must not suppress the
