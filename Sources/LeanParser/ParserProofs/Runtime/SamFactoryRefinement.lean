@@ -28,6 +28,7 @@ private def decodeCandidates : Nat → List UInt64 → List Candidate → Option
           decodeCandidates fuel remaining (candidate :: candidates)
       | _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let candidates := decodeCandidates input.candidateWords.size input.candidateWords.toList []
   ⟨candidates.any allowsReturnTypeRefinement⟩

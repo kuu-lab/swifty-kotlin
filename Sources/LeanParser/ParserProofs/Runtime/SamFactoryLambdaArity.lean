@@ -11,6 +11,7 @@ structure ArityInput where
 structure ArityResult where
   accepts : Bool
 
+-- @describe word
 def run (input : ArityInput) : ArityResult :=
   ⟨acceptsLambdaArity input.lambdaParams.toNat input.functionParams.toNat⟩
 

@@ -14,6 +14,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let parameterCount := input.parameterCount.toNat
   let logicalBytes := (input.bytes.toList).take (parameterCount * 3)
