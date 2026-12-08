@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=KUU2683GCObjectPropertyAccessors artifact=fresh opt=O0 stderr=any
 // DIFF_CANDIDATE_ONLY
 @file:Suppress("DEPRECATION")
 

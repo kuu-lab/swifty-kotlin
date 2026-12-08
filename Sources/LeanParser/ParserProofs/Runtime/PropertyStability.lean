@@ -56,6 +56,7 @@ theorem stableDeclarationRequiresSource {facts : UInt16}
   simp only [memberDeclarationStable, Bool.and_eq_true] at stable
   exact stable.1.1.1
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let stable :=
     if input.query == 0 then memberSymbolEligible input.facts

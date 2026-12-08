@@ -22,6 +22,7 @@ struct LexerTriviaLeanParityTests {
     func matchesSwiftForLongTriviaRuns() throws {
         try requireLeanScanner()
         let source = String(repeating: " \t\r\n", count: 1_024)
+            + String(repeating: " ", count: 16_384)
             + "//" + String(repeating: "a", count: 16_384) + "\nlast"
         expectParity(Data(source.utf8))
     }
@@ -56,6 +57,28 @@ struct LexerTriviaLeanParityTests {
         #expect(output.diagnostics.isEmpty)
     }
 
+    @Test
+    func usesOffsetsRelativeToTheBorrowedBuffer() throws {
+        let source = Data("prefix#!script\r\n/".utf8).dropFirst(6)
+        let shebang = try #require(LeanParser.scanTrivia(source, at: 0))
+        #expect(shebang.kind == .shebang)
+        #expect(shebang.end == 9)
+        let slash = try #require(LeanParser.scanTrivia(source, at: source.count - 1))
+        #expect(slash.kind == .stop)
+        #expect(slash.end == source.count - 1)
+    }
+
+    @Test
+    func stopsAtEndOfInput() throws {
+        for source in [Data(), Data([0x2F])] {
+            let stop = try #require(LeanParser.scanTrivia(source, at: source.count))
+            #expect(stop.kind == .stop)
+            #expect(stop.end == source.count)
+            #expect(LeanParser.scanTrivia(source, at: source.count + 1) == nil)
+            #expect(LeanParser.scanTrivia(source, at: -1) == nil)
+        }
+    }
+
     private func requireLeanScanner() throws {
         let space = try #require(LeanParser.scanTrivia(Data([0x20]), at: 0))
         #expect(space.kind == .spaces)
@@ -85,16 +108,6 @@ struct LexerTriviaLeanParityTests {
         ).lexAll()
         return (tokens, interner.snapshotValues(), diagnostics.diagnostics)
     }
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        let result = LeanParser.runScan(LexerTriviaInput(bytes: [0x20, 0x20, 0x61], start: 0))
-        #expect(result != nil)
-        #expect(result?.endOffset == 2)
-        #expect(result?.kind == 1)
-        let stop = LeanParser.runScan(LexerTriviaInput(bytes: [0x61], start: 1))
-        #expect(stop?.kind == 0)
-    }
-
 }
 
 private func referenceTrivia(_ source: Data, at start: Int) -> (kind: LeanParser.TriviaKind, end: Int)? {

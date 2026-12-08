@@ -22,6 +22,7 @@ private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
 private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun index => (inputAt values (start + index)).toNat
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 3 then ⟨0, #[]⟩ else
