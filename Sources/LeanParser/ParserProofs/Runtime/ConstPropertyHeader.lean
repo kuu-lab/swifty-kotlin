@@ -23,6 +23,7 @@ private def decodeAnnotation : UInt8 → AnnotationKind
   | 2 => .string
   | _ => .other
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let diagnostics := headerDiagnostics (input.isVar != 0) (input.hasGetter != 0)
     (input.hasInitializer != 0) (decodeAnnotation input.annotation) (input.isNonNull != 0)

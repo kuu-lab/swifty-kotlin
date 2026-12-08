@@ -19,6 +19,7 @@ private def decodeSite : UInt8 → OwnerSite
   | 3 => .companion
   | _ => .otherNominal
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨(invalidPosition (decodeSite input.site)).toUInt8, (input.isVar != 0).toUInt8⟩
 
