@@ -112,6 +112,7 @@ private def selectFast (bytes : ByteArray) : Option (Array UInt64) := Id.run do
     words := words.push (UInt64.ofNat idx)
   return some words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match selectFast input.bytes with
   | none => ⟨#[0]⟩

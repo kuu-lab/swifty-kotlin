@@ -152,6 +152,38 @@ struct DiffStdlibCacheIdentityTests {
     }
 
     @Test
+    func testStdlibEnvironmentIgnoresCIAndShardingNoise() {
+        let base: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "build-debug-tests",
+            "RUNNER_NAME": "runner-a",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "0",
+            "KSWIFTK_TEST_STDLIB_PROVENANCE": "/tmp/provenance-a",
+        ]
+        let nextJob: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "verify-core",
+            "RUNNER_NAME": "runner-b",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "7",
+            "KSWIFTK_TEST_STDLIB_PROVENANCE": "/tmp/provenance-b",
+        ]
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                == TestStdlibCompilerIdentity.environmentFingerprint(nextJob)
+        )
+        var changedCompilerFlag = nextJob
+        changedCompilerFlag["KSWIFTK_KIR_VERIFY"] = "0"
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                != TestStdlibCompilerIdentity.environmentFingerprint(changedCompilerFlag)
+        )
+    }
+
+    @Test
     func llvmIdentityUsesFileContents() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
