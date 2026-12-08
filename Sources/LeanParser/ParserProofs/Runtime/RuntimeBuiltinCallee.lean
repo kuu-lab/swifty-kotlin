@@ -39,6 +39,7 @@ private def encodeDecision (decision : ParserProofs.RuntimeBuiltinCalleeDecision
   | .stringBuilderCapacity => 8
   | .stringBuilderUnresolved => 9
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨encodeDecision (ParserProofs.selectRuntimeBuiltinCallee
     (decodeCalleeKind input.calleeKind)

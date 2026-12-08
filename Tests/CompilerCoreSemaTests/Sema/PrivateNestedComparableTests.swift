@@ -6,7 +6,7 @@ import Testing
 struct PrivateNestedComparableTests {
     @Test
     func privateNestedComparableSequenceCanBeSortedAndIndexed() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Solver {
             private class Hand(val bid: Int) : Comparable<Hand> {
                 override fun compareTo(other: Hand): Int = bid - other.bid
@@ -15,8 +15,6 @@ struct PrivateNestedComparableTests {
         }
         fun main() { println(Solver().run())}
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error codes: \(errors.map(\.code))")
     }

@@ -46,13 +46,10 @@ struct PrimaryConstructorParameterScopeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 
     @Test(arguments: [
@@ -68,16 +65,13 @@ struct PrimaryConstructorParameterScopeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors)")
-            let error = try #require(errors.first)
-            #expect(error.code == "KSWIFTK-SEMA-0022")
-            #expect(error.message == "Unresolved reference 'x'.")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        let error = try #require(errors.first)
+        #expect(error.code == "KSWIFTK-SEMA-0022")
+        #expect(error.message == "Unresolved reference 'x'.")
     }
 
     @Test
@@ -91,13 +85,10 @@ struct PrimaryConstructorParameterScopeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 
     @Test(arguments: ["val", "var"])
@@ -110,12 +101,9 @@ struct PrimaryConstructorParameterScopeTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 }

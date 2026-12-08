@@ -84,11 +84,10 @@ extension BuildASTPhase.ExpressionParser {
     /// measuring a diagnostics-free parse, and the accepted positions are
     /// re-parsed with real diagnostics to build the refs.
     private func leanTryParseExplicitTypeArgs(
-        savedIndex: Int,
         options: TypeRefParserCore.Options
-    ) -> [TypeRefID]?? {
+    ) -> [TypeRefID]? {
         let startOfLessThan = index
-        let window = min(tokens.endIndex - startOfLessThan, 256)
+        let window = tokens.endIndex - startOfLessThan
         guard window > 0 else { return nil }
         var input: [UInt64] = [UInt64(window)]
         input.reserveCapacity(1 + 2 * window)
@@ -112,10 +111,8 @@ extension BuildASTPhase.ExpressionParser {
             }
             input.append(width)
         }
-        guard let scanOutcome = LeanParser.explicitTypeArgsScan(input) else { return nil }
-        guard let outcome = scanOutcome else {
-            return .some(nil)
-        }
+        let scanOutcome = requireLeanResult(LeanParser.explicitTypeArgsScan(input))
+        guard let outcome = scanOutcome else { return nil }
         var refs: [TypeRefID] = []
         for relPos in outcome.typePositions {
             let absPos = startOfLessThan + relPos
@@ -129,12 +126,12 @@ extension BuildASTPhase.ExpressionParser {
                       recursionDepth: recursionDepth
                   )
             else {
-                return .some(nil)
+                return nil
             }
             refs.append(parsed.ref)
         }
         index = startOfLessThan + outcome.consumed
-        return .some(refs)
+        return refs
     }
 
     func tryParseExplicitTypeArgs() -> [TypeRefID]? {
@@ -142,53 +139,12 @@ extension BuildASTPhase.ExpressionParser {
         let savedIndex = index
         var options = TypeRefParserCore.Options.expressionInline
         options.allowFunctionType = true
-        if tokens.endIndex - index <= 256,
-           let leanResult = leanTryParseExplicitTypeArgs(savedIndex: savedIndex, options: options)
-        {
-            if leanResult == nil {
-                index = savedIndex
-            }
-            return leanResult
+        let result = leanTryParseExplicitTypeArgs(options: options)
+        if result == nil {
+            index = savedIndex
         }
-        _ = consume()
-        var refs: [TypeRefID] = []
-        while true {
-            guard let token = current() else {
-                index = savedIndex
-                return nil
-            }
-            if token.kind == .symbol(.greaterThan) {
-                if refs.isEmpty {
-                    index = savedIndex
-                    return nil
-                }
-                _ = consume()
-                return refs
-            }
-            if !refs.isEmpty {
-                guard consumeIf(.symbol(.comma)) != nil else {
-                    index = savedIndex
-                    return nil
-                }
-                if matches(.symbol(.greaterThan)) {
-                    _ = consume()
-                    return refs
-                }
-            }
-            guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                tokens[index...],
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth
-            ) else {
-                index = savedIndex
-                return nil
-            }
-            index += parsed.consumed
-            refs.append(parsed.ref)
-        }
+        return result
     }
+
 
 }
