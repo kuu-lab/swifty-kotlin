@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   partitions : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let plan := NativeObjectPartitions.plan
     (input.weights.toList.map (·.toInt64.toInt)) input.workers.toInt64.toInt input.budget.toInt64.toInt
