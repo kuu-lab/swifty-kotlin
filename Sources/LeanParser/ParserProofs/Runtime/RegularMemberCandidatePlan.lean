@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   candidateIndices : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨planWords input.words⟩
 
