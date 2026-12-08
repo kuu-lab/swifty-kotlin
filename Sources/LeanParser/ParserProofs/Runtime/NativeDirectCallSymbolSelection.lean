@@ -20,6 +20,7 @@ structure SelectionResult where
   calleeNamesSymbol : UInt8
   normalizedSymbol : UInt8
 
+-- @describe scalar
 def run (input : SelectionInput) : SelectionResult :=
   let result := ParserProofs.NativeDirectCallSymbolSelection.run {
     isRuntimeName := input.isRuntimeName != 0
