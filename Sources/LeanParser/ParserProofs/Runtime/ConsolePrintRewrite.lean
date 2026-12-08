@@ -51,6 +51,7 @@ theorem unresolvedEmptyPrintln (input : Input) (unresolved : input.hasResolvedSy
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match select input with
   | .keep => ⟨0⟩

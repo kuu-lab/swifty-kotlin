@@ -18,6 +18,7 @@ private def encodeProbe : ParserProofs.LambdaBodyPlan.Probe → UInt64
 private def encodeBool : Bool → UInt64
   | true => 1 | false => 0
 
+-- @describe word
 def run (input : Input) : Result :=
   let first : UInt8 := (input.bytes[0]?).getD 0
   let startsValVar := first != 0
