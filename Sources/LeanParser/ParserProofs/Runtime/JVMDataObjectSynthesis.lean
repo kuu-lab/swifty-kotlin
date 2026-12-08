@@ -35,6 +35,7 @@ private def decode (values : Array UInt64) : Option (Array Nominal) := do
     offset := endPos
   if offset != values.size then none else some nominals
 
+-- @describe word
 def run (input : Input) : Result :=
   match decode input.values with
   | none => ⟨false, 0⟩
