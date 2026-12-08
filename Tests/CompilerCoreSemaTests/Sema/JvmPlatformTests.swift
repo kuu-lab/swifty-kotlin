@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
