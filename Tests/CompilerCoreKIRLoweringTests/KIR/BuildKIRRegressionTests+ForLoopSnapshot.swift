@@ -20,8 +20,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         let module = try #require(ctx.kir)
 
         func copyTargets(_ body: [KIRInstruction]) -> Set<KIRExprID> {

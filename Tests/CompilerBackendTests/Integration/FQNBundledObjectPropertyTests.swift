@@ -38,30 +38,27 @@ struct FQNBundledObjectPropertyTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "FQNBundledObjectProperty",
-                emit: .kirDump,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: stdlibLibraryPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Expected bundled-object FQN properties to compile (artifact: \(useArtifact)), got: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try kirContext(
+            from: source,
+            moduleName: "FQNBundledObjectProperty",
+            emit: .kirDump,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: stdlibLibraryPath,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected bundled-object FQN properties to compile (artifact: \(useArtifact)), got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            let phantomCallees = callees.filter { ["native", "Platform", "coroutines", "Dispatchers"].contains($0) }
-            #expect(
-                phantomCallees.isEmpty,
-                "Package/object path segments must not become calls (artifact: \(useArtifact)): \(phantomCallees)"
-            )
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let phantomCallees = callees.filter { ["native", "Platform", "coroutines", "Dispatchers"].contains($0) }
+        #expect(
+            phantomCallees.isEmpty,
+            "Package/object path segments must not become calls (artifact: \(useArtifact)): \(phantomCallees)"
+        )
     }
 }
 #endif

@@ -19,6 +19,7 @@ structure DecisionResult where
 def memberNameFromTag (tag : UInt8) : ParserProofs.NullableAnyExtensionFallback.MemberName :=
   if tag == 1 then .toString else if tag == 2 then .hashCode else .other
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   let result := ParserProofs.NullableAnyExtensionFallback.selectResult {
     isClassNameReceiver := input.isClassNameReceiver != 0

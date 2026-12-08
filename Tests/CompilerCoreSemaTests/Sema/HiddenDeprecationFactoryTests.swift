@@ -12,12 +12,9 @@ struct HiddenDeprecationFactoryTests {
         fun Token(value: Int): Token = Token(value)
         fun read(): Int = Token(7).value
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            assertNoDiagnostic("KSWIFTK-SEMA-DEPRECATED", in: ctx)
-            #expect(!ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        assertNoDiagnostic("KSWIFTK-SEMA-DEPRECATED", in: ctx)
+        #expect(!ctx.diagnostics.hasError)
     }
 
     @Test
@@ -35,10 +32,7 @@ struct HiddenDeprecationFactoryTests {
         fun removed(): Int = 7
         fun main() { println(removed()) }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 }
