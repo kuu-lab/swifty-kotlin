@@ -37,6 +37,7 @@ private def decodeNodes (words : Array UInt64) : Nat → Nat → Array Node → 
         (decodeLoad direct.toNat) (decodeLoad outer.toNat) captures
       decodeNodes words fuel endIndex (nodes.push node)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let plan := (decodeNodes input.words 65 0 #[]).bind fun nodes =>
     resolve input.allowSubtype [] nodes.toList
