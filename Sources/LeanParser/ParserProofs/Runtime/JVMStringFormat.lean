@@ -22,6 +22,7 @@ structure ScanResult where
 private def binaryWord (word : UInt64) : Bool :=
   word == 0 || word == 1
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let flagWords := input.spreadFlags.toList
   let validTransport :=
