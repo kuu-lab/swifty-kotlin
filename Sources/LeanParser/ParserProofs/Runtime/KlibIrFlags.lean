@@ -74,6 +74,7 @@ def varianceOrdinal : Variance → UInt64
   | .out => 1
   | .invariant => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   let decoded := ParserProofs.KlibIrFlags.decode input.raw
   { visibility := visibilityOrdinal decoded.visibility

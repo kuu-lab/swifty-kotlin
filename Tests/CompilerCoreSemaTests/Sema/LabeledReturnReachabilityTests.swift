@@ -21,8 +21,7 @@ struct LabeledReturnReachabilityTests {
             println("after conditional")
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)])
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         let unreachableDiagnostics = diagnostics.filter { $0.code == "KSWIFTK-SEMA-0096" }
@@ -39,21 +38,19 @@ struct LabeledReturnReachabilityTests {
             println("after")
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(!diagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(diagnostics)")
     }
 
     @Test func testNonLocalReturnFromInlineLambdaStillMakesFollowingCodeUnreachable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             run { return }
             println("unreachable")
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)])
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(diagnostics)")
