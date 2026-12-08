@@ -114,7 +114,7 @@ import Testing
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let contract = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Contract")]))
+        let contract = try #require(ctx.symbol("Contract"))
         let methods = sema.symbols.lookupAll(fqName: ["Contract", "echo"].map { ctx.interner.intern($0) })
         #expect(methods.count == 2)
         for ownerName in ["Impl", "Delegate"] {

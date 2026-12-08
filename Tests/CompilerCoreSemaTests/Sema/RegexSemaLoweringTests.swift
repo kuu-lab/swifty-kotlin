@@ -326,14 +326,7 @@ struct RegexSemaLoweringTests {
             """,
         ]
 
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
-            result = ctx
-        }
-
-        let ctx = try #require(result)
+        let ctx = try kirContext(from: sources, emit: .kirDump)
         Self._sharedRegexKIRCtx = ctx
         return ctx
     }
