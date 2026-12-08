@@ -110,12 +110,7 @@ struct HashSetInternalMetadataTests {
 
     private func context(_ source: String, useArtifact: Bool) throws -> CompilationContext {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource(
-            source,
-            emit: useArtifact ? .executable : .kirDump,
-            allowDefaultStdlibLibrary: useArtifact
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
         return ctx
     }
 }

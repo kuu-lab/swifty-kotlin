@@ -28,6 +28,7 @@ private theorem indexOverflow (offset parameterIndex : Nat) (h : 255 < parameter
 /- Input words store visibility in bit 0 and the type parameter index in the remaining bits.
    Output entries are visible first, then invisible. A count of overflow has no entries.
    Entry tags overflow and overflow - 1 represent an invalid parameter index and metadata. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let mut visible : Array UInt64 := if input.hasMetadata == 0 then #[] else #[overflow - 1]
   let mut invisible : Array UInt64 := #[]
