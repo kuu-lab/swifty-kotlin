@@ -9,6 +9,7 @@ structure ScanInput where
 structure ScanResult where
   isPlatform : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.JavaCollectionsPlatform.isPlatformSignature
     input.methodAndArguments.toList input.methodLength.toNat⟩

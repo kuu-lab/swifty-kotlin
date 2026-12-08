@@ -9,6 +9,7 @@ structure DecisionInput where
 structure DecisionResult where
   shouldFlex : UInt8
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   if ParserProofs.JavaCollectionsPlatform.shouldFlex input.nullability (input.captured == 1)
   then ⟨1⟩ else ⟨0⟩

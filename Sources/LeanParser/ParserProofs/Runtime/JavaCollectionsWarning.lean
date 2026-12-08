@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   shouldWarn : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.JavaCollectionsPlatform.shouldWarn
     input.arguments.toList input.explicitCount.toNat input.expectedCount.toNat⟩
