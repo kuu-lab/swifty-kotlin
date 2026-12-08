@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   eligible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if input.isProperty != 0 && input.hasEntriesName != 0 && input.isSynthetic != 0
     then 1 else 0⟩

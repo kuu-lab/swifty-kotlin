@@ -15,6 +15,7 @@ structure Result where
   contextEnd : UInt64
   paramsStart : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match ParserProofs.ContextualFunctionConversion.plan input.sourceContexts.toNat
     input.sourceHasReceiver input.sourceParams.toNat input.targetContexts.toNat

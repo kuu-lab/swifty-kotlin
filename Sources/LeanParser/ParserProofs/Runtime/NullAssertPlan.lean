@@ -17,6 +17,7 @@ structure NullAssertScalarResult where
 
 private def boolOf (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : NullAssertScalarInput) : NullAssertScalarResult :=
   let semantic : ParserProofs.NullAssertInput := {
     probeCannotBeNull := boolOf input.probeCannotBeNull
