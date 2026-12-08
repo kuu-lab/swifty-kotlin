@@ -8,6 +8,7 @@ structure ArgumentInput where
 structure ArgumentResult where
   makePlatform : UInt8
 
+-- @describe scalar
 def run (input : ArgumentInput) : ArgumentResult :=
   if ParserProofs.JavaPlatformNullReturningSignatures.adjustArgument
       (JavaPlatformNullReturn.decodeKind input.kind) then

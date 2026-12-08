@@ -19,6 +19,7 @@ def decodeKind (tag : UInt8) : TypeKind :=
   | 3 => .stringOrAny
   | _ => .other
 
+-- @describe scalar
 def run (input : ReturnInput) : ReturnResult :=
   match returnAdjustment (decodeKind input.kind) (input.nullable != 0) (input.isClassParameter != 0) with
   | .keep => ⟨0⟩
