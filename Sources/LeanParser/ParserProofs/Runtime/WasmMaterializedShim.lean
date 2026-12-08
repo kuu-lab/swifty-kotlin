@@ -35,6 +35,7 @@ structure Input where
   hasInnerName : UInt8
   isSyntheticInnerName : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let order := probes (input.hasLinkPrefix == 1) (input.isImportedLibrary == 1)
     (input.hasInnerName == 1) (input.isSyntheticInnerName == 1)
