@@ -44,30 +44,27 @@ struct UseSiteVarianceFlowTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-VAR-OUT", atLeast: true)])
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
 
-            let outPath = paths[0]
-            let outGetCall = try #require(firstExprID(in: ast, path: outPath, ctx: ctx) { exprID, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == KnownCompilerNames(interner: ctx.interner).get
-            })
-            #expect(sema.bindings.exprType(for: outGetCall) == sema.types.anyType)
+        let outPath = ctx.inputPath()
+        let outGetCall = try #require(firstExprID(in: ast, path: outPath, ctx: ctx) { exprID, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == KnownCompilerNames(interner: ctx.interner).get
+        })
+        #expect(sema.bindings.exprType(for: outGetCall) == sema.types.anyType)
 
-            let starPath = paths[1]
-            let starGetCall = try #require(firstExprID(in: ast, path: starPath, ctx: ctx) { exprID, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == KnownCompilerNames(interner: ctx.interner).get
-            })
-            #expect(sema.bindings.exprType(for: starGetCall) == sema.types.nullableAnyType)
+        let starPath = ctx.inputPath(1)
+        let starGetCall = try #require(firstExprID(in: ast, path: starPath, ctx: ctx) { exprID, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == KnownCompilerNames(interner: ctx.interner).get
+        })
+        #expect(sema.bindings.exprType(for: starGetCall) == sema.types.nullableAnyType)
 
-            assertHasDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
-            assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
-        }
+        assertHasDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
+        assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
     }
 
     @Test
@@ -90,14 +87,11 @@ struct UseSiteVarianceFlowTests {
         fun multiple(a: Multi<*, *>): Any? = a.fooBoth("K", "V")
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
-            assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
-        }
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
+        assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
     }
 
     @Test
@@ -135,13 +129,10 @@ struct UseSiteVarianceFlowTests {
         val bad: Sink<in Any> = IS<Int>()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            // The projection check runs outside the initializer subtype
-            // path, so it keeps the generic constraint code.
-            assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        // The projection check runs outside the initializer subtype
+        // path, so it keeps the generic constraint code.
+        assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
     }
 
     @Test(arguments: [false, true])
@@ -159,33 +150,26 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
-            assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
+        assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let setValueCall = try #require(firstExprID(in: ast, path: path, ctx: ctx) { exprID, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == interner.intern("setValue")
-            })
-            let binding = try #require(sema.bindings.callBinding(for: setValueCall))
-            let calleeSymbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(calleeSymbol.fqName == [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("MutableMap"),
-                interner.intern("MutableEntry"),
-                interner.intern("setValue"),
-            ])
-        }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let setValueCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { exprID, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == interner.intern("setValue")
+        })
+        let binding = try #require(sema.bindings.callBinding(for: setValueCall))
+        let calleeSymbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(calleeSymbol.fqName == [
+            interner.intern("kotlin"),
+            interner.intern("collections"),
+            interner.intern("MutableMap"),
+            interner.intern("MutableEntry"),
+            interner.intern("setValue"),
+        ])
     }
 
     @Test(arguments: [false, true])
@@ -200,34 +184,27 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                emit: .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, emit: .kirDump, allowDefaultStdlibLibrary: useArtifact)
 
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
-            assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
+        assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
 
-            let ast = try #require(ctx.ast)
-            let interner = ctx.interner
-            let setValueCall = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                return callee == interner.intern("setValue")
-            })
-            let sema = try #require(ctx.sema)
-            let binding = try #require(sema.bindings.callBinding(for: setValueCall))
-            let calleeSymbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(calleeSymbol.fqName == [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("MutableMap"),
-                interner.intern("MutableEntry"),
-                interner.intern("setValue"),
-            ])
-        }
+        let ast = try #require(ctx.ast)
+        let interner = ctx.interner
+        let setValueCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return callee == interner.intern("setValue")
+        })
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBinding(for: setValueCall))
+        let calleeSymbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(calleeSymbol.fqName == [
+            interner.intern("kotlin"),
+            interner.intern("collections"),
+            interner.intern("MutableMap"),
+            interner.intern("MutableEntry"),
+            interner.intern("setValue"),
+        ])
     }
 
     @Test
@@ -319,11 +296,8 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
-            assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
+        assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
     }
 }

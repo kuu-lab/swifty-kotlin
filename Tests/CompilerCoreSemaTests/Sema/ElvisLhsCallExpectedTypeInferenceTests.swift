@@ -20,11 +20,8 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             val direct: Int? = identity(value)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -106,9 +103,7 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
                 return ctx.interner.resolve(name) == "child"
             }
             #expect(childCalls.count == 3)
-            let nodeSymbol = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("elvisLhsGenericCall"), ctx.interner.intern("Node"),
-            ]))
+            let nodeSymbol = try #require(ctx.symbol("elvisLhsGenericCall.Node"))
             let nodeType = sema.types.make(.classType(ClassType(
                 classSymbol: nodeSymbol, args: [], nullability: .nonNull
             )))
@@ -148,13 +143,10 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
                 }
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let diagnostics = diagnosticsForPath(path, in: ctx)
-            let errors = diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        let errors = diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
     /// KUU-4354: invoking a function-typed parameter on the Elvis LHS must
@@ -170,12 +162,9 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             fun <T> bothNullable(f: () -> T?, d: T?): T? = f() ?: d
             fun <T> nonNullResult(f: () -> T, d: T): T = f() ?: d
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "got: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
     @Test
@@ -184,12 +173,9 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             package elvisLhsFunctionValueReject
             fun bad(f: () -> Int?, d: String): String = f() ?: d
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            #expect(!errors.isEmpty)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(!errors.isEmpty)
     }
 
     @Test
@@ -201,11 +187,8 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             }
             fun unresolved(node: Node) = node.child(42)
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: diagnosticsForPath(path, in: ctx))
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: diagnosticsForPath(ctx.inputPath(), in: ctx))
     }
 }
 #endif

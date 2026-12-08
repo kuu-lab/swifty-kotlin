@@ -69,14 +69,11 @@ struct CrossFileCompanionPropertyInferenceTests {
         let sources = consumerFirst
             ? [Self.consumerSource, Self.pointSource]
             : [Self.pointSource, Self.consumerSource]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let point = try #require(sema.symbols.lookup(
-            fqName: ["com", "ginsberg", "advent2023", "Point2D"].map(ctx.interner.intern)
-        ))
+        let point = try #require(ctx.symbol("com.ginsberg.advent2023.Point2D"))
         let pointType = sema.types.make(.classType(ClassType(
             classSymbol: point, args: [], nullability: .nonNull
         )))
@@ -169,8 +166,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
@@ -187,8 +183,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)])
         let ast = try #require(ctx.ast)
         let declarationFile = try #require(ast.files.first {
             $0.packageFQName == [ctx.interner.intern("model")]
@@ -215,8 +210,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
         let sema = try #require(ctx.sema)
         for name in ["FIRST", "SECOND"] {
