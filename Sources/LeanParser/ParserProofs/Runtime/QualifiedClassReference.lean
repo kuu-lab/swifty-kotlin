@@ -26,6 +26,7 @@ private def decodeCandidate : UInt8 → Option Candidate
   | 4 => some .blocker
   | _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeLookup input.lookup, input.bytes.toList.mapM decodeCandidate with
   | some lookup, some candidates =>

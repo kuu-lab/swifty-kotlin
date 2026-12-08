@@ -67,7 +67,7 @@ struct TypeParameterCastErasureTests {
 
     private func nominalCToken(ctx: CompilationContext, nullable: Bool) throws -> Int64 {
         let sema = try #require(ctx.sema)
-        let cSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("C")]))
+        let cSymbol = try #require(ctx.symbol("C"))
         return RuntimeTypeCheckToken.encode(
             base: RuntimeTypeCheckToken.nominalBase,
             nullable: nullable,

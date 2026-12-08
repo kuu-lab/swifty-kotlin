@@ -34,7 +34,7 @@ struct ExplicitGenericSubtypeArgumentTests {
             let hasError = ctx.diagnostics.hasError
             #expect(!hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
             let sema = try #require(ctx.sema)
-            let argType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("ArgType")]))
+            let argType = try #require(ctx.symbol("ArgType"))
             for name in ["Impl", "Bool2", "QualifiedBool", "Indirect"] {
                 let symbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
                 let arguments = sema.types.liftedNominalSupertypeArgs(from: symbol, childArgs: [], to: argType)
@@ -54,12 +54,9 @@ struct ExplicitGenericSubtypeArgumentTests {
         fun <T : Any> take(t: ArgType<T>) {}
         val result = \(call)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors.map { $0.message })")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(count: 1)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors.map { $0.message })")
     }
 }
 #endif
