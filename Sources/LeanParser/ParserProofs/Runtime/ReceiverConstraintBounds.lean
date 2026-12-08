@@ -9,6 +9,7 @@ structure MergeInput where
 structure MergeResult where
   bounds : Array UInt64
 
+-- @describe word
 def run (input : MergeInput) : MergeResult :=
   let bounds := input.bounds.toList
   ⟨(ReceiverConstraintFeasibility.mergeBounds
