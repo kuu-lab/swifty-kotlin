@@ -7,6 +7,7 @@ structure ReturnResult where
   compatibleWithoutBox : UInt8
   compatibleWithBox : UInt8
 
+-- @describe scalar
 def run (input : ReturnInput) : ReturnResult :=
   if input.boxIsNonNullValue != 0 then ⟨1, 0⟩ else ⟨1, 1⟩
 

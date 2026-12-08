@@ -8,6 +8,7 @@ structure ParameterInput where
 structure ParameterResult where
   compatible : UInt8
 
+-- @describe scalar
 def run (input : ParameterInput) : ParameterResult :=
   if input.expectedIsErased != 0 || input.boxTypeID == input.expectedTypeID then ⟨1⟩ else ⟨0⟩
 

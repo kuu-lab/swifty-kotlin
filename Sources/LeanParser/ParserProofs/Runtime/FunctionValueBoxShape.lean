@@ -13,6 +13,7 @@ structure ShapeInput where
 structure ShapeResult where
   compatible : UInt8
 
+-- @describe scalar
 def run (input : ShapeInput) : ShapeResult :=
   if input.boxIsSuspend == input.expectedIsSuspend &&
      input.boxContextCount == input.expectedContextCount &&
