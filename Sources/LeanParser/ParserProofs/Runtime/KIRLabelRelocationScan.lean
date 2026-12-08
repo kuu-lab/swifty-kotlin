@@ -45,6 +45,7 @@ private def decodeRow (words : Array UInt64) (row : Nat) : Option Row :=
     | 2 => some ⟨.plainTarget, bitsToInt bits⟩
     | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   let words := input.rows
   if words.size % 2 != 0 || input.existingMax > 0xffffffff then
