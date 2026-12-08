@@ -1132,8 +1132,8 @@ extension DataFlowSemaPhase {
               let typeArgumentsEnd = AnnotationParsingSupport.endOfTypeArguments(in: tokens, at: typeArgumentsStart)
         else { return }
 
-        let inner = Array(tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)])
-        let arguments = splitAnnotationTypeArguments(inner)
+        let inner = tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)]
+        guard let arguments = LeanParser.annotationTypeArgumentRanges(inner, diagnostics: diagnostics) else { return }
         let typeConstructorSymbolID = resolveAnnotationSymbol(
             named: annotation.name,
             in: file,
@@ -1163,17 +1163,18 @@ extension DataFlowSemaPhase {
                 for: owner, symbols: symbols, types: resolutionContext.types
             ))
         } ?? [:]
-        for argument in arguments {
+        for range in arguments {
+            let argument = tokens[range]
             var argumentTokens = argument
             if let first = argumentTokens.first,
                first.kind == .keyword(.in) || first.kind == .softKeyword(.out)
             {
                 argumentTokens.removeFirst()
             }
-            if argumentTokens.count == 1, argumentTokens[0].kind == .symbol(.star) { continue }
+            if argumentTokens.count == 1, argumentTokens.first?.kind == .symbol(.star) { continue }
             guard !argumentTokens.isEmpty,
                   let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                      ArraySlice(argumentTokens),
+                      argumentTokens,
                       interner: interner,
                       astArena: ast.arena,
                       options: .declaration,
@@ -1203,44 +1204,6 @@ extension DataFlowSemaPhase {
                 usageRange: tokens[typeArgumentsStart].range
             )
         }
-    }
-
-    private func splitAnnotationTypeArguments(_ tokens: [Token]) -> [[Token]] {
-        var result: [[Token]] = []
-        var current: [Token] = []
-        var angleDepth = 0
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        for token in tokens {
-            let kind = token.kind
-            let topLevel = angleDepth == 0 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 && templateDepth == 0
-            if topLevel, kind == .symbol(.comma) {
-                result.append(current)
-                current = []
-                continue
-            }
-            current.append(token)
-            let inExpressionGroup = parenDepth > 0 || bracketDepth > 0 || braceDepth > 0 || templateDepth > 0
-            if !inExpressionGroup {
-                if kind == .symbol(.lessThan) { angleDepth += 1 }
-                else if kind == .symbol(.greaterThan) { angleDepth = max(0, angleDepth - 1) }
-            }
-            switch kind {
-            case .symbol(.lParen): parenDepth += 1
-            case .symbol(.rParen): parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket): bracketDepth += 1
-            case .symbol(.rBracket): bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart: templateDepth += 1
-            case .templateExprEnd: templateDepth = max(0, templateDepth - 1)
-            default: break
-            }
-        }
-        if !current.isEmpty { result.append(current) }
-        return result
     }
 
     private func isExpectDeclaration(_ decl: Decl?) -> Bool {

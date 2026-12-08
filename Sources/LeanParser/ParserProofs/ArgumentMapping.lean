@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 /-
   ArgumentMapping.lean — Lean model of the argument-to-parameter mapping state
   machine (`buildArgumentMappings` / `buildValueParameterMapping` in
@@ -18,7 +20,7 @@
     bindsToLast   — bindsToLastParameter
     callable      — oracle: the argument expression is callable-like
 
-  Per-parameter oracle bits (AMParams, parallel lists indexed by parameter):
+  Per-parameter oracle bits (AMParams, parallel arrays indexed by parameter):
     vararg / hasDefault / callableType
 
   The scan result mirrors the Swift outcomes: failure, or success with the
@@ -40,9 +42,9 @@ structure AMArg where
   deriving Repr, DecidableEq
 
 structure AMParams where
-  vararg : List Bool
-  hasDefault : List Bool
-  callableType : List Bool
+  vararg : Array Bool
+  hasDefault : Array Bool
+  callableType : Array Bool
   deriving Repr
 
 structure AMState where
@@ -50,9 +52,12 @@ structure AMState where
   maxBound : Int          -- -1 when nothing bound (encoded as Int)
   sawNamed : Bool
   sawOutOfOrder : Bool
-  boundNonVararg : List Nat
-  boundNamedVararg : List Nat
-  mapping : List (Nat × Nat)   -- (argIndex, paramIndex), in argument order
+  boundNonVararg : Std.HashSet Nat
+  boundNamedVararg : Std.HashSet Nat
+  mappedParams : Std.HashSet Nat
+  requiredTree : Array Nat
+  callableTree : Array Nat
+  mappingReversed : List (Nat × Nat)   -- reverse of argument order
   deriving Repr
 
 inductive AMResult where
@@ -67,14 +72,88 @@ private def mem (n : Nat) : List Nat → Bool
 
 private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
 
+private def lowbit (value : Nat) : Nat :=
+  value &&& (value ^^^ (value - 1))
+
+private def bitAdd (tree : Array Nat) (size index delta : Nat) : Array Nat :=
+  let rec go (tree : Array Nat) (position fuel : Nat) : Array Nat :=
+    match fuel with
+    | 0 => tree
+    | fuel + 1 =>
+      if position == 0 || position > size then tree
+      else
+        let current := tree.getD position 0
+        go (tree.setIfInBounds position (current + delta)) (position + lowbit position) fuel
+  go tree (index + 1) (size + 1)
+
+private def bitRemove (tree : Array Nat) (size index : Nat) : Array Nat :=
+  let rec go (tree : Array Nat) (position fuel : Nat) : Array Nat :=
+    match fuel with
+    | 0 => tree
+    | fuel + 1 =>
+      if position == 0 || position > size then tree
+      else
+        let current := tree.getD position 0
+        go (tree.setIfInBounds position (current - 1)) (position + lowbit position) fuel
+  go tree (index + 1) (size + 1)
+
+private def bitSum (tree : Array Nat) (count : Nat) : Nat :=
+  let rec go (total position fuel : Nat) : Nat :=
+    match fuel with
+    | 0 => total
+    | fuel + 1 =>
+      if position == 0 then total
+      else go (total + tree.getD position 0) (position - lowbit position) fuel
+  go 0 count (count + 1)
+
+private def bitRangeSum (tree : Array Nat) (start stop : Nat) : Nat :=
+  bitSum tree stop - bitSum tree start
+
+private def bitFindLast (tree : Array Nat) (size : Nat) : Option Nat :=
+  if size == 0 || bitRangeSum tree 0 size == 0 then none
+  else
+    let rec go (lo hi fuel : Nat) : Nat :=
+      match fuel with
+      | 0 => lo
+      | fuel + 1 =>
+        if lo >= hi then lo
+        else
+          let mid := (lo + hi + 1) / 2
+          if bitRangeSum tree mid (hi + 1) != 0 then go mid hi fuel
+          else go lo (mid - 1) fuel
+    some (go 0 (size - 1) (size + 1))
+
+private def requiredParameter (params : AMParams) (index : Nat) : Bool :=
+  !(params.vararg[index]?.getD false) && !(params.hasDefault[index]?.getD false)
+
+private def callableParameter (params : AMParams) (index : Nat) : Bool :=
+  params.callableType[index]?.getD false && !(params.vararg[index]?.getD false)
+
+private def buildParameterTrees (params : AMParams) (paramCount : Nat) : Array Nat × Array Nat := Id.run do
+  let mut required := Array.replicate (paramCount + 1) 0
+  let mut callable := Array.replicate (paramCount + 1) 0
+  for index in [0:paramCount] do
+    if requiredParameter params index then
+      required := bitAdd required paramCount index 1
+    if callableParameter params index then
+      callable := bitAdd callable paramCount index 1
+  return (required, callable)
+
 /-- Count of required (non-vararg, unbound, no-default) parameters after `paramIndex`. -/
-private def trailingRequiredCount (params : AMParams) (bound : List Nat) (paramCount paramIndex : Nat) : Nat :=
-  let indices := List.range' (paramIndex + 1) (paramCount - (paramIndex + 1))
-  indices.foldl (fun acc i =>
-    match params.vararg[i]?, params.hasDefault[i]? with
-    | some true, _ => acc
-    | _, some true => acc
-    | _, _ => if mem i bound then acc else acc + 1) 0
+private def trailingRequiredCount (st : AMState) (paramCount paramIndex : Nat) : Nat :=
+  bitSum st.requiredTree paramCount - bitSum st.requiredTree (paramIndex + 1)
+
+private def bindNonVararg (params : AMParams) (st : AMState) (paramCount index : Nat) : AMState :=
+  if st.boundNonVararg.contains index then st
+  else { st with
+    boundNonVararg := st.boundNonVararg.insert index
+    requiredTree := if requiredParameter params index then bitRemove st.requiredTree paramCount index else st.requiredTree
+    callableTree := if callableParameter params index then bitRemove st.callableTree paramCount index else st.callableTree }
+
+private def addMapping (st : AMState) (argIndex paramIndex : Nat) : AMState :=
+  { st with
+    mappedParams := st.mappedParams.insert paramIndex
+    mappingReversed := (argIndex, paramIndex) :: st.mappingReversed }
 
 /-- Advance the positional cursor past bound non-vararg params and varargs that
     should not capture positional arguments. -/
@@ -86,13 +165,13 @@ private def advanceCursor (params : AMParams) (st : AMState) (paramCount argInde
       if cursor >= paramCount then cursor
       else
         let isVar := params.vararg[cursor]?.getD false
-        if !isVar && mem cursor st.boundNonVararg then go (cursor + 1) fuel
+        if !isVar && st.boundNonVararg.contains cursor then go (cursor + 1) fuel
         else if isVar then
-          if mem cursor st.boundNamedVararg then go (cursor + 1) fuel
+          if st.boundNamedVararg.contains cursor then go (cursor + 1) fuel
           else
             if argTrailingMarked then cursor
             else
-              let trailingCount := trailingRequiredCount params st.boundNonVararg paramCount cursor
+              let trailingCount := trailingRequiredCount st paramCount cursor
               if argCount - argIndex <= trailingCount then go (cursor + 1) fuel
               else cursor
         else cursor
@@ -110,33 +189,15 @@ private def trailingLambdaIndex (params : AMParams) (st : AMState) (paramCount a
     let lastParam := paramCount - 1
     if trailingExplicit then
       if params.vararg[lastParam]?.getD false then 0
-      else if mem lastParam st.boundNonVararg then 0
+      else if st.boundNonVararg.contains lastParam then 0
       else if argIndex == argCount - 1 then lastParam + 1
       else 0
     else if !callable then 0
-    else scanBack params st paramCount paramCount (paramCount - 1)
-where
-  scanBack (params : AMParams) (st : AMState) (paramCount fuel idx : Nat) : Nat :=
-    match fuel with
-    | 0 => 0
-    | fuel' + 1 =>
-      if idx < st.cursor then 0
-      else if idx >= paramCount then 0
-      else
-        let okType := params.callableType[idx]?.getD false
-        let isVar := params.vararg[idx]?.getD false
-        let blockedParam := !okType || isVar || mem idx st.boundNonVararg
-        if blockedParam then
-          if idx == 0 then 0 else scanBack params st paramCount fuel' (idx - 1)
-        else
-          let afters := List.range' (idx + 1) (paramCount - (idx + 1))
-          let blocked := afters.any (fun j =>
-            let jv := params.vararg[j]?.getD false
-            let jd := params.hasDefault[j]?.getD false
-            !jv && !jd && !mem j st.boundNonVararg)
-          if blocked then
-            if idx == 0 then 0 else scanBack params st paramCount fuel' (idx - 1)
-          else idx + 1
+    else
+      let requiredFloor := (bitFindLast st.requiredTree paramCount).getD 0
+      let minIndex := max st.cursor requiredFloor
+      if bitRangeSum st.callableTree minIndex paramCount == 0 then 0
+      else ((bitFindLast st.callableTree paramCount).getD 0) + 1
 
 end ParserProofs
 
@@ -151,15 +212,15 @@ private def amStep (params : AMParams) (paramCount argCount : Nat) (st : AMState
     else if arg.labelPresent then none
     else if arg.spread then none
     else if arg.trailingExplicit then none
-    else if mem pi (st.mapping.map Prod.snd) then none
+    else if st.mappedParams.contains pi then none
     else
       let isVar := params.vararg[pi]?.getD false
-      if !isVar && mem pi st.boundNonVararg then none
-      else some { st with
-        boundNonVararg := if isVar then st.boundNonVararg else pi :: st.boundNonVararg,
-        mapping := st.mapping ++ [(argIndex, pi)],
-        maxBound := max st.maxBound pi,
-        cursor := max st.cursor (pi + 1) }
+      if !isVar && st.boundNonVararg.contains pi then none
+      else
+        let boundState := if isVar then st else bindNonVararg params st paramCount pi
+        some (addMapping { boundState with
+          maxBound := max boundState.maxBound pi,
+          cursor := max boundState.cursor (pi + 1) } argIndex pi)
   else if arg.trailingExplicit then
     if arg.labelPresent || arg.spread then none
     else
@@ -167,11 +228,10 @@ private def amStep (params : AMParams) (paramCount argCount : Nat) (st : AMState
       if tl == 0 then none
       else
         let pi := tl - 1
-        some { st with
-          boundNonVararg := pi :: st.boundNonVararg,
-          mapping := st.mapping ++ [(argIndex, pi)],
-          maxBound := max st.maxBound pi,
-          cursor := max st.cursor (pi + 1) }
+        let boundState := bindNonVararg params st paramCount pi
+        some (addMapping { boundState with
+          maxBound := max boundState.maxBound pi,
+          cursor := max boundState.cursor (pi + 1) } argIndex pi)
   else if arg.labelPresent then
     if arg.valueParamRes == 0 then none
     else
@@ -179,46 +239,44 @@ private def amStep (params : AMParams) (paramCount argCount : Nat) (st : AMState
       let outOfOrder := pi != st.cursor
       if arg.spread && !(params.vararg[pi]?.getD false) then none
       else if params.vararg[pi]?.getD false then
-        if mem pi (st.mapping.map Prod.snd) then none
-        else some { st with
+        if st.mappedParams.contains pi then none
+        else some (addMapping { st with
           sawNamed := true,
           sawOutOfOrder := st.sawOutOfOrder || outOfOrder,
-          boundNamedVararg := pi :: st.boundNamedVararg,
-          mapping := st.mapping ++ [(argIndex, pi)],
+          boundNamedVararg := st.boundNamedVararg.insert pi,
           maxBound := max st.maxBound pi,
-          cursor := if pi == st.cursor then st.cursor + 1 else st.cursor }
+          cursor := if pi == st.cursor then st.cursor + 1 else st.cursor } argIndex pi)
       else
-        if mem pi st.boundNonVararg then none
-        else some { st with
-          sawNamed := true,
-          sawOutOfOrder := st.sawOutOfOrder || outOfOrder,
-          boundNonVararg := pi :: st.boundNonVararg,
-          mapping := st.mapping ++ [(argIndex, pi)],
-          maxBound := max st.maxBound pi,
-          cursor := if pi == st.cursor then st.cursor + 1 else st.cursor }
+        if st.boundNonVararg.contains pi then none
+        else
+          let boundState := bindNonVararg params st paramCount pi
+          some (addMapping { boundState with
+            sawNamed := true,
+            sawOutOfOrder := st.sawOutOfOrder || outOfOrder,
+            maxBound := max st.maxBound pi,
+            cursor := if pi == st.cursor then st.cursor + 1 else st.cursor } argIndex pi)
   else if st.sawNamed then
     -- positional after named: try trailing lambda first
     let tl := trailingLambdaIndex params st paramCount argIndex argCount false (arg.callable && !arg.trailingMarker)
     if tl != 0 && tl - 1 >= st.maxBound.toNat then
       let pi := tl - 1
-      if mem pi st.boundNonVararg then none
-      else some { st with
-        boundNonVararg := pi :: st.boundNonVararg,
-        mapping := st.mapping ++ [(argIndex, pi)],
-        maxBound := max st.maxBound pi,
-        cursor := if pi == st.cursor then st.cursor + 1 else st.cursor }
+      if st.boundNonVararg.contains pi then none
+      else
+        let boundState := bindNonVararg params st paramCount pi
+        some (addMapping { boundState with
+          maxBound := max st.maxBound pi,
+          cursor := if pi == st.cursor then st.cursor + 1 else st.cursor } argIndex pi)
     else
       let cursor := advanceCursor params st paramCount argIndex argCount arg.trailingMarker
       if st.sawOutOfOrder || cursor >= paramCount || cursor < st.maxBound then none
       else if arg.spread && !(params.vararg[cursor]?.getD false) then none
-      else if mem cursor st.boundNamedVararg then none
+      else if st.boundNamedVararg.contains cursor then none
       else
         let isVar := params.vararg[cursor]?.getD false
-        some { st with
-          boundNonVararg := if isVar then st.boundNonVararg else cursor :: st.boundNonVararg,
-          mapping := st.mapping ++ [(argIndex, cursor)],
+        let boundState := if isVar then st else bindNonVararg params st paramCount cursor
+        some (addMapping { boundState with
           maxBound := max st.maxBound cursor,
-          cursor := if isVar then cursor else cursor + 1 }
+          cursor := if isVar then cursor else cursor + 1 } argIndex cursor)
   else
     -- pure positional
     let cursor := advanceCursor params st paramCount argIndex argCount arg.trailingMarker
@@ -229,20 +287,21 @@ private def amStep (params : AMParams) (paramCount argCount : Nat) (st : AMState
       let pi := if tl != 0 then tl - 1 else cursor
       if arg.spread && !(params.vararg[pi]?.getD false) then none
       else if params.vararg[pi]?.getD false then
-        if mem pi st.boundNamedVararg then none
-        else some { st with mapping := st.mapping ++ [(argIndex, pi)] }
+        if st.boundNamedVararg.contains pi then none
+        else some (addMapping st argIndex pi)
       else
-        some { st with
-          boundNonVararg := pi :: st.boundNonVararg,
-          mapping := st.mapping ++ [(argIndex, pi)],
+        let boundState := bindNonVararg params st paramCount pi
+        some (addMapping { boundState with
           maxBound := max st.maxBound pi,
-          cursor := if pi == cursor then cursor + 1 else max cursor (pi + 1) }
+          cursor := if pi == cursor then cursor + 1 else max cursor (pi + 1) } argIndex pi)
 
 /-- The main scan: fold amStep over the argument list. -/
 def amScan (params : AMParams) (paramCount argCount : Nat) (args : List AMArg) : AMResult :=
+  let (requiredTree, callableTree) := buildParameterTrees params paramCount
   let initial : AMState := {
     cursor := 0, maxBound := -1, sawNamed := false, sawOutOfOrder := false,
-    boundNonVararg := [], boundNamedVararg := [], mapping := [] }
+    boundNonVararg := {}, boundNamedVararg := {}, mappedParams := {},
+    requiredTree := requiredTree, callableTree := callableTree, mappingReversed := [] }
   let rec go (st : AMState) (argIndex : Nat) : List AMArg → Option AMState
     | [] => some st
     | a :: rest =>
@@ -254,40 +313,54 @@ def amScan (params : AMParams) (paramCount argCount : Nat) (args : List AMArg) :
   | some st =>
     -- epilogue: first required unbound non-vararg param without default
     let missing := (List.range paramCount).find? (fun i =>
-      !(params.vararg[i]?.getD false) && !mem i st.boundNonVararg && !(params.hasDefault[i]?.getD false))
+      requiredParameter params i && bitRangeSum st.requiredTree i (i + 1) != 0)
     match missing with
     | some i => .missingParameterValue (i + 1)
-    | none => .success st.mapping
+    | none => .success st.mappingReversed.reverse
 
 end ParserProofs
 
 namespace ParserProofs
 
+def amResolveContextLabel (names : List Nat) (label : Nat) : Nat :=
+  if label == 0 then 0
+  else ((names.findIdx? (· == label)).map (· + 1)).getD 0
+
+theorem amResolveContextLabel_first {names : List Nat} {label i : Nat} (valid : label ≠ 0) :
+    amResolveContextLabel names label = i + 1 ↔
+      ∃ h : i < names.length, names[i] = label ∧
+        ∀ j (before : j < i), names[j]'(Nat.lt_trans before h) ≠ label := by
+  have first := List.findIdx?_eq_some_iff_getElem (xs := names) (p := (· == label)) (i := i)
+  have encoded : amResolveContextLabel names label = i + 1 ↔ names.findIdx? (· == label) = some i := by
+    cases found : names.findIdx? (· == label) <;> simp [amResolveContextLabel, valid, found]
+  simpa using encoded.trans first
+
+private def amContextMapping (args : List AMArg) (accepts : AMArg → Bool) :
+    Option (List (Nat × Nat)) :=
+  let labeled := args.zipIdx.filter (fun (a, _) => a.labelPresent && a.ctxParamRes != 0)
+  let targets := labeled.map (fun (a, _) => a.ctxParamRes)
+  if !labeled.all (fun (a, _) => accepts a) || (Std.HashSet.ofList targets).size != targets.length then none
+  else some (labeled.map (fun (a, i) => (i, a.ctxParamRes - 1)))
+
+def amExplicitContextMapping (args : List AMArg) : Option (List (Nat × Nat)) :=
+  amContextMapping args (fun _ => true)
+
 /-- Context-argument pre-pass (`buildArgumentMappings` outer level): labeled
     arguments resolving to context parameters must be non-spread, free of
-    trailing markers, and duplicate-free.  Also enforces KEEP-448: no
+    explicit trailing lambdas, and duplicate-free. Also enforces KEEP-448: no
     positional argument after the last explicit context argument.
     Returns none on failure, else the context mapping and the compacted
     value-argument index list. -/
-def amContextPass (args : List AMArg) : Option (List (Nat × Nat) × List Nat) :=
+def amContextPass (args : List AMArg) : Option (List (Nat × Nat) × List Nat) := do
+  let ctxMap ← amContextMapping args (fun a => !a.spread && !a.trailingExplicit)
   let indexed := args.zipIdx.map (fun (a, i) => (i, a))
-  let labeled := indexed.filter (fun (_, a) => a.labelPresent && a.ctxParamRes != 0)
-  -- validity: non-spread, no trailing marker, duplicate-free context targets
-  let valid := labeled.all (fun (_, a) => !a.spread && !a.trailingExplicit)
-  let targets := labeled.map (fun (_, a) => a.ctxParamRes)
-  let dupFree := targets.length == targets.eraseDups.length
-  if !valid || !dupFree then none
+  let ctxIndices := ctxMap.map Prod.fst
+  if ctxIndices.getLast?.any (fun lastCtx => indexed.any (fun (i, a) => i > lastCtx && !a.labelPresent)) then
+    none
   else
-    let ctxMap := labeled.map (fun (i, a) => (i, a.ctxParamRes - 1))
-    let ctxIndices := ctxMap.map Prod.fst
-    -- KEEP-448: positional argument after the last explicit context argument fails
-    match ctxIndices.max? with
-    | some lastCtx =>
-      let bad := indexed.any (fun (i, a) =>
-        i > lastCtx && !mem i ctxIndices && !a.labelPresent)
-      if bad then none
-      else some (ctxMap, indexed.filterMap (fun (i, _) => if mem i ctxIndices then none else some i))
-    | none =>
-      some (ctxMap, indexed.filterMap (fun (i, _) => if mem i ctxIndices then none else some i))
+    let ctxIndexSet := Std.HashSet.ofList ctxIndices
+    let valueIndices := indexed.filterMap (fun (i, _) =>
+      if ctxIndexSet.contains i then none else some i)
+    some (ctxMap, valueIndices)
 
 end ParserProofs

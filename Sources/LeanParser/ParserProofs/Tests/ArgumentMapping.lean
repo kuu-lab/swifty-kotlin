@@ -9,7 +9,8 @@ private def positional : AMArg :=
     trailingExplicit := false, trailingMarker := false, bindsToLast := false, callable := false }
 private def named (res : Nat) : AMArg := { positional with labelPresent := true, valueParamRes := res }
 
-private def params (vararg hasDefault callableType : List Bool) : AMParams := { vararg, hasDefault, callableType }
+private def params (vararg hasDefault callableType : List Bool) : AMParams :=
+  { vararg := vararg.toArray, hasDefault := hasDefault.toArray, callableType := callableType.toArray }
 
 -- Two positional arguments bind the first two parameters in order.
 example : amScan (params [false, false] [false, false] [false, false]) 2 2 [positional, positional] =
@@ -59,6 +60,15 @@ example : amContextPass [ctxNamed 0 1, ctxNamed 0 1] = none := by native_decide
 
 -- KEEP-448: a positional argument after an explicit context argument fails.
 example : amContextPass [ctxNamed 0 1, positional] = none := by native_decide
+
+example : amResolveContextLabel [0, 7, 7, 8] 7 = 2 := by decide
+example : amResolveContextLabel [0, 7, 7, 8] 0 = 0 := by decide
+example : amResolveContextLabel [0, 7, 7, 8] 9 = 0 := by decide
+
+example : amExplicitContextMapping [named 0, ctxNamed 0 2, positional, ctxNamed 0 4] =
+    some [(1, 1), (3, 3)] := by native_decide
+example : amExplicitContextMapping [ctxNamed 0 2, positional, ctxNamed 0 2] = none := by native_decide
+example : amExplicitContextMapping [ctxNamed 0 2, positional] = some [(0, 1)] := by native_decide
 
 -- No context arguments: all indices compact through.
 example : amContextPass [positional, positional] = some ([], [0, 1]) := by native_decide

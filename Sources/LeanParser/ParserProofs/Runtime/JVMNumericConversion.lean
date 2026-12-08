@@ -40,6 +40,7 @@ def stepByte : Step → UInt8
   | .doubleToUInt => 6
   | .doubleToULong => 7
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeKind input.sourceTag, decodeKind input.targetTag with
   | some source, some target =>

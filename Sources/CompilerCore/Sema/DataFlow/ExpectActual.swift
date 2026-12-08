@@ -590,68 +590,76 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         deferActualReturnType: Bool = false
     ) -> Bool {
-        guard expectSig.parameterTypes.count == actualSig.parameterTypes.count,
-              expectSig.isSuspend == actualSig.isSuspend,
-              expectSig.valueParameterIsVararg == actualSig.valueParameterIsVararg,
-              expectSig.reifiedTypeParameterIndices == actualSig.reifiedTypeParameterIndices,
-              expectSig.classTypeParameterCount == actualSig.classTypeParameterCount
-        else {
-            return false
+        var typeParamMapping: [SymbolID: SymbolID] = [:]
+        return LeanParser.matchExpectActualFunctionSignature(
+            expectTypeParameterCount: expectSig.typeParameterSymbols.count,
+            actualTypeParameterCount: actualSig.typeParameterSymbols.count,
+            deferReturnType: deferActualReturnType
+        ) { check, index in
+            switch check {
+            case .parameterCount:
+                return expectSig.parameterTypes.count == actualSig.parameterTypes.count
+            case .suspend:
+                return expectSig.isSuspend == actualSig.isSuspend
+            case .vararg:
+                return expectSig.valueParameterIsVararg == actualSig.valueParameterIsVararg
+            case .reified:
+                return expectSig.reifiedTypeParameterIndices == actualSig.reifiedTypeParameterIndices
+            case .classTypeParameterCount:
+                return expectSig.classTypeParameterCount == actualSig.classTypeParameterCount
+            case .ownerTypeParameters:
+                typeParamMapping = makeOwnerTypeParameterMapping(
+                    expect: expectSymbol,
+                    actual: actualSymbol,
+                    symbols: symbols,
+                    types: types
+                )
+                return true
+            case .bindTypeParameter:
+                typeParamMapping[expectSig.typeParameterSymbols[index]] = actualSig.typeParameterSymbols[index]
+                return true
+            case .firstUpperBounds:
+                return expectActualOptionalTypeListsMatch(
+                    expectSig.typeParameterUpperBounds,
+                    actualSig.typeParameterUpperBounds,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .allUpperBounds:
+                return expectActualTypeBoundListsMatch(
+                    expectSig.typeParameterUpperBoundsList,
+                    actualSig.typeParameterUpperBoundsList,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .receiver:
+                return expectActualOptionalTypeMatch(
+                    expectSig.receiverType,
+                    actualSig.receiverType,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .parameters:
+                return expectActualTypeListsMatch(
+                    expectSig.parameterTypes,
+                    actualSig.parameterTypes,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .returnType:
+                return expectActualTypesMatch(
+                    expectSig.returnType,
+                    actualSig.returnType,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            }
         }
-
-        var typeParamMapping = makeOwnerTypeParameterMapping(
-            expect: expectSymbol,
-            actual: actualSymbol,
-            symbols: symbols,
-            types: types
-        )
-
-        guard expectSig.typeParameterSymbols.count == actualSig.typeParameterSymbols.count else {
-            return false
-        }
-        for (expectTP, actualTP) in zip(expectSig.typeParameterSymbols, actualSig.typeParameterSymbols) {
-            typeParamMapping[expectTP] = actualTP
-        }
-
-        guard expectActualOptionalTypeListsMatch(
-            expectSig.typeParameterUpperBounds,
-            actualSig.typeParameterUpperBounds,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ), expectActualTypeBoundListsMatch(
-            expectSig.typeParameterUpperBoundsList,
-            actualSig.typeParameterUpperBoundsList,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-
-        guard expectActualOptionalTypeMatch(
-            expectSig.receiverType,
-            actualSig.receiverType,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ), expectActualTypeListsMatch(
-            expectSig.parameterTypes,
-            actualSig.parameterTypes,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-
-        return deferActualReturnType || expectActualTypesMatch(
-            expectSig.returnType,
-            actualSig.returnType,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        )
     }
 
     private func isDeferredInferredTypePair(
