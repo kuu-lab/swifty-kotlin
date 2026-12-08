@@ -18,6 +18,7 @@ structure RecognitionResult where
   consumed : UInt8
   symbolCode : UInt8
 
+-- @describe scalar
 def run (input : RecognitionInput) : RecognitionResult :=
   let bytes := [input.first, input.second, input.third, input.fourth, input.fifth].take input.count.toNat
   match SymbolRecognition.recognize bytes with

@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   code : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let decision := ParserProofs.JVMValueClassConversion.plan
     (input.sameType != 0) (input.sourceHasCarrier != 0) (input.targetHasCarrier != 0)
