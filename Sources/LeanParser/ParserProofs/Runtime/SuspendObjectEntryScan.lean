@@ -36,6 +36,7 @@ private def decode (words : Array UInt64) : Option (Std.HashSet UInt64 × Array 
     events := events.push event
   return (types, events)
 
+-- @describe word
 def run (input : Input) : Result :=
   match decode input.words with
   | none => ⟨0, #[]⟩

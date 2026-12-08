@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   opcode : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨((decodeKind input.tag).bind narrowing |>.map Opcode.byte).getD 0⟩
 
