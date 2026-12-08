@@ -26,6 +26,7 @@ private def convertKind : TypeArguments.FFI.Kind → ParserProofs.LocalDestructu
   | .closeAngle => .closeAngle
   | _ => .other
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.size < 1 then
     ⟨#[0]⟩

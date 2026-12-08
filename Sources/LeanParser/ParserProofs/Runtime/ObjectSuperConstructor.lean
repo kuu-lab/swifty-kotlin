@@ -28,6 +28,7 @@ private def readSignatures (words : Array UInt64) (index : Nat) :
           let parameters := (words.extract (index + 1) endIndex).toList
           readSignatures words endIndex fuel (some parameters :: signatures)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := input.argumentCount
