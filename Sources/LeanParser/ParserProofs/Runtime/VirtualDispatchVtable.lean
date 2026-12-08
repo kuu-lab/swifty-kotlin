@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   useVtable : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if VirtualDispatch.usesVtable {
       extensionAccessor := input.extensionAccessor != 0

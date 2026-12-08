@@ -23,6 +23,7 @@ def decodeOwner : UInt8 → OwnerKind
   | 3 => .property
   | _ => .other
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match ownerRoute (decodeOwner input.ownerKind) (input.memberExtensionProperty != 0) {
     unownedExtension := input.unownedExtension != 0

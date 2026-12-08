@@ -27,6 +27,7 @@ def decodeLayout (input : Input) : ReceiverLayout :=
   | 2 => .available (input.synthetic != 0) (input.hasInterfaceSlot != 0)
   | _ => .missing
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match itableRoute (decodeReceiver input.receiverKind) {
     layout := decodeLayout input
