@@ -19,6 +19,7 @@ structure Input where
 structure Result where
   acquisitionMethod : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let shape : ArgumentShape := {
     expressionKind := expressionKindFromUInt64 input.expressionKind
