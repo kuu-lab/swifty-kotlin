@@ -20,6 +20,7 @@ structure PlanResult where
   returnIndex : UInt64 := 0
   isContextDiagnostic : Bool := false
 
+-- @describe word
 def run (input : PlanInput) : PlanResult :=
   let context : ContextArgument :=
     match input.contextKind with
