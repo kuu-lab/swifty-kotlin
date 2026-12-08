@@ -59,6 +59,7 @@ def segmentRanges (read : Nat → Kind) (size : Nat) : Array (Nat × Nat) :=
     let start := opening + 1
     collectRanges read start start {} false #[] (size - start)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let ranges := segmentRanges (fun index => decodeKind (input.tokens[index]?.getD 0)) input.tokens.size
   ⟨ranges.foldl (fun output (start, finish) => (output.push start.toUInt64).push finish.toUInt64)
