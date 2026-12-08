@@ -20,24 +20,21 @@ struct StringMapIndexedNotNullMixedResultTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let branches = allExprIDs(in: ast, path: path, ctx: ctx) { id, expr in
-                guard sema.bindings.exprType(for: id) != nil else { return false }
-                if case .ifExpr = expr { return true }
-                return false
-            }
-            #expect(branches.count == 2)
-            for id in branches {
-                guard case let .ifExpr(_, thenExpr, elseExpr?, _) = ast.arena.expr(id) else { continue }
-                #expect(sema.bindings.exprType(for: thenExpr) == sema.types.charType)
-                #expect(sema.bindings.exprType(for: elseExpr) == sema.types.makeNullable(sema.types.intType))
-                #expect(sema.bindings.exprType(for: id) == sema.types.nullableAnyType)
-            }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let branches = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { id, expr in
+            guard sema.bindings.exprType(for: id) != nil else { return false }
+            if case .ifExpr = expr { return true }
+            return false
+        }
+        #expect(branches.count == 2)
+        for id in branches {
+            guard case let .ifExpr(_, thenExpr, elseExpr?, _) = ast.arena.expr(id) else { continue }
+            #expect(sema.bindings.exprType(for: thenExpr) == sema.types.charType)
+            #expect(sema.bindings.exprType(for: elseExpr) == sema.types.makeNullable(sema.types.intType))
+            #expect(sema.bindings.exprType(for: id) == sema.types.nullableAnyType)
         }
     }
 }

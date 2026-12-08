@@ -47,6 +47,7 @@ private def decodeProducers (words : Array UInt64) : Option (List ParserProofs.I
   if cursor != words.size then return none
   return some producers.toList
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.isEmpty then return ⟨false, false, 0, false, 0⟩
   let functionCount := (wordAt input.words 0).toNat
