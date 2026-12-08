@@ -572,16 +572,14 @@ extension KotlinParser {
 
     /// Runs the Lean enum header scan over the remaining token stream.
     /// The outcome index is relative to the current stream position.
-    private func leanScanEnumHeader() -> (bodyFound: Bool, index: Int)? {
-        let cap = 65536
+    private func leanScanEnumHeader() -> (bodyFound: Bool, index: Int) {
         let remaining = stream.tokens.count - stream.index
-        guard remaining <= cap else { return nil }
         var input: [UInt64] = [UInt64(remaining)]
         input.reserveCapacity(1 + remaining)
         for i in stream.index ..< stream.tokens.count {
             input.append(classifyEnumHeaderToken(stream.tokens[i]))
         }
-        guard let outcome = LeanParser.enumHeaderScan(input) else { return nil }
+        let outcome = requireLeanResult(LeanParser.enumHeaderScan(input))
         return (outcome.bodyFound, outcome.index)
     }
 
@@ -626,49 +624,15 @@ extension KotlinParser {
         into children: inout [SyntaxChild],
         range: inout RangeAccumulator
     ) -> Bool {
-        if let outcome = leanScanEnumHeader() {
-            for _ in 0 ..< outcome.index {
-                _ = consumeToken(into: &children, range: &range)
-            }
-            if outcome.bodyFound {
-                let body = parseEnumBody()
-                children.append(.node(body))
-                range.append(childRange(.node(body)))
-                return true
-            }
-            return false
+        let outcome = leanScanEnumHeader()
+        for _ in 0 ..< outcome.index {
+            _ = consumeToken(into: &children, range: &range)
         }
-        var depth = BracketDepth()
-        var delegateBraceTracker = DelegateExpressionBraceTracker()
-
-        while !stream.atEOF() {
-            let token = stream.peek()
-            let atTopLevel = depth.isTopLevel && depth.angle == 0
-            if atTopLevel, case .symbol(.lBrace) = token.kind {
-                if delegateBraceTracker.braceContinuesDelegateExpression() {
-                    let braceToken = consumeToken(into: &children, range: &range)
-                    delegateBraceTracker.note(braceToken.kind, atTopLevel: true)
-                    depth.track(token.kind)
-                    continue
-                }
-                let body = parseEnumBody()
-                children.append(.node(body))
-                range.append(childRange(.node(body)))
-                return true
-            }
-            if atTopLevel, case .symbol(.rBrace) = token.kind {
-                return false
-            }
-            if atTopLevel,
-               hasLeadingNewline(token),
-               isDeclarationStart(token.kind)
-            {
-                return false
-            }
-
-            let consumedToken = consumeToken(into: &children, range: &range)
-            delegateBraceTracker.note(consumedToken.kind, atTopLevel: atTopLevel)
-            depth.track(token.kind)
+        if outcome.bodyFound {
+            let body = parseEnumBody()
+            children.append(.node(body))
+            range.append(childRange(.node(body)))
+            return true
         }
         return false
     }
