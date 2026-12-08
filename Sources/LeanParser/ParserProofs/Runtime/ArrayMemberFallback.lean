@@ -12,6 +12,7 @@ structure Result where
   returnsCollection : UInt8
   resultKind : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let decision := ParserProofs.arrayMemberFallbackDecision input.memberTag input.argumentCount
   ⟨decision.supported, decision.arityValid, decision.returnsCollection, decision.resultKind⟩
