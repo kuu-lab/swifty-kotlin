@@ -46,38 +46,35 @@ extension ReifiedEnumValuesTests {
         "enum class E { A }; fun invalid(): Array<E> = enumValues<E, E>()",
     ])
     func rejectsInvalidInferredEnumValues(source: String) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-            #expect(ctx.diagnostics.diagnostics.contains {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-0002"
-            })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0002"
+        })
     }
 
     @Test
     func explicitEnumValuesTypeArgumentWinsOverExpectedElement() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         enum class E { A }
         enum class F { B }
         fun invalid(): Array<E> = enumValues<F>()
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-            let sema = try #require(ctx.sema)
-            let f = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("F")]))
-            let calls = try userEnumValuesCalls(ctx)
-            #expect(calls.count == 1)
-            let binding = try #require(calls.first?.value)
-            let type = try #require(binding.substitutedTypeArguments.first)
-            guard case let .classType(element) = sema.types.kind(of: type) else {
-                Issue.record("Expected explicit F type")
-                return
-            }
-            #expect(element.classSymbol == f)
+        """,
+            expecting: [.error(atLeast: true)]
+        )
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let f = try #require(ctx.symbol("F"))
+        let calls = try userEnumValuesCalls(ctx)
+        #expect(calls.count == 1)
+        let binding = try #require(calls.first?.value)
+        let type = try #require(binding.substitutedTypeArguments.first)
+        guard case let .classType(element) = sema.types.kind(of: type) else {
+            Issue.record("Expected explicit F type")
+            return
         }
+        #expect(element.classSymbol == f)
     }
 
     @Test(arguments: ["import kotlin.enumValues", "import kotlin.enumValues as values"])
@@ -123,13 +120,7 @@ extension ReifiedEnumValuesTests {
 }
 
 private func makeExpectedEnumValuesContext(sources: [String]) throws -> CompilationContext {
-    var result: CompilationContext?
-    try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths)
-        try runSema(ctx)
-        result = ctx
-    }
-    return try #require(result)
+    return try semaContext(from: sources)
 }
 
 private func userEnumValuesCalls(_ ctx: CompilationContext) throws -> [ExprID: CallBinding] {
