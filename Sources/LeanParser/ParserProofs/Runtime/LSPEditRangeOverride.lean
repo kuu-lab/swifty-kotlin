@@ -24,6 +24,7 @@ private def decodeTokens (words : Array UInt64) : List LSPEditToken :=
     let flags := words[base + 1]!.toNat
     ⟨cls, flags % 2, (flags / 2) % 2, (flags / 4) % 2, words[base + 2]!.toNat, words[base + 3]!.toNat⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   match overrideInsertion (decodeTokens input.words) with
   | none => ⟨0, 0⟩

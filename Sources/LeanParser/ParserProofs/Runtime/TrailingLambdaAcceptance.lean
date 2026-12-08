@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   accept : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨if tlaAccept (input.words.toList.map (·.toNat)) then 1 else 0⟩
 

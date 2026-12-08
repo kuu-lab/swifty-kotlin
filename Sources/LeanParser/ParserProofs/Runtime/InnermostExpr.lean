@@ -16,6 +16,7 @@ structure Result where
   status : UInt64
   exprID : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let flat := input.entries.toList.map UInt64.toNat
   let rec buildEntries (rest : List Nat) (acc : Array IEEntry) : Array IEEntry :=

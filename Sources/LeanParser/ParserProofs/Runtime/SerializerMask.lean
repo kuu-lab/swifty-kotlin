@@ -15,6 +15,7 @@ structure Result where
   optionalMask : UInt64
   requiredMask : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let count := input.flags.size
   let hasDefault := fun i => input.flags[i]! != 0

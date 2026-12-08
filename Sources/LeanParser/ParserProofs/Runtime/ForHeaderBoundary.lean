@@ -17,6 +17,7 @@ structure Result where
   stopOffset : UInt64
   commas : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let result := fhScanForHeaderBoundary (input.tokens.toList.map UInt64.toNat)
   let stopCode : UInt64 := match result.stop with

@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   ranges : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let ranges := srScan (input.tokens.toList.map UInt64.toNat)
   ⟨ranges.foldl (fun acc (s, e) => acc.push (UInt64.ofNat s) |>.push (UInt64.ofNat e)) #[]⟩

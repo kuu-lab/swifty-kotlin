@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   consumed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (dbsScanBody (input.tokens.toList.map UInt64.toNat))⟩
 

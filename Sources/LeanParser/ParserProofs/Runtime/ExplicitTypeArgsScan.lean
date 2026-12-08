@@ -17,6 +17,7 @@ structure Result where
   consumed : UInt64
   positions : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let flat := input.tokens.toList.map UInt64.toNat
   let rec buildPairs (rest : List Nat) (acc : List (Nat × Nat)) : List (Nat × Nat) :=

@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   unclosed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨if usdScanWords (input.words.toList.map (·.toNat)) then 1 else 0⟩
 

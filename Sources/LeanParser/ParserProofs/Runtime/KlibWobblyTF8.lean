@@ -23,6 +23,7 @@ private def errorCodeOf : DecodeError → UInt64
   | .invalidContinuationByte => 3
   | .invalidCodePoint => 4
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeWobbly (input.bytes.toList.map UInt64.toNat) with
   | .ok units => ⟨0, units.foldl (fun acc u => acc.push (UInt64.ofNat u)) #[]⟩

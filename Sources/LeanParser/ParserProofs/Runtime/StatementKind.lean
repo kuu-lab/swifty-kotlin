@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   encoded : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (skEncode (skClassify input.leadClass.toNat (input.children.toList.map UInt64.toNat)))⟩
 

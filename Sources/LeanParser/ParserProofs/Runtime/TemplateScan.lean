@@ -26,6 +26,7 @@ private def flattenEvents (events : List (Nat × Nat × Nat)) : Array UInt64 := 
     words := words.push (UInt64.ofNat stop)
   return words
 
+-- @describe word
 def run (input : Input) : Result :=
   match tsScanBody input.bytes.data.toList input.pos.toNat input.depth.toNat with
   | .pause d events => ⟨0, UInt64.ofNat d, flattenEvents events⟩

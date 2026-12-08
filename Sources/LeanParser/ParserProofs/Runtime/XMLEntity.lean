@@ -26,6 +26,7 @@ private def statusCode : EntityStatus → Nat
 private def scalarInputOf (scalars : Array UInt64) : ScalarInput :=
   ⟨scalars.size, fun index => scalars[index]!.toNat⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := decodeEntityAt (scalarInputOf input.scalars) input.start.toNat
   ⟨UInt64.ofNat (statusCode plan.status), UInt64.ofNat plan.scalar, UInt64.ofNat plan.next⟩
