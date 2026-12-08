@@ -119,24 +119,12 @@ extension JVMKotlinClassMetadata {
                     typeAliases: typeAliases, isPackage: !isClass)
     }
 
-    private static func decode(_ strings: [String]) -> [UInt8] {
+    static func decode(_ strings: [String]) -> [UInt8] {
         let units = strings.flatMap { $0.utf16 }
-        guard let marker = units.first else { return [] }
-        if marker == 0 { return units.dropFirst().map { UInt8(truncatingIfNeeded: $0) } }
-        // The legacy encoding stores seven payload bits per code unit.
-        var buffer: UInt16 = 0
-        var bits = 0
-        var result: [UInt8] = []
-        for unit in units.dropFirst(marker == 0xFFFF ? 1 : 0) {
-            buffer |= ((unit &- 1) & 0x7F) << bits
-            bits += 7
-            if bits >= 8 {
-                result.append(UInt8(truncatingIfNeeded: buffer))
-                buffer >>= 8
-                bits -= 8
-            }
+        guard let decoded = LeanParser.kotlinMetadataD1Decode(units: units) else {
+            preconditionFailure("Lean Kotlin metadata d1 decoder is unavailable")
         }
-        return result
+        return decoded
     }
 
     private static func resolveStrings(_ strings: [String], table: JVMMetadataMessage) throws -> [String] {
