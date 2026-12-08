@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -12,11 +13,9 @@ struct VarianceCheckTests {
             abstract val delegate: Continuation<T>
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -29,11 +28,9 @@ struct VarianceCheckTests {
             fun resumeWith(result: Result<T>)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -49,16 +46,14 @@ struct VarianceCheckTests {
         fun narrowProducer(scope: ProducerScope<Any>): ProducerScope<String> = scope
         fun channelFrom(scope: ProducerScope<String>): SendChannel<String> = scope.channel
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let producerScope = try #require(sema.symbols.allSymbols().first {
-                $0.fqName.map(ctx.interner.resolve).joined(separator: ".") == "kotlinx.coroutines.channels.ProducerScope"
-            })
-            #expect(sema.types.nominalTypeParameterVariances(for: producerScope.id) == [.in])
-        }
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let producerScope = try #require(sema.symbols.allSymbols().first {
+            $0.fqName.map(ctx.interner.resolve).joined(separator: ".") == "kotlinx.coroutines.channels.ProducerScope"
+        })
+        #expect(sema.types.nominalTypeParameterVariances(for: producerScope.id) == [.in])
     }
 
     @Test(arguments: [
@@ -99,13 +94,10 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == expectedViolations, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test
@@ -135,11 +127,8 @@ struct VarianceCheckTests {
             }
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [
@@ -170,13 +159,10 @@ struct VarianceCheckTests {
             val value: Alias<T>
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == expectedViolations, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test(arguments: [
@@ -202,13 +188,10 @@ struct VarianceCheckTests {
         interface Marker
         interface Subject<\(variance) T> : \(supertype)
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == expectedViolations, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test(arguments: [
@@ -225,13 +208,10 @@ struct VarianceCheckTests {
         interface Cell<E>
         class Subject<\(variance) T : \(bound)>
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == expectedViolations, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test
@@ -244,15 +224,12 @@ struct VarianceCheckTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            // `Sink<T>` in the supertype and `T` in the consume() parameter are
-            // both `in` positions for `out T` — two violations, matching kotlinc.
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 2, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        // `Sink<T>` in the supertype and `T` in the consume() parameter are
+        // both `in` positions for `out T` — two violations, matching kotlinc.
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test
@@ -265,12 +242,9 @@ struct VarianceCheckTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-
-            assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
-        }
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
     }
 
     @Test
@@ -281,13 +255,15 @@ struct VarianceCheckTests {
         abstract class Invalid<out T> : Cell<T>
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(
+            from: [source],
+            expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)],
+            allowDefaultStdlibLibrary: true
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-VARIANCE" }
-            #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-VARIANCE" }
+        #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [
@@ -318,13 +294,10 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == expectedViolations, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test
@@ -335,13 +308,10 @@ struct VarianceCheckTests {
             val value get() = item
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 2, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     @Test
@@ -354,12 +324,9 @@ struct VarianceCheckTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 
     @Test
@@ -371,13 +338,10 @@ struct VarianceCheckTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
-        }
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
     // kotlin.UnsafeVariance targets AnnotationTarget.TYPE in Kotlin 2.3.10, so
@@ -394,18 +358,23 @@ struct VarianceCheckTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(
+            from: [source],
+            expecting: [
+                .error("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true),
+                .error("KSWIFTK-SEMA-VARIANCE", atLeast: true),
+            ],
+            allowDefaultStdlibLibrary: true
+        )
 
-            let targetErrors = ctx.diagnostics.diagnostics.filter {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET"
-            }
-            #expect(targetErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
-            let varianceErrors = ctx.diagnostics.diagnostics.filter {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-VARIANCE"
-            }
-            #expect(varianceErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
+        let targetErrors = ctx.diagnostics.diagnostics.filter {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET"
         }
+        #expect(targetErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
+        let varianceErrors = ctx.diagnostics.diagnostics.filter {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-VARIANCE"
+        }
+        #expect(varianceErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
     }
 }

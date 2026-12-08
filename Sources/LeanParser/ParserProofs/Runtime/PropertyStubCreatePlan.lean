@@ -13,6 +13,7 @@ structure PlanInput where
 structure PlanResult where
   tag : UInt16
 
+-- @describe scalar
 def run (input : PlanInput) : PlanResult :=
   let decision := ParserProofs.PropertyStubCreatePlan.decide {
     isLocal := input.isLocal != 0

@@ -203,43 +203,37 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
 
     @Test
     func charCodeValuesUseThePropertyInvokeBridge() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(from: """
         operator fun Int.invoke(delta: Int): Int = this + delta
         fun read(): Int = 'a'.code(20)
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
-            let calls = body.compactMap { instruction -> String? in
-                if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
-                return nil
-            }
-            #expect(calls.filter { $0 == "kk_char_code" }.count == 1)
-            #expect(calls.filter { $0 == "invoke" }.count == 1)
+        """, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
+        let calls = body.compactMap { instruction -> String? in
+            if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
+            return nil
         }
+        #expect(calls.filter { $0 == "kk_char_code" }.count == 1)
+        #expect(calls.filter { $0 == "invoke" }.count == 1)
     }
 
     @Test
     func sameNamedCharExtensionCallBypassesCharCodeBridge() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(from: """
         fun Char.code(): Int = this.code + 10
         fun main() {
             println('a'.code())
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = body.compactMap { instruction -> String? in
-                if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
-                return nil
-            }
-            #expect(calls.filter { $0 == "kk_char_code" }.isEmpty)
+        """, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = body.compactMap { instruction -> String? in
+            if case let .call(_, callee, _, _, _, _, _, _) = instruction { return ctx.interner.resolve(callee) }
+            return nil
         }
+        #expect(calls.filter { $0 == "kk_char_code" }.isEmpty)
     }
 
     @Test
