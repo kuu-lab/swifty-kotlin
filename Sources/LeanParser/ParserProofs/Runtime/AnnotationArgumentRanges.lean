@@ -18,6 +18,7 @@ structure Result where
 
 /- Delimiter tags: ( ) [ ] { } , = 1 through 7. Ranges are absolute
    half-open pairs. Only a separator or the outer ')' commits a range. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let mut index := input.offset
   let mut argumentStart := input.argumentStart

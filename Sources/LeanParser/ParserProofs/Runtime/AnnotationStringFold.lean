@@ -10,6 +10,7 @@ structure Result where
 /- Each token is [tag, dollarCountBits]. Tags 1 through 4 are name, '=', '+',
    and text. Tags 5 through 8 are regular, raw, multi-dollar regular, and
    multi-dollar raw quotes. Each accepted operand is [textStart, textEnd, raw]. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let rejected : Result := ⟨false, #[]⟩
   let count := input.tokens.size / 2
