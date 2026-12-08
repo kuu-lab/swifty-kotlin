@@ -41,6 +41,7 @@ def encodeDiagnostics (result : Diagnostics) : UInt8 :=
   (if result.nonPublic then 2 else 0) |||
   (if result.constProperty then 4 else 0)
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let target := if input.target == 255 then none
     else some (ParserProofs.Runtime.AnnotationUseSiteTarget.decodeTarget input.target)
