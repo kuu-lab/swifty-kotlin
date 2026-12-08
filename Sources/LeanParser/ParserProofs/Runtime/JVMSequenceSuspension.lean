@@ -27,6 +27,7 @@ structure Result where
 def receiverID (word : UInt64) : Option UInt64 :=
   if word == 0 then none else some word
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let mut context := functionContext (receiverID input.functionReceiver)
     input.functionReceiverIsScope input.functionIsSuspend
