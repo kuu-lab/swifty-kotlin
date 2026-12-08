@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   eligible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.isInline != 0 && input.hasAnnotations == 0 &&
       input.hasContextReceivers == 0 && input.hasDefaultArgument == 0 &&

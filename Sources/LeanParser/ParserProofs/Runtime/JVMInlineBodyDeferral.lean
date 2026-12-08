@@ -12,6 +12,7 @@ def excludesDeferral : UInt8 → Bool
   | 1 | 2 | 3 | 4 | 5 | 6 => true
   | _ => false
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨decide (1 < input.statementGroupCount) && !input.tokenKinds.data.any excludesDeferral⟩
 
