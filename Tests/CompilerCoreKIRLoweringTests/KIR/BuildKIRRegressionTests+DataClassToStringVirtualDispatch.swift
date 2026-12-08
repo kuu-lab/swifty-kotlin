@@ -58,7 +58,7 @@ extension BuildKIRRegressionTests {
     @Test
     func dataClassToStringUsesAnyVtableSlotForBaseTypedProperty() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         open class Base {
             override fun toString(): String = "base"
         }
@@ -67,7 +67,6 @@ extension BuildKIRRegressionTests {
         }
         data class Holder(val value: Base)
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -83,11 +82,10 @@ extension BuildKIRRegressionTests {
     @Test
     func dataClassToStringAvoidsOrphanSlotForDataClassProperty() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         data class Inner(val x: Int)
         data class Holder(val inner: Inner)
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -107,13 +105,12 @@ extension BuildKIRRegressionTests {
     @Test
     func dataClassToStringFallsBackForInterfaceTypedProperty() throws {
         TestStdlibCache.shared.prepare()
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         interface Named {
             override fun toString(): String
         }
         data class Holder(val value: Named)
         """, allowDefaultStdlibLibrary: true)
-        try runToLowering(context)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)

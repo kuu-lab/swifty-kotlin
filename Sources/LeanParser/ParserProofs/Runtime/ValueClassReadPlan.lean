@@ -21,6 +21,7 @@ structure ReadPlanResult where
 
 private def boolOf (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : ReadPlanInput) : ReadPlanResult :=
   let semantic : ParserProofs.ValueClassReadPlan.Input := {
     executingConstructorThis := boolOf input.executingConstructorThis

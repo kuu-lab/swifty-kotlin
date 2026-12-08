@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   actions : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let variableCount := input.variableCount.toNat
   let solved := (input.words.extract 0 variableCount).map (· == 1)
