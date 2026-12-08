@@ -50,6 +50,7 @@ structure DispatchResult where
   exitCode : UInt8 := 0
   errorCodeBits : UInt32 := 0
 
+-- @describe word
 def run (input : DispatchInput) : DispatchResult :=
   let method := if input.hasMethod then String.fromUTF8? input.methodBytes else none
   match dispatch method input.hasID input.shuttingDown with
