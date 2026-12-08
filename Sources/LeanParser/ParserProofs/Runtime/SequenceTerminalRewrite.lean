@@ -32,6 +32,7 @@ def actionCode : ParserProofs.SequenceTerminalRewrite.Action → UInt8
   | .charRangeToList => 4
   | .rangeReversed => 5
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let result := ParserProofs.SequenceTerminalRewrite.plan (operationOfCode input.operation) {
     sequenceReceiver := input.sequenceReceiver == 1
