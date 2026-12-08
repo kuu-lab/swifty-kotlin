@@ -16,6 +16,7 @@ structure Input where
 structure Result where
   operand : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let width : Width := if input.wide != 0 then .wide else .short
   let target := if input.targetPC == 18446744073709551615 then none else some input.targetPC.toNat

@@ -88,6 +88,7 @@ def encodePlans (selected : List Plan) : Array UInt64 := Id.run do
       words := words.push (UInt64.ofNat wrapper)
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes with
   | none => ⟨#[0]⟩

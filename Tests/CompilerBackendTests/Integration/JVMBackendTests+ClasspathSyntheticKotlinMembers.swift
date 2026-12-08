@@ -189,20 +189,22 @@ extension JVMBackendTests {
     func externalKotlinSyntheticReifiedMemberResolvesBesideOverload() throws {
         try withWorkspace { root in
             let library = try externalReifiedCodecLibraryJar(root)
-            let compiled = try compile("""
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(
+                """
             import fixture.Codec
             fun main() {
                 val map = mutableMapOf<String, String>()
                 map["a"] = "b"
                 println(Codec.encode(map))
             }
-            """, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
-            let runtime = try m11Runtime()
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == "one\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "one\n",
+                classpath: [library.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
         }
     }
 

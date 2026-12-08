@@ -16,9 +16,7 @@ struct RunBlockingContextSourceTests {
     }
 
     @Test func canonicalSourceHasDefaultContextAndGenericSuspendReceiverBlock() throws {
-        let ctx = makeContextFromSource("import kotlinx.coroutines.*\nfun f(): Int = runBlocking { 1 }",
-                                        allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
+        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f(): Int = runBlocking { 1 }", allowDefaultStdlibLibrary: false)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
@@ -45,8 +43,7 @@ struct RunBlockingContextSourceTests {
     func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         // Original fixture is byte-identical to the actual Kotlin 2.3.10 JVM control.
-        let ctx = makeContextFromSource(try fixture("CompilerControls.kt"), allowDefaultStdlibLibrary: useArtifact)
-        try runSema(ctx)
+        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
@@ -64,10 +61,7 @@ struct RunBlockingContextSourceTests {
         // `.kirDump` elides bundled stdlib bodies, which is where the
         // canonical `runBlocking` calls `__kk_run_blocking_context`. Drive a
         // real emit mode so both lanes materialize the bridge.
-        let ctx = makeContextFromSource(try fixture("CompilerControls.kt"),
-                                      emit: .executable,
-                                      allowDefaultStdlibLibrary: useArtifact)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -141,13 +135,12 @@ struct RunBlockingContextSourceTests {
                       "val body: suspend CoroutineScope.() -> Int = { 1 }; val bad: String = runBlocking(block = body)",
                       "val body: suspend CoroutineScope.(Int) -> Int = { value -> value }; runBlocking(block = body)"])
     func invalidContextStoredResultAndBlockArityAreRejected(body: String) throws {
-        let ctx = makeContextFromSource("import kotlinx.coroutines.*\nfun f() { " + body + " }")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f() { " + body + " }", expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func userHomonymKeepsDeclaredResultAndIsNeverRewrittenToPrivateBridge() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         package user1765
         import kotlin.coroutines.*
         import kotlinx.coroutines.CoroutineScope
@@ -159,7 +152,6 @@ struct RunBlockingContextSourceTests {
             println(result)
         }
         """, allowDefaultStdlibLibrary: false)
-        try runToKIR(ctx)
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
