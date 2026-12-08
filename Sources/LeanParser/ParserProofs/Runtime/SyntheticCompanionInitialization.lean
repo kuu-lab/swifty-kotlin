@@ -73,6 +73,7 @@ private def decode (words : Array UInt64) : Option (List Candidate × List Nat �
     `symbol object synthetic expect external ownerKind ownerMatch keyCount keyScalars`,
     followed by existing-global count and IDs and existing-nominal count and IDs.
     Output plan entries are `(symbol, emitNominal)` pairs in generation order. -/
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input.words with
   | none => ⟨0, #[]⟩
