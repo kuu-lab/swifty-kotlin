@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   decision : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   match TypeAliasExpansion.enter input.symbol input.visited input.depth.toNat input.limit.toNat with
   | .substitute => ⟨0⟩

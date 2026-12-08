@@ -18,6 +18,7 @@ private def decodeActualKind (tag : UInt8) : TypeAliasExpansion.ActualKind :=
   | 2 => .alias
   | _ => .absent
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match TypeAliasExpansion.target (input.isAlias != 0) (input.isExpect != 0)
       (decodeActualKind input.actualKind) (input.nullable != 0) with
