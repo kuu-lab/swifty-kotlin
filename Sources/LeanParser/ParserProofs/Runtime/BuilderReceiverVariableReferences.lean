@@ -9,6 +9,7 @@ structure ScanInput where
 structure ScanResult where
   referenced : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let split := input.sessionSymbolCount.toNat
   ⟨BuilderReceiverConstraints.referencesSession

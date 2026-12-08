@@ -29,6 +29,7 @@ private def decodeRows (words : Array UInt64) (start count : Nat) :
   if offset != words.size then return ← none
   return rows.toList
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let symbolEnd := input.sessionSymbolCount.toNat
   let variableEnd := symbolEnd + input.sessionVariableCount.toNat

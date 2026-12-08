@@ -25,6 +25,7 @@ def decideConstant (sourceTag targetTag : UInt8) (number : Int) : UInt8 :=
   | 73, 73 | 74, 74 | 70, 70 | 68, 68 | 90, 90 | 115, 115 => 1
   | _, _ => 0
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match input.isTaggedIntegral with
   | 0 => decideConstant input.sourceTag input.targetTag input.intBits.toInt32.toInt

@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   isOpen : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if BuilderReceiverConstraints.sessionIsOpen (input.finalized == 1)
     (input.memberExtension == 1) input.classParameters then 1 else 0⟩
