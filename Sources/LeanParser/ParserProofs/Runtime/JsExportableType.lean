@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let legal := isExportable input.bytes.toList input.nodeCount.toNat input.edgeCount.toNat
   ⟨#[if legal then 1 else 0]⟩
