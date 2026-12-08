@@ -32,6 +32,7 @@ private def reifiedSource (input : CaptureInput) : Option Source :=
   else if input.hasReifiedMutableKind then some .reifiedMutableKind
   else none
 
+-- @describe word
 def run (input : CaptureInput) : CaptureResult :=
   if input.hasLocal then
     ⟨if input.hasLocalSymbol then 2 else 1, #[Source.cell.encode, Source.localValue.encode]⟩
