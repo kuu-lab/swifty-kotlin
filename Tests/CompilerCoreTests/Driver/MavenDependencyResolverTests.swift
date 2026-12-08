@@ -520,4 +520,54 @@ struct MavenDependencyResolverTests {
         }
     }
 }
+
+private extension MavenDependencyResolver.Requests {
+        func legacySelectedPosition(strictAware: Bool) -> Int {
+            let strictOnly = strictAware && entries.contains(where: \.strict)
+            var best: Int?
+            for (index, entry) in entries.enumerated() {
+                if strictOnly && !entry.strict { continue }
+                guard let current = best else {
+                    best = index
+                    continue
+                }
+                if MavenVersion.isNewer(entry.version, than: entries[current].version) {
+                    best = index
+                }
+            }
+            guard let best else { preconditionFailure("Requests always contain their initial request") }
+            return best
+        }
+}
+
+private extension MavenDependencyResolver {
+    static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
+        variants.indices.compactMap { index in
+            runtimeScore(variants[index]).map { (index, $0) }
+        }.max(by: { $0.1 < $1.1 })?.0
+    }
+
+    private static func runtimeScore(_ variant: [String: Any]) -> Int? {
+        let attributes = variant["attributes"] as? [String: Any] ?? [:]
+        func value(_ key: String) -> String? { attributes[key] as? String }
+        guard value("org.gradle.category") ?? "library" == "library",
+              value("org.gradle.usage") == "java-runtime" else { return nil }
+        var score = 0
+        switch value("org.jetbrains.kotlin.platform.type") {
+        case "androidJvm": score += 4
+        case "jvm": score += 2
+        case nil: score += 1
+        default: return nil
+        }
+        switch value("org.gradle.jvm.environment") {
+        case "android": score += 2
+        case "standard-jvm": score -= 1
+        default: break
+        }
+        if value("org.gradle.libraryelements") ?? "jar" != "jar" && value("org.gradle.libraryelements") != "aar" {
+            return nil
+        }
+        return score
+    }
+}
 #endif

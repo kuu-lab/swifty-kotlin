@@ -188,23 +188,21 @@ struct JVMClassReader {
         var annotations: [JVMAnnotation] = []
         var annotationDefault: JVMAnnotationValue?
         var parameterAnnotations: [[JVMAnnotation]] = []
-        var codeRange: (offset: Int, size: Int)?
     }
 
-    private mutating func methodAttributes(parseAnnotations: Bool, parseParameters: Bool, captureCode: Bool = false) throws -> MethodAttributes {
+    private mutating func methodAttributes(
+        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+    ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
-        let count = try u2()
-        for _ in 0..<count {
-            let nameIndex = Int(try u2())
-            let size = try u4()
-            let end = offset + Int(size)
+        for attribute in layout.attributes {
+            let size = attribute.payload.count
+            let end = attribute.payload.upperBound
+            let nameIndex = attribute.nameIndex
+            offset = attribute.payload.lowerBound
             let attributeName = try text(nameIndex)
             if attributeName == "Signature" {
                 guard attributes.signature == nil, size == 2 else { throw Invalid() }
                 attributes.signature = try text(Int(u2()))
-            } else if captureCode, attributeName == "Code" {
-                attributes.codeRange = (offset, Int(size))
-                try skip(Int(size))
             } else if parseAnnotations, attributeName == "AnnotationDefault" {
                 attributes.annotationDefault = try readAnnotationValue(limit: end)
             } else if parseAnnotations, attributeName == "RuntimeVisibleAnnotations" {
@@ -221,10 +219,11 @@ struct JVMClassReader {
                     else { attributes.parameterAnnotations[index] += annotations }
                 }
             } else {
-                try skip(Int(size))
+                offset = end
             }
             guard offset == end else { throw Invalid() }
         }
+        offset = layout.end
         return attributes
     }
     private mutating func classAttributes(hasKotlinMetadata: Bool, parseAnnotations: Bool) throws -> (
@@ -545,9 +544,15 @@ struct JVMClassReader {
         let methodCount = try u2()
         let parseAnnotations = flags & 0x2000 != 0 || hasMetroAnnotation
         let rawPool = hasReifiedMarkerName ? (try?JVMRawConstantPool.parse(bytes, at: 8).pool) : nil
+        let codeNameIndices = rawPool == nil ? [] : Set(strings.compactMap { index, name in
+            name == "Code" ? index : nil
+        })
         for _ in 0..<methodCount {
-            let access = try u2(), nameIndex = try u2(), descriptorIndex = try u2()
-            let methodName = try text(Int(nameIndex)), descriptor = try text(Int(descriptorIndex))
+            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+                throw Invalid()
+            }
+            let access = layout.access
+            let methodName = try text(layout.nameIndex), descriptor = try text(layout.descriptorIndex)
             guard let accessDecision = LeanParser.jvmClassfileAccessDecision(
                 access: Int(access),
                 hasKotlinMetadata: hasKotlinMetadata,
@@ -571,9 +576,8 @@ struct JVMClassReader {
             let isReifiedHiltViewModel = accessBit(7)
             let isKotlinMetadataSynthetic = accessBit(8)
             let methodInfo = try methodAttributes(
-                parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
-                parseParameters: hasMetroAnnotation,
-                captureCode: rawPool != nil
+                layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
+                parseParameters: hasMetroAnnotation
             )
             let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
             let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
@@ -600,8 +604,8 @@ struct JVMClassReader {
                 method.annotationDefault = methodInfo.annotationDefault
                 method.parameterAnnotations = methodInfo.parameterAnnotations
                 method.genericSignature = methodInfo.signature
-                if let rawPool, let range = methodInfo.codeRange, access & 0x0400 == 0, methodName != "<init>" {
-                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.offset, codeSize: range.size)
+                if let rawPool, let range = layout.code, access & 0x0400 == 0, methodName != "<init>" {
+                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.lowerBound, codeSize: range.count)
                     if let analysis = try? body.analyze(pool: rawPool), analysis.requiresReification { method.reifiedBody = body }
                 }
                 if isMetroAccessor { metroAccessors.append(method) }
