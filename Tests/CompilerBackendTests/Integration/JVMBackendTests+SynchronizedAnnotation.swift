@@ -84,13 +84,7 @@ extension JVMBackendTests {
                 get() = 1
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 1)
-            #expect(result.1.contains {
-                $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" && $0.message.contains("cannot be used on interface members")
-            }, "\(result.1.map(\.message))")
-        }
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", messageContains: "cannot be used on interface members", expectedExitCode: 1, mode: mode)
     }
 }
 #endif
