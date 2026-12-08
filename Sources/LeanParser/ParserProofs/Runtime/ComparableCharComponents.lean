@@ -42,6 +42,7 @@ private def findRootCompressed (parents : Array Nat) (x : Nat) : Nat × Array Na
     steps := steps + 1
   return (root, ps)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let count := input.candidateCount.toNat
   let edgeCount := input.edgeCount.toNat

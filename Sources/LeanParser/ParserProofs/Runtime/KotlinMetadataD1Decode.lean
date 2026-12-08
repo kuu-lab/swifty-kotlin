@@ -40,6 +40,7 @@ def packOutput (bytes : List UInt8) : Array UInt64 :=
   let packed := packBytesLoop bytes #[] (bytes.length / 8 + 1)
   #[UInt64.ofNat bytes.length] ++ packed
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let encoded :=
     match readU64LE input.bytes.toList with
