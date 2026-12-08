@@ -37,7 +37,9 @@ jobs:
     # A cold SwiftPM cache costs up to ~32 min to build; candidate-only
     # verification runs in its own downstream job so its failure cannot block
     # downstream test shards or skip saving the SwiftPM build cache.
-    timeout-minutes: 60
+    # Warming the precompiled test stdlib once for downstream shards adds
+    # serial work to this job.
+    timeout-minutes: 90
     outputs:
       bundle: ${{ steps.package.outputs.bundle }}
     env:
@@ -55,6 +57,10 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Downstream test shards must resolve the same libLLVM for the packaged
+      # test stdlib artifact's cache key to match.
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
       - uses: ./.github/actions/setup-lean
       - name: Setup Lean parser cache
         uses: ./.github/actions/setup-lean-cache
@@ -82,6 +88,11 @@ jobs:
       - name: Build compiler and all tests
         id: build
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Warm precompiled test stdlib artifact
+        run: |
+          bash Scripts/swift_test.sh --no-parallel \
+            --filter '^CompilerCoreTests\.GoldenHarnessStdlibModeTests/sourceProfileDoesNotInheritProcessArtifact' \
+            $SWIFT_XSWIFTC_FLAGS
       - name: Package debug test bundle
         id: package
         if: always() && steps.build.outcome == 'success'
@@ -205,6 +216,9 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Match build-debug-tests so the packaged test stdlib artifact is reused.
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
       - name: Show toolchain versions
         run: swift --version
       - name: Download debug test bundle artifact
@@ -344,6 +358,7 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Match build-debug-tests so the packaged test stdlib artifact is reused.
       - name: Setup LLVM
         uses: ./.github/actions/setup-llvm
       - name: Show toolchain versions
