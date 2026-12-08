@@ -37,6 +37,7 @@ private def decodeRows (words : Array UInt64) (count : Nat) :
     List ParserProofs.ExtensionShadowFilter.ShadowCandidate :=
   (List.range count).map fun row => rowAt words row
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.size % 9 != 0 then ⟨0, #[]⟩ else
   let count := input.words.size / 9
