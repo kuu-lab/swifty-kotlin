@@ -36,6 +36,7 @@ structure Input where
 structure Result where
   pairTag : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨(select input.isAsync ((String.fromUTF8? input.entry).getD "")).tag⟩
 
