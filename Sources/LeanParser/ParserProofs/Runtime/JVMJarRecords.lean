@@ -30,6 +30,7 @@ private def appendPacked (words : Array UInt64) (bytes : List UInt8) : Array UIn
     chunk := chunk.drop 8
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let some entries := decode input.entries | return ⟨false, #[]⟩
   let some layout := plan entries | return ⟨false, #[]⟩
