@@ -3,6 +3,252 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+/// Self-tests for the compile-expectation DSL in
+/// `Sources/CompilerTestSupport/CompileExpectations.swift`. These exercise
+/// the helpers end-to-end through the real pipeline; the negative paths
+/// (a mismatch failing the test) are covered by the helpers' use in the
+/// migrated suites rather than here.
+@Suite
+struct CompileExpectationTests {
+    @Test func semaContextReturnsCompiledContextForCleanSource() throws {
+        let ctx = try semaContext(
+            from: "fun answer(): Int = 42",
+            includeStdlib: false
+        )
+        #expect(ctx.sema != nil)
+        #expect(ctx.ast != nil)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func semaContextAcceptsExpectedErrorDiagnostic() throws {
+        let ctx = try semaContext(
+            from: "fun broken() = missingName",
+            expecting: [.error("KSWIFTK-SEMA-0022", containing: "Unresolved reference 'missingName'")],
+            includeStdlib: false
+        )
+        #expect(ctx.sema != nil)
+        #expect(ctx.errorDiagnostics.count == 1)
+    }
+
+    @Test func semaContextCompilesMultipleSourcesAsOneModule() throws {
+        let ctx = try semaContext(
+            from: [
+                "fun meaning(): Int = 42",
+                "fun useMeaning(): Int = meaning()",
+            ],
+            includeStdlib: false
+        )
+        #expect(ctx.sema != nil)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func kirContextRunsThroughKIRBuild() throws {
+        let ctx = try kirContext(
+            from: "fun compose(a: Int, b: Int): Int = a + b",
+            includeStdlib: false
+        )
+        #expect(ctx.kir != nil)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func loweringContextRunsThroughLowering() throws {
+        let ctx = try loweringContext(
+            from: "fun answer(): Int = 42",
+            includeStdlib: false
+        )
+        #expect(ctx.kir != nil)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func compilationContextSymbolLooksUpInternedFQName() throws {
+        let ctx = try semaContext(
+            from: """
+            package com.example
+
+            class Fixture
+            """,
+            includeStdlib: false
+        )
+        #expect(ctx.symbol("com.example.Fixture") != nil)
+        #expect(ctx.symbol("com.example.Missing") == nil)
+    }
+
+    @Test func diagnosticQueriesFilterBySeverityAndCode() throws {
+        let ctx = try semaContext(
+            from: "fun broken() = missingName",
+            expecting: [.error("KSWIFTK-SEMA-0022")],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.count == 1)
+        #expect(ctx.warningDiagnostics.isEmpty)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0022").count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0022", severity: .error).count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0022", severity: .warning).isEmpty)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0001").isEmpty)
+    }
+
+    @Test func assertExpectedDiagnosticsMatchesFabricatedDiagnostics() {
+        let diagnostics = [
+            Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-SEMA-0022",
+                message: "Unresolved reference 'foo'.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+            Diagnostic(
+                severity: .warning,
+                code: "KSWIFTK-SEMA-0102",
+                message: "Deprecated.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+        ]
+        assertExpectedDiagnostics(
+            [
+                .error("KSWIFTK-SEMA-0022", containing: "Unresolved reference"),
+                .warning("KSWIFTK-SEMA-0102"),
+            ],
+            in: diagnostics
+        )
+    }
+
+    @Test func atLeastExpectationAllowsAdditionalCascadingErrors() {
+        let diagnostics = [
+            Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-SEMA-0022",
+                message: "Unresolved reference 'foo'.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+            Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-SEMA-9999",
+                message: "Cascading error.",
+                primaryRange: nil,
+                secondaryRanges: []
+            ),
+        ]
+        assertExpectedDiagnostics(
+            [.error("KSWIFTK-SEMA-0022", atLeast: true)],
+            in: diagnostics
+        )
+    }
+}
+
+@Suite("Sema.KklibSemaSession", .serialized)
+struct KklibSemaSessionTests {
+    @Test
+    func cachedImportSnapshotBranchesWithoutLeakingRequestSymbols() throws {
+        let library = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kswiftk-sema-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: library) }
+        try "{\"formatVersion\":2,\"metadata\":\"metadata.bin\"}"
+            .write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try Data([0]).write(to: library.appendingPathComponent("metadata.bin"))
+
+        let options = CompilerOptions(
+            moduleName: "SessionTest",
+            inputs: [],
+            outputPath: library.appendingPathComponent("out").path,
+            emit: .executable,
+            target: .hostDefault(),
+            includeStdlib: false,
+            stdlibLibraryPath: library.path
+        )
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let importedName = interner.intern("stdlibEntry")
+        let importedSymbol = symbols.define(
+            kind: .function,
+            name: importedName,
+            fqName: [interner.intern("kotlin"), importedName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.importedLibrary]
+        )
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let importWork = DataFlowSemaPhase.LibraryImportDeferredWork(
+            pendingSupertypeEdges: [],
+            importedBindings: [],
+            lazyLoaderState: DataFlowSemaPhase.ImportedLibraryLazyLoaderState(),
+            stdlibModuleName: interner.intern("stdlib"),
+            klibModules: [],
+            stdlibMemberKeys: []
+        )
+
+        KklibSemaSession.isEnabled = true
+        defer { KklibSemaSession.isEnabled = false }
+        #expect(KklibSemaSession.shouldCache(options: options))
+        KklibSemaSession.store(
+            options: options,
+            symbols: symbols,
+            types: types,
+            interner: interner,
+            work: importWork,
+            importDiagnostics: []
+        )
+
+        let snapshot = try #require(KklibSemaSession.cachedSnapshot(options: options))
+        let firstSymbols = snapshot.makeSymbols()
+        let firstTypes = snapshot.makeTypes(symbols: firstSymbols)
+        let firstInterner = snapshot.interner.makeSemaWorkerInterner()
+        let (inlineFunctions, restoredWork) = snapshot.makeDeferredWork(
+            phase: DataFlowSemaPhase(),
+            symbols: firstSymbols,
+            types: firstTypes,
+            diagnostics: DiagnosticEngine(),
+            interner: firstInterner
+        )
+        #expect(firstSymbols.lookupAll(fqName: [firstInterner.intern("kotlin"), importedName]) == [importedSymbol])
+        #expect(restoredWork.importedBindings.isEmpty)
+        #expect(inlineFunctions.isEmpty)
+
+        let requestOnlyName = firstInterner.intern("requestOnlyDeclaration")
+        _ = firstSymbols.define(
+            kind: .function,
+            name: requestOnlyName,
+            fqName: [requestOnlyName],
+            declSite: nil,
+            visibility: .public
+        )
+
+        let secondSymbols = snapshot.makeSymbols()
+        let secondInterner = snapshot.interner.makeSemaWorkerInterner()
+        #expect(secondSymbols.lookupAll(fqName: [secondInterner.intern("requestOnlyDeclaration")]).isEmpty)
+        #expect(secondSymbols.lookupAll(fqName: [secondInterner.intern("kotlin"), importedName]) == [importedSymbol])
+    }
+}
+
+@Suite
+struct FictionAuditDumpTests {
+    @Test func dumpSyntheticSurfaceWhenRequested() throws {
+        guard ProcessInfo.processInfo.environment["DUMP_SURFACE"] == "1" else {
+            return
+        }
+
+        let ctx = try semaContext(from: "fun noop() {}")
+        let sema = try #require(ctx.sema)
+        let allSymbols = sema.symbols.allSymbols()
+        let syntheticSymbols = allSymbols.filter {
+            $0.flags.contains(.synthetic)
+        }
+        let syntheticRootCounts = Dictionary(grouping: syntheticSymbols) { symbol -> String in
+            guard let root = symbol.fqName.first else { return "<root>" }
+            return ctx.interner.resolve(root)
+        }.mapValues(\.count)
+
+        print("FICTION_AUDIT_ALL_TOTAL=\(allSymbols.count)")
+        print("FICTION_AUDIT_SYNTHETIC_TOTAL=\(syntheticSymbols.count)")
+        for key in syntheticRootCounts.keys.sorted() {
+            print("FICTION_AUDIT_SYNTHETIC_ROOT \(key)=\(syntheticRootCounts[key] ?? 0)")
+        }
+    }
+}
+
 @Suite
 struct SourceReferenceVarargArtifactABITests {
     @Test(arguments: [false, true], ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified"])
