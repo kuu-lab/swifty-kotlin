@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   plan : UInt8
 
+-- @describe scalar
 def runtimeCode : Runtime → UInt8
   | .none => 0
   | .collection => 1

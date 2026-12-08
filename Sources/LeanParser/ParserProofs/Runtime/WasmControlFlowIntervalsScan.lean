@@ -20,6 +20,7 @@ structure Result where
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
   if h : index < values.size then values[index] else 0
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size == 0 then ⟨0, #[]⟩ else
