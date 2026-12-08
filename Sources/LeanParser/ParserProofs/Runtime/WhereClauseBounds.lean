@@ -48,6 +48,7 @@ structure BoundsResult where
   links : Array UInt64
 
 -- Parameter heads followed by one successor per clause, using one-based clause indices and zero for no link.
+-- @describe word
 def run (input : BoundsInput) : BoundsResult :=
   let clauseNames := input.names.extract input.parameterCount input.names.size
   let clauses := clauseNames.toList.zipIdx.foldr prependClause {}
