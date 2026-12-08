@@ -16,6 +16,7 @@ structure Result where
   mapGetter : UInt8
   mapSetter : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let needsAccessorMap := input.ownerKind == 0 || input.ownerKind == 1 || input.isExtension != 0
   { linkBackingField := input.hasBackingField
