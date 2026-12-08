@@ -77,6 +77,7 @@ def decodeWords (words : List Nat) : Option (List (Option AOBytes) × AOBytes) :
         if tail.isEmpty then some (libraries, appPackage) else none
     | some (_, []) => none
 
+-- @describe word
 def run (input : Input) : Result :=
   let words := input.words.toList.map UInt64.toNat
   match decodeWords words with
