@@ -46,6 +46,7 @@ private def conversionCode : Conversion → UInt8
   | .toUByte => 9
   | .toUShort => 10
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.operation > 5 then ⟨0, 0, 0, 0⟩
   else

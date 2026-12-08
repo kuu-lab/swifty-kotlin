@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct RangeIsCheckTests {
     @Test func rangeMarkersAvoidFalseAlwaysFalseDiagnostics() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun ranges() {
             val ints = 1..5
             val longs = 1L..5L
@@ -30,9 +30,7 @@ struct RangeIsCheckTests {
             ints is LongRange
             ints is List<*>
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
 
         let alwaysFalseDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0415"
