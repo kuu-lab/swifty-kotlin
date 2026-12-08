@@ -40,6 +40,7 @@ private def kindCode : Option FloatingKind → UInt8
   | some .double => 1
   | none => 255
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeOperator input.operatorCode, decodeShape input.leftShape, decodeShape input.rightShape with
   | some op, some left, some right =>
