@@ -11,6 +11,7 @@ structure ScanResult where
   payloadStart : UInt64
   payloadLength : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let available := input.available.toNat
   if input.bytes.size != min 10 available then ⟨255, 0, 0⟩

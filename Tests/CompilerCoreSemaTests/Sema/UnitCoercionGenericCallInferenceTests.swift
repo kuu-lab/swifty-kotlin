@@ -16,17 +16,14 @@ struct UnitCoercionGenericCallInferenceTests {
             infer { 42 }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let forkCall = try call(named: "fork", path: path, in: ctx)
-            let inferCall = try call(named: "infer", path: path, in: ctx)
-            #expect(sema.bindings.callBinding(for: forkCall)?.substitutedTypeArguments == [sema.types.unitType])
-            #expect(sema.bindings.callBinding(for: inferCall)?.substitutedTypeArguments == [sema.types.intType])
-        }
+        let sema = try #require(ctx.sema)
+        let forkCall = try call(named: "fork", path: ctx.inputPath(), in: ctx)
+        let inferCall = try call(named: "infer", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.callBinding(for: forkCall)?.substitutedTypeArguments == [sema.types.unitType])
+        #expect(sema.bindings.callBinding(for: inferCall)?.substitutedTypeArguments == [sema.types.intType])
     }
 
     @Test
@@ -38,16 +35,13 @@ struct UnitCoercionGenericCallInferenceTests {
             consume { materialize() }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let callExpr = try call(named: "materialize", path: path, in: ctx)
-            let binding = try #require(sema.bindings.callBinding(for: callExpr))
-            #expect(binding.substitutedTypeArguments == [sema.types.nullableAnyType])
-        }
+        let sema = try #require(ctx.sema)
+        let callExpr = try call(named: "materialize", path: ctx.inputPath(), in: ctx)
+        let binding = try #require(sema.bindings.callBinding(for: callExpr))
+        #expect(binding.substitutedTypeArguments == [sema.types.nullableAnyType])
     }
 
     @Test
@@ -59,15 +53,12 @@ struct UnitCoercionGenericCallInferenceTests {
             consume { choose(42) { 7 } }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let chooseCall = try call(named: "choose", path: path, in: ctx)
-            #expect(sema.bindings.callBinding(for: chooseCall)?.substitutedTypeArguments == [sema.types.intType])
-        }
+        let sema = try #require(ctx.sema)
+        let chooseCall = try call(named: "choose", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.callBinding(for: chooseCall)?.substitutedTypeArguments == [sema.types.intType])
     }
 
     @Test
@@ -104,11 +95,8 @@ struct UnitCoercionGenericCallInferenceTests {
             consume { fixed() }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -122,12 +110,9 @@ struct UnitCoercionGenericCallInferenceTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
-                    "Expected an inference diagnostic, got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
+                "Expected an inference diagnostic, got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -157,11 +142,8 @@ struct UnitCoercionGenericCallInferenceTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {

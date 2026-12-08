@@ -7,13 +7,11 @@ import Testing
 struct StringReplaceOverloadShapeTests {
     @Test
     func rejectsMixedCharAndStringArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(): String = "aXb".replace('X', "Y")
         fun replaceStrings(): String = "aXb".replace("X", "Y")
         fun replaceChars(): String = "aXb".replace('X', 'Y')
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(count: 1)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty, "Expected replace(Char, String) to be rejected")
