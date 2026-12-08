@@ -25,6 +25,7 @@ private def encodeTag : ParserProofs.CaptureVariance → UInt8
   | .out => 1
   | .input => 2
 
+-- @describe scalar
 def run (input : ComposeInput) : ComposeResult :=
   ⟨encodeTag (ParserProofs.composeVariance (decodeTag input.outer) (decodeTag input.inner))⟩
 
