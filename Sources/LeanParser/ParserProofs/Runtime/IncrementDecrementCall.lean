@@ -30,6 +30,7 @@ private def dispatchCode : Dispatch → UInt64
   | .virtual => 1
   | .direct => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   let result := plan input.hasDispatchReceiver input.hasOmittedDefaults input.hasExternalCallee input.hasExternalStub
   { usesDefaultStub := result.usesDefaultStub
