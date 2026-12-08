@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   field : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if input.commonWire == 2 then 1
    else if input.fileLocalWire == 2 then 2

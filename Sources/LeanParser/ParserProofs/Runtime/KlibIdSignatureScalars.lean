@@ -13,6 +13,7 @@ structure Result where
   memberId : UInt64
   flags : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let (present, memberId) :=
     if input.hasFixedMemberId then (true, input.fixedMemberId)
