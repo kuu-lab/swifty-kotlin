@@ -43,6 +43,7 @@ private def encodeBridge : ParserProofs.FlowBuilderBridge → UInt64
   | .channelFlow => 2
   | .callbackFlow => 3
 
+-- @describe word
 def run (input : Input) : Result :=
   let semantic : ParserProofs.FlowBuilderRewriteInput := {
     callee := decodeCallee input.callee

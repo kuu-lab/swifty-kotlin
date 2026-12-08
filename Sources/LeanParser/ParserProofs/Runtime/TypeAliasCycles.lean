@@ -49,6 +49,7 @@ private def dependencyGraph (words : Array UInt64) (aliasCount : Nat) : Option G
     graph := graph.push targets
   if cursor == words.size then some graph else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let aliasCount := wordAt input.words 0
   match dependencyGraph input.words aliasCount with
