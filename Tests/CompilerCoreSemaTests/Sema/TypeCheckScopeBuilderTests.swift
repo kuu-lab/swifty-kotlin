@@ -55,12 +55,11 @@ struct TypeCheckScopeBuilderTests {
 
     @Test
     func inaccessibleWildcardMemberDoesNotShadowDefaultImport() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             "package kotlin\nfun answer(): Int = 1",
             "package imported\nprivate fun answer(): Int = 2",
             "package app\nimport imported.*\nfun consume(): Int = answer()",
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

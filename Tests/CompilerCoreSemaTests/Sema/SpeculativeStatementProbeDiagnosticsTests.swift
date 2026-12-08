@@ -22,13 +22,10 @@ struct SpeculativeStatementProbeDiagnosticsTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 
     // KUU-3162: a `get`/`set` call inside an object-literal property
@@ -58,13 +55,10 @@ struct SpeculativeStatementProbeDiagnosticsTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-        }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
     }
 }
 #endif
