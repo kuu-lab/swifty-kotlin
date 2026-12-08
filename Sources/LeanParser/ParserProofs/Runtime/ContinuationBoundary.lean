@@ -11,6 +11,7 @@ structure Request where
 structure Decision where
   continues : Bool
 
+-- @describe word
 @[inline] def run (request : Request) : Decision :=
   let previous := request.previous
   let last := previous.getLast?.getD 0
