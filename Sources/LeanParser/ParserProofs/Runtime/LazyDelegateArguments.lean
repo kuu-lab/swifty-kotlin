@@ -8,6 +8,7 @@ structure Input where
 structure Result where
   lockSlot : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (ParserProofs.LazyDelegateArguments.lockSlot (input.modeFlags.toList.map (· == 1)))⟩
 
