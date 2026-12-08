@@ -13,8 +13,7 @@ struct PrivateMemberExtensionTests {
             fun use2() = "x".helper()
         }
         """
-        let ctx = makeContextFromSource(nested ? "class Outer { \(host) }" : host)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: nested ? "class Outer { \(host) }" : host)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -41,7 +40,7 @@ struct PrivateMemberExtensionTests {
     /// outside `C` anyway, so its privacy must not be diagnosed.
     @Test
     func memberAccessPrefersMemberOverPrivateMemberExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box(val size: Int)
         class C {
             private val Box.length: Int
@@ -50,7 +49,6 @@ struct PrivateMemberExtensionTests {
         }
         fun main() = println(C().length)
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -68,7 +66,7 @@ struct PrivateMemberExtensionTests {
     /// `b.length` inside a `C` member binds the private extension getter.
     @Test
     func memberExtensionResolvesInsideDeclaringClass() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box(val size: Int)
         class C {
             private val Box.length: Int
@@ -76,7 +74,6 @@ struct PrivateMemberExtensionTests {
             fun read(b: Box) = b.length
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -86,7 +83,7 @@ struct PrivateMemberExtensionTests {
     /// discarded before the access check (KUU-3746).
     @Test
     func privateMemberExtensionGetterStillErrorsFromOutside() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box(val size: Int)
         class C {
             private val Box.length: Int
@@ -96,8 +93,7 @@ struct PrivateMemberExtensionTests {
             val c = C()
             with(c) { println(Box(3).length) }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)])
 
         let privateAccessErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0040"
@@ -109,7 +105,7 @@ struct PrivateMemberExtensionTests {
     /// wins over the non-private member extension on `C().length`.
     @Test
     func memberAccessPrefersMemberOverNonPrivateMemberExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box(val size: Int)
         class C {
             val Box.length: Int
@@ -118,7 +114,6 @@ struct PrivateMemberExtensionTests {
         }
         fun main() = println(C().length)
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -134,7 +129,7 @@ struct PrivateMemberExtensionTests {
 
     @Test
     func privateMemberExtensionSetterUsesLexicalClassVisibility() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Owner {
             var Int.value: String
                 get() = "before"
@@ -155,8 +150,7 @@ struct PrivateMemberExtensionTests {
                 withOwner(owner) { 42.value = "outside" }
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)])
 
         let privateAccessErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0040" }
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")

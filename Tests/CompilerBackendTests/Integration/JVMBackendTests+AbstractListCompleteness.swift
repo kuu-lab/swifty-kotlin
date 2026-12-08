@@ -37,20 +37,17 @@ extension JVMBackendTests {
 
     @Test
     func genuinelyMissingAbstractListAncestorMemberStillErrors() throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            abstract class RequiredBase {
-                abstract fun required(): Int
-            }
-            class Missing : RequiredBase()
-            fun main() {}
-            """, root: root, mode: .jvmJar)
-
-            #expect(result.0 != 0)
-            #expect(result.1.contains {
-                $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.message.contains("'required'")
-            })
+        try assertJVMDiagnostics(
+            """
+        abstract class RequiredBase {
+            abstract fun required(): Int
         }
+        class Missing : RequiredBase()
+        fun main() {}
+        """,
+            code: "KSWIFTK-SEMA-ABSTRACT",
+            messageContains: "'required'"
+        )
     }
 }
 #endif
