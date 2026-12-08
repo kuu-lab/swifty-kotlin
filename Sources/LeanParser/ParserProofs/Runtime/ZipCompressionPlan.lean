@@ -8,6 +8,7 @@ structure Request where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (request : Request) : Result :=
   match ParserProofs.ZipCompressionPlan.action request.method.toNat with
   | .stored => ⟨0⟩
