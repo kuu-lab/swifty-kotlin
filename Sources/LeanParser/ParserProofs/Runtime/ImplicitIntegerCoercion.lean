@@ -18,6 +18,7 @@ private def decodeTarget : UInt8 → Option UnsignedKind
   | 4 => some .ulong
   | _ => none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let literal := (decodeTarget input.target).bind fun target =>
     coerceSigned target input.valueBits.toInt64.toInt
