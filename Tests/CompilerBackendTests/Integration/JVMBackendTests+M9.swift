@@ -249,14 +249,7 @@ extension JVMBackendTests {
         "interface A; interface B; fun make() = object: A, B {}; fun main() {}",
     ])
     func m9InvalidArgumentsAndNominalsPreserveOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar"), previous = Data("previous jar".utf8)
-            try previous.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == previous)
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -277,13 +270,8 @@ extension JVMBackendTests {
 
     @Test
     func m9HiddenConstructorSlotsAreIncludedInLimits() throws {
-        try withWorkspace { root in
-            let parameters = (0..<254).map { "p\($0): Int" }.joined(separator: ", ")
-            let result = try compile("class Outer { inner class Inner(\(parameters)) }; fun main() {}", root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(result.1.contains { $0.message.contains("slot limit") })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
-        }
+        let parameters = (0..<254).map { "p\($0): Int" }.joined(separator: ", ")
+        try assertJVMDiagnostics("class Outer { inner class Inner(\(parameters)) }; fun main() {}", messageContains: "slot limit", expectedExitCode: 1, outputShouldBeAbsent: true)
     }
 
     @Test

@@ -69,14 +69,13 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testIndexedStringPlusAssignUsesStringConcatWithTopLevelMapSet() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) = put(key, value)
         fun main() {
             val commands: MutableMap<String, String> = HashMap()
             commands["c1"] += "932"
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -86,7 +85,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testIndexedNonNullableStringPlusAssignUsesStringConcat() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box { operator fun get(index: Int): String = "239" }
         operator fun Box.set(index: Int, value: String) {}
         fun main() {
@@ -94,7 +93,6 @@ extension BuildKIRRegressionTests {
             box[0] += "932"
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)

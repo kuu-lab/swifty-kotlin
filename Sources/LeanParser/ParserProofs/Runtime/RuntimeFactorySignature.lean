@@ -33,6 +33,7 @@ private def decodeAbi (words : List UInt64) : Nat → Option (List AbiParameter)
         pure (⟨kind, name⟩ :: parameters)
     | _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let (logical, physical) := input.words.toList.splitAt input.logicalCount.toNat
   if logical.length != input.logicalCount.toNat || logical.any (· > 1) then
