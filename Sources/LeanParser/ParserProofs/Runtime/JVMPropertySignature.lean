@@ -37,6 +37,7 @@ def FieldSource.code : FieldSource → UInt8
   | .relocatedField => 3
   | .constant => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨(selectField input).code, input.hasAnnotationsMethod,
     if input.isConst = 0 ∧ input.hasGetter ≠ 0 then 1 else 0, input.hasSetterReference⟩
