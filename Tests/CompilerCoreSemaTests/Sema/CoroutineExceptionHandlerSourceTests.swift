@@ -6,7 +6,7 @@ import Testing
 struct CoroutineExceptionHandlerSourceTests {
     @Test
     func nominalIsInterfaceSupportingDelegationFactoryAndLookup() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.coroutines.AbstractCoroutineContextElement
         import kotlin.coroutines.CoroutineContext
         import kotlinx.coroutines.CoroutineExceptionHandler
@@ -29,7 +29,6 @@ struct CoroutineExceptionHandlerSourceTests {
             combined[CoroutineExceptionHandler.Key]
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

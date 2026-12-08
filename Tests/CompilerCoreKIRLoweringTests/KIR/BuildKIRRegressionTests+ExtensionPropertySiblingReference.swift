@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testImplicitExtensionPropertySelectsCompatibleReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         package test
 
         class Other
@@ -19,7 +19,6 @@ extension BuildKIRRegressionTests {
 
         fun Producer.inspect(): Boolean = closed
         """)
-        try runToKIR(ctx)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let properties = sema.symbols.lookupAll(fqName: [ctx.interner.intern("test"), ctx.interner.intern("closed")])
@@ -57,8 +56,7 @@ extension BuildKIRRegressionTests {
 
         fun Box.describe(): String = "desc $label"
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -139,7 +137,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testExtensionPropertyInsideReceiverLambdaCallsGetterOnCapturedReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         package test
 
         class URLBuilder(var encodedUser: String = "", var encodedPassword: String = "")
@@ -155,13 +153,10 @@ extension BuildKIRRegressionTests {
                 append(encodedUser)
             }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let urlBuilder = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("test"), ctx.interner.intern("URLBuilder"),
-        ]))
+        let urlBuilder = try #require(ctx.symbol("test.URLBuilder"))
         let property = try #require(
             sema.symbols.lookupAll(fqName: [
                 ctx.interner.intern("test"), ctx.interner.intern("encodedUserAndPassword"),
@@ -213,7 +208,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testNestedReceiverLambdasTransitivelyCaptureOuterExtensionReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         package test
 
         class Outer(val tag: String)
@@ -227,13 +222,10 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let outer = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("test"), ctx.interner.intern("Outer"),
-        ]))
+        let outer = try #require(ctx.symbol("test.Outer"))
         let property = try #require(
             sema.symbols.lookupAll(fqName: [
                 ctx.interner.intern("test"), ctx.interner.intern("other"),

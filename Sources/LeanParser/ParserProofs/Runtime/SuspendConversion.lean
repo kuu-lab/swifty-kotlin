@@ -22,6 +22,7 @@ private def decodeSource (kind isSuspend nonNull : UInt8) : ParserProofs.Convers
   | 3 => .classNoFunction
   | _ => .other
 
+-- @describe scalar
 def run (input : ConversionScalarInput) : ConversionScalarResult :=
   match ParserProofs.conversionDecision
       (input.targetIsSuspendFunction != 0) (decodeSource input.kind input.isSuspend input.nonNull) with

@@ -49,25 +49,22 @@ struct BundledStdlibDiagnosticsTests {
         fun cast(value: Any): List<Int> = value as List<Int>
         fun main() {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)])
 
-            let uncheckedCastWarnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" && $0.severity == .warning
-            }
-            let userWarnings = uncheckedCastWarnings.filter { diagnostic in
-                guard let range = diagnostic.primaryRange else { return false }
-                return isUserSourceRange(range, in: ctx)
-            }
-            let bundledWarnings = uncheckedCastWarnings.filter { diagnostic in
-                guard let range = diagnostic.primaryRange else { return false }
-                return !isUserSourceRange(range, in: ctx)
-            }
-
-            #expect(userWarnings.count == 1, "Expected the user cast warning to remain visible: \(uncheckedCastWarnings)")
-            #expect(bundledWarnings.isEmpty, "Bundled Result cast warnings leaked: \(bundledWarnings)")
+        let uncheckedCastWarnings = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" && $0.severity == .warning
         }
+        let userWarnings = uncheckedCastWarnings.filter { diagnostic in
+            guard let range = diagnostic.primaryRange else { return false }
+            return isUserSourceRange(range, in: ctx)
+        }
+        let bundledWarnings = uncheckedCastWarnings.filter { diagnostic in
+            guard let range = diagnostic.primaryRange else { return false }
+            return !isUserSourceRange(range, in: ctx)
+        }
+
+        #expect(userWarnings.count == 1, "Expected the user cast warning to remain visible: \(uncheckedCastWarnings)")
+        #expect(bundledWarnings.isEmpty, "Bundled Result cast warnings leaked: \(bundledWarnings)")
     }
 
     @Test
@@ -119,18 +116,15 @@ struct BundledStdlibDiagnosticsTests {
             flowOf(1, 2, 3).scanReduce { a, b -> a + b }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
 
-            let deprecatedErrors = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
-            }
-            #expect(
-                deprecatedErrors.count == 3,
-                "Expected 3 deprecation errors for merge/flatten/scanReduce stubs: \(ctx.diagnostics.diagnostics)"
-            )
+        let deprecatedErrors = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
         }
+        #expect(
+            deprecatedErrors.count == 3,
+            "Expected 3 deprecation errors for merge/flatten/scanReduce stubs: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     /// KUU-3374: bundled String case-conversion deprecations stay warnings at API 2.4.
@@ -142,26 +136,23 @@ struct BundledStdlibDiagnosticsTests {
             println("aBc".capitalize())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
 
-            let deprecations = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-DEPRECATED"
-            }
-            #expect(
-                deprecations.count == 2,
-                "Expected both deprecated APIs to warn: \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                deprecations.allSatisfy { $0.severity == .warning },
-                "Expected warnings, got: \(deprecations)"
-            )
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Deprecation warnings must not fail compilation: \(ctx.diagnostics.diagnostics)"
-            )
+        let deprecations = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED"
         }
+        #expect(
+            deprecations.count == 2,
+            "Expected both deprecated APIs to warn: \(ctx.diagnostics.diagnostics)"
+        )
+        #expect(
+            deprecations.allSatisfy { $0.severity == .warning },
+            "Expected warnings, got: \(deprecations)"
+        )
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Deprecation warnings must not fail compilation: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     /// KUU-3763: upstream deprecates Float/Double/Byte/Short.toChar() at error
@@ -184,22 +175,19 @@ struct BundledStdlibDiagnosticsTests {
             println(65.toByte().toInt().toChar())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
 
-            let deprecations = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-DEPRECATED"
-            }
-            #expect(
-                deprecations.count == 6,
-                "Expected deprecation errors for Double/Float/Byte/Short.toChar(): \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                deprecations.allSatisfy { $0.severity == .error },
-                "Expected error severity, got: \(deprecations)"
-            )
+        let deprecations = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED"
         }
+        #expect(
+            deprecations.count == 6,
+            "Expected deprecation errors for Double/Float/Byte/Short.toChar(): \(ctx.diagnostics.diagnostics)"
+        )
+        #expect(
+            deprecations.allSatisfy { $0.severity == .error },
+            "Expected error severity, got: \(deprecations)"
+        )
     }
 
     /// KUU-1393: `scanReduce` is not a Kotlin stdlib API — it was renamed to
@@ -231,14 +219,11 @@ struct BundledStdlibDiagnosticsTests {
                 println(\(call))
             }
             """
-            try withTemporaryFile(contents: source) { path in
-                let ctx = makeCompilationContext(inputs: [path])
-                try runSema(ctx)
-                #expect(
-                    ctx.diagnostics.hasError,
-                    "\(label).scanReduce must be unresolved like kotlinc: \(ctx.diagnostics.diagnostics.map(\.code))"
-                )
-            }
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            #expect(
+                ctx.diagnostics.hasError,
+                "\(label).scanReduce must be unresolved like kotlinc: \(ctx.diagnostics.diagnostics.map(\.code))"
+            )
         }
     }
 }

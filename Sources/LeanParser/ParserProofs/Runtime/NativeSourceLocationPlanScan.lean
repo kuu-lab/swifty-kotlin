@@ -40,6 +40,7 @@ private def encodeInstruction
     |>.push (positionCode instruction.runtimeStackTracePosition)
     |>.push (fileCode instruction.localVariableFile)
 
+-- @describe word
 def run (input : Input) : Result :=
   let words := input.words
   if words.size < 7 then ⟨0, #[]⟩ else
