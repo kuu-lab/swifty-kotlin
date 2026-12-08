@@ -53,12 +53,7 @@ extension JVMBackendTests {
             try fixture.write(to: root.appendingPathComponent("MapOracle.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-d", root.path, "MapOracle.java"], root: root)
             let library = try ownStdlibRuntime()
-            let result = try compile(source, root: root, mode: mode, classpath: [root.path, library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + root.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [root.path, library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "official.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(reference.stdout == expected)
