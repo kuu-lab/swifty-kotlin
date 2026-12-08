@@ -59,6 +59,7 @@ private def ldDecode (values : Array UInt64) : Option (List LDToken × LDOracles
 
 /-- Output: [valid, entryCount, then per entry 4 words:
     nameIdx, hasValVar, mutable, propertyIdx + 1 (0 = none)]. -/
+-- @describe word
 def run (input : Input) : Result :=
   match ldDecode input.words with
   | none => ⟨#[0, 0]⟩
