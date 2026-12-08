@@ -57,6 +57,7 @@ private def decodeAndAdapt (words : List UInt64) : Option Bytes := do
   let (owner, []) ← carrier rest | none
   adapt signature logicalParameters logicalResult physicalParameters physicalResult receiverOffset.toNat owner
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeAndAdapt input.values.toList with
   | none => ⟨false, 0, #[]⟩
