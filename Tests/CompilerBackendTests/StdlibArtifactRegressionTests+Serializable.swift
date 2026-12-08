@@ -28,8 +28,7 @@ extension StdlibArtifactRegressionTests {
                     try assertNoDiagnosticErrors(context)
 
                     let sema = try #require(context.sema)
-                    let serializable = try #require(sema.symbols.lookup(fqName:
-                        ["java", "io", "Serializable"].map(context.interner.intern)))
+                    let serializable = try #require(context.symbol("java.io.Serializable"))
                     #expect(sema.symbols.symbol(serializable)?.kind == .interface)
                     if library == nil {
                         let isSourceBacked = sema.symbols.isSourceBackedSymbol(serializable)

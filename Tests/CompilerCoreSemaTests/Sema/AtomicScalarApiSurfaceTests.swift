@@ -33,26 +33,23 @@ struct AtomicScalarApiSurfaceTests {
             \(calls.joined(separator: "\n    "))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == calls.count, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == calls.count, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let memberCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .memberCall(_, _, _, _, range) = ast.arena.expr(id),
-                      ctx.sourceManager.origin(of: range.start.file) == .user
-                else { return nil }
-                return id
-            }
-            #expect(memberCalls.count == calls.count)
-            for call in memberCalls {
-                #expect(sema.bindings.callBinding(for: call) == nil)
-            }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let memberCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, _, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return nil }
+            return id
+        }
+        #expect(memberCalls.count == calls.count)
+        for call in memberCalls {
+            #expect(sema.bindings.callBinding(for: call) == nil)
         }
     }
 
@@ -143,11 +140,8 @@ struct AtomicScalarApiSurfaceTests {
             println(ra.toString())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     // KUU-4412: java.util.concurrent.atomic.AtomicReference is a Java class,
@@ -173,11 +167,8 @@ struct AtomicScalarApiSurfaceTests {
             println(legacy.get())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -189,12 +180,9 @@ struct AtomicScalarApiSurfaceTests {
             println(ref.get())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
     }
 
     @Test
@@ -227,10 +215,7 @@ struct AtomicScalarApiSurfaceTests {
             canonical.getAndAdd(3)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

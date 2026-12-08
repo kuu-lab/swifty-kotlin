@@ -75,7 +75,8 @@ if [[ ${1:-} == --verify ]]; then
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
     if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ||
-          ! -s "$swift_identity" || $(<"$swift_identity") != "$(swift_identity_source "$current_id")" ]]; then
+          ! -s "$swift_identity" || $(<"$swift_identity") != "$(swift_identity_source "$current_id")" ||
+          ! -s "$binding_swift" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
@@ -140,12 +141,15 @@ binding_output TypedScalar.c "$source_dir/Bridge/TypedScalar.c"
 binding_output GeneratedLeanBindings.swift "$binding_swift"
 if [[ "$binding_mode" == --generate-bindings ]]; then exit 0; fi
 
-(cd "$source_dir" && "$lean_prefix/bin/lake" build)
+library_modules=()
 generated=()
 for module in "$source_dir"/ParserProofs/*.lean "$source_dir"/ParserProofs/Runtime/*.lean; do
     relative=${module#"$source_dir"/}
+    mod_name=${relative%.lean}
+    library_modules+=("${mod_name//\//.}")
     generated+=("$source_dir/.lake/build/ir/${relative%.lean}.c")
 done
+(cd "$source_dir" && "$lean_prefix/bin/lake" build "${library_modules[@]}")
 
 # Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
 # Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.
@@ -173,9 +177,48 @@ while IFS= read -r bridge; do
     bridges+=("$bridge")
 done < <(find "$source_dir/Bridge" -type f -name '*.c' | LC_ALL=C sort)
 
-"$c_compiler" -fPIC -O2 -I "$lean_prefix/include" -I "$source_dir" \
-    "$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules" "${generated[@]}" \
-    "${runtime_link[@]}" "${platform_flags[@]}" -o "$build_dir/$library"
+c_jobs=${LEAN_BUILD_JOBS:-}
+if [[ -z "$c_jobs" ]]; then
+    if command -v nproc >/dev/null 2>&1; then
+        c_jobs=$(nproc)
+    elif command -v sysctl >/dev/null 2>&1; then
+        c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
+    else
+        c_jobs=4
+    fi
+fi
+
+c_sources=("$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules" "${generated[@]}")
+obj_dir="$build_dir/obj"
+mkdir -p "$obj_dir"
+objects=()
+compile_pairs="$build_dir/compile_pairs.nul"
+: > "$compile_pairs"
+index=0
+for src in "${c_sources[@]}"; do
+    obj="$obj_dir/$(printf '%05d' "$index").o"
+    objects+=("$obj")
+    printf '%s\0%s\0' "$src" "$obj" >> "$compile_pairs"
+    index=$((index + 1))
+done
+
+compile_flags=(-fPIC -O2 "-ffile-prefix-map=$build_dir=." -I "$lean_prefix/include" -I "$source_dir")
+if [[ $(uname -s) == Darwin ]]; then
+    compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
+fi
+
+compile_script="$build_dir/compile_one.sh"
+{
+    printf '#!/usr/bin/env bash\nset -euo pipefail\nexec'
+    for arg in "$c_compiler" "${compile_flags[@]}"; do
+        printf ' %q' "$arg"
+    done
+    printf ' -c "$1" -o "$2"\n'
+} > "$compile_script"
+
+xargs -0 -n 2 -P "$c_jobs" bash "$compile_script" < "$compile_pairs"
+
+"$c_compiler" "${objects[@]}" "${runtime_link[@]}" "${platform_flags[@]}" -o "$build_dir/$library"
 if [[ "$library" == *.so ]]; then
     cp "$lean_lib/libleanshared.so" "$build_dir/"
 fi

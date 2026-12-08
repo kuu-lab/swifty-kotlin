@@ -65,28 +65,26 @@ struct CompanionObjectNameBoundaryTests {
         ("object Token\ncompanion object", "Companion"),
     ])
     func companionAndNestedObjectTypesResolve(members: String, name: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host { \(members) }
         fun Host.\(name).first(): Int = 1
         fun Host.Token.second(): Int = 2
         fun firstTyped(value: Host.\(name)): Int = 1
         fun secondTyped(value: Host.Token): Int = 2
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         #expect(sema.symbols.lookup(fqName: ["Host", name].map(ctx.interner.intern)) != nil)
-        #expect(sema.symbols.lookup(fqName: ["Host", "Token"].map(ctx.interner.intern)) != nil)
+        #expect(ctx.symbol("Host.Token") != nil)
     }
 
     @Test
     func unknownQualifiedObjectTypeIsStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host { object Token }
         fun Host.Missing.identify(): Int = 1
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("Missing")
         })
@@ -97,7 +95,7 @@ struct CompanionObjectNameBoundaryTests {
         // Unmodified JetBrains/kotlin v2.3.10 fixture (Apache-2.0), commit
         // 679366a83f99851b42f64795f10ed803ff011c73, compiler/testData/codegen/box/
         // extensionFunctions/extensionFunctionWithNestedReceiver.kt.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A {
             class B
             companion object
@@ -125,7 +123,6 @@ struct CompanionObjectNameBoundaryTests {
             return if (A.B().foo() && A.foo() && A.C.foo() && A().D().foo()) "OK" else "fail"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
