@@ -14,6 +14,7 @@ private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
 
 private def malformed : ScanResult := ⟨0, 0⟩
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   if words.size < 2 then malformed else

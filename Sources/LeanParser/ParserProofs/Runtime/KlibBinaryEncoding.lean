@@ -18,6 +18,7 @@ structure Result where
   projectionOrdinal : UInt64
   projectionTypeIndex : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let decoded := ParserProofs.KlibBinaryEncoding.decodeLattice input.code
   let coordinates := ParserProofs.KlibBinaryEncoding.decodeCoordinates input.code (input.usesZigZag != 0)
