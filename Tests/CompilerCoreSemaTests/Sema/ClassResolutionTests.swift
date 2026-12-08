@@ -1,7 +1,7 @@
-#if canImport(Testing)
 @testable import CompilerCore
 import Foundation
 import Testing
+@testable import CompilerTestSupport
 
 @Suite
 struct ClassMemberScopeDeferredCandidatesTests {
@@ -194,4 +194,152 @@ struct ClassMemberScopeDeferredCandidatesTests {
         #expect(fixture.scope.deferredCandidates(for: name).isEmpty)
     }
 }
-#endif
+
+@Suite
+struct ClassNameCompanionResultTests {
+    @Test
+    func tryFinallyResultResolvesCompanionMember() throws {
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            val r = try { ULong } finally { Unit }.MAX_VALUE
+            return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func tryFinallyLocalAliasResolvesCompanionMember() throws {
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            val c = try { ULong } finally { Unit }
+            return if (c.MAX_VALUE == ULong.MAX_VALUE) "OK" else "FAIL"
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func kt47716PublicShapeResolvesCompanionMember() throws {
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            val r =
+                try {
+                    ULong
+                } finally {
+                    UInt.MAX_VALUE
+                }.MAX_VALUE
+            return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func compoundExpressionResultsResolveCompanionMember() throws {
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            val fromIf = if (true) ULong else ULong
+            val fromWhen = when (true) { true -> ULong; else -> ULong }
+            val fromRun = run { ULong }
+            val fromLambda = { ULong }()
+            val fromElvis = null ?: ULong
+            val fromTryCatch = try { ULong } catch (e: Exception) { ULong }
+            val fromLabeledReturn = run { return@run ULong }
+            val results = listOf(
+                fromIf.MAX_VALUE,
+                fromWhen.MAX_VALUE,
+                fromRun.MAX_VALUE,
+                fromLambda.MAX_VALUE,
+                fromElvis.MAX_VALUE,
+                fromTryCatch.MAX_VALUE,
+                fromLabeledReturn.MAX_VALUE
+            )
+            return if (results.all { it == ULong.MAX_VALUE }) "OK" else "FAIL"
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func missingCompanionMemberStillRejected() throws {
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            val c = try { ULong } finally { Unit }
+            return c.NOT_A_MEMBER
+        }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
+    }
+}
+
+@Suite
+struct ClassDeprecationTests {
+    @Test
+    func deprecatedClassIsReportedAtConstructorCalls() throws {
+        let source = """
+        @Deprecated("gone", level = DeprecationLevel.ERROR)
+        class Old(val x: Int)
+
+        @Deprecated("gone", level = DeprecationLevel.HIDDEN)
+        class Hidden(val y: Int)
+
+        fun main() {
+            println(Old(1).x)
+            println(Hidden(2).y)
+        }
+        """
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+
+        let deprecated = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED"
+        }
+        #expect(deprecated.count == 2, "Expected both constructor calls to be deprecated, got: \(deprecated)")
+        #expect(deprecated.allSatisfy { $0.severity == .error })
+        #expect(deprecated.allSatisfy { $0.message.contains("gone") })
+    }
+
+    @Test
+    func bundledLegacyAtomicConstructorIsDeprecated() throws {
+        let source = """
+        fun main() {
+            kotlin.native.concurrent.AtomicReference("hi")
+        }
+        """
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+
+        let deprecated = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED"
+        }
+        #expect(deprecated.count == 1, "Expected the bundled legacy atomic constructor to be deprecated, got: \(deprecated)")
+        #expect(deprecated.first?.severity == .error)
+        #expect(deprecated.first?.message.contains("Use kotlin.concurrent.atomics.AtomicReference instead.") == true)
+    }
+
+    @Test
+    func deprecatedClassIsReportedInTypeReferencesAndSupertypes() throws {
+        let source = """
+        @Deprecated("error class", level = DeprecationLevel.ERROR)
+        open class Old
+
+        @Deprecated("hidden class", level = DeprecationLevel.HIDDEN)
+        open class Hidden
+
+        fun acceptsBoth(old: Old, hidden: Hidden) {
+            val local: Old? = null
+        }
+
+        class OldChild : Old()
+        class HiddenChild : Hidden()
+        """
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+
+        let deprecated = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-DEPRECATED"
+        }
+        #expect(deprecated.count == 5, "Expected diagnostics for three type references and two supertypes, got: \(deprecated)")
+        #expect(deprecated.allSatisfy { $0.severity == .error })
+        #expect(deprecated.contains { $0.message.contains("error class") })
+        #expect(deprecated.contains { $0.message.contains("hidden class") })
+    }
+}
