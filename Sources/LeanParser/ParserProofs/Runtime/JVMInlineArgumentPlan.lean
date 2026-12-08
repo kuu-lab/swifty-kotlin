@@ -67,6 +67,7 @@ private def encodeResult (result : ParserProofs.JVMInlineArgumentPlan.PlanResult
       words := words.push (UInt64.ofNat step.parameterIndex)
     return words
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 2 then
