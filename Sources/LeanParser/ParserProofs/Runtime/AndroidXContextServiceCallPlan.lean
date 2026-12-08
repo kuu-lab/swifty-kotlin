@@ -41,6 +41,7 @@ def encode (plan : CallPlan) : Result :=
    if plan.classTokenSecond then 1 else 0,
    if plan.usesExpressionType then 1 else 0⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   encode (planCall {
     hasProvidedValue := input.hasProvidedValue != 0
