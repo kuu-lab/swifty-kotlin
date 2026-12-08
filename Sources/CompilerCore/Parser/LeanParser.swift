@@ -54,7 +54,6 @@ enum LeanParser {
     typealias ComputeConstructorDelegation = @convention(c) (
         UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
     ) -> Int32
-    typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
 
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
@@ -155,7 +154,6 @@ enum LeanParser {
         let decodeModifiedUTF8: DecodeModifiedUTF8
         let computeTailrecPlan: ComputeTailrecPlan
         let scalars: LeanScalarBindings
-        let virtualCallPlan: ComputeVirtualCallPlan
 
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
@@ -440,7 +438,6 @@ enum LeanParser {
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
-                  let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
 
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
@@ -478,7 +475,6 @@ enum LeanParser {
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
                 scalars: scalars,
-                virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
 
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
@@ -492,16 +488,6 @@ enum LeanParser {
         }
         return nil
     }()
-
-    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
-        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
-            widthCode: width,
-            opCode: operation,
-            lhs: UInt64(bitPattern: lhs),
-            rhs: UInt64(bitPattern: rhs)
-        )])?.first, result.valid != 0 else { return nil }
-        return Int64(bitPattern: result.value)
-    }
 
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
         guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,

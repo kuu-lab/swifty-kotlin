@@ -1,23 +1,35 @@
 extension CallTypeChecker {
     func callableInvocationScopePriority(_ candidate: SymbolID, named name: InternedString, ctx: TypeInferenceContext) -> Int {
-        let sema = ctx.sema
-        guard let symbol = sema.symbols.symbol(candidate) else { return 0 }
-        if symbol.flags.contains(.localFunction) { return 1 }
-        if let owner = sema.symbols.parentSymbol(for: candidate),
-           let ownerSymbol = sema.symbols.symbol(owner),
-           ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object,
-           Array(symbol.fqName.dropLast()) == ownerSymbol.fqName {
-            return sema.symbols.extensionPropertyReceiverType(for: candidate) != nil
-                || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil ? 1 : 0
-        }
-        guard let file = ctx.currentASTFile else { return 0 }
-        if file.imports.contains(where: {
-            !$0.isWildcard && $0.path == symbol.fqName && ($0.alias == nil || $0.alias == name)
-        }) { return 2 }
-        let package = Array(symbol.fqName.dropLast())
-        if file.packageFQName == package { return 3 }
-        if file.imports.contains(where: { $0.isWildcard && $0.path == package }) { return 4 }
-        return 5
+        let symbols = ctx.sema.symbols
+        guard let symbol = symbols.symbol(candidate) else { return 0 }
+        let container = symbol.fqName.dropLast()
+        var file: ASTFile?
+        return requireLeanResult(LeanParser.callableInvocationScopePriority(isLocal: symbol.flags.contains(.localFunction)) { query, index in
+            switch query {
+            case .hasNominalOwner:
+                guard let owner = symbols.parentSymbol(for: candidate),
+                      let ownerSymbol = symbols.symbol(owner),
+                      ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object
+                else { return 0 }
+                return container.elementsEqual(ownerSymbol.fqName) ? 1 : 0
+            case .isMemberExtension:
+                return symbols.extensionPropertyReceiverType(for: candidate) != nil
+                    || symbols.memberExtensionOwnerSymbol(for: candidate) != nil ? 1 : 0
+            case .importCount:
+                file = ctx.currentASTFile
+                return file.map { UInt($0.imports.count) + 1 } ?? 0
+            case .namedImport:
+                guard let declaration = file?.imports[index], !declaration.isWildcard, declaration.path == symbol.fqName else {
+                    return LeanParser.NamedCallableImport.unrelated.rawValue
+                }
+                guard let alias = declaration.alias else { return LeanParser.NamedCallableImport.unaliased.rawValue }
+                return (alias == name ? LeanParser.NamedCallableImport.matchingAlias : .differentAlias).rawValue
+            case .isSamePackage:
+                return file.map { container.elementsEqual($0.packageFQName) } == true ? 1 : 0
+            case .hasWildcardImport:
+                return file?.imports.contains { $0.isWildcard && container.elementsEqual($0.path) } == true ? 1 : 0
+            }
+        })
     }
 
     func callablePropertyAcceptsArgumentShape(

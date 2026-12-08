@@ -3,6 +3,7 @@ Record-shaped signature class-reference scan for the generated binding.
 Input is `[byteCount, signature bytes...]`; the trailing array reproduces the
 original flattened name encoding. Malformed input reports valid = 0.
 -/
+import Std.Data.HashSet
 import ParserProofs.SignatureClassRefs
 
 namespace ParserProofs.Runtime.SignatureClassRefs
@@ -14,8 +15,18 @@ structure Result where
   valid : UInt64
   output : Array UInt64
 
+private def uniqueRefsInOrder (refs : List (List UInt8)) : List (List UInt8) := Id.run do
+  let mut seen : Std.HashSet (List UInt8) := {}
+  let mut reversed := []
+  for name in refs do
+    if !seen.contains name then
+      seen := seen.insert name
+      reversed := name :: reversed
+  return reversed.reverse
+
 private def flattenRefs (refs : List (List UInt8)) : List UInt64 :=
-  UInt64.ofNat refs.length :: refs.flatMap fun name =>
+  let uniqueRefs := uniqueRefsInOrder refs
+  UInt64.ofNat uniqueRefs.length :: uniqueRefs.flatMap fun name =>
     UInt64.ofNat name.length :: name.map fun b => UInt64.ofNat b.toNat
 
 -- @describe word
