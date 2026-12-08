@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   kind : UInt64
 
+-- @describe word
 def run (input : Input) : Result := ⟨
   match conversion input.hasType input.exactString input.stringBase input.nullable with
   | .identity => 0

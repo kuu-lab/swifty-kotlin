@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := ⟨(plan input.bytes).foldl (fun words step =>
   match step with
   | .literal index => words.push 0 |>.push (UInt64.ofNat index)
