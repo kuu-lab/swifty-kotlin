@@ -44,6 +44,7 @@ def encodeSlotAt (arguments : List ActivityArgumentSlot) (index : Nat) : UInt64 
   | some slot => slotCode slot
   | none => 255
 
+-- @describe word
 def run (input : CallInput) : CallResult :=
   let plan := planActivityCall input.hasTypeArgument input.isConcreteClass input.hasParametersArgument
   { requiresDiagnostic := plan.requiresDiagnostic

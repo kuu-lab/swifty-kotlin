@@ -70,6 +70,7 @@ def encodeIndex : Option Nat → UInt64
   | some index => UInt64.ofNat (index + 1)
   | none => 0
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[]⟩
