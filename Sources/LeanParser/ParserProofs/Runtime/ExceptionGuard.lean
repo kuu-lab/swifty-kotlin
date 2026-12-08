@@ -32,6 +32,7 @@ private def readHandlers (words : Array UInt64) (count : Nat) : List ExceptionHa
 private def encodeEntry (entry : ExceptionTableEntry) : List UInt64 :=
   [UInt64.ofNat entry.startPc, UInt64.ofNat entry.endPc, UInt64.ofNat entry.handlerPc, UInt64.ofNat entry.typeIndex]
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := (wordAt words 0).toNat

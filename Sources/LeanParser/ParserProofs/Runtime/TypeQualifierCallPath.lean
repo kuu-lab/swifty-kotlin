@@ -22,6 +22,7 @@ private def decodeStep (word : UInt64) : Option Step :=
   | 2 => some (.call hasTypeArguments hasValueArguments marked)
   | _ => none
 
+-- @describe word
 def run (input : PathInput) : PathResult :=
   match input.steps.toList.mapM decodeStep >>= plan with
   | none => ⟨false, false, #[]⟩
