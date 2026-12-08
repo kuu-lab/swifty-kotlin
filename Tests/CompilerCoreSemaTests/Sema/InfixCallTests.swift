@@ -1,0 +1,422 @@
+@testable import CompilerCore
+import Foundation
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct InfixCallModifierTests {
+    @Test(arguments: [false, true])
+    func rejectsNonInfixFunctionsAfterResolution(useLibrary: Bool) throws {
+        if useLibrary { TestStdlibCache.shared.prepare() }
+        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let source = """
+        class N(val v: Int) { fun add(o: N) = N(v + o.v) }
+        fun Int.join(other: Int): Int = this + other
+        fun join(a: Int, b: Int): Int = a + b
+        fun rejected() {
+            N(2) add N(3)
+            2 join 3
+            setOf(1) plus 2
+            2 plus 3
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], stdlibLibraryPath: libraryPath)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 4, "Unexpected diagnostics: \(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0307" })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for id in ast.arena.snapshot().infixCallExpressions {
+            guard ctx.sourceManager.path(of: try #require(ast.arena.exprRange(id)).start.file) == ctx.inputPath() else { continue }
+            #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func acceptsInfixDeclarationsOverridesAndOrdinaryCalls(useLibrary: Bool) throws {
+        if useLibrary { TestStdlibCache.shared.prepare() }
+        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let source = """
+        open class Base { open infix fun add(n: Int): Int = n }
+        class Derived : Base() { override fun add(n: Int): Int = n + 1 }
+        class N { fun add(n: Int): Int = n }
+        infix fun Int.join(other: Int): Int = this + other
+        fun accepted() {
+            Derived() add 2
+            2 join 3
+            N().add(3)
+            setOf(1).plus(2)
+            2.plus(3)
+            1 and 2
+            1 shl 2
+            1u xor 2u
+            true and false
+            val anonymous = object : Base() { override fun add(n: Int): Int = n }
+            anonymous add 2
+            1 to 2
+            setOf(1) union setOf(2)
+        }
+        """
+        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let data = try JSONEncoder().encode(ast.arena.snapshot())
+        let restored = ASTArena(snapshot: try JSONDecoder().decode(ASTArenaSnapshot.self, from: data))
+        #expect(restored.snapshot().infixCallExpressions == ast.arena.snapshot().infixCallExpressions)
+    }
+
+    @Test
+    func unsignedPrimitiveCompareToAllowsInfixAndOrdinaryCalls() throws {
+        let source = """
+        infix fun UInt.sameAs(other: UInt): Boolean = this == other
+        fun accepted(ui: UInt, ul: ULong) {
+            ui compareTo 1u
+            ul compareTo 1uL
+            ui compareTo ul
+            ul compareTo ui
+            ui.compareTo(1u)
+            ul.compareTo(1uL)
+            ui sameAs 1u
+        }
+        """
+        let ctx = try semaContext(from: source)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let infixCalls = ast.arena.snapshot().infixCallExpressions.filter {
+            guard let range = ast.arena.exprRange($0) else { return false }
+            return ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+        }
+        #expect(infixCalls.count == 5)
+        for id in infixCalls {
+            guard case let .memberCall(receiverID, calleeName, _, _, _) = ast.arena.expr(id),
+                  ctx.interner.resolve(calleeName) == "compareTo"
+            else { continue }
+            let receiverType = sema.bindings.exprType(for: receiverID)
+            #expect(
+                receiverType == sema.types.uintType || receiverType == sema.types.ulongType,
+                "Unexpected infix compareTo receiver type: \(receiverType.map { sema.types.kind(of: $0) } as Any)"
+            )
+            #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(diagnosticsForPath(ctx.inputPath(), in: ctx))")
+    }
+
+    @Test
+    func primitiveCompareToInfixEligibilityRemainsNarrow() throws {
+        let source = """
+        fun rejected(value: Int, small: UByte, ui: UInt, ul: ULong) {
+            value compareTo 1
+            small compareTo 1.toUByte()
+            ui compareTo "not unsigned"
+            ui.compareTo("not unsigned")
+            ul compareTo "not unsigned"
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 5, "Unexpected diagnostics: \(errors)")
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0307" }.count == 2)
+        #expect(errors.filter { $0.code != "KSWIFTK-SEMA-0307" }.count == 3)
+    }
+
+    @Test
+    func topLevelFunctionsRemainRejected() throws {
+        let source = """
+        fun join(a: Int, b: Int): Int = a + b
+        fun rejected() { 2 join 3 }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func softKeywordNamedFunctionStillRequiresInfixModifier() throws {
+        let source = """
+        class A { fun infix(s: String): String = s }
+        fun rejected() { A() infix "K" }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0307")
+    }
+
+    @Test
+    func memberExtensionsRequireInfix() throws {
+        let source = """
+        class Scope {
+            fun Int.combine(n: Int): Int = this + n
+            infix fun Int.merge(n: Int): Int = this + n
+            fun sample() {
+                1 combine 2
+                1 merge 2
+                1.combine(2)
+            }
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0307")
+    }
+
+    @Test
+    func localExtensionsPreserveInfixModifier() throws {
+        let source = """
+        fun sample() {
+            infix fun Int.merge(n: Int): Int = this + n
+            fun Int.combine(n: Int): Int = this + n
+            1 merge 2
+            1 combine 2
+            1.combine(2)
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0307")
+    }
+
+    @Test
+    func anonymousOverridesInheritOnlyFromMatchingOverloads() throws {
+        let source = """
+        open class Base {
+            open infix fun add(n: Int): Int = n
+            open fun add(n: String): String = n
+        }
+        fun sample() {
+            val anonymous = object : Base() {
+                override fun add(n: Int): Int = n
+                override fun add(n: String): String = n
+            }
+            anonymous add 2
+            anonymous add "text"
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0473")
+    }
+
+    @Test
+    func excludesNonInfixOverloadsBeforeApplicability() throws {
+        let source = """
+        class N {
+            infix fun add(n: Int): Int = n
+            fun add(n: String): String = n
+        }
+        fun accepted(n: N) { n add 1 }
+        fun rejected(n: N) { n add "text" }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1)
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0473")
+    }
+}
+
+@Suite
+struct InfixCallEligibilityTests {
+    @Test
+    func infixCalleeGateAcceptsSimpleIdentifierKeywordsOnly() {
+        #expect(TokenKind.keyword(.infix).isLabelName)
+        #expect(!TokenKind.keyword(.as).isLabelName)
+        #expect(!TokenKind.keyword(.in).isLabelName)
+        #expect(!TokenKind.keyword(.is).isLabelName)
+    }
+
+    @Test
+    func resolvesFunctionNamedInfixAsInfixCallee() throws {
+        let source = """
+        class A {
+            infix fun infix(s: String): String = "O" + s
+        }
+        fun box(): String = A() infix "K"
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.snapshot().infixCallExpressions
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        guard case let .memberCall(_, callee, _, _, _) = ast.arena.expr(call) else {
+            Issue.record("Expected the soft-keyword callee to remain an infix member call")
+            return
+        }
+        #expect(ctx.interner.resolve(callee) == "infix")
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(ctx.interner.resolve(symbol.name) == "infix")
+    }
+
+    @Test(arguments: [false, true])
+    func selectsEligibleExtensionsBeforeOrdinaryMembers(useLibrary: Bool) throws {
+        if useLibrary { TestStdlibCache.shared.prepare() }
+        let libraryPath = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let source = """
+        class Token { fun select(other: Token): String = "member" }
+        infix fun Token.select(other: Token): String = "extension"
+        class InfixToken { infix fun select(other: InfixToken): String = "member" }
+        infix fun InfixToken.select(other: InfixToken): String = "extension"
+        class ExtensionToken
+        infix fun ExtensionToken.select(other: ExtensionToken): String = "extension"
+        fun minimal(): String = Token() select Token()
+        fun explicit(): String = Token().select(Token())
+        fun member(): String = InfixToken() select InfixToken()
+        fun extensionOnly(): String = ExtensionToken() select ExtensionToken()
+        """
+        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let selected = sema.bindings.callBindings.compactMap { id, binding -> (Int, String)? in
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  ctx.interner.resolve(symbol.name) == "select"
+            else { return nil }
+            return (range.start.offset, symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }.sorted { $0.0 < $1.0 }.map { $0.1 }
+        #expect(selected == ["select", "Token.select", "InfixToken.select", "select"])
+    }
+
+    @Test
+    func nonInfixLocalAndDispatchExtensionsDoNotHideEligibleOuterExtensions() throws {
+        let source = """
+        class Token { fun select(other: Token): String = "member" }
+        infix fun Token.select(other: Token): String = "outer"
+        fun local(): String {
+            fun Token.select(other: Token): String = "local"
+            return Token() select Token()
+        }
+        class Scope {
+            fun Token.select(other: Token): String = "dispatch"
+            fun sample(): String = Token() select Token()
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        for id in ast.arena.snapshot().infixCallExpressions {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["select"])
+            #expect(!symbol.flags.contains(.localFunction))
+        }
+    }
+
+    @Test(arguments: [
+        "class Other; infix fun Other.select(other: Token): String = \"wrong receiver\"",
+        "infix fun Token.select(other: Int): String = \"wrong argument\"",
+        "interface Allowed; infix fun <T : Allowed> Token.select(other: T): String = \"bound\""
+    ])
+    func rejectsInapplicableOrAmbiguousInfixExtensions(extensionDeclaration: String) throws {
+        let source = """
+        class Token { fun select(other: Token): String = "member" }
+        \(extensionDeclaration)
+        fun sample() { Token() select Token() }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.snapshot().infixCallExpressions.first)
+        #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
+    }
+
+    @Test
+    func ambiguousEligibleExtensionsRemainAmbiguous() throws {
+        let source = """
+        interface Left
+        interface Right
+        class Token : Left, Right { fun select(other: Token): String = "member" }
+        infix fun Left.select(other: Token): String = "left"
+        infix fun Right.select(other: Token): String = "right"
+        fun sample() { Token() select Token() }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
+    }
+
+    /// KUU-3795: the statement after a call-receiver infix line
+    /// (`f() op operand`) used to be merged into the infix's statement
+    /// group and dropped from the function body entirely. The local was
+    /// never registered, so later references cascaded into
+    /// `SEMA-0022` unresolved-reference or `SEMA-0309` reports that
+    /// resolved to a same-named member function. The failing initializer
+    /// must leave the following local in scope and only report the
+    /// primary error.
+    @Test
+    func localAfterCallReceiverInfixStaysInScopeThroughInitializerErrors() throws {
+        let source = """
+        class B {
+            private fun rootSize() = 0
+            fun g(): Int {
+                val leafCount = rootSize() shr LOG
+                val iter = leafBufferIterator(leafCount)
+                return iter
+            }
+            private fun leafBufferIterator(index: Int): Int = index
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.contains { $0.message.contains("'LOG'") },
+                "Expected the primary unresolved-LOG diagnostic, got: \(errors)")
+        #expect(!errors.contains { $0.message.contains("'iter'") },
+                "iter must stay in scope after the failing initializer, got: \(errors)")
+        #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0309" },
+                "Following locals must not collapse onto member functions, got: \(errors)")
+    }
+
+    /// Same KUU-3795 boundary with the following local shadowing a member
+    /// function name: `val leafBufferIterator` was swallowed, so
+    /// `return leafBufferIterator` fell back to the member function and
+    /// produced `SEMA-0309` instead of returning the local's value.
+    @Test
+    func shadowingLocalAfterCallReceiverInfixDoesNotResolveToMemberFunction() throws {
+        let source = """
+        class B {
+            private fun rootSize() = 0
+            fun g(): Int {
+                val leafCount = rootSize() shr LOG
+                val leafBufferIterator = leafBufferIterator(1)
+                return leafBufferIterator
+            }
+            private fun leafBufferIterator(index: Int): Int = index
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.contains { $0.message.contains("'LOG'") },
+                    "Expected the primary unresolved-LOG diagnostic, got: \(errors)")
+            #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0309" },
+                    "leafBufferIterator must resolve to the local, not the member function, got: \(errors)")
+            #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0022" && $0.message.contains("'leafBufferIterator'") },
+                    "leafBufferIterator must be a visible local, got: \(errors)")
+        }
+    }
+
+    @Test
+    func privateInfixExtensionRemainsInaccessibleAcrossFiles() throws {
+        try withTemporaryFile(contents: """
+        class Token { fun select(other: Token): String = "member" }
+        private infix fun Token.select(other: Token): String = "extension"
+        """) { declarations in
+            try withTemporaryFile(contents: "fun sample() { Token() select Token() }") { usage in
+                let ctx = makeCompilationContext(inputs: [declarations, usage], includeStdlib: false)
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+            }
+        }
+    }
+}

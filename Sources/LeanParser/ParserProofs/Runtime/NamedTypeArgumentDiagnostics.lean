@@ -21,6 +21,7 @@ def encodeDecision : Decision → UInt64
   | .rejectQualifier => 1
   | .arityExceeded => 2
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨((plan (decodeSegments input.segments.toList)).map encodeDecision).toArray⟩
 
