@@ -74,6 +74,7 @@ structure Input where
 structure Result where
   platform : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeMethod input.method, decodePosition input.position, decodeVariance input.variance with
   | some method, some position, some variance =>

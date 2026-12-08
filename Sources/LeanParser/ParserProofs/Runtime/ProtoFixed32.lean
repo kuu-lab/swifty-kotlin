@@ -13,6 +13,7 @@ structure ScanResult where
 private def asFieldInput (bytes : ByteArray) : ProtoFields.Input :=
   ⟨bytes.size, fun index => (bytes.get! index).toNat⟩
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match ProtoFields.parseValue (asFieldInput input.bytes) (afterTag := 0) (field := 0) (wire := 5) with
   | .ok field => ⟨true, UInt8.ofNat field.entryEnd, UInt32.ofNat field.value⟩

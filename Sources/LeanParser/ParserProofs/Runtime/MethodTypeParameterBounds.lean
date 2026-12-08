@@ -17,6 +17,7 @@ structure ScanResult where
 
 -- Input rows are [declared count, stored count, declared IDs..., stored IDs...].
 -- Output rows are [bound count, bound IDs...], one per method binder.
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let words := input.words
   let binderCount := input.binderCount.toNat
