@@ -90,24 +90,22 @@ struct TopLevelInferredRangeContainsTests {
         fun wrongArgument(): Boolean = inferredCharRange.contains(2)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: libraryPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            let userErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
-                guard diagnostic.severity == .error,
-                      let range = diagnostic.primaryRange
-                else { return false }
-                return ctx.sourceManager.origin(of: range.start.file) == .user
-            }
-            #expect(
-                userErrors.contains { $0.code == "KSWIFTK-SEMA-0473" },
-                "A CharRange must reject an Int contains argument: \(userErrors)"
-            )
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)],
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: libraryPath,
+            allowDefaultStdlibLibrary: false
+        )
+        let userErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
+            guard diagnostic.severity == .error,
+                  let range = diagnostic.primaryRange
+            else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
         }
+        #expect(
+            userErrors.contains { $0.code == "KSWIFTK-SEMA-0473" },
+            "A CharRange must reject an Int contains argument: \(userErrors)"
+        )
     }
 }
