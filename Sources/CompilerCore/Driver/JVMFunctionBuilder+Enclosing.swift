@@ -21,35 +21,73 @@ extension JVMProgramBuilder {
     }
     func prepareLocalNominalCaptures() throws {
         for plan in classes.values where plan.isLocalNominal {
+            let symbols = sema.bindings.objectLiteralCaptureSymbols(for: plan.symbol)
+            var candidates: [LeanJVMNominalCaptureStoragePlan.Facts] = []
+            var infos: [SemanticSymbol?] = []
+            var capturedTypes: [TypeID?] = []
+            var propertyTypes: [TypeID?] = []
+            var erasedElements: [JVMValueType?] = []
+            for symbol in symbols {
+                let info = sema.symbols.symbol(symbol)
+                let capturedType = sema.bindings.capturedLocalType(for: symbol)
+                let propertyType = sema.symbols.propertyType(for: symbol)
+                let semantic = capturedType ?? propertyType
+                var erasedElement: JVMValueType?
+                var elementIsUnit = false
+                var semanticIsFunctionType = false
+                if let info, info.kind == .local || info.kind == .valueParameter, let semantic {
+                    let erased = try erasedType(semantic)
+                    erasedElement = erased
+                    elementIsUnit = erased == .unit
+                    semanticIsFunctionType = switch sema.types.kind(of: semantic) {
+                    case .functionType: true
+                    default: false
+                    }
+                }
+                let kind: LeanJVMNominalCaptureStoragePlan.CandidateKind
+                if info?.kind == .local { kind = .local }
+                else if info?.kind == .valueParameter { kind = .valueParameter }
+                else { kind = .other }
+                candidates.append(LeanJVMNominalCaptureStoragePlan.Facts(
+                    hasSymbolInfo: info != nil,
+                    kind: kind,
+                    hasCapturedLocalType: capturedType != nil,
+                    hasPropertyType: propertyType != nil,
+                    elementIsUnit: elementIsUnit,
+                    mutable: info?.flags.contains(.mutable) == true,
+                    delegated: sema.symbols.delegateGetValueSymbol(for: symbol) != nil,
+                    contractInitialized: sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol),
+                    semanticIsFunctionType: semanticIsFunctionType,
+                    lateinit: info?.flags.contains(.lateinitProperty) == true
+                ))
+                infos.append(info)
+                capturedTypes.append(capturedType)
+                propertyTypes.append(propertyType)
+                erasedElements.append(erasedElement)
+            }
+            let layout = LeanJVMNominalCaptureStoragePlan.plan(candidates)
             var captures: [JVMAnonymousCapture] = []
-            for symbol in sema.bindings.objectLiteralCaptureSymbols(for: plan.symbol) {
-                guard let info = sema.symbols.symbol(symbol), info.kind == .local || info.kind == .valueParameter,
-                      let semantic = sema.bindings.capturedLocalType(for: symbol) ?? sema.symbols.propertyType(for: symbol)
-                else { continue }
-                var element = try erasedType(semantic)
-                if element == .unit { element = .reference("kotlin/Unit", nullable: false) }
-                let mutable = info.flags.contains(.mutable)
-                let delegated = sema.symbols.delegateGetValueSymbol(for: symbol) != nil
-                let deferred = !mutable && sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol)
-                let fieldType: JVMValueType
-                let cellType: JVMValueType?
-                if delegated {
-                    fieldType = .reference("[Ljava/lang/Object;", nullable: false); cellType = fieldType
-                } else if mutable || deferred {
-                    cellType = .reference("[" + element.descriptor, nullable: false); fieldType = cellType!
-                } else { fieldType = element; cellType = nil }
+            for (index, symbol) in symbols.enumerated() {
+                let row = layout[index]
+                guard row.included else { continue }
+                guard let info = infos[index], let erased = erasedElements[index],
+                      let semantic = row.usesCapturedLocalType ? (capturedTypes[index] ?? propertyTypes[index]) : propertyTypes[index]
+                else { throw JVMFrontendError(message: "Missing JVM local nominal capture layout input.") }
+                precondition(row.captureIndex == captures.count, "Lean JVM nominal capture layout produced a sparse capture index")
+                let element = row.boxesUnit ? JVMValueType.reference("kotlin/Unit", nullable: false) : erased
+                let (fieldType, cellType) = LeanJVMNominalCaptureStoragePlan.storageTypes(element: element, storage: row.storage)
                 var template = JVMFunctionBuilder.Local(
                     value: JVMValue(slot: 0, type: element),
-                    mutable: mutable,
+                    mutable: row.mutable,
                     cell: cellType.map { JVMValue(slot: 0, type: $0) },
                     symbol: symbol
                 )
-                if case let .functionType(f) = sema.types.kind(of: semantic) { template.functionType = f }
-                if delegated { template.delegateSymbol = symbol }
-                if info.flags.contains(.lateinitProperty) { template.lateName = context.interner.resolve(info.name) }
-                template.deferredInitialization = deferred
+                if row.attachesFunctionType, case let .functionType(f) = sema.types.kind(of: semantic) { template.functionType = f }
+                if row.attachesDelegateSymbol { template.delegateSymbol = symbol }
+                if row.attachesLateName { template.lateName = context.interner.resolve(info.name) }
+                template.deferredInitialization = row.deferredInitialization
                 captures.append(JVMAnonymousCapture(
-                    field: JVMField(owner: plan.name, name: "$capture" + String(captures.count), type: fieldType, access: 0x1012),
+                    field: JVMField(owner: plan.name, name: "$capture" + String(row.captureIndex), type: fieldType, access: 0x1012),
                     name: info.name,
                     local: template
                 ))

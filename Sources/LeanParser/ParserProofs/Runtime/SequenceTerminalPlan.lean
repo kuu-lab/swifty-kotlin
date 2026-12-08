@@ -22,6 +22,7 @@ private def receiverOf (kind : UInt64) : ParserProofs.SequenceTerminalPlan.Recei
   else if kind == 0 then .notSequence
   else .unknown
 
+-- @describe word
 def run (input : Input) : Result :=
   let semantic : ParserProofs.SequenceTerminalPlan.Input := {
     names := input.names.data.toList

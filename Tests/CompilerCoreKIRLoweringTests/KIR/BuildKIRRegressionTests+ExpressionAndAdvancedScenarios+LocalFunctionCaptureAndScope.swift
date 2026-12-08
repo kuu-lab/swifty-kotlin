@@ -244,8 +244,7 @@ extension BuildKIRRegressionTests {
             return f()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Stored lambda capturing local function with nested function should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 3)
@@ -263,8 +262,7 @@ extension BuildKIRRegressionTests {
             println("done")
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "while-body local function capture should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let mainName = KnownCompilerNames(interner: ctx.interner).main
@@ -326,8 +324,7 @@ extension BuildKIRRegressionTests {
             return outer()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Nested local function default capture should compile: \(ctx.diagnostics.diagnostics.map(\.message))")
         let sema = try #require(ctx.sema)
         let xSymbol = try sourceSymbol(named: "x", kind: .local, in: ctx)
@@ -408,8 +405,7 @@ extension BuildKIRRegressionTests {
             }
             """
         ]
-        let ctx = makeContextFromSources(sources)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: sources)
         #expect(
             !ctx.diagnostics.hasError,
             "Local functions capturing boxed function values should compile: \(ctx.diagnostics.diagnostics.map(\.message))"
