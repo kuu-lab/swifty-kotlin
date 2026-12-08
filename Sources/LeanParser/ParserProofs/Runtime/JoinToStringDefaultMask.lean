@@ -17,6 +17,7 @@ private def supply (parameterLabels : List UInt64) (omitted : List Nat) (label :
   | some index => omitted.erase index
   | none => omitted.drop 1
 
+-- @describe word
 def run (input : MaskInput) : MaskResult :=
   let parameterLabels :=
     [input.separatorLabel, input.prefixLabel, input.postfixLabel, input.limitLabel, input.truncatedLabel]
