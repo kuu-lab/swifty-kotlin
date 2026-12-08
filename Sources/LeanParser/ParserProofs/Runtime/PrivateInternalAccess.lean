@@ -17,6 +17,7 @@ structure Input where
 structure Result where
   accessible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let allowedBySuppression := input.invisibleAccessFile == 1 || input.usageIsSuppressed == 1
   let accessible :=
