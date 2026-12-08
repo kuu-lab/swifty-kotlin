@@ -35,6 +35,7 @@ private def encodeItems : List Item → Array UInt64 → Array UInt64
     let acc := (acc.push 1).push (UInt64.ofNat members.length)
     encodeItems rest (members.foldl (fun acc member => acc.push (UInt64.ofNat member)) acc)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 2 then ⟨0, 0, 0, #[]⟩ else
