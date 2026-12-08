@@ -11,6 +11,7 @@ structure ScanResult where
   recursiveImport : Bool
   includeConcurrentParent : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let pathEnd := input.pathLength.toNat
   let path := (String.fromUTF8? (input.bytes.extract 0 pathEnd)).getD ""
