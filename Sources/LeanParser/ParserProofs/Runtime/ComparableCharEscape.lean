@@ -20,6 +20,7 @@ def useKinds : Array UseKind := #[
   .compoundAssignment
 ]
 
+-- @describe word
 def run (input : EscapeInput) : EscapeResult :=
   match useKinds[input.kind.toNat]? with
   | none => ⟨0xffffffffffffffff⟩

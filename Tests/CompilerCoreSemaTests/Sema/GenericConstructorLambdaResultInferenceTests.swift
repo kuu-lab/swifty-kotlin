@@ -22,7 +22,7 @@ struct GenericConstructorLambdaResultInferenceTests {
             class Holder<T>(val action: (T) -> Unit)
             fun sample() { val holder = Holder { value -> Unit } }
             """,
-        ])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
@@ -64,14 +64,11 @@ struct GenericConstructorLambdaResultInferenceTests {
         """
     }
 
-    private func makeTestContext(_ sources: [String]) throws -> CompilationContext {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: sources + ["package kotlin\nobject Unit"]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            result = ctx
-        }
-        return try #require(result)
+    private func makeTestContext(
+        _ sources: [String],
+        expecting: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        return try semaContext(from: sources + ["package kotlin\nobject Unit"], expecting: expecting, includeStdlib: false)
     }
 }
 #endif

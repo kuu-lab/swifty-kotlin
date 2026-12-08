@@ -214,11 +214,7 @@ extension JVMBackendTests {
         "@Retention(AnnotationRetention.SOURCE) annotation class Tags(val value: Array<Tag>); @kotlin.jvm.JvmRepeatable(Tags::class) annotation class Tag"
     ])
     func m12InvalidRepeatableShapesAreDiagnosed(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
-        }
+        try assertJVMDiagnostics(source, outputShouldBeAbsent: true)
     }
 }
 #endif
