@@ -30,7 +30,7 @@ jobs:
   repository-checks:
     name: Repository checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify remote Action pins
@@ -46,18 +46,12 @@ jobs:
           python3 Scripts/js_annotations/test_summarize_evidence.py
       - name: Prepare Linux runner
         uses: ./.github/actions/setup-self-hosted
-      - name: Setup Swift
-        uses: ./.github/actions/setup-swift
-        with:
-          swift-version: "6.3"
       - name: Check for duplicate TODO task IDs
         run: bash Scripts/check_todo_ids.sh
       - name: Check mutation fuzzer keyword set matches lexer
         run: bash Scripts/check_mutation_fuzzer_keywords.sh
       - name: Check workflows install npm tools via npm ci only
         run: bash Scripts/check_workflow_npm_install.sh
-      - name: Run script regression tests
-        run: bash Scripts/test_all.sh
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -139,6 +133,8 @@ jobs:
         run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
+      - name: Run script regression tests
+        run: bash Scripts/test_all.sh
       - name: Setup SwiftPM build cache
         uses: ./.github/actions/setup-swiftpm-cache
         with:

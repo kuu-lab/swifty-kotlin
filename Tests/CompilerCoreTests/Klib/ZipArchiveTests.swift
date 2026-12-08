@@ -123,16 +123,17 @@ struct ZipArchiveTests {
             var method: UInt16
             var compressed: [UInt8]
             var uncompressed: [UInt8]
+            var extra: [UInt8] = []
         }
 
         private var files: [File] = []
 
-        mutating func addStored(_ name: String, _ contents: String) {
-            addStored(name, Array(contents.utf8))
+        mutating func addStored(_ name: String, _ contents: String, extra: [UInt8] = []) {
+            addStored(name, Array(contents.utf8), extra: extra)
         }
 
-        mutating func addStored(_ name: String, _ bytes: [UInt8]) {
-            files.append(File(name: name, method: 0, compressed: bytes, uncompressed: bytes))
+        mutating func addStored(_ name: String, _ bytes: [UInt8], extra: [UInt8] = []) {
+            files.append(File(name: name, method: 0, compressed: bytes, uncompressed: bytes, extra: extra))
         }
 
         mutating func addDeflated(_ name: String, compressed: [UInt8], uncompressed: [UInt8]) {
@@ -166,8 +167,9 @@ struct ZipArchiveTests {
                 appendU32(UInt32(file.compressed.count), to: &bytes)
                 appendU32(UInt32(file.uncompressed.count), to: &bytes)
                 appendU16(UInt16(nameBytes.count), to: &bytes)
-                appendU16(0, to: &bytes) // extra len
+                appendU16(UInt16(file.extra.count), to: &bytes) // extra len
                 bytes.append(contentsOf: nameBytes)
+                bytes.append(contentsOf: file.extra)
                 bytes.append(contentsOf: file.compressed)
 
                 // central directory record
@@ -182,13 +184,14 @@ struct ZipArchiveTests {
                 appendU32(UInt32(file.compressed.count), to: &record)
                 appendU32(UInt32(file.uncompressed.count), to: &record)
                 appendU16(UInt16(nameBytes.count), to: &record)
-                appendU16(0, to: &record) // extra
+                appendU16(UInt16(file.extra.count), to: &record) // extra
                 appendU16(0, to: &record) // comment
                 appendU16(0, to: &record) // disk
                 appendU16(0, to: &record) // internal attrs
                 appendU32(0, to: &record) // external attrs
                 appendU32(UInt32(localOffset), to: &record)
                 record.append(contentsOf: nameBytes)
+                record.append(contentsOf: file.extra)
                 centralRecords.append(record)
             }
 
