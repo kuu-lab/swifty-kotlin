@@ -19,6 +19,7 @@ private def dispatchCode : Dispatch → UInt64
   | .foreignSpecial => 2
   | .foreignLegacy => 3
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let edgeCount := input.declarationEdgeCount.toNat
   if 2 * edgeCount > input.rows.size then return ⟨false, #[]⟩
