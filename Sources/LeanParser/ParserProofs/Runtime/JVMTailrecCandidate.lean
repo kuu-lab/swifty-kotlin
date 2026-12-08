@@ -17,6 +17,7 @@ def eligible (isSelfCall isExtension isSafeCall isMemberCall hasMethod
   isSelfCall && (!isSafeCall || isExtension) &&
     (!(isMemberCall && hasMethod && !isExtension) || (receiverIsThis && receiverBindingMatches))
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if eligible (input.isSelfCall != 0) (input.isExtension != 0) (input.isSafeCall != 0)
       (input.isMemberCall != 0) (input.hasMethod != 0) (input.receiverIsThis != 0)

@@ -11,6 +11,7 @@ structure Result where
 def eligible (hasOmittedArguments hasBinding ownerMatches : Bool) : Bool :=
   !(hasOmittedArguments && hasBinding && !ownerMatches)
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if eligible (input.hasOmittedArguments != 0) (input.hasBinding != 0) (input.ownerMatches != 0)
     then 1 else 0⟩
