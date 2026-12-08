@@ -53,6 +53,7 @@ private def wrapperTag : Option Wrapper → UInt16
   | some .intToUShort => 4
   | some .intToChar => 5
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let plan := selectPlan (decodeOperation input.operation) (decodeResultKind input.resultKind)
   ⟨shiftTag plan.shift ||| (wrapperTag plan.wrapper <<< 8)⟩
