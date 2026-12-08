@@ -9,6 +9,7 @@ structure Result where
   secondColon : UInt64
   deriving DecidableEq
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let invalid : Result := ⟨false, 0, 0⟩
   let mut firstColon := 0
