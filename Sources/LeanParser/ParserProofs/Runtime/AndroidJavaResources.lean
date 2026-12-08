@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   included : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   let bytes := input.bytes.toList
   ⟨ParserProofs.AndroidJavaResources.isPackaged
