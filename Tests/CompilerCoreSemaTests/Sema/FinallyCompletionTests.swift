@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct FinallyCompletionTests {
     @Test func testTerminatingFinallyCompletesBlockBodiesWithoutTrailingReturn() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun escape(): Int {
                 try { println("try") } finally { return 36 }
@@ -63,12 +63,11 @@ struct FinallyCompletionTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testFinallyDoesNotChangeTryExpressionStaticTypes() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun escape(): Int {
                 try { println("try") } finally { return 36 }
@@ -78,7 +77,6 @@ struct FinallyCompletionTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

@@ -40,6 +40,7 @@ private def encode : Action → UInt8
   | .reportFinalParent => 7
   | .finish => 8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decode input with
   | some observation => ⟨encode (next observation)⟩
