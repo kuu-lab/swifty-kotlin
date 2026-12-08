@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct BoundedLinkedHashMapConstructorInferenceTests {
     @Test func nestedMapUpperBoundInfersLinkedHashMapTypeArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T, K, M : MutableMap<in K, MutableList<T>>>
             Iterable<T>.tryGroupByTo(destination: M, key: (T) -> K): M = destination
 
@@ -48,14 +48,13 @@ struct BoundedLinkedHashMapConstructorInferenceTests {
 
         fun <T, C : MutableCollection<in T>> Iterable<T>.consumeCollection(destination: C): C = destination
         fun <T> Iterable<T>.arrayListControl() = consumeCollection(ArrayList())
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 1)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
 
         let sema = try #require(ctx.sema)
         #expect(errors.count == 1, "Expected only the incompatible value type to fail: \(errors)")
 
-        let tryGroupBy = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("tryGroupBy")]))
+        let tryGroupBy = try #require(ctx.symbol("tryGroupBy"))
         let signature = try #require(sema.symbols.functionSignature(for: tryGroupBy))
         guard case let .classType(inferredMapType) = sema.types.kind(of: signature.returnType) else {
             Issue.record("Expected tryGroupBy to infer a LinkedHashMap return type")

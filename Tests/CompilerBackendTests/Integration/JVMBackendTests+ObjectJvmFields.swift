@@ -191,9 +191,7 @@ extension JVMBackendTests {
         fun main() {}
         """
         try withWorkspace { root in
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            #expect(compiled.0 == 1)
-            #expect(compiled.1.contains { $0.severity == .error && $0.message.contains("platform declaration clash") })
+            try assertJVMDiagnosticsInWorkspace(source, root: root, messageContains: "platform declaration clash", severity: .error, expectedExitCode: 1)
 
             do {
                 _ = try jvmTool("kotlinc", ["-nowarn", "hello.kt", "-d", "reference.jar"], root: root)
@@ -244,9 +242,7 @@ extension JVMBackendTests {
         fun main() {}
         """
         try withWorkspace { root in
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            #expect(compiled.0 == 1)
-            #expect(compiled.1.contains { $0.severity == .error && $0.message.contains("platform declaration clash") })
+            try assertJVMDiagnosticsInWorkspace(source, root: root, messageContains: "platform declaration clash", severity: .error, expectedExitCode: 1)
 
             do {
                 _ = try jvmTool("kotlinc", ["-nowarn", "hello.kt", "-d", "reference.jar"], root: root)
@@ -362,14 +358,19 @@ extension JVMBackendTests {
             #expect(consumerExecution.stdout == "13\n13\n1\na\n1\n")
             #expect(consumerExecution.stderr.isEmpty)
 
-            let nonNullConsumer = try compile("""
+            try assertJVMDiagnosticsInWorkspace(
+                """
             fun main() {
                 val items: List<String> = ITest.maybeItems
                 println(items.size)
             }
-            """, root: root, mode: .jvmJar, classpath: [interfaceArtifact.path])
-            #expect(nonNullConsumer.0 == 1, "\(nonNullConsumer.1.map(\.message))")
-            #expect(nonNullConsumer.1.contains { $0.severity == .error && $0.message.contains("type mismatch") }, "\(nonNullConsumer.1.map(\.message))")
+            """,
+                root: root,
+                messageContains: "type mismatch",
+                severity: .error,
+                expectedExitCode: 1,
+                classpath: [interfaceArtifact.path]
+            )
 
             #expect(reference.stderr.isEmpty)
             #expect(candidate.stderr.isEmpty)
@@ -426,15 +427,8 @@ extension JVMBackendTests {
         }
         """
 
-        try withWorkspace { root in
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
-            let runtime = try m11Runtime()
-            let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(candidate.stdout == "3\n")
-            #expect(candidate.stderr.isEmpty)
-        }
+        let runtime = try m11Runtime()
+        try assertJVMOutput(source, expected: "3\n", runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 
     @Test
@@ -484,13 +478,8 @@ extension JVMBackendTests {
             let protectedFieldEntry = try #require(archive.entries.first { $0.name == "ProtectedFieldBase.class" })
             var protectedFieldReader = JVMClassReader(bytes: Array(try archive.contents(of: protectedFieldEntry)))
             #expect(try protectedFieldReader.read().kotlinMemberProperties["exposedValue"]?.getter.isAccessorlessField == true)
-            let compiled = try compile(consumer, root: root, mode: .jvmJar, classpath: [libraryArtifact])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let artifact = root.appendingPathComponent("hello.jar").path
             let runtime = try m11Runtime()
-            let candidate = try java(["-cp", artifact + ":" + libraryArtifact + ":" + runtime, "HelloKt"])
-            #expect(candidate.stdout == "4\n3\n")
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(consumer, root: root, expected: "4\n3\n", classpath: [libraryArtifact], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 
@@ -525,25 +514,26 @@ extension JVMBackendTests {
 
     @Test
     func rejectsInvalidInterfaceCompanionJvmFieldShapes() throws {
-        for (name, members) in [
+        for (_, members) in [
             ("var", "@JvmField var x: Int = 3"),
             ("private", "@JvmField private val x: Int = 3"),
             ("const", "@JvmField const val x: Int = 3"),
             ("custom accessor", "@JvmField val x: Int = 3\n            get() = field"),
             ("mixed ordinary property", "@JvmField val x: Int = 3\n            val ordinary: Int = 4"),
         ] {
-            try withWorkspace { root in
-                let compiled = try compile("""
-                interface ITest {
-                    companion object {
-                        \(members)
-                    }
+            try assertJVMDiagnostics(
+                """
+            interface ITest {
+                companion object {
+                    \(members)
                 }
-                fun main() {}
-                """, root: root, mode: .jvmJar)
-                #expect(compiled.0 == 1, "\(name): \(compiled.1.map(\.message))")
-                #expect(compiled.1.contains { $0.severity == .error && $0.message.contains("interface companions") }, "\(name): \(compiled.1.map(\.message))")
             }
+            fun main() {}
+            """,
+                messageContains: "interface companions",
+                severity: .error,
+                expectedExitCode: 1
+            )
         }
     }
 
@@ -556,10 +546,7 @@ extension JVMBackendTests {
         fun main() {}
         """
         try withWorkspace { root in
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            #expect(compiled.0 == 1)
-            #expect(compiled.1.contains { $0.severity == .error && $0.message.contains("backing field") })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+            try assertJVMDiagnosticsInWorkspace(source, root: root, messageContains: "backing field", severity: .error, expectedExitCode: 1, outputShouldBeAbsent: true)
 
             do {
                 _ = try jvmTool("kotlinc", ["-nowarn", "hello.kt", "-d", "reference.jar"], root: root)

@@ -27,6 +27,7 @@ private def boolOf (tag : UInt8) : Bool := tag != 0
 
 private def boolTag (value : Bool) : UInt8 := if value then 1 else 0
 
+-- @describe scalar
 def run (input : CompareToScalarInput) : CompareToScalarResult :=
   let facts : Facts := {
     singleArgument := boolOf input.singleArgument

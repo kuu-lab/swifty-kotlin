@@ -18,13 +18,12 @@ import Testing
 @Suite
 struct GenericSupertypeSmartCastNarrowingTests {
     @Test func testImmutableCharInitializerPreservesDeclaredComparableType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(): Int {
             val value: Comparable<Char> = 'z'
             return value.compareTo('a')
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -44,7 +43,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
     }
 
     @Test func testPrimitiveInitializerDoesNotNarrowMutableOrNullInitializers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             var value: Any = 'z'
             value = 42
@@ -52,24 +51,22 @@ struct GenericSupertypeSmartCastNarrowingTests {
             println(missing?.length)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testExplicitScalarDeclarationsDoNotGainPrimitiveMembers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(): Int {
             val character: Any = 'z'
             val integer: Any = 42
             return character.code + integer.compareTo(0)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func testSmartCastToUnparameterizedSubtypePreservesSharedTypeParameter() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample0
             fun <T> myElementAt(iterable: Iterable<T>, index: Int): T {
@@ -84,7 +81,6 @@ struct GenericSupertypeSmartCastNarrowingTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -96,7 +92,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
     /// (narrowedStateForIsCheck/narrowedStateForConditionSymbol in
     /// Analysis.swift) from the plain `if (x is List)` case above.
     @Test func testWhenSubjectIsCheckPreservesSharedTypeParameter() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample2
             fun <T> myFirst(iterable: Iterable<T>): T {
@@ -110,7 +106,6 @@ struct GenericSupertypeSmartCastNarrowingTests {
             }
             """
         ])
-        try runSema(ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -121,7 +116,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
         // `FusibleFlow` hop to `ChannelFlow<T>` so `dropChannelOperators()`
         // returns `Flow<T>?` and the `SharingConfig` call type-checks
         // (KUU-4256).
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample3
             interface Flow<out T>
@@ -161,7 +156,6 @@ struct GenericSupertypeSmartCastNarrowingTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -169,7 +163,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
         // A non-generic `is` check (no shared type parameter to recover)
         // must keep behaving exactly as before: narrow to the plain target
         // type, uninfluenced by this fix.
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample1
             fun describe(x: Any): String {
@@ -183,7 +177,6 @@ struct GenericSupertypeSmartCastNarrowingTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 }

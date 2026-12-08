@@ -26,7 +26,7 @@ struct JavaCollectionsSignaturesTests {
             try DataFlowSemaPhase().run(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
-            let function = try #require(sema.symbols.lookup(fqName: ["java", "util", "Collections", "newSetFromMap"].map(context.interner.intern)))
+            let function = try #require(context.symbol("java.util.Collections.newSetFromMap"))
             let signature = try #require(sema.symbols.functionSignature(for: function))
             guard case let .classType(map) = sema.types.kind(of: signature.parameterTypes[0]),
                   case let .invariant(element) = map.args[0],
