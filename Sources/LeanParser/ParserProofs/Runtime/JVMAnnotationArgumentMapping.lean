@@ -54,6 +54,7 @@ private def encodeRows : List ParserProofs.JVMAnnotationArgumentMapping.Row → 
   | [] => []
   | row :: rest => encodeRow row ++ encodeRows rest
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let argumentCount := input.argumentCount.toNat
   let parameterCount := input.valueParameterCount.toNat
