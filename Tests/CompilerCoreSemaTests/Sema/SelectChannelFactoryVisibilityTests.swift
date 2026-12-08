@@ -12,7 +12,8 @@ struct SelectChannelFactoryVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.selects.*
 
@@ -23,20 +24,18 @@ struct SelectChannelFactoryVisibilityTests {
                 channel.onReceive { it }
             }
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            let unresolvedChannelCalls = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("Channel")
-            }
-            #expect(
-                unresolvedChannelCalls.count == 2,
-                "Expected both Channel factories to be unresolved without the channels import, got: \(ctx.diagnostics.diagnostics)"
-            )
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        let unresolvedChannelCalls = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("Channel")
         }
+        #expect(
+            unresolvedChannelCalls.count == 2,
+            "Expected both Channel factories to be unresolved without the channels import, got: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test(arguments: [false, true])
@@ -44,7 +43,8 @@ struct SelectChannelFactoryVisibilityTests {
         allowDefaultStdlibLibrary: Bool
     ) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.channels.*
         import kotlinx.coroutines.selects.*
@@ -56,13 +56,10 @@ struct SelectChannelFactoryVisibilityTests {
                 channel.onReceive { it }
             }
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

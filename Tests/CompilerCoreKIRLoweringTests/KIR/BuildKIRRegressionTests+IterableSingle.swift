@@ -15,8 +15,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.single-family source to compile, got: \(ctx.diagnostics.diagnostics.map(\.message))"
