@@ -7,7 +7,7 @@ import Testing
 struct IndexedNumericArrayIncrementTests {
     @Test
     func genericIndexedGetSetAcceptsNumericIncrementAndDecrement() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A<T>(var value: T) {
             operator fun get(i: Int) = value
             operator fun set(i: Int, newValue: T) { value = newValue }
@@ -34,14 +34,13 @@ struct IndexedNumericArrayIncrementTests {
             aDouble[0]--
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func indexedLongAndDoubleCompoundAssignmentsAcceptIntLiterals() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val longs = mutableListOf(0L, 0L, 0L)
             longs[1] += 5
@@ -49,27 +48,25 @@ struct IndexedNumericArrayIncrementTests {
             doubles[1] += 5
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func explicitIndexedCompoundAssignmentStillChecksRightHandType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val values = byteArrayOf(1)
             values[0] += 1L
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
     }
 
     @Test
     func indexedSmallIntegerArrayIncrementAndDecrementTypecheck() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @OptIn(ExperimentalUnsignedTypes::class)
         fun main() {
             val bytes = byteArrayOf(127, -128)
@@ -86,7 +83,6 @@ struct IndexedNumericArrayIncrementTests {
             ushorts[1]--
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
