@@ -49,6 +49,7 @@ theorem uniqueNamePrefersAnAvailableBody (input : Input)
 structure Result where
   decision : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match select input with
     | .missing => 0
