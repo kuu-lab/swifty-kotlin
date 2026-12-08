@@ -68,11 +68,7 @@ extension JVMBackendTests {
 
     @Test
     func groupingByRejectsNonIterableReceiver() throws {
-        try withWorkspace { root in
-            let result = try compile("fun main() { (3).groupingBy { it } }", root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.message.contains("Unresolved member function 'groupingBy'") })
-        }
+        try assertJVMDiagnostics("fun main() { (3).groupingBy { it } }", messageContains: "Unresolved member function 'groupingBy'")
     }
 }
 #endif

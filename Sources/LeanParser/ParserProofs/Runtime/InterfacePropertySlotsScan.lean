@@ -31,6 +31,7 @@ private def decodeName : UInt64 → Name
 
 -- Input: owner, base, size name rank, then (name tag, name rank, symbol rank, flags).
 -- Output: (candidate index, getter slot, setter slot + 1 or 0), using count as the synthetic index.
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let values := input.values
   if values.size < 3 || (values.size - 3) % 4 != 0 then

@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   consumed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let flags := input.flags.toNat
   let params : IBSParams := {
