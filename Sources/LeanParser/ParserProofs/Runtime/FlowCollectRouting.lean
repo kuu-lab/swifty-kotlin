@@ -12,6 +12,7 @@ structure Verdict where
   target : UInt64
   argumentLayout : UInt64
 
+-- @describe word
 def run (input : Input) : Verdict :=
   let plan := ParserProofs.FlowCollectRouting.route
     ⟨input.operation, input.argumentCount, input.hasFlowHandle, input.hasRealDeclaration⟩

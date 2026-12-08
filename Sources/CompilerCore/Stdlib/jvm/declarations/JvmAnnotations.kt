@@ -27,6 +27,11 @@ annotation class JvmStatic
 @MustBeDocumented
 public annotation class JvmSuppressWildcards(val suppress: Boolean = true)
 
+@Target(AnnotationTarget.TYPE)
+@Retention(AnnotationRetention.BINARY)
+@MustBeDocumented
+public annotation class JvmWildcard
+
 @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY_GETTER, kotlin.annotation.AnnotationTarget.PROPERTY_SETTER)
 @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.SOURCE)
 @kotlin.annotation.MustBeDocumented
