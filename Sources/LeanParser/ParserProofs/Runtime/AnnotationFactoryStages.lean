@@ -49,6 +49,7 @@ private def encodeDecision : Decision → UInt64
   | .continueTypeChecking => 4
   | .createRuntimeFactory => 5
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let decision := match decodeNames input.names.toList, decodePhase input.phase with
     | some (recordFQName, resolvedFQName, useSiteTarget), some phase => decide {
