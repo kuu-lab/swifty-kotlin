@@ -167,11 +167,7 @@ extension JVMBackendTests {
     ])
     func ownStdlibNothingReturnsKeepUnsupportedParameterAndPropertyBoundaries(source: String) throws {
         let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [library.path])
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0001" })
-        }
+        try assertJVMDiagnostics(source, code: "KSWIFTK-JVM-0001", classpath: [library.path])
     }
 }
 #endif

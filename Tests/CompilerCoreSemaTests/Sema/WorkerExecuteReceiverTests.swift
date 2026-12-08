@@ -8,7 +8,8 @@ struct WorkerExecuteReceiverTests {
     @Test(arguments: [false, true])
     func rejectsBoundAndOpaqueJobs(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Worker
@@ -22,22 +23,21 @@ struct WorkerExecuteReceiverTests {
                 worker.execute(TransferMode.SAFE, { 35 }, value)
             }
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 4, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 4, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
 
     @Test(arguments: [false, true])
     func rejectsTransitiveJobCaptures(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(
+            from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.withWorker
@@ -49,22 +49,21 @@ struct WorkerExecuteReceiverTests {
             execute(TransferMode.SAFE, { 35 }, ::captured)
             execute(TransferMode.SAFE, { 35 }) { input -> run { callback(input) } }
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runToKIR(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 3, "\(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 3, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
 
     @Test(arguments: [false, true])
     func rejectsOnlyCapturingJob(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Worker
@@ -79,16 +78,14 @@ struct WorkerExecuteReceiverTests {
                 execute(TransferMode.SAFE, { seed }) { input -> input + seed }
             }
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0430")
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0430")
     }
 
     @Test(arguments: [false, true])
@@ -122,7 +119,8 @@ struct WorkerExecuteReceiverTests {
     @Test(arguments: [false, true])
     func receiverMemberWinsOverUserExtension(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Worker
@@ -135,20 +133,18 @@ struct WorkerExecuteReceiverTests {
             val explicit: Future<Int> = this.execute(TransferMode.SAFE, { 35 }) { it + 7 }
             implicit.result + explicit.result
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
     func consumeImplicitItUsesReceiverTypeArgument(allowDefaultStdlibLibrary: Bool) throws {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.withWorker
@@ -157,13 +153,10 @@ struct WorkerExecuteReceiverTests {
             val result: Int = execute(TransferMode.SAFE, { 40 }) { it + 1 }.consume { it + 1 }
             result
         }
-        """) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
