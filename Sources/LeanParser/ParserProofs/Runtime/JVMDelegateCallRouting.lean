@@ -41,6 +41,7 @@ def encodeResult : ParserProofs.JVMDelegateCallResult → UInt64
   | .value => 1
   | .ignoredValue => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := ParserProofs.jvmDelegateCallPlan {
     propertyInterface := input.propertyInterface.toNat
