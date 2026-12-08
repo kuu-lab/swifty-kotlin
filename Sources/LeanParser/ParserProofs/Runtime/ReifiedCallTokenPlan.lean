@@ -30,6 +30,7 @@ def componentCode : ComponentAction → UInt64
   | .typeParameter => 2
   | .any => 3
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   if input.facts.size % 3 != 0 then return ⟨#[]⟩
   let arguments := (List.range (input.facts.size / 3)).map fun index =>
