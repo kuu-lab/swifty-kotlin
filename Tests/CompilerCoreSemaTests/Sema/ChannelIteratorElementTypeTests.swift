@@ -8,7 +8,8 @@ struct ChannelIteratorElementTypeTests {
     @Test(arguments: [false, true])
     func iterationPreservesElementTypes(useLibrary: Bool) throws {
         let library = try stdlibLibraryPath(useLibrary: useLibrary)
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.channels.*
         fun probe(ints: Channel<Int>, strings: ReceiveChannel<String>, nullable: Channel<String?>, stars: Channel<*>) {
             for (value in ints) { val result: Int = value }
@@ -20,11 +21,10 @@ struct ChannelIteratorElementTypeTests {
             val nextNullable: String? = nullable.iterator().next()
             val nextStar: Any? = stars.iterator().next()
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            stdlibLibraryPath: library
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])

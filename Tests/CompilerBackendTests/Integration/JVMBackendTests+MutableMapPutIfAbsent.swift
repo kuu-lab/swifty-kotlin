@@ -63,11 +63,6 @@ extension JVMBackendTests {
                 println(referenceMap.get("unit"))
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
             let expected = """
             null
             old
@@ -87,8 +82,7 @@ extension JVMBackendTests {
             first
             inserted
             """ + "\n"
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
 
             let referenceCompile = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             try #require(referenceCompile.exitCode == 0, "\(referenceCompile.stderr)")
@@ -102,38 +96,37 @@ extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func mutableMapPutIfAbsentCallableReflectionExposesJavaParameters(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
-        try withWorkspace { root in
-            let result = try compile("""
-            fun main() {
-                val map = linkedMapOf<String, String>()
-                val reference = map::putIfAbsent
-                println(reference.parameters.size)
-                println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "first")))
-                println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "replacement")))
-            }
-            """, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "2\nnull\nfirst\n")
-            #expect(execution.stderr.isEmpty)
+        try assertJVMOutput(
+            """
+        fun main() {
+            val map = linkedMapOf<String, String>()
+            val reference = map::putIfAbsent
+            println(reference.parameters.size)
+            println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "first")))
+            println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "replacement")))
         }
+        """,
+            expected: "2\nnull\nfirst\n",
+            mode: mode,
+            classpath: [library.path],
+            useJarLauncher: false
+        )
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func mutableMapPutIfAbsentRejectsReadOnlyMap(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            fun main() {
-                val values: Map<String, String> = mapOf("a" to "b")
-                values.putIfAbsent("c", "d")
-            }
-            """, root: root, mode: mode)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0024" })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        try assertJVMDiagnostics(
+            """
+        fun main() {
+            val values: Map<String, String> = mapOf("a" to "b")
+            values.putIfAbsent("c", "d")
         }
+        """,
+            code: "KSWIFTK-SEMA-0024",
+            severity: .error,
+            forbidICE: true,
+            mode: mode
+        )
     }
 }
 #endif

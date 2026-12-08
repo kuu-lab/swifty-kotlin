@@ -33,6 +33,7 @@ private def readCandidates (words : Array UInt64) : Option VisibleCandidates := 
     offset := next
   return ⟨localFactories, receiver, implicitReceivers.reverse, scope, constructors⟩
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match readCandidates input.words with
   | none => ⟨false, #[]⟩
