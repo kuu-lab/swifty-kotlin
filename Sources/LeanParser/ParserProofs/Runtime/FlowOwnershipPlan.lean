@@ -64,6 +64,7 @@ private def readSites (values : Array UInt64) (size cursor count familyCount exp
     next := afterValues
   return (sites, next)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 4 then ⟨0, #[]⟩ else
