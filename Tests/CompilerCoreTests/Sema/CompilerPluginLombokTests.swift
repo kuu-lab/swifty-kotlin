@@ -306,6 +306,88 @@ struct CompilerPluginLombokTests {
     }
 
     @Test
+    func lombokConfigUsesOrderedFilesAndPreservesInvalidValues() throws {
+        let firstLines = [
+            "",
+            "  # comment",
+            "lombok.accessors.prefix += m_",
+            "lombok.accessors.chain = true",
+            "lombok.getter.noIsPrefix = true",
+        ]
+        let secondLines = [
+            "lombok.accessors.prefix =",
+            "lombok.accessors.prefix += x_",
+            "lombok.accessors.prefix += y",
+            "lombok.accessors.chain = invalid",
+            "lombok.getter.noIsPrefix = bogus",
+            "unknown.key = ignored",
+        ]
+        let evaluated = try #require(LeanParser.lombokConfig(files: [firstLines, secondLines]))
+        #expect(evaluated.accessorsPrefix == ["x_", "y"])
+        #expect(evaluated.accessorsChain)
+        #expect(evaluated.getterNoIsPrefix)
+        #expect(evaluated.builderClassName == "*Builder")
+        #expect(evaluated.logFieldName == "log")
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let firstPath = tempDir.appendingPathComponent("first.config").path
+        let secondPath = tempDir.appendingPathComponent("second.config").path
+        try firstLines.joined(separator: "\n").write(toFile: firstPath, atomically: true, encoding: .utf8)
+        try secondLines.joined(separator: "\n").write(toFile: secondPath, atomically: true, encoding: .utf8)
+
+        let userSource = """
+        package com.example
+
+        import lombok.Getter
+        import lombok.Setter
+
+        @Getter
+        @Setter
+        class Flags {
+            var x_enabled: Boolean = false
+            var yCount: Int = 1
+        }
+        """
+
+        try withTemporaryFiles(contents: [lombokStubs, userSource]) { paths in
+            let ctx = makeCompilationContext(
+                inputs: paths,
+                emit: .kirDump,
+                frontendFlags: [
+                    "plugin:org.jetbrains.kotlin.lombok:config=\(firstPath)",
+                    "plugin:org.jetbrains.kotlin.lombok:config=\(secondPath)",
+                ],
+                includeStdlib: false
+            )
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { diagnostic in
+                diagnostic.severity == .error &&
+                    diagnostic.code != "KSWIFTK-SEMA-0022" &&
+                    diagnostic.code != "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"
+            }
+            #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
+
+            let symbols = try #require(ctx.sema?.symbols)
+            let interner = ctx.interner
+            let flagsSym = try #require(symbols.lookup(fqName: [
+                interner.intern("com"), interner.intern("example"), interner.intern("Flags"),
+            ]))
+            let methods = symbols.declaredChildren(of: flagsSym)
+                .compactMap { symbols.symbol($0) }
+                .filter { $0.kind == .function }
+                .map { interner.resolve($0.name) }
+
+            #expect(methods.contains("getEnabled"))
+            #expect(!methods.contains("isEnabled"))
+            #expect(methods.contains("setEnabled"))
+            #expect(methods.contains("getCount"))
+            #expect(methods.contains("setCount"))
+        }
+    }
+
+    @Test
     func conflictingOfAndExcludeSelectPropertiesInDeclarationOrder() throws {
         let userSource = """
         package com.example
