@@ -38,6 +38,7 @@ private def decodeRows (rows : ByteArray) : Option (Array Candidate) := do
     candidates := candidates.push ⟨name, lastUse, allocatedBytes⟩
   return candidates
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeRows input.rows with
   | none => ⟨0, 0, 0, #[]⟩
