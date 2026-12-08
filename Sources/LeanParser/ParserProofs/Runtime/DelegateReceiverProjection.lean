@@ -57,6 +57,7 @@ private def decodeNullability (tag : UInt8) : ParserProofs.Nullability :=
   | 1 => .nullable
   | _ => .platformType
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   match plan (input.actualIsNominal == 1) (decodeKind input.declaredKind)
       (decodeNullability input.actualNullability) (decodeNullability input.declaredNullability) with
