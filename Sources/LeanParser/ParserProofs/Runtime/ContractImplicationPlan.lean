@@ -47,6 +47,7 @@ private def decodeEffect (words : Array UInt64) (index : Nat) : Option (Effect �
   let narrowing ← decodeNarrowing words[offset + 3]!
   return (⟨condition, target, narrowing, words[offset + 4]! == 1⟩, index)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let effectCount := input.effectCount.toNat
   let mappingStart := 5 * effectCount
