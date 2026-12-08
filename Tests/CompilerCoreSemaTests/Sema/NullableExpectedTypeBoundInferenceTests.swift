@@ -18,22 +18,19 @@ struct NullableExpectedTypeBoundInferenceTests {
         fun inputResult(): String? = fromInput("OK")
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            #expect(try callTypeArguments(named: "materialize", path: path, in: ctx) == [
-                [sema.types.stringType], [sema.types.stringType],
-            ])
-            #expect(try callTypeArguments(named: "nullableMaterialize", path: path, in: ctx) == [
-                [sema.types.makeNullable(sema.types.stringType)],
-            ])
-            #expect(try callTypeArguments(named: "fromInput", path: path, in: ctx) == [
-                [sema.types.stringType],
-            ])
-        }
+        let sema = try #require(ctx.sema)
+        #expect(try callTypeArguments(named: "materialize", path: ctx.inputPath(), in: ctx) == [
+            [sema.types.stringType], [sema.types.stringType],
+        ])
+        #expect(try callTypeArguments(named: "nullableMaterialize", path: ctx.inputPath(), in: ctx) == [
+            [sema.types.makeNullable(sema.types.stringType)],
+        ])
+        #expect(try callTypeArguments(named: "fromInput", path: ctx.inputPath(), in: ctx) == [
+            [sema.types.stringType],
+        ])
     }
 
     @Test
@@ -47,18 +44,15 @@ struct NullableExpectedTypeBoundInferenceTests {
         fun nullableResult(): Concrete? = materializeWithBounds()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let concreteSymbol = try #require(ctx.sema?.symbols.lookup(fqName: [ctx.interner.intern("Concrete")]))
-            let concreteType = sema.types.make(.classType(ClassType(
-                classSymbol: concreteSymbol, nullability: .nonNull
-            )))
-            #expect(try callTypeArguments(named: "materializeWithBounds", path: path, in: ctx) == [[concreteType]])
-        }
+        let sema = try #require(ctx.sema)
+        let concreteSymbol = try #require(ctx.symbol("Concrete"))
+        let concreteType = sema.types.make(.classType(ClassType(
+            classSymbol: concreteSymbol, nullability: .nonNull
+        )))
+        #expect(try callTypeArguments(named: "materializeWithBounds", path: ctx.inputPath(), in: ctx) == [[concreteType]])
     }
 
     @Test
@@ -115,29 +109,26 @@ struct NullableExpectedTypeBoundInferenceTests {
         fun useInput(): Int? = Box<Int?>(2).each { val copy: Int = it }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let holderSymbol = try #require(ctx.sema?.symbols.lookup(fqName: [ctx.interner.intern("Holder")]))
-            let holderType = sema.types.make(.classType(ClassType(
-                classSymbol: holderSymbol, nullability: .nonNull
-            )))
-            let nullableHolderType = sema.types.make(.classType(ClassType(
-                classSymbol: holderSymbol, nullability: .nullable
-            )))
-            #expect(try memberCallTypeArguments(named: "initAndGet", path: path, in: ctx) == [
-                [holderType],
-            ])
-            #expect(try memberCallTypeArguments(named: "initAndGetNullable", path: path, in: ctx) == [
-                [nullableHolderType],
-            ])
-            #expect(try memberCallTypeArguments(named: "each", path: path, in: ctx) == [
-                [sema.types.intType],
-            ])
-        }
+        let sema = try #require(ctx.sema)
+        let holderSymbol = try #require(ctx.symbol("Holder"))
+        let holderType = sema.types.make(.classType(ClassType(
+            classSymbol: holderSymbol, nullability: .nonNull
+        )))
+        let nullableHolderType = sema.types.make(.classType(ClassType(
+            classSymbol: holderSymbol, nullability: .nullable
+        )))
+        #expect(try memberCallTypeArguments(named: "initAndGet", path: ctx.inputPath(), in: ctx) == [
+            [holderType],
+        ])
+        #expect(try memberCallTypeArguments(named: "initAndGetNullable", path: ctx.inputPath(), in: ctx) == [
+            [nullableHolderType],
+        ])
+        #expect(try memberCallTypeArguments(named: "each", path: ctx.inputPath(), in: ctx) == [
+            [sema.types.intType],
+        ])
     }
 
     private func memberCallTypeArguments(

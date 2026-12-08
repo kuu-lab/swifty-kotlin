@@ -16,6 +16,7 @@ def encode (selection : ParserProofs.ChannelReceiveCallPlan.Plan) : UInt8 :=
   let outThrownSlot : UInt8 := if selection.allocateOutThrownSlot then 8 else 0
   continuation + outValue + outThrownArgument + outThrownSlot
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let selection := ParserProofs.ChannelReceiveCallPlan.plan
     input.argumentCount.toNat (input.usesThrownChannel != 0)
