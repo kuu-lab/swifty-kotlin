@@ -15,6 +15,7 @@ structure ScanResult where
 One membership flag per candidate, in resolution order. Output contains the positions
 that remain eligible after probing the inherited constructor tier.
 -/
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let mut retained := #[]
   for i in [:input.words.size] do

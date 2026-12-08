@@ -20,6 +20,7 @@ companion invoke, in bits 0 through 3). Each visible constructor contributes one
 Zero represents a missing signature. Output is the retained count followed by retained
 existing positions and then appended constructor positions, each relative to its input list.
 -/
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let existingCount := input.existingCount.toNat
   if 2 * existingCount > input.words.size then return ⟨#[]⟩
