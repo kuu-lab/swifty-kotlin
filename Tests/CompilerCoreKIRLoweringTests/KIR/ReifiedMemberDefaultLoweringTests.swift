@@ -6,7 +6,7 @@ import Testing
 struct ReifiedMemberDefaultLoweringTests {
     @Test
     func memberAndDefaultStubForwardMatchingTokenPairs() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         enum class E { A, B }
         class Factory<C> {
             inline fun <reified T : Enum<T>> choice(noinline value: () -> Int = { 7 }): Array<T> = enumValues<T>()
@@ -17,7 +17,6 @@ struct ReifiedMemberDefaultLoweringTests {
         fun defaults(factory: Factory<String>) = factory.choice<E>()
         fun orderedProbe(factory: Factory<String>) = factory.ordered<String, Int>()
         """)
-        try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)

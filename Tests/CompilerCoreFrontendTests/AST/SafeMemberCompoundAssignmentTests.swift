@@ -12,12 +12,7 @@ struct SafeMemberCompoundAssignmentTests {
         class Box(var value: Int)
         fun probe(box: Box?) { box?.value += 5 }
         """
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
-
-        try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
         #expect(!context.diagnostics.hasError, "Diagnostics: \(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)

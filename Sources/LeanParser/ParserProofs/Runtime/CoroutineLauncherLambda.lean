@@ -46,6 +46,7 @@ private def decodeLink (tag : UInt64) : LauncherLink :=
   | 3 => .testRunBlocking
   | _ => .other
 
+-- @describe word
 def run (input : LauncherInput) : LauncherResult :=
   let ids : LauncherNameIds := {
     kotlinX := input.kotlinX
