@@ -19,6 +19,7 @@ structure Result where
   scopeFirst : Bool
   needsExternalLinkLookup : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   let qualifiedNameByteCount := input.qualifiedNameByteCount.toNat
   let functionNameByteCount := input.functionNameByteCount.toNat
