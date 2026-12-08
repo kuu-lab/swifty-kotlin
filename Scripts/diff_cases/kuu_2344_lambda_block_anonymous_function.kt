@@ -1,3 +1,4 @@
+// KSWIFTK_EXECUTION_TEST: module=LambdaBlockAnonymousFunction configs=source:O0,artifact:O0,artifact:O2 stderr=any
 // DIFF_JVM
 fun <T> block(block: () -> T): T = block()
 
