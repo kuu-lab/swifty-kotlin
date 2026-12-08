@@ -26,6 +26,7 @@ private def carrierCode : Carrier → UInt8
   | .long => 3
   | .object => 4
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let split := input.ownerSize.toNat
   let noMethod : Result := ⟨false, 0, #[]⟩
