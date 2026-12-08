@@ -40,6 +40,7 @@ private def decode (input : ScanInput) : Option Graph := do
   guard (cursor == input.words.size)
   return graph
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input with
   | none => ⟨0, #[]⟩
