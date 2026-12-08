@@ -39,11 +39,8 @@ struct BoundedTypeParameterLambdaReturnInferenceTests {
             println(pick { "not a number" })
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "Expected a diagnostic for a body outside R's upper bound")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "Expected a diagnostic for a body outside R's upper bound")
     }
 }
 #endif
