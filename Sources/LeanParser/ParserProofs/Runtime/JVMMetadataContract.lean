@@ -18,6 +18,7 @@ private def encodeEffect : ParserProofs.JVMMetadataContract.Effect → List UInt
   | .normalReturn parameter => [parameter.toUInt64, 3]
   | .callsInPlace parameter kind => [parameter.toUInt64, kind.toUInt64]
 
+-- @describe word
 def run (input : Input) : Output :=
   let effects := ParserProofs.JVMMetadataContract.plan input.parameterCount.toNat input.condition.toNat
     (decodeCalls input.calls.toList)
