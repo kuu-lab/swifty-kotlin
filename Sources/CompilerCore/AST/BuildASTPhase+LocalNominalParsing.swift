@@ -118,6 +118,7 @@ extension BuildASTPhase {
         interner: StringInterner,
         diagnostics: DiagnosticEngine?
     ) {
+        var modifiers: [ModifierOccurrence] = []
         var scan = 0
         while scan < index {
             let token = tokens[scan]
@@ -132,36 +133,16 @@ extension BuildASTPhase {
                 }
                 continue
             }
-            if case let .keyword(keyword) = token.kind {
-                switch keyword {
-                case .private, .internal, .protected:
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier '\(keyword.rawValue)' is not applicable inside 'function'.",
-                        range: token.range
-                    )
-                case .external:
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0400",
-                        "modifier 'external' is not applicable to 'class'.",
-                        range: token.range
-                    )
-                case .fun, .public, .open, .abstract, .sealed, .expect, .actual:
-                    break
-                default:
-                    if KotlinParser.isDeclarationModifierKeyword(keyword)
-                        || keyword == .enum || keyword == .companion
-                    {
-                        diagnostics?.error(
-                            "KSWIFTK-SEMA-0400",
-                            "modifier '\(keyword.rawValue)' is not applicable to 'interface'.",
-                            range: token.range
-                        )
-                    }
-                }
+            if case let .keyword(keyword) = token.kind,
+               keyword == .fun || isLocalStatementModifierKeyword(keyword),
+               let modifier = ModifierOccurrence(token)
+            {
+                modifiers.append(modifier)
             }
             scan += 1
         }
+        diagnoseModifiers(modifiers, at: .localInterface, diagnostics: diagnostics)
+
         var name = ""
         if index + 1 < tokens.count {
             switch tokens[index + 1].kind {
