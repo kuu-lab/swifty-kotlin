@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   count : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let nameLength := input.nameByteCount.toNat
   if nameLength > input.words.size then ⟨0⟩ else
