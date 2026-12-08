@@ -43,6 +43,7 @@ private def readRows (read : List Nat → Option (α × List Nat)) (words : List
     remaining := rest
   if remaining.isEmpty then some rows.reverse else none
 
+-- @describe word
 def run (input : Input) : Result :=
   let words := input.words.toList.map UInt64.toNat
   let encoded := match input.sectionID with

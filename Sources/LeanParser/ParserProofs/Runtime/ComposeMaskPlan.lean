@@ -15,6 +15,7 @@ structure Result where
   changes : UInt64
   defaults : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match ParserProofs.composeMaskPlan input.paramCount.toNat (input.hasDefault != 0) input.maskCount.toNat with
   | some (changes, defaults) => ⟨1, UInt64.ofNat changes, UInt64.ofNat defaults⟩

@@ -11,6 +11,7 @@ def inverseOpcode (op : UInt8) : UInt8 :=
     if op &&& 1 = 1 then op + 1 else op - 1
   else 0
 
+-- @describe scalar
 def run (input : Input) : Result := ⟨inverseOpcode input.opcode⟩
 
 end ParserProofs.Runtime.JVMInverseBranch
