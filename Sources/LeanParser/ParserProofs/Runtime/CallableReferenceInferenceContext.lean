@@ -14,6 +14,7 @@ structure Result where
   contains : Bool
   postponed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let absent := (0 : UInt64) - 1
   let nodeEnd := input.nodeWordCount.toNat
