@@ -46,6 +46,7 @@ theorem usesDynamicLookup (actualID lazyID methodSlot argumentCount : UInt64)
   rcases ordinary with differentType | hasArguments | outOfRange
   all_goals simp [select, *]
 
+-- @describe scalar
 def run (input : Input) : Result := ⟨(select input).toCtorIdx.toUInt8⟩
 
 end ParserProofs.Runtime.WasmVirtualCallPlan

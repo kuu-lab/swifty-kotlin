@@ -15,6 +15,7 @@ structure DecisionResult where
 
 private def isValid (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   match ParserProofs.alignNominal (isValid input.nullabilityOk) (isValid input.sameSymbol) (isValid input.reachable) with
   | .reject => ⟨0⟩
