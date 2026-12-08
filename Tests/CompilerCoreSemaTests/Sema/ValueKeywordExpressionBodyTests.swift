@@ -7,17 +7,13 @@ import Testing
 struct ValueKeywordExpressionBodyTests {
     @Test
     func bareValueInExpressionBodyPreservesNextFunctionBody() throws {
-        let ctx = makeContextFromSource(KotlinSourceFixtures.valueKeywordExpressionBody)
-        try runSema(ctx)
+        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBody)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 
     @Test
     func bareValueAfterAssignmentNewlinePreservesNextFunctionBody() throws {
-        let ctx = makeContextFromSource(
-            KotlinSourceFixtures.valueKeywordExpressionBodyAfterAssignmentNewline
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBodyAfterAssignmentNewline)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 }

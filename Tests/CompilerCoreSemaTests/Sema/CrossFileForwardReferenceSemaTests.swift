@@ -7,12 +7,6 @@ import Testing
 /// processed later, independently of the order in which inputs are given.
 @Suite
 struct CrossFileForwardReferenceSemaTests {
-    private func semaContext(sources: [String]) throws -> CompilationContext {
-        let ctx = makeContextFromSources(sources)
-        try runSema(ctx)
-        return ctx
-    }
-
     @Test func topLevelFunctionSignatureResolvesTypeDeclaredInLaterFile() throws {
         let user = """
         fun useB(x: B?): Int = 0
@@ -24,7 +18,7 @@ struct CrossFileForwardReferenceSemaTests {
         class B
         """
         for sources in [[user, later], [later, user]] {
-            let ctx = try semaContext(sources: sources)
+            let ctx = try semaContext(from: sources)
             assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
         }
     }
@@ -39,7 +33,7 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         class Later
         """
-        let ctx = try semaContext(sources: [user, later])
+        let ctx = try semaContext(from: [user, later])
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
@@ -51,12 +45,12 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         interface Later
         """
-        let ctx = try semaContext(sources: [user, later])
+        let ctx = try semaContext(from: [user, later])
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
     @Test func duplicateTopLevelClassAcrossFilesIsStillReported() throws {
-        let ctx = try semaContext(sources: ["class Dup", "class Dup"])
+        let ctx = try semaContext(from: ["class Dup", "class Dup"], expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") })
     }
 }

@@ -8,7 +8,7 @@ import Testing
 struct StringCollectionIteratorVisibilityTests {
     @Test
     func testCharSequenceIteratorIsPrivateAndOldNameIsAbsent() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun countCharacters(value: CharSequence): Int {
             var count = 0
             for (character in value) {
@@ -17,7 +17,6 @@ struct StringCollectionIteratorVisibilityTests {
             return count + value.toList().size + value.asIterable().toList().size + value.asSequence().toList().size
         }
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,

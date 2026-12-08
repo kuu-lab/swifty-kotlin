@@ -83,11 +83,7 @@ extension JVMBackendTests {
             "interface I { tailrec fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; class C:I; fun main() {}",
             "open class A { open fun f(n:Int):Int=0 }; open class B:A(){ tailrec override fun f(n:Int):Int = if(n==0) 0 else f(n-1) }; fun main() {}",
         ] {
-            try withWorkspace { root in
-                let result = try compile(source, root: root, mode: mode)
-                #expect(result.0 != 0)
-                #expect(result.1.contains { $0.severity == .error && $0.message.contains("tailrec") })
-            }
+            try assertJVMDiagnostics(source, messageContains: "tailrec", severity: .error, mode: mode)
         }
     }
 

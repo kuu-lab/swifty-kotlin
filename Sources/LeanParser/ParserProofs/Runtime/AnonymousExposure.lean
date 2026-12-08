@@ -34,6 +34,7 @@ private def encodeNullability : Nullability → UInt8
 
 private def noSelection : UInt64 := 0xffffffffffffffff
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let query : Query := {
     ownerIsPrivate := input.ownerIsPrivate
