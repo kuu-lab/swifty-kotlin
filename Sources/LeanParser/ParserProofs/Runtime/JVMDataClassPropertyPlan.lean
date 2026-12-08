@@ -35,6 +35,7 @@ private def Hashing.tag : Hashing → UInt8
   | .primitiveWrapper => 3
   | .unsignedWrapper => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let head := Char.ofNat input.descriptorHead.toNat
   let next := Char.ofNat input.descriptorNext.toNat
