@@ -19,6 +19,7 @@ private def conversion : PhysicalRepr → PhysicalRepr → UInt8
   | _, _ => 0
 
 /-- The normalized operands and the null check use the select's physical representation. -/
+-- @describe scalar
 def run (input : Input) : Result :=
   let result := physicalRepr (input.resultAggregate != 0)
   ⟨conversion (physicalRepr (input.lhsAggregate != 0)) result,
