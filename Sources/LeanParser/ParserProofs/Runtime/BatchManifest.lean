@@ -20,6 +20,7 @@ private def appendJob (words : Array UInt64) (job : Job) : Array UInt64 :=
   let words := appendRange words job.exitCode
   job.remainingArguments.foldl appendRange (appendRange words job.firstArgument)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨(parse input.graphemes).foldl appendJob #[]⟩
 
