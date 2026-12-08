@@ -580,16 +580,6 @@ enum LeanParser {
         return nil
     }()
 
-    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
-        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
-            widthCode: width,
-            opCode: operation,
-            lhs: UInt64(bitPattern: lhs),
-            rhs: UInt64(bitPattern: rhs)
-        )])?.first, result.valid != 0 else { return nil }
-        return Int64(bitPattern: result.value)
-    }
-
     static func klibTypeOpPlan(_ op: KlibTypeOperator) -> KlibTypeOpResult {
         requireLeanResult(bindings?.scalars.klibTypeOp.call(KlibTypeOpInput(operation: UInt8(op.rawValue))))
     }
