@@ -26,6 +26,7 @@ private def actionCode : LeafAction → UInt8
   | .reuseLeaf => 2
   | .replaceLeaf => 3
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let kind : LeafKind := match input.leafKind with
     | 0 => .missing

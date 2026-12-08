@@ -789,19 +789,15 @@ enum TypeRefParserCore {
         options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
-    ) -> (refs: [TypeRefID], next: Int)?? {
+    ) -> (refs: [TypeRefID], next: Int)? {
         let count = tokens.count - start
         var input: [UInt64] = [UInt64(count)]
         input.reserveCapacity(1 + count)
         for index in start ..< tokens.count {
             input.append(classifyContextParamToken(tokens[index].kind))
         }
-        guard let scanOutcome = LeanParser.contextParamsScan(input) else { return nil }
-        guard let outcome = scanOutcome else {
-            // The scan itself failed — the shape is invalid, matching the
-            // original's nil result.
-            return .some(nil)
-        }
+        let scanOutcome = requireLeanResult(LeanParser.contextParamsScan(input))
+        guard let outcome = scanOutcome else { return nil }
         var refs: [TypeRefID] = []
         var segStart = 2
         let boundaries = outcome.commas + [outcome.closeIndex]
@@ -820,13 +816,13 @@ enum TypeRefParserCore {
                   ),
                   parsed.next == absEnd
             else {
-                return .some(nil)
+                return nil
             }
             refs.append(parsed.ref)
             segStart = boundary + 1
         }
-        guard !refs.isEmpty else { return .some(nil) }
-        return .some((refs, start + outcome.closeIndex + 1))
+        guard !refs.isEmpty else { return nil }
+        return (refs, start + outcome.closeIndex + 1)
     }
 
     private static func parseContextFunctionTypeParams(
@@ -854,71 +850,10 @@ enum TypeRefParserCore {
             return nil
         }
 
-        if tokens.count - start <= 512,
-           let leanResult = leanScanContextParams(
-               tokens, from: start, interner: interner, astArena: astArena,
-               options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-           )
-        {
-            return leanResult
-        }
-
-        var next = start + 2
-        var depth = 1
-        var currentStart = next
-        var refs: [TypeRefID] = []
-        var bracketDepth = BuildASTPhase.BracketDepth()
-
-        while next < tokens.count {
-            let token = tokens[next]
-            if token.kind == .symbol(.lParen) {
-                depth += 1
-            } else if token.kind == .symbol(.rParen) {
-                depth -= 1
-                if depth == 0 {
-                    guard currentStart < next,
-                          let parsed = parseTypeRefPrefix(
-                              tokens,
-                              from: currentStart,
-                              interner: interner,
-                              astArena: astArena,
-                              options: options,
-                              diagnostics: diagnostics,
-                              recursionDepth: recursionDepth + 1
-                          ),
-                          parsed.next == next
-                    else {
-                        return nil
-                    }
-                    refs.append(parsed.ref)
-                    return refs.isEmpty ? nil : (refs, next + 1)
-                }
-            } else if token.kind == .symbol(.comma), depth == 1, bracketDepth.isAtTopLevel {
-                guard currentStart < next,
-                      let parsed = parseTypeRefPrefix(
-                          tokens,
-                          from: currentStart,
-                          interner: interner,
-                          astArena: astArena,
-                          options: options,
-                          diagnostics: diagnostics,
-                          recursionDepth: recursionDepth + 1
-                      ),
-                      parsed.next == next
-                else {
-                    return nil
-                }
-                refs.append(parsed.ref)
-                currentStart = next + 1
-            }
-
-            if depth == 1 {
-                bracketDepth.track(token.kind)
-            }
-            next += 1
-        }
-
-        return nil
+        return leanScanContextParams(
+            tokens, from: start, interner: interner, astArena: astArena,
+            options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+        )
     }
 
     private static func parseFunctionParamRefs(
