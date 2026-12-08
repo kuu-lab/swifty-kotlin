@@ -18,6 +18,7 @@ structure Input where
 structure Result where
   plan : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match plan {
     isExtension := input.isExtension != 0
