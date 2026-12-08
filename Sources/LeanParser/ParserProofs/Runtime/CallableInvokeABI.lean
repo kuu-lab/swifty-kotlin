@@ -20,6 +20,7 @@ private def encodeSelection : ParserProofs.CallableInvokeABI.InvokeSelection →
   | .regular arity => ⟨1, UInt8.ofNat arity⟩
   | .suspend arity => ⟨2, UInt8.ofNat arity⟩
 
+-- @describe scalar
 def run (input : InvokeInput) : InvokeResult :=
   encodeSelection (ParserProofs.CallableInvokeABI.selectInvokeABI {
     contextReceiverCount := input.contextReceiverCount.toNat
