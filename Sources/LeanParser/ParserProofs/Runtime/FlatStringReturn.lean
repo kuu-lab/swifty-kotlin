@@ -12,6 +12,7 @@ structure RestoreScalarInput where
 structure RestoreScalarResult where
   mode : UInt8
 
+-- @describe scalar
 def run (input : RestoreScalarInput) : RestoreScalarResult :=
   match ParserProofs.restoreMode (input.resultIsAggregate != 0) (input.bridgeable != 0) with
   | .aggregate => ⟨0⟩

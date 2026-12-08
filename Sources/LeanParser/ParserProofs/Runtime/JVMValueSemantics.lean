@@ -91,6 +91,7 @@ private def encodePolicy : Policy → UInt8
   | .hash plan => UInt8.ofNat (hashCode plan)
   | .render plan => UInt8.ofNat (renderCode plan)
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let method := decodeMethod input.method
   let decision := ParserProofs.JVMValueSemantics.decide method (input.existingNonSynthetic != 0) (decodeCarrier input.carrier) (input.unsignedArray != 0)
