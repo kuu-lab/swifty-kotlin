@@ -17,6 +17,7 @@ structure Result where
   needsSetter : UInt8
   isComplete : UInt8
 
+-- @describe scalar
 @[inline] def run (input : Input) : Result :=
   let (accessors, complete) := step
     ⟨input.needsGetter != 0, input.needsSetter != 0⟩

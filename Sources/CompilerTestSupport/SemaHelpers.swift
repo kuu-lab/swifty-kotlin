@@ -1,15 +1,5 @@
 @testable import CompilerCore
 
-func semaContext(for sources: [String]) throws -> CompilationContext {
-    var result: CompilationContext?
-    try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
-        result = ctx
-    }
-    return try requireTestValue(result, "Expected a compilation context after running Sema")
-}
-
 func memberCallExprIDs(
     named name: String,
     in ast: ASTModule,

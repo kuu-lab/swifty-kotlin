@@ -8,7 +8,7 @@ struct CollectionSizeInvocationTests {
     @Test
     func nonCallableSizeValuesCannotBeInvokedAndCallableValuesStillCan() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalidPropertyCall() { listOf(1, 2).size() }
         fun invalidValueCall() {
             val size: Int = listOf(1, 2).size
@@ -19,8 +19,7 @@ struct CollectionSizeInvocationTests {
             val value: () -> Int = { 42 }
             return value()
         }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.error(count: 2)], allowDefaultStdlibLibrary: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "Expected errors only for the two non-callable values: \(ctx.diagnostics.diagnostics)")

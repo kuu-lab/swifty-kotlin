@@ -6,7 +6,7 @@ import Testing
 struct CastToAnySmartCastTests {
     @Test
     func nonNullCastPreservesConcreteAndGenericTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class E { A, B }
         enum class F { A }
         data class Box(val value: Int)
@@ -33,13 +33,12 @@ struct CastToAnySmartCastTests {
             val nominal = box == Box(1)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func nullableAndSafeCastsDoNotRemoveNullability() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class E { A }
         fun requireEnum(value: E) {}
         fun nullableCast(value: E?) {
@@ -52,7 +51,6 @@ struct CastToAnySmartCastTests {
         }
         fun unrelated(value: E?, number: Int?) = value == number
         """)
-        try runSema(ctx)
         let errors = ctx.errorDiagnostics
         let codesByLine = Dictionary(grouping: errors) { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } ?? 0

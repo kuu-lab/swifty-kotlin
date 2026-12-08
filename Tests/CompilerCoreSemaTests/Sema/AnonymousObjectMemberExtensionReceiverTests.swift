@@ -7,7 +7,7 @@ import Testing
 struct AnonymousObjectMemberExtensionReceiverTests {
     @Test
     func extensionThisUsesDeclaredReceiverInAnonymousOverride() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Unsafe { fun String.emit() }
 
         class Named : Unsafe {
@@ -40,7 +40,6 @@ struct AnonymousObjectMemberExtensionReceiverTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
