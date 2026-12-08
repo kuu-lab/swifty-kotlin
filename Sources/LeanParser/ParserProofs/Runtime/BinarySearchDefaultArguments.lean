@@ -68,6 +68,7 @@ theorem editsHaveArgumentSlots (input : Input) :
       · rw [if_neg size]
         trivial
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match plan input with
   | .keepSource => ⟨0⟩
