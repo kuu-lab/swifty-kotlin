@@ -49,6 +49,7 @@ structure Input where
 structure Result where
   actions : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let existingCount := input.existingCount.toNat
   if input.words.size < existingCount || (input.words.size - existingCount) % 2 != 0 then
