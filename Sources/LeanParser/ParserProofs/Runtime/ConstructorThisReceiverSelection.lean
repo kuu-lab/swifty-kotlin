@@ -8,6 +8,7 @@ structure ScanInput where
 structure ScanResult where
   offset : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let selected := ParserProofs.ConstructorThisReceivers.firstCompatible input.compatibility.toList
   ⟨UInt64.ofNat (selected.getD input.compatibility.size)⟩

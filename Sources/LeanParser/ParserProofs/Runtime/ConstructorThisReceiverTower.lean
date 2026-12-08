@@ -22,6 +22,7 @@ private def sourceAt (types : Array UInt64) (row : Nat) : Option ReceiverSource 
     let companion := types.getD (offset + 1) absent
     some ⟨offset, type, if companion == absent then none else some companion⟩
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let source := sourceAt input.types
   let stackEnd := 2 + input.implicitStackCount.toNat
