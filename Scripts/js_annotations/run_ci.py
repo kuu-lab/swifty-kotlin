@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compile-timeout", type=candidate.positive_seconds, default=600)
     parser.add_argument("--run-timeout", type=candidate.positive_seconds, default=10)
     parser.add_argument("--stdlib-timeout", type=candidate.positive_seconds, default=1800)
+    parser.add_argument("--stdlib-library", type=Path)
     args = parser.parse_args(argv)
     shard_index, shard_count = args.shard
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex[:8]
@@ -63,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{status.upper()} {name}", flush=True)
     candidate.write_json(directory / "runner-results.json", {"stages": stages})
     evidence = directory / "matrix-results.json"
-    matrix_exit = run_matrix.main([
+    matrix_args = [
         "--kswiftc", str(args.kswiftc.resolve()),
         "--shard", f"{shard_index}/{shard_count}",
         "--artifact-root", str(directory / "matrix"),
@@ -71,7 +72,10 @@ def main(argv: list[str] | None = None) -> int:
         "--compile-timeout", str(args.compile_timeout),
         "--run-timeout", str(args.run_timeout),
         "--stdlib-timeout", str(args.stdlib_timeout),
-    ])
+    ]
+    if args.stdlib_library:
+        matrix_args.extend(["--stdlib-library", str(args.stdlib_library.resolve())])
+    matrix_exit = run_matrix.main(matrix_args)
     report = summarize_evidence.aggregate(json.loads(evidence.read_text()), stages)
     report["inputs"] = inputs
     candidate.write_json(directory / "evidence.json", report)
