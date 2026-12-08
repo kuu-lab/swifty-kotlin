@@ -22,6 +22,7 @@ def decodeStep (word : UInt64) : SubstitutionStep :=
     | _ => .star
   ⟨projection, (word >>> 2).toNat⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   let result := resolveSubstitution (input.steps.map decodeStep)
   ⟨result.terminal.toUInt64, (ProjectionComposition.encode (compose .invariant result.projection)).toUInt8,

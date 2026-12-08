@@ -9,13 +9,12 @@ import Testing
 struct UnsignedArrayConstructorResolutionTests {
     @Test
     func publishedStorageConstructorsResolveToBundledSource() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
         fun fromBytes(storage: ByteArray): UByteArray = UByteArray(storage)
         fun fromInts(storage: IntArray): UIntArray = UIntArray(storage)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -56,11 +55,10 @@ struct UnsignedArrayConstructorResolutionTests {
 
     @Test
     func storageConstructorsDoNotShadowPrimitiveSizeAllocation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun allocateUBytes(size: Int): UByteArray = UByteArray(size)
         fun allocateUInts(size: Int): UIntArray = UIntArray(size)
         """)
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,

@@ -5,8 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func testImplicitReceiverSyntheticMemberPropertyLowersToReceiverCall() throws {
-        let ctx = makeContextFromSource(KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let collections = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections")]
@@ -32,7 +31,7 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testImplicitReceiverOrdinaryFunctionsAreNotInvoked() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun <T> List<T>.myProp(): Int = 99
 
         fun main() {
@@ -41,7 +40,6 @@ extension BuildKIRRegressionTests {
             println(l.run { first })
         }
         """)
-        try runToKIR(ctx)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let forbidden = Set(sema.symbols.lookupByShortName(
