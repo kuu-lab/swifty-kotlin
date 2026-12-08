@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   next : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match allocateStep input.nextSlot.toNat input.width.toNat with
   | none => ⟨(18446744073709551615 : UInt64)⟩

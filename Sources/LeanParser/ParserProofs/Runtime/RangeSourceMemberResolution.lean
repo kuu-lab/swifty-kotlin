@@ -25,6 +25,7 @@ private def encodeOptional : Option ReceiverKind → UInt8
   | some kind => encodeReceiverKind kind
   | none => 0
 
+-- @describe word
 def run (input : ResolutionInput) : ResolutionResult :=
   let marker := markerKind
     input.hasClassType
