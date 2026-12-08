@@ -34,6 +34,7 @@ private def decode (words : Array UInt64) : Option (List UInt64 × List Candidat
   let candidates ← decodeCandidates words (endTarget + 1) [] count.toNat
   some ((words.extract 1 endTarget).toList, candidates)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input.words with
   | none => ⟨0, 0, 0⟩
