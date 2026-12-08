@@ -23,6 +23,7 @@ private def failureActionCode : ParserProofs.NativeSymbolRefResolution.FailureAc
   | .continueSearch => 1
   | .returnZero => 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let candidate := ParserProofs.NativeSymbolRefResolution.select
     (input.hasParameter != 0)

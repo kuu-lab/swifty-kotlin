@@ -7,13 +7,12 @@ import Testing
 struct FloatArrayConstructorLoweringTests {
     @Test
     func constructorsLowerToSharedArrayRuntimeCalls() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun initialize(): FloatArray = FloatArray(4) { index ->
             if (index == 0) 1.5f else 2.5f
         }
         fun allocate(): FloatArray = FloatArray(3)
         """)
-        try runToLowering(ctx)
 
         let module = try #require(ctx.kir)
         let initializedBody = try findKIRFunctionBody(named: "initialize", in: module, interner: ctx.interner)
