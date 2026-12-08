@@ -30,6 +30,7 @@ def encodeMetadata (metadata : ParameterMetadata) : UInt64 :=
   (if metadata.allowsNonLocalReturn then 4 else 0) +
   (if metadata.hasUnsafeVarianceEntry then 8 else 0)
 
+-- @describe word
 def run (input : WrapperInput) : WrapperResult := Id.run do
   let valueCount := input.valueCount.toNat
   let some slots := layout input.parameterCount.toNat valueCount input.reifiedCount.toNat input.isInline

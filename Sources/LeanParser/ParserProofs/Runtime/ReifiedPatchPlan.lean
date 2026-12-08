@@ -35,6 +35,7 @@ def actionCode : PatchAction → UInt8
   | .rejectUnsupportedForm => 11
   | .rejectUnsupportedClassType => 12
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   ⟨actionCode (decide ⟨input.operation, input.placeholderOpcode, input.dimensions,
     input.hasTypeArgument != 0, input.typeNullable != 0, input.markerNullable != 0,
