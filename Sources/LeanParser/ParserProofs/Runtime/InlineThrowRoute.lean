@@ -29,6 +29,7 @@ private def actionToUInt64 : RouteAction → UInt64
   | .routeCall => 1
   | .routeRethrow => 2
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := (wordAt words 0).toNat

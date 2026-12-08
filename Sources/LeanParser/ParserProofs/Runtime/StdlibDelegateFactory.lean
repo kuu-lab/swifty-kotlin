@@ -36,6 +36,7 @@ private def encodeKind : Kind → UInt8
   | .vetoable => 3
   | .notNull => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨encodeKind (select (decodeShape input.shape) (namedKind input))⟩
 
