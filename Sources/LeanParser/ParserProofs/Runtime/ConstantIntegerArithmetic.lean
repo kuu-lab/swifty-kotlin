@@ -34,6 +34,7 @@ private def decodeOperation : UInt8 → Option ParserProofs.ConstantIntegerArith
   | 10 => some .ushr
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeWidth input.widthCode, decodeOperation input.opCode with
   | some width, some op =>

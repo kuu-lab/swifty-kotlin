@@ -19,6 +19,7 @@ private def actionCode : ParserProofs.ArrayListConstructorPlan.Action → UInt8
   | .collectionCopy => 1
   | .initialCapacity => 2
 
+-- @describe scalar
 def run (input : Input) : Result := Id.run do
   let decision := ParserProofs.ArrayListConstructorPlan.plan {
     argumentCount := input.argumentCount.toNat

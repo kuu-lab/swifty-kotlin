@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   rightAssociative : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if input.op.toNat == 16 then 1 else 0⟩
 
