@@ -18,6 +18,7 @@ def eligible (input : Input) : Bool :=
   input.hasFirstArgument == 1 && input.receiver == input.firstArgument &&
   input.enumClass == 1 && input.nonNullClass == 1 && input.classID != 0
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if eligible input then ⟨1⟩ else ⟨0⟩
 
