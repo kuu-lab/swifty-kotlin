@@ -145,35 +145,32 @@ extension LoweringABIAndPropertyRegressionTests {
             return result
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NarrowedIntCopy", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "NarrowedIntCopy", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "checksum", in: module, interner: ctx.interner)
-            let narrowCallee = try loweringCompilerCallee("int_narrow", interner: ctx.interner)
-            let unboxCallee = ctx.interner.intern(try loweringBoxingABI(.unbox, for: .int, staticPrimitive: true).name)
-            let narrowedResults = Set(body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                      callee == narrowCallee else { return nil }
-                return result
-            })
-            #expect(narrowedResults.count >= 2)
-            for instruction in body {
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == unboxCallee else { continue }
-                // A raw integer can coincide with a live box address on Linux.
-                #expect(arguments.allSatisfy { !narrowedResults.contains($0) },
-                        "Narrowed arithmetic results must remain raw when assigned to Int locals")
-            }
-
-            let nullableBody = try findKIRFunctionBody(named: "nullableResult", in: module, interner: ctx.interner)
-            let boxingABI = try loweringBoxingABI(.box, for: .int, nonNull: true, staticPrimitive: true)
-            let boxingCalls = try requireLoweringRuntimeCalls(boxingABI, in: nullableBody, interner: ctx.interner)
-            #expect(boxingCalls.allSatisfy { $0.result != nil },
-                    "Assignments to nullable Int locals must still box their arithmetic result")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "checksum", in: module, interner: ctx.interner)
+        let narrowCallee = try loweringCompilerCallee("int_narrow", interner: ctx.interner)
+        let unboxCallee = ctx.interner.intern(try loweringBoxingABI(.unbox, for: .int, staticPrimitive: true).name)
+        let narrowedResults = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
+                  callee == narrowCallee else { return nil }
+            return result
+        })
+        #expect(narrowedResults.count >= 2)
+        for instruction in body {
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  callee == unboxCallee else { continue }
+            // A raw integer can coincide with a live box address on Linux.
+            #expect(arguments.allSatisfy { !narrowedResults.contains($0) },
+                    "Narrowed arithmetic results must remain raw when assigned to Int locals")
         }
+
+        let nullableBody = try findKIRFunctionBody(named: "nullableResult", in: module, interner: ctx.interner)
+        let boxingABI = try loweringBoxingABI(.box, for: .int, nonNull: true, staticPrimitive: true)
+        let boxingCalls = try requireLoweringRuntimeCalls(boxingABI, in: nullableBody, interner: ctx.interner)
+        #expect(boxingCalls.allSatisfy { $0.result != nil },
+                "Assignments to nullable Int locals must still box their arithmetic result")
     }
 
 }

@@ -35,6 +35,7 @@ private def accepted (target argumentCount argument0 argument1 argument2 argumen
     (if hasDestination == 0 then 0 else 2)
     (if hasDestination == 0 then 0 else 3)⟩
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.receiverIsList == 0 then noPlan
   else if input.callee == 1 && input.argumentCount == 2 then
