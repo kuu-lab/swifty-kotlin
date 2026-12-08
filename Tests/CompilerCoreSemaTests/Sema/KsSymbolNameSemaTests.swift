@@ -115,11 +115,7 @@ struct KsSymbolNameSemaTests {
                 assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: sample5Diagnostics)
 
                 let sema = try #require(ctx.sema)
-                let bridge = try #require(sema.symbols.lookup(fqName: [
-                    ctx.interner.intern("sample5"),
-                    ctx.interner.intern("RuntimeBridge"),
-                    ctx.interner.intern("bridge"),
-                ]))
+                let bridge = try #require(ctx.symbol("sample5.RuntimeBridge.bridge"))
                 #expect(!sema.symbols.symbol(bridge)!.flags.contains(.abstractType))
                 #expect(sema.symbols.externalLinkName(for: bridge) == runtimeBridgeLink)
             }
@@ -128,10 +124,7 @@ struct KsSymbolNameSemaTests {
 
     @Test
     func bundledKsSymbolNameCanBindToProperty() throws {
-        let ctx = makeContextFromSource(
-            "fun read(pair: Pair<Int, String>): Int = pair.first\n"
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun read(pair: Pair<Int, String>): Int = pair.first\n")
 
         let sema = try #require(ctx.sema)
         let pairFQName = ["kotlin", "Pair"].map(ctx.interner.intern)

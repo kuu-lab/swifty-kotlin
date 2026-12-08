@@ -7,7 +7,7 @@ extension BuildKIRRegressionTests {
     func testStoredSuspendReceiverValueBoxesCaptureEnvironment(parameterCount: Int) throws {
         let parameters = Array(repeating: "Int", count: parameterCount).joined(separator: ", ")
         let names = (0..<parameterCount).map { "p\($0)" }.joined(separator: ", ")
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun main() {
             val label = "v"
             val body: suspend String.(\(parameters)) -> Unit = {
@@ -16,7 +16,6 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = module.arena.declarations.compactMap { declaration -> KIRFunction? in
@@ -65,7 +64,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testRuntimeSuppliedScopeReceiverLiteralsKeepLauncherABI() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlinx.coroutines.*
 
         fun main() = runBlocking {
@@ -76,7 +75,6 @@ extension BuildKIRRegressionTests {
             println(withTimeoutOrNull(1000L) { delay(1); bonus })
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -84,7 +82,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testCoroutineLauncherCapturesEnclosingGenericReceiverSeparatelyFromScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlinx.coroutines.*
 
         fun accept(scope: CoroutineScope) {}
@@ -98,11 +96,10 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Launcher")]))
+        let owner = try #require(ctx.symbol("Launcher"))
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first { function in
             function.body.contains { instruction in
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
@@ -134,7 +131,7 @@ extension BuildKIRRegressionTests {
 
     @Test(arguments: [false, true])
     func testRunBlockingReceiverDoesNotOccupyLauncherCaptureSlot(capturesLocal: Bool) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import kotlinx.coroutines.*
 
         fun accept(scope: CoroutineScope) {}
@@ -147,7 +144,6 @@ extension BuildKIRRegressionTests {
             }
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first { function in

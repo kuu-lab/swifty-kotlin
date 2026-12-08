@@ -41,6 +41,7 @@ def encodeAction : UnsafeAction → UInt8
   | .needSignature => 2
   | .needCompatibility => 3
 
+-- @describe word
 def run (input : Input) : Result :=
   let facts : UnsafeFacts := {
     supplyingNullability := decodeNullability input.supplyingNullability

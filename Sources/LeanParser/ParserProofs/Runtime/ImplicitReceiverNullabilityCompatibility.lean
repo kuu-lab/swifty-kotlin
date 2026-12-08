@@ -34,6 +34,7 @@ def encodeAction : CompatAction → UInt8
   | .needTypeParamShape => 3
   | .needBoundNullability => 4
 
+-- @describe word
 def run (input : Input) : Result :=
   let facts : CompatFacts := {
     callSiteNullability := decodeNullability input.callSiteNullability

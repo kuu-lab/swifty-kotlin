@@ -83,6 +83,7 @@ private def readModule : Reader (List Nat) := do
   guard ((← get) = (← read).size)
   return infer functions callers declarationOrder
 
+-- @describe word
 def run (input : Input) : Result :=
   match (readModule.run input.words).run 0 with
   | some (functions, _) => ⟨1, (functions.map Nat.toUInt64).toArray⟩

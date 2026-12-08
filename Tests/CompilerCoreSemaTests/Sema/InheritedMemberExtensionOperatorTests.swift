@@ -28,41 +28,38 @@ struct InheritedMemberExtensionOperatorTests {
         fun OverridingHtmlTag.render(content: String) { +content }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let tagSymbol = try #require(
-                sema.symbols.lookup(fqName: ["kuu2322", "Tag"].map(interner.intern))
-            )
-            let overrideSymbol = try #require(
-                sema.symbols.lookup(fqName: ["kuu2322", "OverridingHtmlTag"].map(interner.intern))
-            )
-            let inheritedOperator = try #require(
-                sema.symbols.lookup(fqName: ["kuu2322", "Tag", "unaryPlus"].map(interner.intern))
-            )
-            let overrideOperator = try #require(
-                sema.symbols.lookup(fqName: ["kuu2322", "OverridingHtmlTag", "unaryPlus"].map(interner.intern))
-            )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let tagSymbol = try #require(
+            sema.symbols.lookup(fqName: ["kuu2322", "Tag"].map(interner.intern))
+        )
+        let overrideSymbol = try #require(
+            sema.symbols.lookup(fqName: ["kuu2322", "OverridingHtmlTag"].map(interner.intern))
+        )
+        let inheritedOperator = try #require(
+            sema.symbols.lookup(fqName: ["kuu2322", "Tag", "unaryPlus"].map(interner.intern))
+        )
+        let overrideOperator = try #require(
+            sema.symbols.lookup(fqName: ["kuu2322", "OverridingHtmlTag", "unaryPlus"].map(interner.intern))
+        )
 
-            let unaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .unaryExpr(op, _, range) = expression,
-                      op == .unaryPlus,
-                      ctx.sourceManager.path(of: range.start.file) == paths[0]
-                else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }
-            #expect(unaryExpressions.count == 2)
-            let bindings = try unaryExpressions.map { try #require(sema.bindings.callBindings[$0]) }
-            #expect(bindings[0].chosenCallee == inheritedOperator)
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[0].chosenCallee) == tagSymbol)
-            #expect(bindings[1].chosenCallee == overrideOperator)
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[1].chosenCallee) == overrideSymbol)
+        let unaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .unaryExpr(op, _, range) = expression,
+                  op == .unaryPlus,
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
         }
+        #expect(unaryExpressions.count == 2)
+        let bindings = try unaryExpressions.map { try #require(sema.bindings.callBindings[$0]) }
+        #expect(bindings[0].chosenCallee == inheritedOperator)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[0].chosenCallee) == tagSymbol)
+        #expect(bindings[1].chosenCallee == overrideOperator)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[1].chosenCallee) == overrideSymbol)
     }
 
     @Test
@@ -74,11 +71,8 @@ struct InheritedMemberExtensionOperatorTests {
         fun topLevel(content: String) { +content }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -100,14 +94,11 @@ struct InheritedMemberExtensionOperatorTests {
         fun NonOperatorHtmlTag.render(content: String) { +content }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter {
-                $0.code == "KSWIFTK-SEMA-0002" && $0.severity == .error
-            }
-            #expect(errors.count == 2, "Expected both invalid operators to be rejected: \(errors)")
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter {
+            $0.code == "KSWIFTK-SEMA-0002" && $0.severity == .error
         }
+        #expect(errors.count == 2, "Expected both invalid operators to be rejected: \(errors)")
     }
 
     @Test
@@ -134,41 +125,38 @@ struct InheritedMemberExtensionOperatorTests {
         fun <T> Ring<T>.genericScale(a: T, b: T): T = a * b
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let ringSymbol = try #require(
-                sema.symbols.lookup(fqName: ["kuu4420", "Ring"].map(interner.intern))
-            )
-            let vringSymbol = try #require(
-                sema.symbols.lookup(fqName: ["kuu4420", "VRing"].map(interner.intern))
-            )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let ringSymbol = try #require(
+            sema.symbols.lookup(fqName: ["kuu4420", "Ring"].map(interner.intern))
+        )
+        let vringSymbol = try #require(
+            sema.symbols.lookup(fqName: ["kuu4420", "VRing"].map(interner.intern))
+        )
 
-            let binaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .binary(op, _, _, range) = expression,
-                      [.add, .multiply].contains(op),
-                      ctx.sourceManager.path(of: range.start.file) == paths[0]
-                else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }
-            #expect(binaryExpressions.count == 4)
-            let bindings = try binaryExpressions.map { try #require(sema.bindings.callBindings[$0]) }
-            // Member lookups resolve the innermost applicable member extension:
-            // VRing's overrides inside its own members, Ring's declarations in
-            // the generic extension functions.
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[0].chosenCallee) == vringSymbol)
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[1].chosenCallee) == vringSymbol)
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[2].chosenCallee) == ringSymbol)
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[3].chosenCallee) == ringSymbol)
-            #expect(bindings.allSatisfy {
-                sema.symbols.symbol($0.chosenCallee)?.flags.contains(.operatorFunction) == true
-            })
+        let binaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .binary(op, _, _, range) = expression,
+                  [.add, .multiply].contains(op),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
         }
+        #expect(binaryExpressions.count == 4)
+        let bindings = try binaryExpressions.map { try #require(sema.bindings.callBindings[$0]) }
+        // Member lookups resolve the innermost applicable member extension:
+        // VRing's overrides inside its own members, Ring's declarations in
+        // the generic extension functions.
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[0].chosenCallee) == vringSymbol)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[1].chosenCallee) == vringSymbol)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[2].chosenCallee) == ringSymbol)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: bindings[3].chosenCallee) == ringSymbol)
+        #expect(bindings.allSatisfy {
+            sema.symbols.symbol($0.chosenCallee)?.flags.contains(.operatorFunction) == true
+        })
     }
 
     @Test
@@ -195,28 +183,25 @@ struct InheritedMemberExtensionOperatorTests {
         fun <T> Ring<T>.genericShadow(a: Foo, b: Foo): Foo = a + b
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let packagePlus = try #require(
-                sema.symbols.lookup(fqName: ["kuu4420shadow", "plus"].map(interner.intern))
-            )
-            let binaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .binary(.add, _, _, range) = expression,
-                      ctx.sourceManager.path(of: range.start.file) == paths[0]
-                else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }
-            #expect(binaryExpressions.count == 2)
-            for expr in binaryExpressions {
-                let binding = try #require(sema.bindings.callBindings[expr])
-                #expect(binding.chosenCallee == packagePlus)
-            }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let packagePlus = try #require(
+            sema.symbols.lookup(fqName: ["kuu4420shadow", "plus"].map(interner.intern))
+        )
+        let binaryExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .binary(.add, _, _, range) = expression,
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(binaryExpressions.count == 2)
+        for expr in binaryExpressions {
+            let binding = try #require(sema.bindings.callBindings[expr])
+            #expect(binding.chosenCallee == packagePlus)
         }
     }
 
@@ -236,26 +221,23 @@ struct InheritedMemberExtensionOperatorTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: [source], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let ringSymbol = try #require(
-                sema.symbols.lookup(fqName: ["kuu4420assign", "Ring"].map(interner.intern))
-            )
-            let ast = try #require(ctx.ast)
-            let assignExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
-                guard case let .compoundAssign(_, _, _, range) = expression,
-                      ctx.sourceManager.path(of: range.start.file) == paths[0]
-                else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }
-            let binding = try #require(assignExpressions.first.flatMap { sema.bindings.callBindings[$0] })
-            #expect(sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == ringSymbol)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let ringSymbol = try #require(
+            sema.symbols.lookup(fqName: ["kuu4420assign", "Ring"].map(interner.intern))
+        )
+        let ast = try #require(ctx.ast)
+        let assignExpressions = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .compoundAssign(_, _, _, range) = expression,
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
         }
+        let binding = try #require(assignExpressions.first.flatMap { sema.bindings.callBindings[$0] })
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == ringSymbol)
     }
 }
 #endif

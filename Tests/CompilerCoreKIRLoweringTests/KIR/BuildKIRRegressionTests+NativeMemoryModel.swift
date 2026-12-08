@@ -21,8 +21,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
