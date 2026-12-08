@@ -80,116 +80,113 @@ struct ArrayEraseHeuristicNegativeTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        _ = (sema, interner)
+
+        do {
             let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            _ = (sema, interner)
+            let collectionsFQ: [InternedString] = [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+            ]
+            let mapIndexedSource = sema.symbols.lookup(
+                fqName: collectionsFQ + [interner.intern("mapIndexed")]
+            )
+            #expect(
+                mapIndexedSource != nil,
+                "Expected bundled source 'mapIndexed' to be registered"
+            )
+            if let mapIndexedSource {
+                let symbol = try #require(sema.symbols.symbol(mapIndexedSource))
+                #expect(!symbol.flags.contains(.synthetic), "mapIndexed must be a real bundled source declaration")
+            }
 
-            do {
-                let sema = try #require(ctx.sema)
-                let collectionsFQ: [InternedString] = [
-                    interner.intern("kotlin"),
-                    interner.intern("collections"),
-                ]
-                let mapIndexedSource = sema.symbols.lookup(
-                    fqName: collectionsFQ + [interner.intern("mapIndexed")]
+            let partitionSymbolID = sema.symbols.lookup(
+                fqName: collectionsFQ + [interner.intern("partition")]
+            )
+            #expect(
+                partitionSymbolID != nil,
+                "Expected bundled source 'partition' to be registered"
+            )
+            if let partitionSymbolID {
+                let symbol = try #require(sema.symbols.symbol(partitionSymbolID))
+                #expect(!symbol.flags.contains(.synthetic), "partition must be a real bundled source declaration")
+            }
+        }
+
+        do {
+            let samplePath = ctx.inputPath(1)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
                 )
-                #expect(
-                    mapIndexedSource != nil,
-                    "Expected bundled source 'mapIndexed' to be registered"
+        }
+
+        do {
+            let samplePath = ctx.inputPath(2)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
                 )
-                if let mapIndexedSource {
-                    let symbol = try #require(sema.symbols.symbol(mapIndexedSource))
-                    #expect(!symbol.flags.contains(.synthetic), "mapIndexed must be a real bundled source declaration")
-                }
+        }
 
-                let partitionSymbolID = sema.symbols.lookup(
-                    fqName: collectionsFQ + [interner.intern("partition")]
+        do {
+            let samplePath = ctx.inputPath(3)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
                 )
-                #expect(
-                    partitionSymbolID != nil,
-                    "Expected bundled source 'partition' to be registered"
+        }
+
+        do {
+            let samplePath = ctx.inputPath(4)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
                 )
-                if let partitionSymbolID {
-                    let symbol = try #require(sema.symbols.symbol(partitionSymbolID))
-                    #expect(!symbol.flags.contains(.synthetic), "partition must be a real bundled source declaration")
-                }
-            }
+        }
 
-            do {
-                let samplePath = paths[1]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
+        do {
+            let samplePath = ctx.inputPath(5)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
+                )
+        }
 
-            do {
-                let samplePath = paths[2]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
+        do {
+            let samplePath = ctx.inputPath(6)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
+                )
+        }
 
-            do {
-                let samplePath = paths[3]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
+        do {
+            let samplePath = ctx.inputPath(7)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
+                )
+        }
 
-            do {
-                let samplePath = paths[4]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
-
-            do {
-                let samplePath = paths[5]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
-
-            do {
-                let samplePath = paths[6]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
-
-            do {
-                let samplePath = paths[7]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-            }
-
-            do {
-                let samplePath = paths[8]
-                _ = samplePath
-                #expect(
-                        !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
-                        "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
-                    )
-                assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
-            }
+        do {
+            let samplePath = ctx.inputPath(8)
+            _ = samplePath
+            #expect(
+                    !diagnosticsForPath(samplePath, in: ctx).contains { $0.code == "KSWIFTK-TYPE-0001" },
+                    "Expected no KSWIFTK-TYPE-0001 diagnostic for this source, got: \(diagnosticsForPath(samplePath, in: ctx))"
+                )
+            assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
         }
     }
 }

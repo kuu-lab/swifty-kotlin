@@ -19,15 +19,14 @@ struct DefaultImportClassifierPriorityTests {
     @Test
     func starImportDoesNotShadowKotlinFunction() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.function.*
         fun probe(): Int {
             val f: Function<Int, Int> = Function { it * 2 }
             return f.apply(3)
         }
         fun main() { println(probe()) }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], emit: .executable, allowDefaultStdlibLibrary: true)
         #expect(
             ctx.diagnostics.hasError,
             "expected kotlin.Function to win over java.util.function.*: \(ctx.diagnostics.diagnostics)"
@@ -41,7 +40,7 @@ struct DefaultImportClassifierPriorityTests {
         // `ArrayDeque` to `java.util.ArrayDeque` — its `poll`/`peek`
         // members must resolve.
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.*
         fun probe(): Int? {
             val d = ArrayDeque<Int>()
@@ -51,7 +50,6 @@ struct DefaultImportClassifierPriorityTests {
         }
         fun main() { println(probe()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "expected java.util.ArrayDeque to win over the default import: \(errors)")
     }
@@ -59,7 +57,7 @@ struct DefaultImportClassifierPriorityTests {
     @Test
     func explicitImportStillWinsOverDefaultClassifier() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.function.Function
         fun probe(): Int {
             val f: Function<Int, Int> = Function { it * 2 }
@@ -67,7 +65,6 @@ struct DefaultImportClassifierPriorityTests {
         }
         fun main() { println(probe()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
