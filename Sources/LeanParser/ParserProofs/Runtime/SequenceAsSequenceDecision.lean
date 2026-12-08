@@ -51,6 +51,7 @@ private def actionTag : SequenceAsSequenceAction → UInt8
 
 private def boolTag (value : Bool) : UInt8 := if value then 1 else 0
 
+-- @describe scalar
 def run (request : SequenceAsSequenceDecisionInput) : SequenceAsSequenceDecisionResult :=
   let input := inputOf request
   {

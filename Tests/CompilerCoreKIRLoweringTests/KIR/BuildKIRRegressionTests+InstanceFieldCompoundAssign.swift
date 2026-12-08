@@ -14,8 +14,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -38,8 +37,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -59,8 +57,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -90,8 +87,7 @@ extension BuildKIRRegressionTests {
             fun inc() { count++ }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -112,8 +108,7 @@ extension BuildKIRRegressionTests {
             fun inc() { count += 1 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -134,8 +129,7 @@ extension BuildKIRRegressionTests {
             fun reset() { count = 0 }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "reset", in: module, interner: ctx.interner)
@@ -153,8 +147,7 @@ extension BuildKIRRegressionTests {
         }
         class Sub : Base() { override var count = 100 }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -176,8 +169,7 @@ extension BuildKIRRegressionTests {
         }
         class Sub : Base() { override var count = 100 }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "reset", in: module, interner: ctx.interner)

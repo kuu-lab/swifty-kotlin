@@ -34,6 +34,7 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
   | none => none
   | some (row, cursor') => decodeRows values blockCount cursor' (graph.push row.reverse)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size == 0 then ⟨0, #[]⟩ else

@@ -32,11 +32,8 @@ struct ImportedMemberShadowedOwnerTests {
             }
             """
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let context = makeCompilationContext(inputs: paths, stdlibLibraryPath: library)
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
-        }
+        let context = try semaContext(from: sources, stdlibLibraryPath: library)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
     }
 }
