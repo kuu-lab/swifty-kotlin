@@ -22,6 +22,7 @@ structure Result where
   forwardThrownResult : UInt8
   resultActions : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let result := ParserProofs.CollectionHOFRewritePlan.run {
     operation := input.operation
