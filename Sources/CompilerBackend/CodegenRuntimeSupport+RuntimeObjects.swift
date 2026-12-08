@@ -582,43 +582,88 @@ extension CodegenRuntimeSupport {
     private static func resolveRuntimePackageRootURL(
         environment: [String: String]
     ) throws -> URL {
-        if let overridePath = environment["KSWIFTK_PACKAGE_ROOT"], !overridePath.isEmpty {
-            let overrideURL = URL(fileURLWithPath: overridePath, isDirectory: true)
-            guard let candidate = firstAncestorContainingPackage(startingAt: overrideURL) else {
-                throw CodegenRuntimeSupportError.runtimePackageRootUnavailable(
-                    "KSWIFTK_PACKAGE_ROOT '\(overridePath)' has no Package.swift in its directory or ancestors"
-                )
+        let overridePath = environment["KSWIFTK_PACKAGE_ROOT"].flatMap { $0.isEmpty ? nil : $0 }
+        var overrideCandidate: URL?
+        var overrideRejection: String?
+        var results: [(candidate: URL?, rejection: String?)] = []
+        var plannerCandidates: [LeanRuntimePackageRootPlanner.Candidate] = []
+        var selection = LeanRuntimePackageRootPlanner.Decision.noCandidate
+
+        if let overridePath {
+            overrideCandidate = firstAncestorContainingPackage(
+                startingAt: URL(fileURLWithPath: overridePath, isDirectory: true)
+            )
+            overrideRejection = overrideCandidate.flatMap(runtimePackageRootRejection)
+            if overrideCandidate != nil {
+                results.append((overrideCandidate, overrideRejection))
+                plannerCandidates.append(.init(
+                    origin: .explicitOverride,
+                    status: overrideRejection == nil ? .verified : .rejected
+                ))
             }
-            guard let rejection = runtimePackageRootRejection(candidate) else {
-                return candidate
+            selection = LeanRuntimePackageRootPlanner.select(
+                isOverride: true,
+                candidates: plannerCandidates
+            )
+        } else {
+            let starts = runtimePackageRootSearchStarts()
+            for (origin, searchStart) in starts {
+                let candidate = firstAncestorContainingPackage(startingAt: searchStart)
+                let rejection = candidate.flatMap(runtimePackageRootRejection)
+                results.append((candidate, rejection))
+                plannerCandidates.append(.init(
+                    origin: origin,
+                    status: candidate == nil ? .noPackageFound : (rejection == nil ? .verified : .rejected)
+                ))
+                selection = LeanRuntimePackageRootPlanner.select(
+                    isOverride: false,
+                    candidates: plannerCandidates
+                )
+                if case let .selected(index) = selection {
+                    guard results.indices.contains(index), let candidate = results[index].candidate else {
+                        throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean selected a missing package root")
+                    }
+                    return candidate
+                }
+            }
+        }
+
+        switch selection {
+        case .explicitNotFound:
+            guard let overridePath else {
+                throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean returned an invalid override selection")
+            }
+            throw CodegenRuntimeSupportError.runtimePackageRootUnavailable(
+                "KSWIFTK_PACKAGE_ROOT '\(overridePath)' has no Package.swift in its directory or ancestors"
+            )
+        case let .explicitAccepted(index):
+            guard results.indices.contains(index), let candidate = overrideCandidate else {
+                throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean selected a missing package root")
+            }
+            return candidate
+        case let .explicitRejected(index):
+            guard results.indices.contains(index), let overridePath, let candidate = overrideCandidate,
+                  let rejection = overrideRejection else {
+                throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean rejected a verified package root")
             }
             throw CodegenRuntimeSupportError.untrustedRuntimePackageRoot(
                 "KSWIFTK_PACKAGE_ROOT '\(overridePath)' resolved to '\(candidate.path)', which failed verification: \(rejection)"
             )
-        }
-
-        var firstRejection: String?
-        for searchStart in runtimePackageRootSearchStarts() {
-            guard let candidate = firstAncestorContainingPackage(startingAt: searchStart) else {
-                continue
+        case .selected:
+            throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean returned an invalid search selection")
+        case let .firstRejection(index):
+            guard results.indices.contains(index), let candidate = results[index].candidate,
+                  let rejection = results[index].rejection else {
+                throw CodegenRuntimeSupportError.runtimePackageRootUnavailable("Lean selected a missing package root rejection")
             }
-            if let rejection = runtimePackageRootRejection(candidate) {
-                if firstRejection == nil {
-                    firstRejection = "'\(candidate.path)': \(rejection)"
-                }
-                continue
-            }
-            return candidate
-        }
-
-        if let firstRejection {
             throw CodegenRuntimeSupportError.runtimePackageRootUnavailable(
-                "the discovered package root was rejected: \(firstRejection)"
+                "the discovered package root was rejected: '\(candidate.path)': \(rejection)"
+            )
+        case .noCandidate:
+            throw CodegenRuntimeSupportError.runtimePackageRootUnavailable(
+                "no Package.swift was found near the kswiftc executable or its build-time source path"
             )
         }
-        throw CodegenRuntimeSupportError.runtimePackageRootUnavailable(
-            "no Package.swift was found near the kswiftc executable or its build-time source path"
-        )
     }
 
     // Anchors whose ancestors are searched for the compiler-owned package
@@ -627,13 +672,16 @@ extension CodegenRuntimeSupport {
     // build-time source path embedded via #filePath. Exposed for testing.
     static func runtimePackageRootSearchStarts(
         executableURL: URL? = currentExecutableURL()
-    ) -> [URL] {
-        var starts: [URL] = []
+    ) -> [(origin: LeanRuntimePackageRootPlanner.Origin, url: URL)] {
+        var starts: [LeanRuntimePackageRootPlanner.Origin: URL] = [
+            .buildTimeSource: runtimeSourceCheckoutRootURL,
+        ]
         if let executableURL {
-            starts.append(executableURL.deletingLastPathComponent())
+            starts[.executable] = executableURL.deletingLastPathComponent()
         }
-        starts.append(runtimeSourceCheckoutRootURL)
-        return starts
+        return LeanRuntimePackageRootPlanner.searchOrder(includeExecutable: executableURL != nil).compactMap { origin in
+            starts[origin].map { (origin, $0) }
+        }
     }
 
     static let runtimeSourceCheckoutRootURL = URL(fileURLWithPath: #filePath)
