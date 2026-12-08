@@ -30,6 +30,7 @@ private def readCandidates (tokens : Array UInt64) : List FunctionExport := Id.r
       name := token :: name
   return candidates.toList
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let entry := entryKind (input.isWasi != 0) (input.hasEntry != 0)
   let entryName := entry.name.getD []
