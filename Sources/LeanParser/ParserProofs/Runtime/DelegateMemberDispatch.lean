@@ -66,6 +66,7 @@ structure Result where
   usesDispatchReceiver : Bool
   argumentGroups : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let resolution := match input.resolution with
     | 1 => Resolution.pending
