@@ -21,6 +21,7 @@ structure Result where
 
 private def boolOf (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let decision := ParserProofs.SequencePipelineRewrite.plan {
     symbolOperation := input.symbolOperationCode

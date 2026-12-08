@@ -6,7 +6,7 @@ import Testing
 struct BareGenericCastTests {
     @Test
     func inheritedMemberExtensionPreservesSourceArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Desc<T : Any, R>(val t: T, val defaultValue: R?)
         class ArgD<T : Any, R>(t: T, dv: R?) : Desc<T, R>(t, dv)
         internal inline fun <reified T : Any> Any?.cast(): T = this as T
@@ -16,13 +16,12 @@ struct BareGenericCastTests {
                 1
             }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func bareCastBindingsPreserveArgumentsAndNullability() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Base<A, B>
         open class Middle<X, Y> : Base<Y, X>()
         class Child<P, Q> : Middle<P, Q>()
@@ -33,7 +32,6 @@ struct BareGenericCastTests {
         fun explicit(x: Base<Int, String>) = x as Child<Int, String>
         fun projected(x: Base<Int, String>) = x as Child<*, *>
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -97,11 +95,10 @@ struct BareGenericCastTests {
 
     @Test
     func unrelatedSourceDoesNotInventArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T>(val value: T)
         fun probe(x: Any) = x as Box
         """)
-        try runSema(ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let cast = try #require(firstExprID(in: ast) { id, expr in
@@ -122,7 +119,7 @@ struct BareGenericCastTests {
         // unconditionally, so `next` is `Node` for following statements even
         // though the cast is nested inside the initializer expression
         // (LockFreeLinkedList.remove's `finishRemove(next)` pattern).
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class Node {
             fun removed(): Node = this
         }
@@ -134,7 +131,6 @@ struct BareGenericCastTests {
             finishRemove(removed)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -142,7 +138,7 @@ struct BareGenericCastTests {
     func castOnConditionallyEvaluatedPathDoesNotNarrowLocal() throws {
         // The elvis RHS and a `?.` call's arguments only run conditionally;
         // a cast there must not narrow the variable for following code.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Node
         fun finishRemove(node: Node) {}
         fun test(x: Node?, y: Any, z: Node?) {
@@ -150,8 +146,7 @@ struct BareGenericCastTests {
             z?.let { (y as Node) }
             finishRemove(y)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(count: 1)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "got: \(ctx.diagnostics.diagnostics)")
     }

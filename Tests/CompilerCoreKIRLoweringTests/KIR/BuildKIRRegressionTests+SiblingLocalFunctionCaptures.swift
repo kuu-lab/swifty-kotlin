@@ -7,7 +7,7 @@ extension BuildKIRRegressionTests {
     @Test(arguments: [0, 1, 2])
     func testSiblingLocalFunctionForwardsCalleeCaptures(captureCount: Int) throws {
         let captures = ["a", "b"].prefix(captureCount).map { " + \($0)" }.joined()
-        let ctx = makeContextFromSources([
+        let ctx = try kirContext(from: [
             """
             fun outer(a: Double, b: Double): Double {
                 fun within(x: Double, y: Double): Double = x + y\(captures)
@@ -18,7 +18,6 @@ extension BuildKIRRegressionTests {
             }
             """
         ])
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -43,7 +42,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func nestedLocalExtensionQualifiedThisCapturesOuterReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun String.foo(): String {
             fun Int.bar(): String {
                 fun Long.baz(): String {
@@ -54,7 +53,6 @@ extension BuildKIRRegressionTests {
             return 42.bar()
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)

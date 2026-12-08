@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes.toList
   let explicit : Option (List UInt8) :=
