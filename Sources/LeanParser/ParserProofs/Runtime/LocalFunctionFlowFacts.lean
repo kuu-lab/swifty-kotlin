@@ -24,6 +24,7 @@ private def decodeRoot (kind : UInt64) (flag : Bool) : Option Root :=
 Each row contains fact stability, root kind, root flag, property count, and one stability
 word per property. A malformed row yields an empty plan.
 -/
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let count := input.factCount.toNat
   let words := input.words
