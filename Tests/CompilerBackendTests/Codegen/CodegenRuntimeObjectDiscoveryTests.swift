@@ -129,6 +129,42 @@ struct CodegenRuntimeObjectDiscoveryTests {
     }
 
     @Test
+    func testDirectObjectsPrecedeNestedRuntimeBuildProducts() throws {
+        try withScratchLayout { buildDirectory, scratchRoot in
+            let directObject = buildDirectory.appendingPathComponent("RuntimeArrayBasics.swift.o")
+            let nestedObject = buildDirectory
+                .appendingPathComponent("Runtime-t.build/Objects-normal/arm64/Runtime.o")
+            try FileManager.default.createDirectory(
+                at: nestedObject.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try writeObject(directObject)
+            try writeObject(nestedObject)
+
+            let discovered = CodegenRuntimeSupport.discoverRuntimeObjectPaths(
+                inScratchBuildDirectory: buildDirectory,
+                scratchRootDirectory: scratchRoot
+            )
+
+            #expect(discovered.map(canonicalPath) == [canonicalPath(directObject.path)])
+        }
+    }
+
+    @Test
+    func testBuildDirectoryPrecedesScratchRootObjects() throws {
+        try withScratchLayout { buildDirectory, scratchRoot in
+            let scratchObject = scratchRoot.appendingPathComponent("ScratchRuntime.o")
+            try writeObject(scratchObject)
+
+            let discovered = CodegenRuntimeSupport.discoverRuntimeObjectPaths(
+                inScratchBuildDirectory: buildDirectory,
+                scratchRootDirectory: scratchRoot
+            )
+
+            #expect(discovered.map(canonicalPath) == [canonicalPath(scratchObject.path)])
+        }
+    }
+
+    @Test
     func testFallsBackToWholeModuleRuntimeObject() throws {
         try withScratchLayout { buildDirectory, scratchRoot in
             let debugDirectory = buildDirectory.deletingLastPathComponent()
@@ -158,6 +194,60 @@ struct CodegenRuntimeObjectDiscoveryTests {
                 inScratchBuildDirectory: buildDirectory, scratchRootDirectory: scratchRoot
             )
             #expect(Set(discovered.map(canonicalPath)) == Set([runtimeObject.path, abiObject.path].map(canonicalPath)))
+        }
+    }
+
+    @Test
+    func testRuntimeABIBuildDirectoryPriorityPrecedesSwiftBuildAndFlatObjects() throws {
+        try withScratchLayout { buildDirectory, scratchRoot in
+            let parent = buildDirectory.deletingLastPathComponent()
+            let runtimeObject = buildDirectory.appendingPathComponent("Runtime.swift.o")
+            let primaryObject = parent.appendingPathComponent("RuntimeABI.build/Primary.swift.o")
+            let secondaryObject = parent.appendingPathComponent("RuntimeABI-t.build/Secondary.o")
+            let flatObject = parent.appendingPathComponent("RuntimeABI.o")
+            for object in [primaryObject, secondaryObject] {
+                try FileManager.default.createDirectory(
+                    at: object.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+            }
+            try writeObject(runtimeObject)
+            try writeObject(primaryObject)
+            try writeObject(secondaryObject)
+            try writeObject(flatObject)
+
+            let discovered = CodegenRuntimeSupport.discoverRuntimeObjectPaths(
+                inScratchBuildDirectory: buildDirectory, scratchRootDirectory: scratchRoot
+            )
+
+            #expect(discovered.map(canonicalPath) == [
+                canonicalPath(runtimeObject.path),
+                canonicalPath(primaryObject.path),
+            ])
+        }
+    }
+
+    @Test
+    func testRuntimeABISwiftBuildDirectoryPrecedesFlatObjects() throws {
+        try withScratchLayout { buildDirectory, scratchRoot in
+            let parent = buildDirectory.deletingLastPathComponent()
+            let runtimeObject = buildDirectory.appendingPathComponent("Runtime.swift.o")
+            let secondaryObject = parent.appendingPathComponent("RuntimeABI-t.build/Objects-normal/arm64/RuntimeABI.o")
+            let flatObject = parent.appendingPathComponent("RuntimeABI.o")
+            try FileManager.default.createDirectory(
+                at: secondaryObject.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try writeObject(runtimeObject)
+            try writeObject(secondaryObject)
+            try writeObject(flatObject)
+
+            let discovered = CodegenRuntimeSupport.discoverRuntimeObjectPaths(
+                inScratchBuildDirectory: buildDirectory, scratchRootDirectory: scratchRoot
+            )
+
+            #expect(discovered.map(canonicalPath) == [
+                canonicalPath(runtimeObject.path),
+                canonicalPath(secondaryObject.path),
+            ])
         }
     }
 

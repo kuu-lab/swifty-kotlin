@@ -255,18 +255,10 @@ extension CodegenRuntimeSupport {
         inScratchBuildDirectory buildDirectory: URL,
         scratchRootDirectory rootDirectory: URL
     ) -> [String] {
-        let discovered = discoverRuntimeObjectPaths(in: [buildDirectory, rootDirectory])
-        if !discovered.isEmpty {
-            return discovered
-        }
-
-        // Whole-module-optimization (WMO) toolchains emit a single
-        // consolidated object for the Runtime module instead of a
-        // "Runtime.build" directory full of per-file `.swift.o` objects.
-        // Some toolchains place that single object directly in the build
-        // directory rather than inside a "*.build" products directory, so
-        // the directory-name based discovery above finds nothing (BUG-051).
-        return discoverWholeModuleRuntimeObjectPaths(nearBuildDirectory: buildDirectory)
+        discoverRuntimeObjectPaths(
+            in: [buildDirectory, rootDirectory],
+            wholeModuleFallbackBuildDirectory: buildDirectory
+        )
     }
 
     private static func discoverPackageBuildRuntimeObjectPaths(
@@ -285,58 +277,81 @@ extension CodegenRuntimeSupport {
         return discoverRuntimeObjectPaths(in: searchRoots)
     }
 
-    private static func discoverRuntimeObjectPaths(in searchRoots: [URL]) -> [String] {
+    private static func discoverRuntimeObjectPaths(
+        in searchRoots: [URL],
+        wholeModuleFallbackBuildDirectory: URL? = nil
+    ) -> [String] {
+        var evidence: [LeanRuntimeObjectSearchRootEvidence] = []
         for searchRoot in searchRoots {
-            if let candidates = discoverRuntimeObjectPaths(in: searchRoot), !candidates.isEmpty {
-                return candidates
-            }
+            evidence.append(runtimeObjectSearchRootEvidence(in: searchRoot))
+            let discovered = discoverRuntimeObjectPathsWithLean(roots: evidence, wholeModule: nil)
+            if !discovered.isEmpty { return discovered }
         }
-        return []
+        guard let wholeModuleFallbackBuildDirectory else { return [] }
+        let wholeModule = wholeModuleRuntimeObjectEvidence(nearBuildDirectory: wholeModuleFallbackBuildDirectory)
+        return discoverRuntimeObjectPathsWithLean(roots: evidence, wholeModule: wholeModule)
     }
 
-    private static func discoverRuntimeObjectPaths(in searchRoot: URL) -> [String]? {
-        var candidates = collectObjectPaths(in: searchRoot)
-        if !candidates.isEmpty {
-            return candidates + runtimeABIObjectPaths(near: searchRoot)
+    private static func runtimeObjectSearchRootEvidence(in searchRoot: URL) -> LeanRuntimeObjectSearchRootEvidence {
+        let directObjects = collectObjectPaths(in: searchRoot)
+        if !directObjects.isEmpty {
+            return LeanRuntimeObjectSearchRootEvidence(
+                directObjects: directObjects,
+                directABI: runtimeObjectABIEvidence(near: searchRoot),
+                productDirectories: []
+            )
         }
 
+        var productDirectories: [LeanRuntimeObjectProductDirectoryEvidence] = []
         guard let enumerator = FileManager.default.enumerator(
             at: searchRoot,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else {
-            return nil
+            return LeanRuntimeObjectSearchRootEvidence(
+                directObjects: [], directABI: emptyRuntimeObjectABIEvidence, productDirectories: []
+            )
         }
 
         for case let directoryURL as URL in enumerator {
             guard runtimeBuildProductsDirectoryNames.contains(directoryURL.lastPathComponent) else {
                 continue
             }
-            candidates = collectObjectPathsRecursively(in: directoryURL)
-            if !candidates.isEmpty {
-                return candidates + runtimeABIObjectPaths(near: directoryURL)
+            let objects = collectObjectPathsRecursively(in: directoryURL)
+            productDirectories.append(LeanRuntimeObjectProductDirectoryEvidence(
+                name: directoryURL.lastPathComponent,
+                objects: objects,
+                abi: objects.isEmpty ? emptyRuntimeObjectABIEvidence : runtimeObjectABIEvidence(near: directoryURL)
+            ))
+            if !objects.isEmpty {
+                break
             }
         }
-        return nil
+        return LeanRuntimeObjectSearchRootEvidence(
+            directObjects: [], directABI: emptyRuntimeObjectABIEvidence, productDirectories: productDirectories
+        )
     }
 
-    // "Runtime.build" is the classic SwiftPM/llbuild layout, where object
-    // files sit directly inside it. "Runtime-t.build" is the newer Swift
-    // Build (XCBuild) engine's per-target layout, which `swift build` uses
-    // by default on newer toolchains; there, objects sit one level deeper
-    // (Objects-normal/<arch>/*.o), hence the recursive collection below.
     private static let runtimeBuildProductsDirectoryNames: Set<String> = ["Runtime.build", "Runtime-t.build"]
 
-    private static func runtimeABIObjectPaths(near runtimeDirectory: URL) -> [String] {
+    private static let emptyRuntimeObjectABIEvidence = LeanRuntimeObjectABIEvidence(
+        primaryBuildObjects: [], secondaryBuildObjects: [], flatObjects: []
+    )
+
+    private static func runtimeObjectABIEvidence(near runtimeDirectory: URL) -> LeanRuntimeObjectABIEvidence {
         let parent = runtimeDirectory.deletingLastPathComponent()
-        for name in ["RuntimeABI.build", "RuntimeABI-t.build"] {
-            let paths = collectObjectPathsRecursively(in: parent.appendingPathComponent(name, isDirectory: true))
-            if !paths.isEmpty { return paths }
-        }
-        return ["RuntimeABI.o", "RuntimeABI.swift.o"].compactMap { name in
-            let path = parent.appendingPathComponent(name).path
-            return FileManager.default.fileExists(atPath: path) ? path : nil
-        }
+        let primaryBuildObjects = collectObjectPathsRecursively(
+            in: parent.appendingPathComponent("RuntimeABI.build", isDirectory: true)
+        )
+        let secondaryBuildObjects = collectObjectPathsRecursively(
+            in: parent.appendingPathComponent("RuntimeABI-t.build", isDirectory: true)
+        )
+        let flatObjects = collectNamedObjectPaths(in: parent, requireExistingPath: true)
+        return LeanRuntimeObjectABIEvidence(
+            primaryBuildObjects: primaryBuildObjects,
+            secondaryBuildObjects: secondaryBuildObjects,
+            flatObjects: flatObjects
+        )
     }
 
     private static func collectObjectPaths(in directory: URL) -> [String] {
@@ -371,33 +386,35 @@ extension CodegenRuntimeSupport {
         return paths.sorted()
     }
 
-    // File names a WMO build uses for the Runtime module's single
-    // consolidated object. Scoped to exact names so the fallback never
-    // grabs per-file `.swift.o` objects, another target's object (e.g.
-    // "CompilerCore.o"), or the AST-wrapper debug object SwiftPM emits under
-    // "Modules/Runtime.o" (which contains only "__Swift_AST", no code).
-    private static let wholeModuleRuntimeObjectNames: Set<String> = ["Runtime.o", "Runtime.swift.o"]
-
-    // The single WMO object, when it isn't nested in a "*.build" products
-    // directory, sits directly in the build configuration directory that
-    // otherwise contains "Runtime.build". Scan only that directory's direct
-    // children so the "Modules/" AST-wrapper object stays excluded.
-    private static func discoverWholeModuleRuntimeObjectPaths(nearBuildDirectory buildDirectory: URL) -> [String] {
+    private static func wholeModuleRuntimeObjectEvidence(
+        nearBuildDirectory buildDirectory: URL
+    ) -> LeanRuntimeObjectWholeModuleEvidence {
         let enclosingDirectory = buildDirectory.deletingLastPathComponent()
+        return LeanRuntimeObjectWholeModuleEvidence(
+            objects: collectNamedObjectPaths(in: enclosingDirectory),
+            abi: runtimeObjectABIEvidence(near: buildDirectory)
+        )
+    }
+
+    private static func collectNamedObjectPaths(
+        in directory: URL,
+        requireExistingPath: Bool = false
+    ) -> [LeanRuntimeObjectNamedPath] {
         guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: enclosingDirectory,
+            at: directory,
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         ) else {
             return []
         }
 
-        let runtimePaths = entries
-            .filter { wholeModuleRuntimeObjectNames.contains($0.lastPathComponent) }
-            .map(\.path)
-            .sorted()
-        guard !runtimePaths.isEmpty else { return [] }
-        return runtimePaths + runtimeABIObjectPaths(near: buildDirectory)
+        return entries
+            .filter {
+                $0.lastPathComponent.hasSuffix(".o") &&
+                    (!requireExistingPath || FileManager.default.fileExists(atPath: $0.path))
+            }
+            .map { LeanRuntimeObjectNamedPath(name: $0.lastPathComponent, path: $0.path) }
+            .sorted { $0.path < $1.path }
     }
 
     static func runtimeBuildDirectory(
