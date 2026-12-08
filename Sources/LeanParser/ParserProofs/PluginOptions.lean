@@ -50,17 +50,21 @@ def parseFlag (bytes : List UInt8) : Option PluginOption :=
         }
 
 def collectValid : List (List UInt8) → List PluginOption → List PluginOption
-  | [], acc => acc
+  | [], acc => acc.reverse
   | flag :: rest, acc =>
     match parseFlag flag with
-    | some option => collectValid rest (acc ++ [option])
+    | some option => collectValid rest (option :: acc)
     | none => collectValid rest acc
 
 def serializeOption (option : PluginOption) : List UInt8 :=
   appendFrame (appendFrame (appendFrame [] option.pluginID) option.key) option.value
 
-def serializeOptions (options : List PluginOption) : List UInt8 :=
-  options.foldl (fun acc option => acc ++ serializeOption option) (writeU64 options.length)
+def serializeOptions (options : List PluginOption) : List UInt8 := Id.run do
+  let mut words := (writeU64 options.length).toArray
+  for option in options do
+    for byte in serializeOption option do
+      words := words.push byte
+  return words.toList
 
 def plan (bytes : List UInt8) : List UInt8 :=
   match parseInput bytes with
