@@ -16,6 +16,7 @@ structure PowerAssertCapturesResult where
   valid : UInt8
   captures : Array UInt64
 
+-- @describe word
 def run (input : PowerAssertCapturesInput) : PowerAssertCapturesResult :=
   let words := input.words.map UInt64.toNat
   match collectWire words input.rootIndex.toNat input.baseOffset.toNat with

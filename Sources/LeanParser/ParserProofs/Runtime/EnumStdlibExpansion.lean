@@ -12,6 +12,7 @@ structure Result where
   plan : UInt8
   target : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.concreteEnumTypeArgument != 1 then ⟨0, 0⟩
   else if input.stdlibKind == 1 then
