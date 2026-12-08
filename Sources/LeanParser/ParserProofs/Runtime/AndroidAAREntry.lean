@@ -8,6 +8,7 @@ structure Input where
 structure Result where
   kind : UInt8
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨match ParserProofs.AndroidAAREntry.classify input.bytes.toList with
   | .ignored => 0

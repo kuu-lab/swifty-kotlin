@@ -13,6 +13,7 @@ structure ScanResult where
 def readU64 (bytes : List UInt8) (pos : Nat) : Nat :=
   ((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes.toList
   if bytes.length != 24 then
