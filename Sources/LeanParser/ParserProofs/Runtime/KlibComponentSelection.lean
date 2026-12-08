@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   indexPlusOne : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match ParserProofs.KlibComponentSelection.select input.flags.data with
   | some index => ⟨(index + 1).toUInt64⟩
