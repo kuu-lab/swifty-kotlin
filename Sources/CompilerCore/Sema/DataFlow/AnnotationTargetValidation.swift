@@ -1186,8 +1186,9 @@ extension DataFlowSemaPhase {
               let typeArgumentsEnd = AnnotationParsingSupport.endOfTypeArguments(in: tokens, at: typeArgumentsStart)
         else { return }
 
-        let inner = Array(tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)])
-        let arguments = splitAnnotationTypeArguments(inner)
+        let inner = tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)]
+        guard let argumentRanges = LeanParser.annotationTypeArgumentRanges(inner, diagnostics: diagnostics) else { return }
+        let arguments = argumentRanges.map { Array(tokens[$0]) }
         let typeConstructorSymbolID = resolveAnnotationSymbol(
             named: annotation.name,
             in: file,
@@ -1329,44 +1330,6 @@ extension DataFlowSemaPhase {
                 )
             }
         }
-    }
-
-    private func splitAnnotationTypeArguments(_ tokens: [Token]) -> [[Token]] {
-        var result: [[Token]] = []
-        var current: [Token] = []
-        var angleDepth = 0
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        for token in tokens {
-            let kind = token.kind
-            let topLevel = angleDepth == 0 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 && templateDepth == 0
-            if topLevel, kind == .symbol(.comma) {
-                result.append(current)
-                current = []
-                continue
-            }
-            current.append(token)
-            let inExpressionGroup = parenDepth > 0 || bracketDepth > 0 || braceDepth > 0 || templateDepth > 0
-            if !inExpressionGroup {
-                if kind == .symbol(.lessThan) { angleDepth += 1 }
-                else if kind == .symbol(.greaterThan) { angleDepth = max(0, angleDepth - 1) }
-            }
-            switch kind {
-            case .symbol(.lParen): parenDepth += 1
-            case .symbol(.rParen): parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket): bracketDepth += 1
-            case .symbol(.rBracket): bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart: templateDepth += 1
-            case .templateExprEnd: templateDepth = max(0, templateDepth - 1)
-            default: break
-            }
-        }
-        if !current.isEmpty { result.append(current) }
-        return result
     }
 
     private func isExpectDeclaration(_ decl: Decl?) -> Bool {
