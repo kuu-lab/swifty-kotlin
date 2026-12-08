@@ -30,10 +30,10 @@ def flushCurrent (state : ScanState) : ScanState :=
   match state.currentIsNumber with
   | some true =>
     if state.current.isEmpty then ⟨state.tokens, [], none⟩
-    else ⟨state.tokens ++ [.number (normalizeNumber state.current)], [], none⟩
+    else ⟨.number (normalizeNumber state.current.reverse) :: state.tokens, [], none⟩
   | some false =>
     if state.current.isEmpty then ⟨state.tokens, [], none⟩
-    else ⟨state.tokens ++ [.qualifier (normalizeQualifier state.current)], [], none⟩
+    else ⟨.qualifier (normalizeQualifier state.current.reverse) :: state.tokens, [], none⟩
   | none => ⟨state.tokens, [], none⟩
 
 def isDigit (byte : UInt8) : Bool := 48 ≤ byte.toNat && byte.toNat ≤ 57
@@ -48,17 +48,17 @@ def scanStep (state : ScanState) (rawByte : UInt8) : ScanState :=
     match state.currentIsNumber with
     | some false => let flushed := flushCurrent state
       ⟨flushed.tokens, [byte], some true⟩
-    | _ => ⟨state.tokens, state.current ++ [byte], some true⟩
+    | _ => ⟨state.tokens, byte :: state.current, some true⟩
   else if isAsciiLetter byte then
     match state.currentIsNumber with
     | some true => let flushed := flushCurrent state
       ⟨flushed.tokens, [byte], some false⟩
-    | _ => ⟨state.tokens, state.current ++ [byte], some false⟩
+    | _ => ⟨state.tokens, byte :: state.current, some false⟩
   else
     flushCurrent state
 
 def tokenize (bytes : List UInt8) : List VToken :=
-  (flushCurrent (bytes.foldl scanStep ⟨[], [], none⟩)).tokens
+  (flushCurrent (bytes.foldl scanStep ⟨[], [], none⟩)).tokens.reverse
 
 def compareBytes : List UInt8 → List UInt8 → Int
   | [], [] => 0
@@ -110,10 +110,17 @@ def compareAt (left right : List VToken) (index : Nat) : Int :=
   | none, some r => -compareToken r (implicitDefault r)
   | none, none => 0
 
-def compareTokens (left right : List VToken) : Int :=
-  let count := max left.length right.length
-  ((List.range count).foldl (fun result index =>
-    if result != 0 then result else compareAt left right index) 0)
+def compareTokens : List VToken → List VToken → Int
+  | [], [] => 0
+  | token :: rest, [] =>
+    let result := compareToken token (implicitDefault token)
+    if result != 0 then result else compareTokens rest []
+  | [], token :: rest =>
+    let result := -compareToken token (implicitDefault token)
+    if result != 0 then result else compareTokens [] rest
+  | leftToken :: leftRest, rightToken :: rightRest =>
+    let result := compareToken leftToken rightToken
+    if result != 0 then result else compareTokens leftRest rightRest
 
 def compareVersions (left right : List UInt8) : Int :=
   compareTokens (tokenize left) (tokenize right)

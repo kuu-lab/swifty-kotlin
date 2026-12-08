@@ -1,0 +1,433 @@
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct PrimitiveBitFunctionTypeTests {
+
+    private static let sources: [String] = [
+        """
+        package sample0
+        fun probe(value: Long): Long {
+            val takenHighest: Long = value.takeHighestOneBit()
+            val takenLowest: Long = value.takeLowestOneBit()
+            val bitCount: Int = value.countOneBits()
+            return takenHighest + takenLowest + bitCount.toLong()
+        }
+        """,
+        """
+        package sample1
+        fun probe(value: Long, scale: Double): Long {
+            var accumulated = value
+            accumulated -= 1L
+            accumulated += 2L
+            accumulated *= 3L
+            var scaled = scale
+            scaled /= 2.0
+            return (accumulated and 0xFFL) + scaled.toLong()
+        }
+        """
+    ]
+
+    @Test
+    func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
+        try withTemporaryFiles(contents: Self.sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
+        }
+    }
+
+    @Test
+    func testUnsignedRotationsPreserveReceiverType() throws {
+        let source = """
+        fun probe(ui: UInt, ul: ULong, count: Int) {
+            val leftUInt: UInt = ui.rotateLeft(count)
+            val rightUInt: UInt = ui.rotateRight(count)
+            val leftULong: ULong = ul.rotateLeft(count)
+            val rightULong: ULong = ul.rotateRight(count)
+            val safeUInt: UInt? = (ui as UInt?)?.rotateLeft(count)
+            val safeULong: ULong? = (ul as ULong?)?.rotateRight(count)
+        }
+        """
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func testNarrowRotationsPreserveReceiverType() throws {
+        let source = """
+        fun probe(b: Byte, s: Short, ub: UByte, us: UShort, count: Int) {
+            val leftByte: Byte = b.rotateLeft(count)
+            val rightByte: Byte = b.rotateRight(count)
+            val leftShort: Short = s.rotateLeft(count)
+            val rightShort: Short = s.rotateRight(count)
+            val leftUByte: UByte = ub.rotateLeft(count)
+            val rightUByte: UByte = ub.rotateRight(count)
+            val leftUShort: UShort = us.rotateLeft(count)
+            val rightUShort: UShort = us.rotateRight(count)
+            val safeByte: Byte? = (b as Byte?)?.rotateLeft(count)
+            val safeShort: Short? = (s as Short?)?.rotateRight(count)
+            val safeUByte: UByte? = (ub as UByte?)?.rotateRight(count)
+            val safeUShort: UShort? = (us as UShort?)?.rotateLeft(count)
+        }
+        """
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func testPhantomOneBitMembersAreRejected() throws {
+        let source = """
+        fun rejected(i: Int, l: Long) {
+            i.highestOneBit()
+            i.lowestOneBit()
+            l.highestOneBit()
+            l.lowestOneBit()
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 4)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+}
+
+@Suite
+struct PrimitiveBitwiseIntegerLiteralTests {
+    @Test(arguments: [false, true])
+    func longBitwiseOperatorsContextualizeBareIntegerLiterals(useCache: Bool) throws {
+        let source = """
+            fun test(x: Long): Boolean = (x and 3) == 0L
+            fun andHex(x: Long): Long = x and 0xFF
+            fun orMask(x: Long): Long = x or 3
+            fun xorMask(x: Long): Long = x xor 3
+            fun suffixed(x: Long): Long = x and 3L
+            fun intMask(x: Int): Int = x and 3
+            fun shift(x: Long): Long = x shl 56
+            """
+        let ctx = try semaContext(from: source, frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var bitwiseCallCount = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(receiverID, name, _, arguments, _) = expr,
+                  arguments.count == 1,
+                  ["and", "or", "xor"].contains(ctx.interner.resolve(name))
+            else { continue }
+
+            let callID = ExprID(rawValue: Int32(index))
+            let receiverType = try #require(sema.bindings.exprType(for: receiverID))
+            let argument = try #require(arguments.first)
+            let expectedType = receiverType == sema.types.longType
+                ? sema.types.longType
+                : sema.types.intType
+            #expect(sema.bindings.exprType(for: argument.expr) == expectedType)
+            #expect(sema.bindings.exprType(for: callID) == receiverType)
+            bitwiseCallCount += 1
+        }
+        #expect(bitwiseCallCount == 6)
+    }
+
+    @Test func longBitwiseOperatorsDoNotAdaptIntVariables() throws {
+        let source = """
+            fun invalid(x: Long, mask: Int): Long = x and mask
+            """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+}
+
+@Suite
+struct PrimitiveBoundMemberOperatorTests {
+    @Test
+    func booleanComparableSupportsMemberCompareToAndRelationalOperators() throws {
+        let ctx = try semaContext(from: """
+        fun compare(x: Boolean, y: Boolean): Int = x.compareTo(y)
+        fun less(x: Boolean, y: Boolean): Boolean = x < y
+        fun lessOrEqual(x: Boolean, y: Boolean): Boolean = x <= y
+        fun greater(x: Boolean, y: Boolean): Boolean = x > y
+        fun greaterOrEqual(x: Boolean, y: Boolean): Boolean = x >= y
+        """)
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func numericBoundsSupportCompoundAndComparisonWithoutChangingUserOperators() throws {
+        let ctx = try semaContext(from: """
+        fun <T : Int> shift(v: T): Char { var c = 'a'; c += v; return c }
+        fun <T : Int> lower(v: T): Char { var c = 'b'; c -= v; return c }
+        class Letters(var letter: Char)
+        fun <T : Int> propertyShift(v: T): Char { val box = Letters('a'); box.letter += v; return box.letter }
+        fun <T : Double> compound(v: T): Double { var result = 1.0; result += v; return result }
+        fun <T : Float> floatCompound(v: T): Float { var result = 1.0f; result *= v; return result }
+        fun <T : Long> longCompound(v: T): Long { var result = 1L; result += v; return result }
+        fun <T : Int> compare(v: T): Int = v.compareTo(3.0)
+        fun <T : Byte> byteCompare(v: T): Int = v.compareTo(3L)
+        fun <T : Short> shortCompare(v: T): Int = v.compareTo(3.0f)
+        fun <T : Int> T.compareTo(other: String): T = this
+        fun <T : Int> extension(v: T): T = v.compareTo("tag")
+        fun <T : Char> T.compareTo(other: Int): T = this
+        fun <T : Char> charExtension(v: T): T = v.compareTo(3)
+        class Counter(var result: Int) {
+            operator fun plusAssign(other: Double) { result += 7 }
+        }
+        fun <T : Double> custom(v: T): Int { val c = Counter(0); c += v; return c.result }
+        fun <T : Comparable<T>> generic(a: T, b: T): Int = a.compareTo(b)
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func nonNumericNullableAndUnsignedBoundariesRemainRejected() throws {
+        let ctx = try semaContext(from: """
+        fun <T : Any> anyCompound(v: T) { var result = 1.0; result += v }
+        fun <T : Number> numberCompound(v: T) { var result = 1.0; result += v }
+        fun <T : Double?> nullableCompound(v: T) { var result = 1.0; result += v }
+        fun <T : Int?> nullableCompare(v: T): Int = v.compareTo(3.0)
+        fun <T : UInt> mixedCompound(v: T) { var result = 1; result += v }
+        fun <T : Int> mixedCompare(v: T): Int = v.compareTo(3u)
+        fun <T : Long> invalidCharLong(v: T) { var c = 'a'; c += v }
+        fun <T : Byte> invalidCharByte(v: T) { var c = 'a'; c -= v }
+        """, expecting: [.error(count: 8)])
+        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 8,
+                "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct PrimitiveClassReferenceTests {
+    @Test(arguments: ["Int", "kotlin.Int", "ImportedInt"])
+    func primitiveClassifierUsesCanonicalKClassArgument(receiver: String) throws {
+        let ctx = try semaContext(from: "package consumer\nimport kotlin.Int as ImportedInt\nfun literal() = \(receiver)::class", includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let type = try #require(sema.bindings.exprType(for: ref))
+        guard case let .kClassType(klass) = sema.types.kind(of: type) else {
+            Issue.record("Expected a KClass type")
+            return
+        }
+        #expect(klass.argument == sema.types.intType)
+        let target = try #require(sema.bindings.classRefTargetType(for: ref))
+        let symbol = try #require(ctx.symbol("kotlin.Int"))
+        #expect(target == sema.types.make(.classType(ClassType(classSymbol: symbol))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+
+    @Test(arguments: ["Int", "consumer.Int", "UserInt"])
+    func userClassifierWithPrimitiveNameRemainsNominal(receiver: String) throws {
+        let ctx = try semaContext(
+            from: """
+        package consumer
+        import consumer.Int as UserInt
+        class Int
+        fun literal() = \(receiver)::class
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let type = try #require(sema.bindings.exprType(for: ref))
+        guard case let .kClassType(klass) = sema.types.kind(of: type) else {
+            Issue.record("Expected a KClass type")
+            return
+        }
+        let symbol = try #require(ctx.symbol("consumer.Int"))
+        #expect(klass.argument == sema.types.make(.classType(ClassType(classSymbol: symbol))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+}
+
+@Suite
+struct PrimitiveEqualityCompatibilityTests {
+    @Test
+    func rejectsEqualityBetweenDifferentNumericPrimitiveTypes() throws {
+        let source = """
+        fun doubleInt() = 0.6 != 1
+        fun intDouble() = 1 != 0.6
+        fun floatLong() = 1.0f == 1L
+        fun sameType() = 0.6 == 0.6
+        fun orderedComparison() = 0.6 < 1
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 3, "Expected errors only for mixed-type equality: \(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" })
+        #expect(errors.allSatisfy { $0.message.contains("cannot be applied to unrelated types") })
+    }
+}
+
+@Suite
+struct PrimitiveShiftImplicitReceiverTests {
+
+    @Test
+    func testIntAndLongShiftCallsResolveOnImplicitReceivers() throws {
+        let source = """
+        package shifts
+
+        infix fun Int.intShifts(bits: Int): Int = shl(bits) + shr(bits) + ushr(bits)
+        infix fun Long.longShifts(bits: Int): Long = shl(bits) + shr(bits) + ushr(bits)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            let diagnostics = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
+            #expect(diagnostics.isEmpty, "Unexpected diagnostics: \(diagnostics)")
+
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let shiftNames: Set<String> = ["shl", "shr", "ushr"]
+            var checkedCalls = 0
+            for index in ast.arena.exprs.indices {
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .call(callee, _, _, range) = ast.arena.expr(id),
+                      ctx.sourceManager.path(of: range.start.file) == path,
+                      case let .nameRef(name, _) = ast.arena.expr(callee),
+                      shiftNames.contains(ctx.interner.resolve(name))
+                else {
+                    continue
+                }
+
+                let binding = try #require(sema.bindings.callBindings[id])
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                let resultType = try #require(sema.bindings.exprType(for: id))
+                #expect(receiverType == sema.types.intType || receiverType == sema.types.longType)
+                #expect(resultType == receiverType)
+                checkedCalls += 1
+            }
+            #expect(checkedCalls == 6)
+        }
+    }
+}
+
+@Suite
+struct NumericUnaryMemberCallTests {
+    @Test
+    func namedUnarySignsInferNumericAndSafeCallResultTypes() throws {
+        let types = ["Byte", "Short", "Int", "Long", "Float", "Double"]
+        let source = types.enumerated().map { index, type in
+            """
+            fun sample\(index)(x: \(type), n: \(type)?) {
+                x.unaryPlus()
+                x.unaryMinus()
+                n?.unaryPlus()
+                n?.unaryMinus()
+            }
+            """
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let cases: [(type: String, expectedDirect: TypeID, expectedSafe: TypeID)] = [
+            ("Byte", sema.types.intType, sema.types.makeNullable(sema.types.intType)),
+            ("Short", sema.types.intType, sema.types.makeNullable(sema.types.intType)),
+            ("Int", sema.types.intType, sema.types.makeNullable(sema.types.intType)),
+            ("Long", sema.types.longType, sema.types.makeNullable(sema.types.longType)),
+            ("Float", sema.types.floatType, sema.types.makeNullable(sema.types.floatType)),
+            ("Double", sema.types.doubleType, sema.types.makeNullable(sema.types.doubleType)),
+        ]
+        var checkedCalls = 0
+        for (index, testCase) in cases.enumerated() {
+            let funcName = ctx.interner.intern("sample\(index)")
+            let funcDecl = try #require(ast.arena.decls.compactMap { decl -> FunDecl? in
+                if case let .funDecl(fn) = decl, fn.name == funcName { return fn }
+                return nil
+            }.first)
+            guard case let .block(callExprs, _) = funcDecl.body else {
+                Issue.record("Expected block body for sample\(index)")
+                continue
+            }
+            #expect(callExprs.count == 4)
+            // x.unaryPlus()
+            #expect(sema.bindings.exprType(for: callExprs[0]) == testCase.expectedDirect)
+            #expect(sema.bindings.callBinding(for: callExprs[0]) != nil)
+            // x.unaryMinus()
+            #expect(sema.bindings.exprType(for: callExprs[1]) == testCase.expectedDirect)
+            #expect(sema.bindings.callBinding(for: callExprs[1]) != nil)
+            // n?.unaryPlus()
+            #expect(sema.bindings.exprType(for: callExprs[2]) == testCase.expectedSafe)
+            #expect(sema.bindings.callBinding(for: callExprs[2]) != nil)
+            // n?.unaryMinus()
+            #expect(sema.bindings.exprType(for: callExprs[3]) == testCase.expectedSafe)
+            #expect(sema.bindings.callBinding(for: callExprs[3]) != nil)
+            checkedCalls += 4
+        }
+        #expect(checkedCalls == 24)
+    }
+
+    @Test
+    func namedUnarySignsRejectUnsupportedReceiversAndInvalidCalls() throws {
+        let types = ["UInt", "ULong", "UByte", "UShort", "Char", "Boolean",
+                     "List<Int>", "MutableList<Int>", "Set<Int>"]
+        let sources = types.enumerated().map { index, type in
+            """
+            fun rejected\(index)(x: \(type)) {
+                x.unaryPlus()
+                x.unaryMinus()
+            }
+            """
+        } + ["fun badNullable(x: Int?) { x.unaryPlus(); x.unaryMinus() }",
+             "fun badArity(x: Int) { x.unaryPlus(1); x.unaryMinus(1) }"]
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths)
+            try runSema(ctx)
+            for path in paths.prefix(types.count) {
+                let diagnostics = diagnosticsForPath(path, in: ctx)
+                #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
+            }
+            for path in paths.suffix(2) {
+                #expect(diagnosticsForPath(path, in: ctx).contains { $0.severity == .error })
+            }
+        }
+    }
+}
+
+@Suite
+struct NumericNarrowPrimitiveTimesDivRemMemberCallTests {
+    @Test
+    func testByteAndShortTimesDivRemMemberCalls() throws {
+        let source = """
+        package sample
+
+        fun sample(byte: Byte, short: Short, nullableByte: Byte?, nullableShort: Short?) {
+            val byteTimes: Int = byte.times(3)
+            val byteDiv: Int = byte.div(2)
+            val byteRem: Int = byte.rem(4)
+            val shortTimes: Int = short.times(3)
+            val shortDiv: Int = short.div(2)
+            val shortRem: Int = short.rem(4)
+
+            val nullableByteTimes: Int? = nullableByte?.times(3)
+            val nullableByteDiv: Int? = nullableByte?.div(2)
+            val nullableByteRem: Int? = nullableByte?.rem(4)
+            val nullableShortTimes: Int? = nullableShort?.times(3)
+            val nullableShortDiv: Int? = nullableShort?.div(2)
+            val nullableShortRem: Int? = nullableShort?.rem(4)
+        }
+        """
+
+        try withTemporaryFiles(contents: [source]) { paths in
+            let ctx = makeCompilationContext(inputs: paths)
+            try runSema(ctx)
+
+            let diagnostics = diagnosticsForPath(paths[0], in: ctx)
+            #expect(diagnostics.isEmpty, "Expected Byte/Short times, div, and rem calls to resolve: \(diagnostics)")
+        }
+    }
+}
