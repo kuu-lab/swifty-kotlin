@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   hasUserExtension : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.PrimitiveFloorDivOverride.hasUserExtension
     input.receiverIsPrimitive input.candidates⟩
