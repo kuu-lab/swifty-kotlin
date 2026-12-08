@@ -129,25 +129,27 @@ package enum AndroidSDKLocator {
                     isDirectory: &isDirectory
                 ) && isDirectory.boolValue
             }
-            .sorted(by: versionDescending)
-        if let version {
-            guard versions.contains(version) else {
-                throw AndroidSDKError.buildToolsNotFound(
-                    "Requested version '\(version)' is not installed (have: \(versions.joined(separator: ", ")))."
-                )
+
+        switch requireLeanResult(LeanParser.androidBuildToolsPlan(versions, requested: version)) {
+        case let .useRequested(requested):
+            return buildToolsRoot.appendingPathComponent(requested, isDirectory: true)
+        case let .missingRequested(requested, installed):
+            let names = installed.map { versions[$0] }.joined(separator: ", ")
+            throw AndroidSDKError.buildToolsNotFound(
+                "Requested version '\(requested)' is not installed (have: \(names))."
+            )
+        case let .probe(order, fallback):
+            let executable = order.first { candidate in
+                let dir = buildToolsRoot.appendingPathComponent(versions[candidate], isDirectory: true)
+                return fileManager.isExecutableFile(atPath: dir.appendingPathComponent("d8").path)
             }
-            return buildToolsRoot.appendingPathComponent(version, isDirectory: true)
-        }
-        for candidate in versions {
-            let dir = buildToolsRoot.appendingPathComponent(candidate, isDirectory: true)
-            if fileManager.isExecutableFile(atPath: dir.appendingPathComponent("d8").path) {
-                return dir
-            }
-        }
-        guard let newest = versions.first else {
+            let selected = requireLeanResult(
+                LeanParser.androidBuildToolsSelection(executable: executable, fallback: fallback)
+            )
+            return buildToolsRoot.appendingPathComponent(versions[selected], isDirectory: true)
+        case .empty:
             throw AndroidSDKError.buildToolsNotFound("\(buildToolsRoot.path) is empty.")
         }
-        return buildToolsRoot.appendingPathComponent(newest, isDirectory: true)
     }
 
     private static func resolveAndroidJar(sdkRoot: URL, compileSdk: String?) throws -> String? {
