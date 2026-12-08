@@ -31,6 +31,7 @@ private def readKey (words : Array UInt64) (row : Nat) : Key × Nat :=
   (⟨words.getD start 0 != 0, words.getD (start + 1) 0, words.getD (start + 2) 0,
     words.getD (start + 3) 0, words.getD (start + 4) 0, words.getD (start + 5) 0⟩, row)
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.size % 6 != 0 then
     ⟨#[]⟩
