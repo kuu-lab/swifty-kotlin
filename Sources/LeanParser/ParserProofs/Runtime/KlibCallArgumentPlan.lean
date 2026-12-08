@@ -22,6 +22,7 @@ private def actionCode : ValueAction → UInt64
   | .missingParameter => 3
   | .missingRequired => 4
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let currentCount := input.currentCount.toNat
   let pre240Count := input.pre240Count.toNat

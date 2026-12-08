@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   position : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let tokens := input.tokens.toList.map UInt64.toNat
   ⟨UInt64.ofNat (iaScan tokens (input.sibling != 0))⟩
