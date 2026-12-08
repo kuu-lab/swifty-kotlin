@@ -399,11 +399,8 @@ struct MathOverloadResolutionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError, "Expected member-only math helpers to reject top-level calls.")
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "Expected member-only math helpers to reject top-level calls.")
     }
 
     // MARK: - round / ceil / floor family (Double / Float)
@@ -818,16 +815,13 @@ struct MathOverloadResolutionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
 
-            #expect(ctx.diagnostics.hasError)
-            let v = ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") }
-            #expect(v,
-                "Expected sema diagnostics for unofficial rounding helpers"
-            )
-        }
+        #expect(ctx.diagnostics.hasError)
+        let v = ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") }
+        #expect(v,
+            "Expected sema diagnostics for unofficial rounding helpers"
+        )
     }
 
     // MARK: - Mixed-type overload disambiguation (Int vs Double vs Float in same scope)
@@ -931,7 +925,7 @@ struct MathOverloadResolutionTests {
         let sema = try #require(ctx.sema)
 
         let durationSymbol = try #require(
-            sema.symbols.lookup(fqName: ["kotlin", "time", "Duration"].map(ctx.interner.intern))
+            ctx.symbol("kotlin.time.Duration")
         )
         let durationType = sema.types.make(.classType(ClassType(
             classSymbol: durationSymbol,

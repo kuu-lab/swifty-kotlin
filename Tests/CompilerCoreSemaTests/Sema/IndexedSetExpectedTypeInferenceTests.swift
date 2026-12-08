@@ -7,7 +7,7 @@ import Testing
 struct IndexedSetExpectedTypeInferenceTests {
     @Test
     func arrayExtensionsDoNotUseInapplicableBuiltinElementContext() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Point
         operator fun Array<CharArray>.set(point: Point, value: Char) {}
         operator fun Array<CharArray>.set(index: Int, value: Char) {}
@@ -23,7 +23,6 @@ struct IndexedSetExpectedTypeInferenceTests {
         operator fun Array<Array<Int>>.set(point: Point, value: Char) {}
         fun builtin(grid: Array<Array<Int>>) { grid[0] = emptyArray() }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -39,24 +38,21 @@ struct IndexedSetExpectedTypeInferenceTests {
         }
         fun <T> assign(guilds: Inv2<Int, Inv1<T>>) { guilds[0] = Inv1() }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected the setter value type to infer Inv1<String>: \(errors)")
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected the setter value type to infer Inv1<String>: \(errors)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let constructor = try #require(nameRefCallExprID(named: "Inv1", in: ast, interner: ctx.interner))
-            guard case let .classType(inferredType) = sema.types.kind(of: try #require(sema.bindings.exprType(for: constructor))) else {
-                Issue.record("Expected Inv1() to have a class type")
-                return
-            }
-            let inv1 = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Inv1")]))
-            #expect(inferredType.classSymbol == inv1)
-            #expect(inferredType.args == [.invariant(sema.types.stringType)])
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let constructor = try #require(nameRefCallExprID(named: "Inv1", in: ast, interner: ctx.interner))
+        guard case let .classType(inferredType) = sema.types.kind(of: try #require(sema.bindings.exprType(for: constructor))) else {
+            Issue.record("Expected Inv1() to have a class type")
+            return
         }
+        let inv1 = try #require(ctx.symbol("Inv1"))
+        #expect(inferredType.classSymbol == inv1)
+        #expect(inferredType.args == [.invariant(sema.types.stringType)])
     }
 
     @Test
@@ -66,7 +62,7 @@ struct IndexedSetExpectedTypeInferenceTests {
         // fell back to expression parsing, where the else branch swallowed
         // `] = v` as a local assignment (SEMA-0014) and the leftover get-index
         // failed the Int constraint (SEMA-0473).
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box {
             operator fun set(index: Int, value: Int) {}
         }
@@ -75,7 +71,6 @@ struct IndexedSetExpectedTypeInferenceTests {
             box[if (x < 0) 0 else x] = 9
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
