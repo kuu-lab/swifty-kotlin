@@ -18,6 +18,7 @@ structure ScanInput where
 structure ScanResult where
   indexPlusOne : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   if input.candidates.size % 3 != 0 then ⟨missingWord⟩
   else

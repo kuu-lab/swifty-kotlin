@@ -53,11 +53,7 @@ extension JVMBackendTests {
         "fun main() { val value: Char? = 'a'; println(value?.code()) }",
     ])
     func charCodePropertyCannotBeInvokedWithoutAUserFunction(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true)
     }
 }
 #endif

@@ -81,7 +81,7 @@ struct ExtensionAccessorReceiverLambdaTests {
                 .first(where: { sema.symbols.symbol($0)?.kind == .property })
         )
         let readGeneric = try #require(
-            sema.symbols.lookup(fqName: [ctx.interner.intern("readGeneric")])
+            ctx.symbol("readGeneric")
         )
         let receiverTypeParam = try #require(
             sema.symbols.functionSignature(for: readGeneric)?.typeParameterSymbols.first
@@ -115,9 +115,7 @@ struct ExtensionAccessorReceiverLambdaTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let innerProperty = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("Scope"), ctx.interner.intern("host")
-        ]))
+        let innerProperty = try #require(ctx.symbol("Scope.host"))
         #expect(sema.bindings.identifierSymbols.values.contains(innerProperty))
     }
 

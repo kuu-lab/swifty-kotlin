@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   indexPlusOne : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let selected := firstSuperclass (input.kinds.toList.map Kind.fromCode)
   ⟨selected.elim 0 (fun index => UInt64.ofNat (index + 1))⟩
