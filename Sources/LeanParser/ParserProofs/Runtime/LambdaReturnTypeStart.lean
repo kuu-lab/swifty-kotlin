@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match LambdaReturnTypeOverload.start (input.blocked != 0) (input.annotated != 0)
     (input.unresolvedImplicitParameter != 0) (input.inputOnly != 0)

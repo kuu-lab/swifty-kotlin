@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match LambdaReturnTypeOverload.afterProbe input.viableCount.toNat input.literalCount.toNat
     (input.literalIsInputOnly != 0) (input.allExternal != 0) (input.annotated != 0) with

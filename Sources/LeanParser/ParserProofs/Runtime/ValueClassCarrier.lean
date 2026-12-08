@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   code : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let choice := ParserProofs.carrierStep (input.nullable != 0) (input.underlyingIsReference != 0) (input.underlyingIsNullable != 0)
   let code : UInt64 := match choice with

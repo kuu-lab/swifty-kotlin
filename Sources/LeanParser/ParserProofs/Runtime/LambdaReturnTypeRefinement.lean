@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   words : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let mappedReturns := input.mappedReturns.toList.map fun value =>
     if value == 0 then none else some (value == 2)
