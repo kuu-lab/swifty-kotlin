@@ -37,6 +37,7 @@ def readStrings (bytes : List UInt8) : Option (List UInt8 × List UInt8 × List 
       | none => none
       | some (descriptor, _) => some (owner, name, descriptor)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match readStrings input.bytes.toList with
   | none => ⟨#[0]⟩
