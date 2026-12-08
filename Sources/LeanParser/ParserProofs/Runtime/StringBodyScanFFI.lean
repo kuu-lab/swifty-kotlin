@@ -1,5 +1,7 @@
 import ParserProofs.StringBodyScan
 
+set_option warningAsError true
+
 namespace ParserProofs.Runtime.StringBodyScanFFI
 
 @[extern "kswiftk_lean_string_body_scan_byte_at"]
