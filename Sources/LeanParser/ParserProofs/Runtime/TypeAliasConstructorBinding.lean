@@ -19,6 +19,7 @@ Input words: owner presence flags, original symbols, then specialized symbols.
 Output pairs: original declaration index and a source index. Sources below
 ownerCount select owner arguments; the remainder select specialized variables.
 -/
+-- @describe word
 def run (input : BindingInput) : BindingResult := Id.run do
   let specializedStart := input.ownerCount + input.originalCount
   if specializedStart > input.words.size then return ⟨false, #[]⟩

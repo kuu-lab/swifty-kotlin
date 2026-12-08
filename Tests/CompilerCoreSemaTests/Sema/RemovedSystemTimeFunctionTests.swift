@@ -58,14 +58,13 @@ struct RemovedSystemTimeFunctionTests {
 
     @Test
     func wildcardImportStillAllowsUserDefinedClockFunctions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.system.*
         fun getTimeMillis(): Long = 1L
         fun getTimeMicros(): Long = 2L
         fun getTimeNanos(): Long = 2L
         fun now(): Long = getTimeMillis() + getTimeMicros() + getTimeNanos()
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 }

@@ -34,6 +34,7 @@ def encodeTag (tag : ParserProofs.VerificationTag) : UInt64 × UInt64 :=
   | .longTag => (4, 0)
   | .objectTag => (7, 0)
 
+-- @describe word
 def run (input : Input) : Result :=
   let uninitialized := if input.uninitializedCell == (18446744073709551615 : UInt64) then none else some input.uninitializedCell.toNat
   let tag := ParserProofs.verificationTag (input.isHandlerSlot != 0) uninitialized (input.isThis != 0) (decodeKind input.kindCell)
