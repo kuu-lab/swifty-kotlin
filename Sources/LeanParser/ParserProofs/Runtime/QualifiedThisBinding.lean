@@ -35,6 +35,7 @@ theorem usesLocalType_iff (selected localReceiver : Option UInt32) :
 private def decodeSymbol (word : UInt64) : Option UInt32 :=
   if word <= 0xFFFFFFFF then some word.toUInt32 else none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let symbol := selectSymbol (decodeSymbol input.receiverParameter) (decodeSymbol input.extensionReceiver)
     (decodeSymbol input.objectSingleton)

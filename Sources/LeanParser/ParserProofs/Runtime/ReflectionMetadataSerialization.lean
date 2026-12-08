@@ -228,6 +228,7 @@ def packOutput (bytes : ByteArray) : Array UInt64 := Id.run do
     words := words.push word
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match serializeFast input.recordCount.toNat input.bytes with
   | some encoded => ⟨packOutput encoded⟩
