@@ -11,6 +11,7 @@ structure ScanResult where
   fits : Bool
   validity : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   -- The Swift transport terminates each UTF-8 name with 0xff, which cannot occur in UTF-8.
   let (validity, _) := input.bytes.foldl (fun (validity, valid) byte =>

@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   bytes : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let parameters := input.pairs.toList.map fun word =>
     { nameIndex := (word >>> 16).toUInt16, accessFlags := word.toUInt16 }

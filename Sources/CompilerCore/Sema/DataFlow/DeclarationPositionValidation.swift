@@ -342,12 +342,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> Bool {
-        if let leanResult = isLegalAnnotationMemberTypeWithLean(
-            type, symbols: symbols, types: types, interner: interner
-        ) {
-            return leanResult
-        }
-        return isLegalAnnotationMemberTypeLegacy(
+        isLegalAnnotationMemberTypeWithLean(
             type, symbols: symbols, types: types, interner: interner
         )
     }
@@ -362,18 +357,22 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
-    ) -> Bool? {
+    ) -> Bool {
         var nodes: [AnnotationTypeNode] = []
         var stringBytes: [UInt8] = []
         guard appendAnnotationTypeNode(
             type, projection: 0, parent: 65535,
             symbols: symbols, types: types, interner: interner,
             nodes: &nodes, stringBytes: &stringBytes, depth: 0
-        ), nodes.count < 65536 else { return nil }
+        ), nodes.count < 65536 else {
+            preconditionFailure("Annotation member type is too large for the Lean encoding")
+        }
 
         var bytes: [UInt8] = []
         let stringBase = nodes.count * 9
-        guard stringBase + stringBytes.count < 65536 else { return nil }
+        guard stringBase + stringBytes.count < 65536 else {
+            preconditionFailure("Annotation member type names are too large for the Lean encoding")
+        }
         for node in nodes {
             bytes.append(node.kind)
             bytes.append(node.nullability)
@@ -383,7 +382,7 @@ extension DataFlowSemaPhase {
             appendUInt16LE(node.fqLength, to: &bytes)
         }
         bytes.append(contentsOf: stringBytes)
-        return LeanParser.annotationMemberType(bytes: bytes, nodeCount: nodes.count)
+        return requireLeanResult(LeanParser.annotationMemberType(bytes: bytes, nodeCount: nodes.count))
     }
 
     private func appendUInt16LE(_ value: Int, to bytes: inout [UInt8]) {
@@ -471,59 +470,6 @@ extension DataFlowSemaPhase {
         case .platformType: 2
         }
     }
-
-    private func isLegalAnnotationMemberTypeLegacy(
-        _ type: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        switch types.kind(of: type) {
-        case .primitive(_, let nullability), .stringStruct(let nullability):
-            return nullability == .nonNull
-        case .kClassType:
-            return true
-        case .classType(let classType):
-            guard classType.nullability == .nonNull,
-                  let symbol = symbols.symbol(classType.classSymbol)
-            else {
-                return false
-            }
-            let segments = symbol.fqName.map { interner.resolve($0) }
-            // `KClass` is an interface in the bundled stdlib, so match it by
-            // fqName regardless of the nominal kind.
-            if symbol.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName {
-                return true
-            }
-            switch symbol.kind {
-            case .enumClass, .annotationClass:
-                return true
-            case .class:
-                guard segments.count == 2, segments[0] == "kotlin" else {
-                    return false
-                }
-                if segments[1] == "Array",
-                   let firstArg = classType.args.first,
-                   case .invariant(let element) = firstArg
-                {
-                    return isLegalAnnotationMemberTypeLegacy(
-                        element, symbols: symbols, types: types, interner: interner
-                    )
-                }
-                return Self.primitiveArrayTypeNames.contains(segments[1])
-            default:
-                return false
-            }
-        default:
-            return false
-        }
-    }
-
-    private static let primitiveArrayTypeNames: Set<String> = [
-        "IntArray", "LongArray", "ShortArray", "ByteArray",
-        "BooleanArray", "CharArray", "FloatArray", "DoubleArray",
-        "UIntArray", "ULongArray", "UShortArray", "UByteArray",
-    ]
 
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.

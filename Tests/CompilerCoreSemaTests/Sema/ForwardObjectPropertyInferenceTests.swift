@@ -57,13 +57,10 @@ struct ForwardObjectPropertyInferenceTests {
             override fun consume(value: Any?): Int = "wrong"
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.count == 1, "\(errors.map { "\($0.code): \($0.message)" })")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
-        }
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: false)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors.map { "\($0.code): \($0.message)" })")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
     }
 
     @Test
@@ -126,11 +123,8 @@ struct ForwardObjectPropertyInferenceTests {
     }
 
     private func expectNoErrors(sources: [String]) throws {
-        try withTemporaryFiles(contents: sources) { paths in
-            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
-        }
+        let context = try semaContext(from: sources, includeStdlib: false)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
     }
 }
