@@ -27,6 +27,7 @@ def stageCode : Stage → Nat
 def actionCode : Action → Nat
   | .invalid => 0 | .parseExpression => 1 | .consumeComma => 2 | .finish => 3 | .accept => 4 | .reject => 5
 
+-- @describe word
 def run (input : Input) : Result :=
   match stageFromCode input.stage.toNat with
   | none => ⟨18446744073709551615⟩

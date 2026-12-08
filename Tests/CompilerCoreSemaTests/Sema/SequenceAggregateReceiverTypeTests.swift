@@ -17,8 +17,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun stringAverage(values: Sequence<String>): Double = values.average()
         fun badSumOfSelector(values: Sequence<String>): String = values.sumOf { it }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0024"
@@ -49,8 +48,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun intSum(values: Sequence<Int>): Int = values.sum()
         fun intAverage(values: Sequence<Int>): Double = values.average()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected Int Sequence aggregates to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -112,8 +110,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun sumOfUInt(values: Sequence<String>): UInt = values.sumOf { it.length.toUInt() }
         fun sumOfULong(values: Sequence<String>): ULong = values.sumOf { it.length.toULong() }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence sum-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -166,8 +163,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun floatAverage(values: Sequence<Float>): Double = values.average()
         fun doubleAverage(values: Sequence<Double>): Double = values.average()
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence average-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)

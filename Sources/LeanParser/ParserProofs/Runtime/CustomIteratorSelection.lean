@@ -22,6 +22,7 @@ private def decodeSearch : UInt8 → Option Search
   | 3 => some .bundledExtension
   | _ => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeSearch input.search with
   | none => ⟨UInt64.ofNat (UInt64.size - 1)⟩
