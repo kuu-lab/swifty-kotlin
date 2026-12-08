@@ -11,6 +11,7 @@ structure ScanInput where
 structure ScanResult where
   accepted : UInt8
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let flags := input.bytes.data.toList.map (· != 0)
   let defaults := flags.take input.defaultCount.toNat

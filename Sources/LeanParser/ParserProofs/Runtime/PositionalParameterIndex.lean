@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   slot : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let firstVararg := if input.firstVarargPlusOne == 0 then none
     else some (input.firstVarargPlusOne.toNat - 1)
