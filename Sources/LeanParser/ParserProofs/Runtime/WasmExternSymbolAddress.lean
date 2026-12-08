@@ -43,6 +43,7 @@ structure Result where
   route : UInt8
   index : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let external := if input.hasExternal then some input.externalIndex else none
   match resolve external input.declarationIndices input.hasHelper with
