@@ -118,6 +118,7 @@ import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
 import ParserProofs.Runtime.SignatureVariance
+import ParserProofs.Runtime.PowerAssertCaptures
 import ParserProofs.Runtime.BlockCommentScan
 import ParserProofs.Runtime.CatchParameter
 import ParserProofs.Runtime.ContinuationBoundary
@@ -299,6 +300,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.PowerAssertCaptures.run
 #describe word ParserProofs.Runtime.BlockCommentScan.run
 #describe word ParserProofs.Runtime.CatchParameter.run
 #describe word ParserProofs.Runtime.ContinuationBoundary.run
