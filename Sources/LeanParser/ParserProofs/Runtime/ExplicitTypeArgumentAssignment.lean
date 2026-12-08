@@ -19,6 +19,7 @@ def encodeTarget : Option Nat → UInt64
   | some target => UInt64.ofNat target
   | none => unassignedTarget
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let validities := input.argumentValidities.toList.map (· != 0)
   let targets := ParserProofs.ExplicitTypeArgumentAssignment.plan

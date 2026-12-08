@@ -130,10 +130,16 @@ public enum DiffStdlibCache {
 
     private static let ignoredCompilerEnvironmentKeys: Set<String> = [
         "KSWIFTK_DAEMON_SOCKET",
+        "KSWIFTK_GOLDEN_SHARD_COUNT",
+        "KSWIFTK_GOLDEN_SHARD_INDEX",
         "KSWIFTK_STDLIB_CACHE_DIR",
         "KSWIFTK_STDLIB_JOBS",
         "KSWIFTK_STDLIB_SERIAL",
         "KSWIFTK_STDLIB_TIMINGS",
+        "KSWIFTK_TEST_STDLIB_PROVENANCE",
+        "KSWIFTK_TEST_STDLIB_PROVENANCE_DEBUG",
+        "KSWIFTK_TEST_STDLIB_PROVENANCE_DISABLE",
+        "KSWIFTK_TEST_STDLIB_PROVENANCE_WAIT",
     ]
 
     private static let relevantLoaderEnvironmentKeys: Set<String> = [
