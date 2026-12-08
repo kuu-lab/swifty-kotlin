@@ -112,6 +112,7 @@ def encodeOutcome (outcome : TierOutcome) : Array UInt64 :=
     ([UInt64.ofNat nextOwners.length] ++ nextOwners) ++
       ([UInt64.ofNat visited.length] ++ visited)).toArray
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decodeInput (input.tokens.toList.map UInt64.toNat) with
   | some (visited, owners) =>
