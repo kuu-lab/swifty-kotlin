@@ -21,6 +21,7 @@ structure Result where
   flags : UInt16
   jvmFlags : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let modifierBits := if input.isConst != 0 then 2048 ||| 8192
     else modality (input.isGetterAbstract != 0) (input.getterAccess &&& ClassfileAccess.finalMask == 0)

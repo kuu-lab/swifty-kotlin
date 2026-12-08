@@ -23,6 +23,7 @@ structure Input where
 structure Result where
   flags : UInt16
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let access := if input.hasAccess != 0 then input.access else 0
   let common := flag (input.hasAnnotations != 0) 1 |||

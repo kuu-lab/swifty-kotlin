@@ -21,6 +21,7 @@ private def readU32LE (bytes : ByteArray) (offset : Nat) : Nat :=
   (bytes.get! (offset + 2)).toNat * 65536 +
   (bytes.get! (offset + 3)).toNat * 16777216
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let exprCount := input.exprCount.toNat
   let labelCount := input.labelCount.toNat

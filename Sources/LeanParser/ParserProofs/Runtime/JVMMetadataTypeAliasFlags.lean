@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   flags : UInt16
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨visibility (input.isPrivate != 0) (input.isProtected != 0) (input.isInternal != 0) |||
     flag (input.hasAnnotations != 0) 1⟩

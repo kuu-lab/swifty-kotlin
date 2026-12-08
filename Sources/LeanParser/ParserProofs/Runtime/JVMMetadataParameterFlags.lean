@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   flags : UInt16
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨flag (input.usesInlineModifier != 0) 8 ||| flag (input.hasDefaultValue != 0) 2 |||
     flag (input.hasAnnotations != 0) 1⟩

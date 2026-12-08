@@ -33,6 +33,7 @@ def kind (input : Input) : UInt16 :=
   else if input.isInterface != 0 then 64
   else 0
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let classModality := if input.isSealed != 0 then 48
     else modality (input.isInterface != 0 || input.access &&& ClassfileAccess.abstractMask != 0)
