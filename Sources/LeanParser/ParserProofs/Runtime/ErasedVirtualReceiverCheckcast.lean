@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   needed : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if ErasedVirtualReceiver.needsCheckcast
     (input.hasName != 0) (input.isEnum != 0) (input.isInterface != 0)

@@ -29,6 +29,7 @@ private def readNode (words : Array UInt64) (rootCount index : Nat) : Option Nod
         let nullableBound ← words[start + 3]?
         some (.parameter symbol.toNat (kind >= 4) (kind % 2 == 1) bound.toNat nullableBound.toNat)
 
+-- @describe word
 def run (input : Input) : Result :=
   let rootCount := input.rootCount.toNat
   let nodeWords := input.words.size - rootCount
