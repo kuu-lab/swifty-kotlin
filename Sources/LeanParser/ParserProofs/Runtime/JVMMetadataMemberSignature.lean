@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   eligibility : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match ParserProofs.JVMMetadataMemberSignature.eligibility input.flags (input.hasReceiver != 0) with
   | .hidden => ⟨0⟩

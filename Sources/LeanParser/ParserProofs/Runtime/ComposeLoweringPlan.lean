@@ -31,6 +31,7 @@ private def encodeRewrite : Rewrite → UInt64
   | .copyComposer => 2
   | .drop => 3
 
+-- @describe word
 def run (input : Input) : Result :=
   let planned := plan (input.instructions.map decodeInstruction) input.hasInjected input.hasExplicit
   match planned.preamble with
