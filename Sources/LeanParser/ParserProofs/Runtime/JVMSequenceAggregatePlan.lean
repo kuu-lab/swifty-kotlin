@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.operation > 255 || input.projection > 255 || input.elementType > 255 then
     ⟨#[0, 0, 0, 0, 0]⟩
