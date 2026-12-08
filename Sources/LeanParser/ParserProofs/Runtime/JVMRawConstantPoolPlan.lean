@@ -27,6 +27,7 @@ def lookup (pool : Array UInt64) (index : Nat) : UInt64 := Id.run do
       (target.name.toUInt64 <<< 16) ||| target.descriptor.toUInt64
   return 0
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨utf8DataOffset, (Array.range input.prefixes.size).map (lookup input.prefixes)⟩
 
