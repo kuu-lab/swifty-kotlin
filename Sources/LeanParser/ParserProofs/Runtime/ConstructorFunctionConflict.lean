@@ -22,6 +22,7 @@ structure Input where
 structure Result where
   comparison : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match comparison {
     isConstructor := input.isConstructor != 0
