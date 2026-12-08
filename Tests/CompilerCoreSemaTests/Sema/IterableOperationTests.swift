@@ -1,7 +1,8 @@
-#if canImport(Testing)
 @testable import CompilerCore
+import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
+import RuntimeABI
 
 @Suite
 struct IterableRangeNullableContainsTests {
@@ -209,4 +210,170 @@ struct IterableRangeNullableContainsTests {
         #expect(hasNarrowedCopy)
     }
 }
-#endif
+
+@Suite
+struct IterableFilterFindBindingTests {
+    @Test(arguments: [
+        ("Set<Int>", "setOf(1, 2, 3)", "kotlin.collections.Iterable"),
+        ("MutableSet<Int>", "mutableSetOf(1, 2, 3)", "kotlin.collections.Iterable"),
+        ("Collection<Int>", "setOf(1, 2, 3)", "kotlin.collections.Iterable"),
+        ("Iterable<Int>", "setOf(1, 2, 3).asIterable()", "kotlin.collections.Iterable"),
+        ("Set<Int>", "mapOf(1 to 1, 2 to 2, 3 to 3).keys", "kotlin.collections.Iterable"),
+        ("List<Int>", "listOf(1, 2, 3)", "kotlin.collections.List"),
+    ])
+    func receiversBindThroughKIR(receiverType: String, factory: String, owner: String) throws {
+        let source = """
+        fun probe(values: \(receiverType)) {
+            val filtered: List<Int> = values.filterIndexed { i, v -> v > i }
+            val found: Int? = values.find { it > 1 }
+        }
+        fun main() {
+            \(factory).filterIndexed { i, v -> v > i }
+            \(factory).find { it > 1 }
+        }
+        """
+        let ctx = try kirContext(from: source)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var callCount = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .memberCall(_, name, _, args, _) = ast.arena.expr(id),
+                  ["filterIndexed", "find"].contains(ctx.interner.resolve(name)) else { continue }
+            callCount += 1
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(sema.symbols.externalLinkName(for: callee) == nil)
+            #expect(!sema.bindings.isCollectionHOFLambdaExpr(args[0].expr))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: sema.types.makeNonNullable(receiver)),
+                  let symbol = sema.symbols.symbol(receiverClass.classSymbol) else {
+                Issue.record("Expected a nominal source extension receiver")
+                continue
+            }
+            #expect(symbol.fqName.map(ctx.interner.resolve).joined(separator: ".") == owner)
+        }
+        #expect(callCount == 4)
+    }
+}
+
+@Suite
+struct IterableFactoryNamedArgumentTests {
+    @Test(arguments: [
+        "Iterable(iterator = { listOf(1).iterator() })",
+        "Iterable({ listOf(1).iterator() })",
+        "Iterable { listOf(1).iterator() }",
+    ])
+    func factoryResolvesToCanonicalSourceWithKotlinParameterName(expression: String) throws {
+        let ctx = try semaContext(from: "fun probe(): Iterable<Int> = \(expression)")
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == KnownCompilerNames(interner: ctx.interner).iterable
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = binding.chosenCallee
+        let symbol = try #require(sema.symbols.symbol(chosen))
+        let signature = try #require(sema.symbols.functionSignature(for: chosen))
+        let file = try #require(sema.symbols.sourceFileID(for: chosen))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/Iterable.kt")
+        #expect(symbol.visibility == .public)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(symbol.flags.contains(.inlineFunction))
+        #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+        #expect(signature.valueParameterAllowsNonLocalReturn == [false])
+        #expect(signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0).map { ctx.interner.resolve($0.name) }
+        } == ["iterator"])
+
+        let declarations = sema.symbols.lookupAll(fqName: [
+            "kotlin", "collections", "Iterable",
+        ].map(ctx.interner.intern))
+        #expect(declarations.filter { sema.symbols.symbol($0)?.kind == .function } == [chosen])
+        #expect(declarations.filter { sema.symbols.symbol($0)?.kind == .interface }.count == 1)
+    }
+}
+
+@Suite
+struct IterableIteratorSourceMigrationTests {
+    @Test func iteratorHasSourceDeclarationAndThrowingBridge() throws {
+        let source = """
+        fun probe(values: Iterable<Int>): Iterator<Int> = values.iterator()
+        """
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "collections", "Iterable", "iterator"].map(ctx.interner.intern)
+        let member = try #require(sema.symbols.lookup(fqName: fqName))
+        let info = try #require(sema.symbols.symbol(member))
+        #expect(!info.flags.contains(.synthetic))
+        #expect(info.flags.contains(.operatorFunction))
+        let file = try #require(sema.symbols.sourceFileID(for: member))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/Iterable.kt")
+        #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(.iterableIterator))
+        // KsSymbolName calls take their exception channel from RuntimeABI.
+        let bridge = try #require(RuntimeABISpec.byName[runtimeABIName(.iterableIterator)])
+        #expect(bridge.isThrowing)
+    }
+}
+
+@Suite
+struct IterableFlattenNestedVarianceInferenceTests {
+    @Test
+    func resolvesFlattenForNestedIterableSubtypes() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: """
+        fun flattenSets(): List<Int> = listOf(setOf(1)).flatten()
+        fun flattenRanges(): List<Int> = listOf(1..3, 4..5).flatten()
+        fun flattenSetValues(values: List<Set<Int>>): List<Int> = values.flatten()
+        fun flattenRangeValues(values: List<IntRange>): List<Int> = values.flatten()
+        fun flattenNestedLists(): List<Int> = listOf(listOf(1)).flatten()
+        fun flattenTyped(values: Iterable<Iterable<Int>>): List<Int> = values.flatten()
+        fun flattenDiscardedContext() {
+            println(listOf(setOf(1)).flatten())
+            println(listOf(1..3, 4..5).flatten())
+        }
+        """, allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct IterableFilterNotNullVarianceTests {
+    @Test(arguments: [false, true])
+    func filterNotNullAcceptsNullableAndNonNullableListElementsWithoutExpectedType(useLibrary: Bool) throws {
+        if useLibrary { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(from: """
+        fun main() {
+            println(listOf(1, 2).filterNotNull())
+            println(listOf(1, null).filterNotNull())
+        }
+        """, allowDefaultStdlibLibrary: useLibrary)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(useLibrary): \(errors)")
+    }
+}
+
+@Suite
+struct IterableBoundedAccumulatorInferenceTests {
+    @Test
+    func receiverElementBoundPropagatesToLambdaAccumulator() throws {
+        let ctx = try semaContext(from: """
+        package fixture
+        fun <S, T : S> Iterable<T>.aggregate(operation: (S, T) -> S): S = iterator().next()
+        fun sum(values: List<Int>): Int = values.aggregate { acc, x -> acc + x }
+        fun setSum(values: Set<Int>): Int = values.aggregate { acc, x -> acc + x }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
