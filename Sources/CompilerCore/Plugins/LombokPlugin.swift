@@ -122,8 +122,17 @@ struct LombokPlugin: CompilerPlugin {
             let propAnns = symbols.annotations(for: propID)
             let propType = symbols.propertyType(for: propID) ?? types.anyType
             let propAccessors = parseAccessors(from: propAnns, defaults: classAccessors)
-            let propAccessName = stripPrefixes(
-                interner.resolve(propSym.name),
+            let originalPropName = interner.resolve(propSym.name)
+            let isBooleanProperty = isBooleanType(propType, types: types)
+            let leanAccessorNames = LeanParser.lombokAccessorNames(
+                propertyName: originalPropName,
+                prefixes: propAccessors.prefixes,
+                isBoolean: isBooleanProperty,
+                fluent: propAccessors.fluent,
+                noIsPrefix: config.getterNoIsPrefix
+            )
+            let propAccessName = leanAccessorNames?.base ?? stripPrefixes(
+                originalPropName,
                 prefixes: propAccessors.prefixes
             )
 
@@ -141,9 +150,9 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveGetterLevel?.visibility {
-                let getterName = makeGetterName(
+                let getterName = leanAccessorNames?.getter ?? makeGetterName(
                     baseName: propAccessName,
-                    isBoolean: isBooleanType(propType, types: types),
+                    isBoolean: isBooleanProperty,
                     fluent: propAccessors.fluent,
                     noIsPrefix: config.getterNoIsPrefix
                 )
@@ -182,7 +191,7 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveSetterLevel?.visibility {
-                let setterName = makeSetterName(
+                let setterName = leanAccessorNames?.setter ?? makeSetterName(
                     baseName: propAccessName,
                     fluent: propAccessors.fluent
                 )
