@@ -8,14 +8,12 @@ struct LazyOfDelegateTypeInferenceTests {
 
     @Test
     func infersValueTypeFromLazyOfForLocalDelegate() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
             fun main() {
                 val l by lazyOf(7)
                 println(l)
             }
             """)
-
-        try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.allSatisfy { $0.severity != .error })
         let sema = try #require(ctx.sema)
