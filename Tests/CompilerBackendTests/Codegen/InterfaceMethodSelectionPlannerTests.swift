@@ -19,7 +19,7 @@ struct InterfaceMethodSelectionPlannerTests {
                         presenceMatrix: rows, ownerCount: ownerCount
                     )
                     let fallback = LeanInterfaceMethodSelectionPlanner.fallbackSelection(
-                        presenceMatrix: rows, ownerCount: ownerCount
+                        presenceMatrix: rows
                     )
                     #expect(lean == fallback)
                 }
@@ -65,7 +65,7 @@ struct InterfaceMethodSelectionPlannerTests {
 }
 
 private extension LeanInterfaceMethodSelectionPlanner {
-    static func fallbackSelection(presenceMatrix rows: [[Bool]], ownerCount: Int) -> [Int?] {
+    static func fallbackSelection(presenceMatrix rows: [[Bool]]) -> [Int?] {
         rows.map { row in
             row.firstIndex(of: true)
         }

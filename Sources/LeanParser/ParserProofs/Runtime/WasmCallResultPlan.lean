@@ -50,6 +50,7 @@ structure Result where
   resultCode : UInt8
   thrownCode : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let resultCode := match resultAction (input.hasResultLocal != 0) with
     | .drop => 0

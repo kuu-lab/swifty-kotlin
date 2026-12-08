@@ -11,31 +11,27 @@ struct NumberNameResolutionTests {
     ])
     func importedAliasesOverrideSyntheticRootTypes(useArtifact: Bool, importDecl: String) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        try withTemporaryFiles(contents: ["""
+        let ctx = try semaContext(
+            from: ["""
         \(importDecl)
         fun asCancellation(timeout: TimeoutCancellationException): CancellationException = timeout
-        """]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let canonical = try #require(sema.symbols.lookup(fqName:
-                ["kotlin", "coroutines", "cancellation", "CancellationException"].map(ctx.interner.intern)
-            ))
-            let function = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("asCancellation")]))
-            let signature = try #require(sema.symbols.functionSignature(for: function))
-            #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: canonical))))
-        }
+        """],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let canonical = try #require(ctx.symbol("kotlin.coroutines.cancellation.CancellationException"))
+        let function = try #require(ctx.symbol("asCancellation"))
+        let signature = try #require(sema.symbols.functionSignature(for: function))
+        #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: canonical))))
     }
 
     @Test(arguments: [false, true], ["", "package counters"])
     func operatorsReturnTheirOwnNumber(useArtifact: Bool, packageDecl: String) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        try withTemporaryFiles(contents: ["""
+        let ctx = try semaContext(
+            from: ["""
         \(packageDecl)
         class Number(val n: Int) {
             operator fun plus(x: Int): Number = Number(n + x)
@@ -47,22 +43,18 @@ struct NumberNameResolutionTests {
             n++
             println(n.n)
         }
-        """]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let ownerPath = packageDecl.isEmpty ? ["Number"] : ["counters", "Number"]
-            let owner = try #require(sema.symbols.lookup(fqName: ownerPath.map(ctx.interner.intern)))
-            for name in ["plus", "inc"] {
-                let method = try #require(sema.symbols.lookup(fqName: (ownerPath + [name]).map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: method))
-                #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: owner))))
-            }
+        """],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ownerPath = packageDecl.isEmpty ? ["Number"] : ["counters", "Number"]
+        let owner = try #require(sema.symbols.lookup(fqName: ownerPath.map(ctx.interner.intern)))
+        for name in ["plus", "inc"] {
+            let method = try #require(sema.symbols.lookup(fqName: (ownerPath + [name]).map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: method))
+            #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: owner))))
         }
     }
 
@@ -70,7 +62,8 @@ struct NumberNameResolutionTests {
     func importedNumberResolvesInSignaturesAndExpressions(useArtifact: Bool, importDecl: String) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let name = importDecl.hasSuffix("Count") ? "Count" : "Number"
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "package models; class Number(val n: Int)",
             """
             package use
@@ -87,32 +80,29 @@ struct NumberNameResolutionTests {
                 return 0
             }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let owner = try #require(sema.symbols.lookup(fqName: ["models", "Number"].map(ctx.interner.intern)))
-            for function in ["make", "qualified", "copy"] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ["use", function].map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                let expected = sema.types.make(.classType(ClassType(
-                    classSymbol: owner,
-                    nullability: function == "copy" ? .nullable : .nonNull
-                )))
-                #expect(signature.returnType == expected)
-            }
+        ],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("models.Number"))
+        for function in ["make", "qualified", "copy"] {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["use", function].map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let expected = sema.types.make(.classType(ClassType(
+                classSymbol: owner,
+                nullability: function == "copy" ? .nullable : .nonNull
+            )))
+            #expect(signature.returnType == expected)
         }
     }
 
     @Test(arguments: [false, true])
     func defaultNumberRemainsKotlinNumberOutsideTheRootPackage(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             "class Number(val n: Int)",
             """
             package numeric
@@ -129,24 +119,20 @@ struct NumberNameResolutionTests {
             }
             fun main() { println(qualifiedNumber(10).toInt()) }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let owner = try #require(sema.types.numberClassSymbol)
-            for function in ["defaultNumber", "qualifiedNumber"] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ["numeric", function].map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                #expect(signature.returnType == sema.types.make(.classType(ClassType(
-                    classSymbol: owner,
-                    nullability: function == "defaultNumber" ? .nullable : .nonNull
-                ))))
-            }
+        ],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.types.numberClassSymbol)
+        for function in ["defaultNumber", "qualifiedNumber"] {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["numeric", function].map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(signature.returnType == sema.types.make(.classType(ClassType(
+                classSymbol: owner,
+                nullability: function == "defaultNumber" ? .nullable : .nonNull
+            ))))
         }
     }
 
@@ -159,7 +145,8 @@ struct NumberNameResolutionTests {
     @Test(arguments: [false, true])
     func rootPackageNumberDoesNotShadowKotlinNumberSupertype(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             open class Number(val n: Int)
             class RootSub : Number(1)
@@ -168,23 +155,19 @@ struct NumberNameResolutionTests {
             package numeric
             abstract class NamedSub : Number()
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: useArtifact ? .executable : .kirDump,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let rootNumber = try #require(sema.symbols.lookup(fqName: ["Number"].map(ctx.interner.intern)))
-            let kotlinNumber = try #require(sema.types.numberClassSymbol)
-            let rootSub = try #require(sema.symbols.lookup(fqName: ["RootSub"].map(ctx.interner.intern)))
-            let namedSub = try #require(sema.symbols.lookup(fqName: ["numeric", "NamedSub"].map(ctx.interner.intern)))
-            #expect(sema.symbols.directSupertypes(for: rootSub).contains(rootNumber))
-            #expect(!sema.symbols.directSupertypes(for: rootSub).contains(kotlinNumber))
-            #expect(sema.symbols.directSupertypes(for: namedSub).contains(kotlinNumber))
-            #expect(!sema.symbols.directSupertypes(for: namedSub).contains(rootNumber))
-        }
+        ],
+            emit: useArtifact ? .executable : .kirDump,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let rootNumber = try #require(ctx.symbol("Number"))
+        let kotlinNumber = try #require(sema.types.numberClassSymbol)
+        let rootSub = try #require(ctx.symbol("RootSub"))
+        let namedSub = try #require(ctx.symbol("numeric.NamedSub"))
+        #expect(sema.symbols.directSupertypes(for: rootSub).contains(rootNumber))
+        #expect(!sema.symbols.directSupertypes(for: rootSub).contains(kotlinNumber))
+        #expect(sema.symbols.directSupertypes(for: namedSub).contains(kotlinNumber))
+        #expect(!sema.symbols.directSupertypes(for: namedSub).contains(rootNumber))
     }
 }
