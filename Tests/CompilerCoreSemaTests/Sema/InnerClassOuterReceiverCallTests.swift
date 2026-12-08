@@ -150,7 +150,7 @@ struct InnerClassOuterReceiverCallTests {
                 fun qualifiedAnswer(owner: RegularOwner): Int = owner.answer()
             }
         }
-        """) { ctx in
+        """, expecting: [.error(atLeast: true)]) { ctx in
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == 1, "Expected only the implicit instance-member call to fail, got: \(errors)")
             #expect(errors.first?.code == "KSWIFTK-SEMA-0002",
@@ -160,17 +160,11 @@ struct InnerClassOuterReceiverCallTests {
 
     private func withSemaContext(
         _ source: String,
+        expecting: [ExpectedDiagnostic] = [],
         body: (CompilationContext) throws -> Void
     ) throws {
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            try body(ctx)
-        }
+        let ctx = try semaContext(from: source, expecting: expecting, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try body(ctx)
     }
 }
 #endif

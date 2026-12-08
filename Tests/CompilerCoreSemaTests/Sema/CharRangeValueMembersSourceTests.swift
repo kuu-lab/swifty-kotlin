@@ -6,8 +6,7 @@ import Testing
 struct CharRangeValueMembersSourceTests {
     @Test
     func valueMembersAreSourceBackedOverrides() throws {
-        let ctx = makeContextFromSource("fun noop() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun noop() {}")
         #expect(!ctx.diagnostics.hasError, "Unexpected bundled source diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

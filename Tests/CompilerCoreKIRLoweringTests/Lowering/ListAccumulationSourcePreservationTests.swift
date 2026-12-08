@@ -109,19 +109,12 @@ struct ListAccumulationSourcePreservationTests {
         moduleName: String
     ) throws -> (body: [KIRInstruction], interner: StringInterner) {
         var captured: ([KIRInstruction], StringInterner)?
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: moduleName,
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: moduleName, emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
-            captured = (body, ctx.interner)
-        }
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+        captured = (body, ctx.interner)
         return try #require(captured)
     }
 
