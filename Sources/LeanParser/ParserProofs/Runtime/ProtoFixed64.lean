@@ -11,6 +11,7 @@ structure ScanResult where
   consumed : UInt64
   value : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let offset := input.offset.toNat
   match ProtoFixed64.decode input.bytes.size

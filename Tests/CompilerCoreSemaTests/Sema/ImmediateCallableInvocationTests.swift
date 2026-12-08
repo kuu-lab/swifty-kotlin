@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct ImmediateCallableInvocationTests {
     @Test func callableArgumentsUseExpectedIntegerLiteralTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Holder(val f: (Byte) -> Int)
         fun parity() {
             val byte: (Byte) -> Int = { 0 }
@@ -21,7 +21,6 @@ struct ImmediateCallableInvocationTests {
             Holder(byte).f(-1)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let getterContext = annotatedContextPropertyCompilation()
@@ -75,7 +74,7 @@ struct ImmediateCallableInvocationTests {
     }
 
     @Test func callableArgumentsDoNotCoerceNonLiteralsOrOutOfRangeValues() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun parity(value: Int) {
             val byte: (Byte) -> Int = { 0 }
             byte(128)
@@ -83,8 +82,7 @@ struct ImmediateCallableInvocationTests {
             byte(value)
             byte(1L)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 4)
 
         let getterContext = annotatedContextPropertyCompilation(includeWrongArgument: true)
@@ -97,7 +95,7 @@ struct ImmediateCallableInvocationTests {
     }
 
     @Test func explicitlyTypedCallableReferenceJoinRejectsWrongArgument() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun parseIntValue(value: String): Int = 42
         fun parseBooleanValue(value: String): Boolean = value == "42"
         fun reject() {
@@ -107,8 +105,7 @@ struct ImmediateCallableInvocationTests {
             }
             parser(42)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
@@ -152,7 +149,7 @@ struct ImmediateCallableInvocationTests {
     }
 
     @Test func genericCallReturningLambdaDoesNotReceiveInvocationResultType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun main() {
                 val value: Int = with(1) { { 2 } }()
@@ -160,7 +157,6 @@ struct ImmediateCallableInvocationTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -186,7 +182,7 @@ struct ImmediateCallableInvocationTests {
     }
 
     @Test func immediateInvocationInGenericAndDeclarationContexts() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun <T> identity(value: T): T = value
             val topLevel: Int = with(1) { { 3 } }()
@@ -203,24 +199,22 @@ struct ImmediateCallableInvocationTests {
             }
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func invocationResultStillMustMatchExpectedType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun main() {
                 val value: String = with(1) { { 2 } }()
             }
             """
-        ])
-        try runSema(ctx)
+        ], expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func callableReferencesInWhenJoinUseTheJoinedFunctionType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             fun parseIntValue(value: String): Int = 42
             fun parseBooleanValue(value: String): Boolean = value == "42"
@@ -230,7 +224,6 @@ struct ImmediateCallableInvocationTests {
             }("42").toString()
             """
         ])
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
