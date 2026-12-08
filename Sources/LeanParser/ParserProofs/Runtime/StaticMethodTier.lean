@@ -106,6 +106,7 @@ private def encodeVisibilityPlan : VisibilityPlan → Array UInt64
   | .resolveVisible indices =>
     ([(2 : UInt64), UInt64.ofNat indices.length] ++ indices.map UInt64.ofNat).toArray
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   if input.phase == 0 then
     match decodeCandidateRequest input.tokens with
