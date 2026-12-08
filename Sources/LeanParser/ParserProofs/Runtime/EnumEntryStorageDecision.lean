@@ -60,6 +60,7 @@ def parseShapes (bytes : List UInt8) (count : Nat) : Option (List (List Expressi
     | some (shapes, position) => if position == bytes.length then some shapes else none
     | none => none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseShapes input.expressionShapes.toList input.expressionCount.toNat with
   | none => ⟨#[]⟩

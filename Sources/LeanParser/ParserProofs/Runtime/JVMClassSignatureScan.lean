@@ -19,6 +19,7 @@ private def encode (words : Array UInt64) : Part → Array UInt64
   | .supertype start stop firstArguments => words.push 2 |>.push (UInt64.ofNat start)
       |>.push (UInt64.ofNat stop) |>.push (UInt64.ofNat (firstArguments.getD 0))
 
+-- @describe word
 def run (input : Input) : Result :=
   match scan input.bytes with
   | none => ⟨0, #[]⟩
