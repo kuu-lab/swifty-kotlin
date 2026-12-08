@@ -27,6 +27,7 @@ private def encodeDiagnostic : Option Diagnostic → UInt64
   | some .capture => 1
   | some .intersection => 2
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let parameters := (List.range (input.parameterFacts.size / 6)).map (decodeParameter input.parameterFacts)
   ⟨((plan input.isKotlinArrayOf parameters).map encodeDiagnostic).toArray⟩
