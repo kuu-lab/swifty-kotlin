@@ -16,6 +16,7 @@ private def decodeKind : UInt8 → MemberKind
   | 2 => .initBlock
   | _ => .ignored
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let entries := plan (input.kinds.toList.map decodeKind) input.constructorPropertyCount.toNat
   ⟨entries.foldl (fun words entry => match entry with
