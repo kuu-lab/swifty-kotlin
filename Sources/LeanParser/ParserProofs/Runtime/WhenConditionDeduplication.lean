@@ -62,6 +62,7 @@ private def repeatableEquality (kind : UInt64) : Bool :=
   | 0 | 1 | 2 | 3 => true
   | _ => false
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let pureEquality := !input.deduplicate || repeatableEquality input.equalityKind
   let keys := decodeKeys input.words.toList pureEquality
