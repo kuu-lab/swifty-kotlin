@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match chooseStart {
     isRegistered := input.isRegistered != 0

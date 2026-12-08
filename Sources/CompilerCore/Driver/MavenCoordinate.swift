@@ -57,38 +57,6 @@ package enum MavenVersion {
     }
 
     static func encode(_ version: String) -> [UInt64] {
-        var parts: [UInt64] = []
-        var current = ""
-        var currentIsDigit: Bool?
-
-        func flushPart() {
-            guard !current.isEmpty else { return }
-            // Preserve Swift's Int overflow behavior and canonical string ordering.
-            if let number = Int(current) {
-                parts.append(0)
-                parts.append(UInt64(number))
-            } else {
-                let key = current.lowercased().precomposedStringWithCanonicalMapping.utf8
-                parts.append(UInt64(key.count))
-                parts.append(contentsOf: key.lazy.map(UInt64.init))
-            }
-            current = ""
-        }
-
-        for character in version {
-            if ".-_+".contains(character) {
-                flushPart()
-                currentIsDigit = nil
-                continue
-            }
-            let isDigit = character.isASCII && character.isNumber
-            if let previous = currentIsDigit, previous != isDigit {
-                flushPart()
-            }
-            current.append(character)
-            currentIsDigit = isDigit
-        }
-        flushPart()
-        return parts
+        LeanParser.encodeMavenVersion(version)
     }
 }

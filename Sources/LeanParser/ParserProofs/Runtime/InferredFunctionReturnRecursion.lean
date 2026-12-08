@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match chooseRecursion {
     isRegistered := input.isRegistered != 0

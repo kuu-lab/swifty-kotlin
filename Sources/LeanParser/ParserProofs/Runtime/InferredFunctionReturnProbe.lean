@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match chooseProbe {
     hasError := input.hasError != 0
