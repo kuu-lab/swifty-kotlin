@@ -23,8 +23,7 @@ struct ListSumOfSelectorTypeTests {
             println(values.sumOf(selector))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0024"
@@ -51,8 +50,7 @@ struct ListSumOfSelectorTypeTests {
             println(listOf(1, 2, 3).sumOf { it.toDouble() })
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected supported sumOf selectors to resolve, got \(ctx.diagnostics.diagnostics)"
@@ -85,8 +83,7 @@ struct ListSumOfSelectorTypeTests {
             println(values.sumOf { x -> run { x } })
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

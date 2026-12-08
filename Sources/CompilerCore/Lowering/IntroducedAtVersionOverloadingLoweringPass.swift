@@ -173,84 +173,18 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         let hasJvmOverloads = symbols.annotations(for: function.symbol).contains(where: {
             KnownCompilerAnnotation.jvmOverloads.matches($0.annotationFQName)
         })
-        if let leanPlans = LeanParser.introducedAtOverloadPlans(
+        let leanPlans = requireLeanResult(LeanParser.introducedAtOverloadPlans(
             parameters: leanParameters,
             versionCount: versions.count,
             hasJvmOverloads: hasJvmOverloads
-        ) {
-            let plans = leanPlans.map {
-                OverloadPlan(
-                    valueParameterIndices: $0.indices,
-                    preservesDefaultValues: $0.preservesDefaultValues
-                )
-            }
-            return plans.isEmpty ? nil : plans
-        }
-
-        var thresholds: [ComparableVersion?] = [nil]
-        thresholds.append(contentsOf: versions.dropLast().map(Optional.some))
-
-        var plans: [OverloadPlan] = []
-        for threshold in thresholds {
-            let retainedIndices = (0 ..< parameterCount).filter { index in
-                guard let version = versionByIndex[index] else { return true }
-                guard let threshold else { return false }
-                return version <= threshold
-            }
-
-            // In valid Kotlin declarations, versioned optional parameters are
-            // ordered before any trailing required lambda. This keeps the
-            // mask positions for retained defaults aligned with their source
-            // parameter positions in the generated older `$default` ABI.
-            let retainsStableDefaultIndices = retainedIndices.enumerated().allSatisfy { wrapperIndex, sourceIndex in
-                let hasDefault = signature.valueParameterHasDefaultValues.indices.contains(sourceIndex)
-                    && signature.valueParameterHasDefaultValues[sourceIndex]
-                return !hasDefault || wrapperIndex == sourceIndex
-            }
-            guard retainsStableDefaultIndices else { continue }
-            plans.append(OverloadPlan(valueParameterIndices: retainedIndices, preservesDefaultValues: true))
-        }
-
-        if hasJvmOverloads {
-            plans.append(contentsOf: jvmOverloadPlans(for: signature))
-        }
-
-        var uniquePlans: [OverloadPlan] = []
-        for plan in plans {
-            if let existingIndex = uniquePlans.firstIndex(where: {
-                $0.valueParameterIndices == plan.valueParameterIndices
-            }) {
-                if plan.preservesDefaultValues && !uniquePlans[existingIndex].preservesDefaultValues {
-                    uniquePlans[existingIndex] = plan
-                }
-            } else {
-                uniquePlans.append(plan)
-            }
-        }
-        return uniquePlans.isEmpty ? nil : uniquePlans
-    }
-
-    private func jvmOverloadPlans(for signature: FunctionSignature) -> [OverloadPlan] {
-        let defaults = signature.valueParameterHasDefaultValues
-        guard !defaults.isEmpty, defaults.contains(true) else { return [] }
-
-        var trailingDefaultCount = 0
-        for hasDefault in defaults.reversed() {
-            if hasDefault {
-                trailingDefaultCount += 1
-            } else {
-                break
-            }
-        }
-        guard trailingDefaultCount > 0 else { return [] }
-
-        let firstDefaultIndex = signature.parameterTypes.count - trailingDefaultCount
-        return (firstDefaultIndex ..< signature.parameterTypes.count).reversed().map { keepCount in
+        ))
+        let plans = leanPlans.map {
             OverloadPlan(
-                valueParameterIndices: Array(0 ..< keepCount),
-                preservesDefaultValues: false
+                valueParameterIndices: $0.indices,
+                preservesDefaultValues: $0.preservesDefaultValues
             )
         }
+        return plans.isEmpty ? nil : plans
     }
 
     private func parameterLayout(

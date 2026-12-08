@@ -15,7 +15,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func nullSmartCastOriginal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun foo(i: Int?): String {
             if (i == null) return i.foo()
@@ -23,12 +23,11 @@ struct NullComparisonSmartCastTests {
         }
         fun box() = foo(null)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func nullSmartCastMinimal() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun resolveFromNullInt(x: Int?): String {
             if (x == null) return x.foo()
@@ -36,12 +35,11 @@ struct NullComparisonSmartCastTests {
         }
         fun box(): String = resolveFromNullInt(null)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func nullSmartCastWhenSubject() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun resolveFromNullWhen(x: Int?): String {
             return when (x) {
@@ -50,12 +48,11 @@ struct NullComparisonSmartCastTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func nullSmartCastControls() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun fromString(x: String?): String {
             if (x == null) return x.foo()
@@ -66,7 +63,6 @@ struct NullComparisonSmartCastTests {
             return "not-null"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -117,7 +113,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func notNullBranchDoesNotSmartCastToNothing() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun fromInt(x: Int?): String {
             if (x != null) {
@@ -125,14 +121,13 @@ struct NullComparisonSmartCastTests {
             }
             return "null"
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
 
     @Test func unstableVarDoesNotSmartCastInNullBranch() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
         fun test() {
             var x: Int? = 1
@@ -142,8 +137,7 @@ struct NullComparisonSmartCastTests {
             }
             mutate()
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }

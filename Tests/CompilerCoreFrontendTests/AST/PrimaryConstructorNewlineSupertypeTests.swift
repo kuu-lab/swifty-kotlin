@@ -124,7 +124,7 @@ struct PrimaryConstructorNewlineSupertypeTests {
 
     @Test
     func annotatedExceptionAcceptsThrowWithExtensionReceiver() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         abstract class ErrorResult
         public class ParseException(@Suppress("CanBeParameter") public val errorResult: ErrorResult)
             : Exception("Could not parse input: $errorResult")

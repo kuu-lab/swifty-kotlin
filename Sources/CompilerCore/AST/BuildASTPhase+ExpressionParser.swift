@@ -352,9 +352,10 @@ extension BuildASTPhase {
             return word
         }
 
-        private func leanPrefixUnaryAction(current token: Token) -> UInt64? {
+        private func leanPrefixUnaryAction(current token: Token) -> UInt64 {
             let input = [UInt64(2), prefixUnaryTokenWord(token), prefixUnaryTokenWord(peek(1))]
-            guard let action = LeanParser.prefixUnaryDispatch(input), action <= 7 else { return nil }
+            let action = requireLeanResult(LeanParser.prefixUnaryDispatch(input))
+            precondition(action <= 7, "Lean prefix unary dispatch returned a malformed action")
             return action
         }
 
@@ -369,59 +370,10 @@ extension BuildASTPhase {
             {
                 return lambda
             }
-            if let action = leanPrefixUnaryAction(current: token) {
-                switch action {
-                case 1:
-                    return parseAnnotatedExpression { self.parsePrefixUnary() }
-                case 2:
-                    _ = consume()
-                    guard let operand = parsePrefixUnary() else { return nil }
-                    let secondBangStart = SourceLocation(file: token.range.start.file, offset: token.range.start.offset + 1)
-                    let secondBangRange = SourceRange(start: secondBangStart, end: token.range.end)
-                    let innerRange = mergeRanges(secondBangRange, astArena.exprRange(operand), fallback: secondBangRange)
-                    let inner = astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: innerRange))
-                    let firstBangRange = SourceRange(start: token.range.start, end: secondBangStart)
-                    let range = mergeRanges(firstBangRange, astArena.exprRange(inner), fallback: firstBangRange)
-                    return astArena.appendExpr(.unaryExpr(op: .not, operand: inner, range: range))
-                case 3:
-                    _ = consume()
-                    guard let operand = parsePrefixUnary() else { return nil }
-                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
-                    return astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: range))
-                case 4:
-                    guard let next = peek(1) else { return nil }
-                    _ = consume()
-                    _ = consume()
-                    let range = mergeRanges(token.range, next.range, fallback: token.range)
-                    return astArena.appendExpr(.intLiteral(Int64(Int32.min), range))
-                case 5:
-                    _ = consume()
-                    guard let operand = parsePrefixUnary() else { return nil }
-                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
-                    return astArena.appendExpr(.unaryExpr(op: .unaryMinus, operand: operand, range: range))
-                case 6:
-                    _ = consume()
-                    guard let operand = parsePrefixUnary() else { return nil }
-                    let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
-                    return astArena.appendExpr(.unaryExpr(op: .unaryPlus, operand: operand, range: range))
-                case 7:
-                    if let prefixMutation = tryParsePrefixIncrementDecrement() {
-                        return prefixMutation
-                    }
-                    return parsePostfixOrPrimary()
-                case 0:
-                    return parsePostfixOrPrimary()
-                default:
-                    break
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.at):
+            switch leanPrefixUnaryAction(current: token) {
+            case 1:
                 return parseAnnotatedExpression { self.parsePrefixUnary() }
-            case .symbol(.bangBang):
-                // At prefix position, Kotlin parses `!!expr` as two logical-not
-                // operators; postfix `!!` remains a null assertion after a value.
+            case 2:
                 _ = consume()
                 guard let operand = parsePrefixUnary() else { return nil }
                 let secondBangStart = SourceLocation(file: token.range.start.file, offset: token.range.start.offset + 1)
@@ -431,40 +383,36 @@ extension BuildASTPhase {
                 let firstBangRange = SourceRange(start: token.range.start, end: secondBangStart)
                 let range = mergeRanges(firstBangRange, astArena.exprRange(inner), fallback: firstBangRange)
                 return astArena.appendExpr(.unaryExpr(op: .not, operand: inner, range: range))
-            case .symbol(.bang):
-                if let next = peek(1), next.kind == .keyword(.is) || next.kind == .keyword(.in) {
-                    return parsePostfixOrPrimary()
-                }
+            case 3:
                 _ = consume()
                 guard let operand = parsePrefixUnary() else { return nil }
                 let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
                 return astArena.appendExpr(.unaryExpr(op: .not, operand: operand, range: range))
-            case .symbol(.minus):
-                if let next = peek(1),
-                   case let .intLiteral(text) = next.kind,
-                   case .intMinOperand(true) = LeanParser.decodeIntegerLiteral(text, as: .intMinOperand)
-                {
-                    _ = consume()
-                    _ = consume()
-                    let range = mergeRanges(token.range, next.range, fallback: token.range)
-                    return astArena.appendExpr(.intLiteral(Int64(Int32.min), range))
-                }
+            case 4:
+                guard let next = peek(1) else { return nil }
+                _ = consume()
+                _ = consume()
+                let range = mergeRanges(token.range, next.range, fallback: token.range)
+                return astArena.appendExpr(.intLiteral(Int64(Int32.min), range))
+            case 5:
                 _ = consume()
                 guard let operand = parsePrefixUnary() else { return nil }
                 let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
                 return astArena.appendExpr(.unaryExpr(op: .unaryMinus, operand: operand, range: range))
-            case .symbol(.plus):
+            case 6:
                 _ = consume()
                 guard let operand = parsePrefixUnary() else { return nil }
                 let range = mergeRanges(token.range, astArena.exprRange(operand), fallback: token.range)
                 return astArena.appendExpr(.unaryExpr(op: .unaryPlus, operand: operand, range: range))
-            case .symbol(.plusPlus), .symbol(.minusMinus):
+            case 7:
                 if let prefixMutation = tryParsePrefixIncrementDecrement() {
                     return prefixMutation
                 }
                 return parsePostfixOrPrimary()
-            default:
+            case 0:
                 return parsePostfixOrPrimary()
+            default:
+                preconditionFailure("Lean prefix unary dispatch returned an unknown action")
             }
         }
 
