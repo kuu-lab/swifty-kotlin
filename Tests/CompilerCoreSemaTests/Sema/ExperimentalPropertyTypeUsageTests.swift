@@ -10,7 +10,7 @@ struct ExperimentalPropertyTypeUsageTests {
     func originalReproducerRequiresOptIn(usingKklib: Bool) throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Scripts/reference_cases/experimental_property_type_optin_invalid.kt")
+            .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/OptIn/experimental_property_type_optin_invalid.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
         let context = try check(source, usingKklib: usingKklib)
         let diagnostics = context.diagnostics.diagnostics
