@@ -202,6 +202,7 @@ def encodeDecision : Target → Nat × Nat
   | .facade => (2, 0)
   | .operation index => (3, index + 1)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨0, 0, 0⟩

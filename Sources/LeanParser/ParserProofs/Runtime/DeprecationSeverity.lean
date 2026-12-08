@@ -13,6 +13,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨#[UInt64.ofNat (ParserProofs.DeprecationSeverity.chooseSeverity
     input.apiVersion.toNat input.explicitLevel.toNat input.thresholdsPresent.toNat
