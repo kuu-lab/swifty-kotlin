@@ -6,13 +6,12 @@ import Testing
 struct IterableBoundedAccumulatorInferenceTests {
     @Test
     func receiverElementBoundPropagatesToLambdaAccumulator() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package fixture
         fun <S, T : S> Iterable<T>.aggregate(operation: (S, T) -> S): S = iterator().next()
         fun sum(values: List<Int>): Int = values.aggregate { acc, x -> acc + x }
         fun setSum(values: Set<Int>): Int = values.aggregate { acc, x -> acc + x }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

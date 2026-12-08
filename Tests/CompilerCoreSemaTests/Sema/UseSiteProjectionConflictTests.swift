@@ -113,15 +113,16 @@ struct UseSiteProjectionConflictTests {
 
     @Test
     func importAliasCanShadowBuiltinName() throws {
-        try withTemporaryFiles(contents: [
+        let context = try semaContext(
+            from: [
             "package custom\nclass Source<out T>",
             "package client\nimport custom.Source as Double\nfun use(value: Double<in Int>) {}",
-        ]) { paths in
-            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(context)
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" },
-                    "\(context.diagnostics.diagnostics)")
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-PROJECTION-CONFLICT", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" },
+                "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["unrelated", "client"])
@@ -135,7 +136,7 @@ struct UseSiteProjectionConflictTests {
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
-            let function = try #require(sema.symbols.lookup(fqName: [context.interner.intern("client"), context.interner.intern("use")]))
+            let function = try #require(context.symbol("client.use"))
             #expect(sema.symbols.functionSignature(for: function)?.parameterTypes == [sema.types.doubleType])
         }
     }
@@ -161,7 +162,7 @@ struct UseSiteProjectionConflictTests {
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
-            let function = try #require(sema.symbols.lookup(fqName: [context.interner.intern("client"), context.interner.intern("use")]))
+            let function = try #require(context.symbol("client.use"))
             #expect(sema.symbols.functionSignature(for: function)?.parameterTypes == [sema.types.doubleType])
         }
     }
