@@ -436,6 +436,60 @@ struct ErasedBridgeChecksLeanMigrationTests {
         #expect(kirErasedDispatchImplementationAcceptsNull(t.type, sema: sema))
         #expect(kirErasedDispatchBarrierCheckType(implementationParamType: t.type, sema: sema) == nil)
     }
+
+    @Test
+    func castTargetUsesPrimitiveNullabilityThroughChainedBounds() {
+        let (sema, _, types, interner) = makeSemaModule()
+        let dispatch = typeParameter("Dispatch", sema: sema, interner: interner)
+        let outer = typeParameter("Outer", sema: sema, interner: interner)
+        let inner = typeParameter("Inner", sema: sema, interner: interner, nullable: true)
+        sema.symbols.setTypeParameterUpperBounds([inner.type], for: outer.symbol)
+        sema.symbols.setTypeParameterUpperBounds([types.intType], for: inner.symbol)
+
+        let cast = kirErasedDispatchArgumentCastTarget(
+            implementationType: outer.type, dispatchType: dispatch.type, sema: sema
+        )
+        #expect(cast == types.makeNullable(types.intType))
+
+        let definitelyNonNull = types.definitelyNonNullForm(of: outer.type)
+        let nonNullCast = kirErasedDispatchArgumentCastTarget(
+            implementationType: definitelyNonNull, dispatchType: dispatch.type, sema: sema
+        )
+        #expect(nonNullCast == types.intType)
+    }
+
+    @Test
+    func castTargetUsesErasedDispatchSubtypeAndKeepsReferencesNullable() {
+        let (sema, _, types, interner) = makeSemaModule()
+        let dispatch = typeParameter("Dispatch", sema: sema, interner: interner)
+        sema.symbols.setTypeParameterUpperBounds([types.stringType], for: dispatch.symbol)
+
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: dispatch.type, sema: sema
+        ) == nil)
+
+        sema.symbols.setTypeParameterUpperBounds([dispatch.type], for: dispatch.symbol)
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: dispatch.type, sema: sema
+        ) == types.makeNullable(types.stringType))
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: dispatch.type, dispatchType: dispatch.type, sema: sema
+        ) == nil)
+    }
+
+    @Test
+    func castTargetAllowsConcreteDispatchOnlyWhenRequested() {
+        let (sema, _, types, _) = makeSemaModule()
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: types.nullableAnyType, sema: sema
+        ) == nil)
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType,
+            dispatchType: types.nullableAnyType,
+            sema: sema,
+            allowNonTypeParameterDispatchType: true
+        ) == types.makeNullable(types.stringType))
+    }
 }
 
 @Suite
