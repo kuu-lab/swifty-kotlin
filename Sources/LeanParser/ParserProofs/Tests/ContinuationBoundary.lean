@@ -55,6 +55,7 @@ example : cbDecide [] 0 0 3 0 0 = false := by native_decide
 
 -- Label at next line start is a hard boundary even with continuation bits.
 example : cbDecide [] 0 0 11 1 32 = false := by native_decide
+example : cbDecide [9, 19] 19 0 (256 + 11) 1 32 = false := by native_decide
 
 -- Next-line continuation tokens: bit5=32.
 example : cbDecide [] 0 0 14 0 32 = true := by native_decide

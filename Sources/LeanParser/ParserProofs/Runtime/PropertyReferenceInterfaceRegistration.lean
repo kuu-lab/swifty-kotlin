@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   tag : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   { tag := ParserProofs.PropertyReferenceInterfaceRegistration.routeTag
       (ParserProofs.PropertyReferenceInterfaceRegistration.select {
