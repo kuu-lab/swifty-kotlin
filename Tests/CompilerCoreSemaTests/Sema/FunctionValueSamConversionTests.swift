@@ -25,7 +25,7 @@ struct FunctionValueSamConversionTests {
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
-        let member = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("S"), ctx.interner.intern("choose")]))
+        let member = try #require(ctx.symbol("S.choose"))
         #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == member }.count == 2)
         #expect(sema.bindings.samConversionExprs.count == 2)
         for expr in sema.bindings.samConversionExprs {

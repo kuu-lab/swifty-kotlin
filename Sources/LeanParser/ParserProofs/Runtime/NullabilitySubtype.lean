@@ -20,6 +20,7 @@ private def decodeTag (tag : UInt8) : ParserProofs.Nullability :=
 
 private def isValid (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   if ParserProofs.nullabilitySubtype (decodeTag input.lhs) (decodeTag input.rhs) then ⟨1⟩ else ⟨0⟩
 

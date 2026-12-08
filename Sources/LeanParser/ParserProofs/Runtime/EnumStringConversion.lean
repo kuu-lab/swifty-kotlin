@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   target : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if input.hasClassDispatch ≠ 0 then ⟨1⟩
   else if input.hasDirectOverride ≠ 0 then ⟨2⟩
