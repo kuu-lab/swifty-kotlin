@@ -60,6 +60,7 @@ private def argumentTypeTag : ArgumentType → UInt8
   | .receiverArgument => 0
   | .any => 1
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeReceiver input.receiver, decodeMember input.member,
       decodeProjection input.projection, decodeFlag input.receiverNonNull with

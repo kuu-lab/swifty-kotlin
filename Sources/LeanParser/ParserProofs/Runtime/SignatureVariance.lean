@@ -32,6 +32,7 @@ private def encodeTag : ParserProofs.SigPrefix → UInt8
   | .starPrefix => 2
   | .empty => 3
 
+-- @describe scalar
 def run (input : SignatureVarianceInput) : SignatureVarianceResult :=
   ⟨encodeTag (ParserProofs.variancePrefix
     (decodeKind input.kind)
