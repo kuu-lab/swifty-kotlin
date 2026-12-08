@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   captureCounts : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨(ParserProofs.ClosureLambdaCapturePrefix.plan input.words).getD #[]⟩
 
