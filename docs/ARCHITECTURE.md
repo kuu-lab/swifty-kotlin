@@ -421,7 +421,7 @@ Compiler plugin passes (`CompilerPluginRegistry.plugins(for: ctx.options).flatMa
 
 ## 10. CI ジョブ構成
 
-CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて JS annotations evidence・mutation fuzzer・監査・kotlinx-io レーンなどのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する（kotlinx-io native / Apple candidate は macOS runner を使う）。
+CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて JS annotations evidence・mutation fuzzer・監査などのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する。
 
 `ci.yml`（ruleset の必須チェックは `CI gate` だけ）:
 
@@ -446,10 +446,6 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` マーカー付きケースを `kswiftc --target wasm32-wasi` + `node:wasi` / `wasmtime`（engine マトリクス）で実行し kotlinc 参照と diff。artifact `kotlinc-diff-wasm-<run id>-<engine>` |
 | `mutation-fuzzer` | `build-release-kswiftc` の release artifact を再利用し、`Scripts/mutate_diff_cases.py` でコミット済み crash corpus（`Tests/CrashCorpus`）を replay してから bounded fuzz を実行（seed 23023・64 ケース・900 秒）。artifact `nightly-mutation-fuzzer-<run id>` |
 | `audits` | `build-debug-tests` のバンドルを `--skip-build` で再利用し、`Scripts/dead_code_audit.sh` と `DUMP_SURFACE=1` の `FictionAuditDumpTests` を実行。artifact `nightly-audits-<run id>` |
-| `kotlinx-io-reference` | `Scripts/kotlinx_io_upstream` の上流リファレンスを JVM（ubuntu-latest）と Native common/Apple（macos-26）で実行。artifact `kotlinx-io-reference-<kind>-<run id>` |
-| `kotlinx-io-apple-candidate` | macos-26 で Darwin SDK + brew LLVM を構成し、`kotlinx_io_upstream/apple/run_candidate.py` の Apple IO 候補ゲートを実行。artifact `io-apple-candidate-<run id>-<attempt>` |
-
-macOS runner 上での検証は `nightly-full.yml` の `kotlinx-io-reference`（native, macos-26）と `kotlinx-io-apple-candidate`（macos-26、brew LLVM + Darwin SDK を明示）が担う。
 
 セットアップアクション（`.github/actions/`）:
 - [`setup-self-hosted`](../.github/actions/setup-self-hosted/action.yml) — Linux / macOS ランナーの共通準備
@@ -457,7 +453,7 @@ macOS runner 上での検証は `nightly-full.yml` の `kotlinx-io-reference`（
 - [`setup-llvm`](../.github/actions/setup-llvm/action.yml) — `llvm-dev` を導入し `llvm-config` から `KSWIFTK_LLVM_DYLIB` 等を導出（`verify-self-hosted` のみ）
 - [`setup-swiftpm-cache`](../.github/actions/setup-swiftpm-cache/action.yml) — `.build` を actions/cache から復元。`swift-checks`（ci.yml）と `build-debug-tests` / `build-release-kswiftc`（nightly-full.yml）が `save: "false"`（restore-only）で使用し、バリアントごとに `fast` / `release-kswiftc` のキーを使う
 
-`setup-llvm` で LLVM を明示的に導入するのは `verify-self-hosted` と `mutation-fuzzer`（`kotlinx-io-apple-candidate` は brew の LLVM を `KSWIFTK_LLVM_DYLIB` に設定する）。`verify-diff` / `verify-jvm-diff` / `verify-wasm` は `setup-llvm` を使わず、release `kswiftc` が実行時に `KSWIFTK_LLVM_DYLIB` または既定候補パスから `libLLVM` を `dlopen` する（§2。WASM エミッタは LLVM 非依存）。
+`setup-llvm` で LLVM を明示的に導入するのは `verify-self-hosted` と `mutation-fuzzer`。`verify-diff` / `verify-jvm-diff` / `verify-wasm` は `setup-llvm` を使わず、release `kswiftc` が実行時に `KSWIFTK_LLVM_DYLIB` または既定候補パスから `libLLVM` を `dlopen` する（§2。WASM エミッタは LLVM 非依存）。
 
 ### ビルドとテスト実行の分離
 
