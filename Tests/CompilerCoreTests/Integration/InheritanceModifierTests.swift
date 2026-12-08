@@ -36,33 +36,27 @@ import TestStdlibCache
             override val value: Int = 2
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                stdlibLibraryPath: libraryPath
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            var overrideCount = 0
-            for (declID, symbolID) in sema.bindings.declSymbols {
-                let symbol = try #require(sema.symbols.symbol(symbolID))
-                guard sema.symbols.sourceFileID(for: symbolID).map({ ctx.sourceManager.path(of: $0) }) == path,
-                      let decl = ast.arena.decl(declID)
-                else { continue }
-                let modifiers: Modifiers
-                switch decl {
-                case let .funDecl(fun): modifiers = fun.modifiers
-                case let .propertyDecl(property): modifiers = property.modifiers
-                default: continue
-                }
-                #expect(symbol.flags.contains(.overrideMember) == modifiers.contains(.override))
-                #expect(symbol.flags.contains(.finalMember) == modifiers.contains(.final))
-                if modifiers.contains(.override) { overrideCount += 1 }
+        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var overrideCount = 0
+        for (declID, symbolID) in sema.bindings.declSymbols {
+            let symbol = try #require(sema.symbols.symbol(symbolID))
+            guard sema.symbols.sourceFileID(for: symbolID).map({ ctx.sourceManager.path(of: $0) }) == ctx.inputPath(),
+                  let decl = ast.arena.decl(declID)
+            else { continue }
+            let modifiers: Modifiers
+            switch decl {
+            case let .funDecl(fun): modifiers = fun.modifiers
+            case let .propertyDecl(property): modifiers = property.modifiers
+            default: continue
             }
-            #expect(overrideCount == 4)
+            #expect(symbol.flags.contains(.overrideMember) == modifiers.contains(.override))
+            #expect(symbol.flags.contains(.finalMember) == modifiers.contains(.final))
+            if modifiers.contains(.override) { overrideCount += 1 }
         }
+        #expect(overrideCount == 4)
     }
 
     @Test(arguments: [false, true])
@@ -74,30 +68,27 @@ import TestStdlibCache
             \(isFinal ? "final " : "")override fun remove(key: Int): Int = key
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError)
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let member = try #require(sema.symbols.allSymbols().first {
-                $0.fqName.map(ctx.interner.resolve) == ["Child", "remove"]
-                    && $0.flags.contains(.overrideMember)
-            })
-            sema.symbols.removeFlags(isFinal ? .finalMember : .overrideMember, for: member.id)
-            DataFlowSemaPhase().validateOpenFinalOverride(
-                ast: ast,
-                symbols: sema.symbols,
-                bindings: sema.bindings,
-                types: sema.types,
-                diagnostics: ctx.diagnostics,
-                interner: ctx.interner,
-                compilationModuleName: ctx.options.moduleName
-            )
-            let internalErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-INTERNAL" }
-            #expect(internalErrors.count == 1)
-            #expect(internalErrors.first?.primaryRange == member.declSite)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let member = try #require(sema.symbols.allSymbols().first {
+            $0.fqName.map(ctx.interner.resolve) == ["Child", "remove"]
+                && $0.flags.contains(.overrideMember)
+        })
+        sema.symbols.removeFlags(isFinal ? .finalMember : .overrideMember, for: member.id)
+        DataFlowSemaPhase().validateOpenFinalOverride(
+            ast: ast,
+            symbols: sema.symbols,
+            bindings: sema.bindings,
+            types: sema.types,
+            diagnostics: ctx.diagnostics,
+            interner: ctx.interner,
+            compilationModuleName: ctx.options.moduleName
+        )
+        let internalErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-INTERNAL" }
+        #expect(internalErrors.count == 1)
+        #expect(internalErrors.first?.primaryRange == member.declSite)
     }
 
     @Test func testInheritanceModifierSema() throws {
@@ -331,199 +322,195 @@ import TestStdlibCache
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
 
-            // testAbstractOverrideInAbstractClass
+        // testAbstractOverrideInAbstractClass
 
-            do {
-                let sample0Path = paths[0]
-                let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
+        do {
+            let sample0Path = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testAbstractOverrideInConcreteClass
+        }
+        // testAbstractOverrideInConcreteClass
 
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
 
-                        // 'abstract ... in non-abstract class' is owned by
-                        // Rule 3a (MODIFIER-CONFLICT) for all abstract
-                        // members including overrides.
-                        assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
+                    // 'abstract ... in non-abstract class' is owned by
+                    // Rule 3a (MODIFIER-CONFLICT) for all abstract
+                    // members including overrides.
+                    assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
 
-            }
-            // testAbstractOverrideOfAbstractMember
+        }
+        // testAbstractOverrideOfAbstractMember
 
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
 
-                        // Kotlin allows an abstract class to keep an inherited abstract member abstract.
-                        assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    // Kotlin allows an abstract class to keep an inherited abstract member abstract.
+                    assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testFinalOverrideValid
+        }
+        // testFinalOverrideValid
 
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testFinalOverrideCannotBeFurtherOverridden
+        }
+        // testFinalOverrideCannotBeFurtherOverridden
 
-            do {
-                let sample4Path = paths[4]
-                let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
+        do {
+            let sample4Path = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: sampleDiags)
 
-            }
-            // testAbstractFinalConflict
+        }
+        // testAbstractFinalConflict
 
-            do {
-                let sample5Path = paths[5]
-                let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
+        do {
+            let sample5Path = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
 
 
-                        // Class-level abstract/final conflict is now reported as
-                        // kotlinc-style bidirectional incompatible-modifier errors.
-                        assertHasDiagnostic("KSWIFTK-SEMA-0402", in: sampleDiags)
+                    // Class-level abstract/final conflict is now reported as
+                    // kotlinc-style bidirectional incompatible-modifier errors.
+                    assertHasDiagnostic("KSWIFTK-SEMA-0402", in: sampleDiags)
 
-            }
-            // testInterfaceMemberCannotBeFinal
+        }
+        // testInterfaceMemberCannotBeFinal
 
-            do {
-                let sample6Path = paths[6]
-                let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
+        do {
+            let sample6Path = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(sample6Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
 
-            }
-            // testInterfaceAbstractRedundant
+        }
+        // testInterfaceAbstractRedundant
 
-            do {
-                let sample7Path = paths[7]
-                let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
+        do {
+            let sample7Path = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(sample7Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-REDUNDANT-MODIFIER", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-REDUNDANT-MODIFIER", in: sampleDiags)
 
-            }
-            // testDataClassCannotHaveOpenMembers
+        }
+        // testDataClassCannotHaveOpenMembers
 
-            do {
-                let sample8Path = paths[8]
-                let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
+        do {
+            let sample8Path = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(sample8Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
 
-            }
-            // testOverrideWithLessVisibility
+        }
+        // testOverrideWithLessVisibility
 
-            do {
-                let sample9Path = paths[9]
-                let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
+        do {
+            let sample9Path = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(sample9Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
 
-            }
-            // testOverrideWithSameVisibility
+        }
+        // testOverrideWithSameVisibility
 
-            do {
-                let sample10Path = paths[10]
-                let sampleDiags = diagnosticsForPath(sample10Path, in: ctx)
+        do {
+            let sample10Path = ctx.inputPath(10)
+            let sampleDiags = diagnosticsForPath(sample10Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0479", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0479", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testOverrideWithMoreVisibility
+        }
+        // testOverrideWithMoreVisibility
 
-            do {
-                let sample11Path = paths[11]
-                let sampleDiags = diagnosticsForPath(sample11Path, in: ctx)
+        do {
+            let sample11Path = ctx.inputPath(11)
+            let sampleDiags = diagnosticsForPath(sample11Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0479", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0479", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testInternalOverrideOfPublicInSameModule
-            // KUU-4153: kotlinc rejects narrowing to `internal` even within
-            // the same module (CANNOT_WEAKEN_ACCESS_PRIVILEGE).
+        }
+        // testInternalOverrideOfPublicInSameModule
+        // KUU-4153: kotlinc rejects narrowing to `internal` even within
+        // the same module (CANNOT_WEAKEN_ACCESS_PRIVILEGE).
 
-            do {
-                let sample12Path = paths[12]
-                let sampleDiags = diagnosticsForPath(sample12Path, in: ctx)
+        do {
+            let sample12Path = ctx.inputPath(12)
+            let sampleDiags = diagnosticsForPath(sample12Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-0478", in: sampleDiags)
 
-            }
-            // testOverrideWithCovariantReturnType
+        }
+        // testOverrideWithCovariantReturnType
 
-            do {
-                let sample13Path = paths[13]
-                let sampleDiags = diagnosticsForPath(sample13Path, in: ctx)
+        do {
+            let sample13Path = ctx.inputPath(13)
+            let sampleDiags = diagnosticsForPath(sample13Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testOverrideWithIncompatibleReturnType
+        }
+        // testOverrideWithIncompatibleReturnType
 
-            do {
-                let sample14Path = paths[14]
-                let sampleDiags = diagnosticsForPath(sample14Path, in: ctx)
+        do {
+            let sample14Path = ctx.inputPath(14)
+            let sampleDiags = diagnosticsForPath(sample14Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
 
-            }
-            // testComplexInheritanceHierarchy
+        }
+        // testComplexInheritanceHierarchy
 
-            do {
-                let sample15Path = paths[15]
-                let sampleDiags = diagnosticsForPath(sample15Path, in: ctx)
+        do {
+            let sample15Path = ctx.inputPath(15)
+            let sampleDiags = diagnosticsForPath(sample15Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testOverrideChaining
+        }
+        // testOverrideChaining
 
-            do {
-                let sample16Path = paths[16]
-                let sampleDiags = diagnosticsForPath(sample16Path, in: ctx)
+        do {
+            let sample16Path = ctx.inputPath(16)
+            let sampleDiags = diagnosticsForPath(sample16Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
-
-            }
+                    assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
         }
     }
@@ -670,14 +657,11 @@ import TestStdlibCache
 
         data class B(val x: Int) : A
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
-            let sampleDiags = diagnosticsForPath(path, in: ctx)
-            assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: sampleDiags)
-            #expect(!sampleDiags.hasError, "Unexpected diagnostics: \(sampleDiags)")
-        }
+        let sampleDiags = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: sampleDiags)
+        #expect(!sampleDiags.hasError, "Unexpected diagnostics: \(sampleDiags)")
     }
 
     // KUU-3601: nullable-receiver member extensions declared inside an interface

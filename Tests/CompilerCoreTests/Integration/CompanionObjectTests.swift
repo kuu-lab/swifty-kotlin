@@ -300,8 +300,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
@@ -319,8 +318,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -339,8 +337,7 @@ import Testing
         fun <T> T.f(E: (y: T) -> String): Boolean = E(this).isEmpty()
         fun main() = println((String).f { v -> "" })
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)

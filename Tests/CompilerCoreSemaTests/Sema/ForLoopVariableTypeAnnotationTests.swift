@@ -7,20 +7,14 @@ import Testing
 /// iterator element type; kotlinc reports an initializer type mismatch.
 @Suite
 struct ForLoopVariableTypeAnnotationTests {
-    private func semaContext(for source: String) throws -> CompilationContext {
-        let ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
-        return ctx
-    }
-
-    @Test(arguments: [
+        @Test(arguments: [
         "fun main() { for (c: Int in \"abc\") println(c) }",
         "fun main() { for (c: Double in \"abc\") println(c) }",
         "fun main() { for (x: String in listOf(1, 2)) println(x) }",
         "fun main() { for (c: CharSequence in \"abc\") println(c) }",
     ])
     func mismatchedLoopVariableTypeIsRejected(_ source: String) throws {
-        let ctx = try semaContext(for: source)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -32,13 +26,13 @@ struct ForLoopVariableTypeAnnotationTests {
         "fun main() { for (i: Int in 1..3) println(i) }",
     ])
     func matchingOrSupertypeLoopVariableTypeIsAccepted(_ source: String) throws {
-        let ctx = try semaContext(for: source)
+        let ctx = try semaContext(from: source)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
     @Test
     func annotationBeforeLoopVariablePreservesBindingAndAnnotation() throws {
-        let ctx = try semaContext(for: #"""
+        let ctx = try semaContext(from: #"""
         fun main() {
             for (@Suppress("p") i in 1..3) {
                 i

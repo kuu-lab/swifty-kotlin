@@ -71,9 +71,7 @@ struct ForwardObjectComputedPropertyInferenceTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(
-            fqName: ["Holder", "value"].map(ctx.interner.intern)
-        ))
+        let property = try #require(ctx.symbol("Holder.value"))
         #expect(sema.symbols.propertyType(for: property) == sema.types.stringType)
     }
 

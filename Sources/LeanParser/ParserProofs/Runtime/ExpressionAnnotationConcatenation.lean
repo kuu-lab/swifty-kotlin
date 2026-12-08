@@ -7,6 +7,7 @@ structure Result where
   argumentIndices : Array UInt64
 
 /- Tokens start after the opening '('. Tags 1 through 8 are ( ) [ ] { } , +. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let mut paren : Nat := 1
   -- Unmatched closers keep later commas nested until the corresponding depth recovers.
