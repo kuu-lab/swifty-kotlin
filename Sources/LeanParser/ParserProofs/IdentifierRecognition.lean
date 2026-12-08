@@ -31,23 +31,56 @@ theorem scanEnd_stopsAtFirstNonIdentifier (read : Nat → UInt8) (start fuel : N
       · simpa [atStart] using h
       · exact consumed index (by omega) beforeStop
 
-private def keywords : List (String × UInt8) := [
-  ("as", 1), ("break", 2), ("class", 3), ("catch", 4), ("continue", 5),
-  ("data", 6), ("do", 7), ("else", 8), ("false", 9), ("dynamic", 10),
-  ("enum", 11), ("external", 12), ("for", 13), ("fun", 14), ("if", 15),
-  ("infix", 16), ("in", 17), ("is", 18), ("import", 19), ("interface", 20),
-  ("finally", 21), ("null", 22), ("operator", 23), ("object", 24), ("package", 25),
-  ("return", 26), ("super", 27), ("this", 28), ("typealias", 29), ("throw", 30),
-  ("true", 31), ("try", 32), ("val", 33), ("var", 34), ("while", 35),
-  ("when", 36), ("sealed", 37), ("inner", 38), ("reified", 39), ("open", 40),
-  ("private", 41), ("public", 42), ("protected", 43), ("internal", 44), ("override", 45),
-  ("final", 46), ("abstract", 47), ("suspend", 48), ("inline", 49), ("expect", 50),
-  ("actual", 51), ("constructor", 52), ("companion", 53), ("annotation", 54), ("const", 55),
-  ("crossinline", 56), ("lateinit", 57), ("noinline", 58), ("tailrec", 59), ("vararg", 60),
-  ("value", 61), ("by", 128), ("get", 129), ("set", 130), ("field", 131),
-  ("property", 132), ("receiver", 133), ("param", 134), ("setparam", 135), ("delegate", 136),
-  ("file", 137), ("context", 138), ("where", 139), ("init", 140), ("out", 142)
+private structure KeywordEntry where
+  spelling : String
+  code : UInt8
+  allowsLabelName : Bool
+
+private def keywordEntries : List KeywordEntry := [
+  ⟨"as", 1, false⟩, ⟨"break", 2, false⟩, ⟨"class", 3, false⟩,
+  ⟨"catch", 4, true⟩, ⟨"continue", 5, false⟩, ⟨"data", 6, true⟩,
+  ⟨"do", 7, false⟩, ⟨"else", 8, false⟩, ⟨"false", 9, false⟩,
+  ⟨"dynamic", 10, true⟩, ⟨"enum", 11, true⟩, ⟨"external", 12, true⟩,
+  ⟨"for", 13, false⟩, ⟨"fun", 14, false⟩, ⟨"if", 15, false⟩,
+  ⟨"infix", 16, true⟩, ⟨"in", 17, false⟩, ⟨"is", 18, false⟩,
+  ⟨"import", 19, true⟩, ⟨"interface", 20, false⟩, ⟨"finally", 21, true⟩,
+  ⟨"null", 22, false⟩, ⟨"operator", 23, true⟩, ⟨"object", 24, false⟩,
+  ⟨"package", 25, false⟩, ⟨"return", 26, false⟩, ⟨"super", 27, false⟩,
+  ⟨"this", 28, false⟩, ⟨"typealias", 29, false⟩, ⟨"throw", 30, false⟩,
+  ⟨"true", 31, false⟩, ⟨"try", 32, false⟩, ⟨"val", 33, false⟩,
+  ⟨"var", 34, false⟩, ⟨"while", 35, false⟩, ⟨"when", 36, false⟩,
+  ⟨"sealed", 37, true⟩, ⟨"inner", 38, true⟩, ⟨"reified", 39, true⟩,
+  ⟨"open", 40, true⟩, ⟨"private", 41, true⟩, ⟨"public", 42, true⟩,
+  ⟨"protected", 43, true⟩, ⟨"internal", 44, true⟩, ⟨"override", 45, true⟩,
+  ⟨"final", 46, true⟩, ⟨"abstract", 47, true⟩, ⟨"suspend", 48, true⟩,
+  ⟨"inline", 49, true⟩, ⟨"expect", 50, true⟩, ⟨"actual", 51, true⟩,
+  ⟨"constructor", 52, true⟩, ⟨"companion", 53, true⟩, ⟨"annotation", 54, true⟩,
+  ⟨"const", 55, true⟩, ⟨"crossinline", 56, true⟩, ⟨"lateinit", 57, true⟩,
+  ⟨"noinline", 58, true⟩, ⟨"tailrec", 59, true⟩, ⟨"vararg", 60, true⟩,
+  ⟨"value", 61, true⟩, ⟨"by", 128, true⟩, ⟨"get", 129, true⟩,
+  ⟨"set", 130, true⟩, ⟨"field", 131, true⟩, ⟨"property", 132, true⟩,
+  ⟨"receiver", 133, true⟩, ⟨"param", 134, true⟩, ⟨"setparam", 135, true⟩,
+  ⟨"delegate", 136, true⟩, ⟨"file", 137, true⟩, ⟨"context", 138, true⟩,
+  ⟨"where", 139, true⟩, ⟨"init", 140, true⟩, ⟨"out", 142, true⟩
 ]
+
+private def keywords : List (String × UInt8) :=
+  keywordEntries.map fun entry => (entry.spelling, entry.code)
+
+inductive LabelNameKind where
+  | identifier
+  | backtickedIdentifier
+  | keyword (spelling : String)
+  | softKeyword (spelling : String)
+
+def labelNameKinds : List LabelNameKind :=
+  [.identifier, .backtickedIdentifier] ++
+    (keywordEntries.filterMap fun entry =>
+      if entry.allowsLabelName then
+        some (if entry.code < 128 then .keyword entry.spelling else .softKeyword entry.spelling)
+      else none) ++
+    -- Swift can construct the soft token even though the lexer emits the hard token.
+    [.softKeyword "constructor"]
 
 def mightBeKeyword (width : Nat) : Bool :=
   2 ≤ width && width ≤ 11

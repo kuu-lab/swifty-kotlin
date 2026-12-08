@@ -48,6 +48,7 @@ private def pack : List Diagnostic → UInt16
   | [] => 0
   | diagnostic :: rest => encode diagnostic ||| (pack rest <<< 4)
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeOwner input.owner, decodeMember input.member with
   | some owner, some member =>

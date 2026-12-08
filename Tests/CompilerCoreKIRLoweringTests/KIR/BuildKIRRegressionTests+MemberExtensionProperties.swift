@@ -6,7 +6,7 @@ import Testing
 extension BuildKIRRegressionTests {
     @Test
     func importedCompanionExtensionGetterSuppliesSingletonReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         import Factory.Companion.scaled
         class Factory {
             companion object {
@@ -16,7 +16,6 @@ extension BuildKIRRegressionTests {
         fun read(): Long = 1L.scaled
         fun readNullable(value: Long?): Long? = value?.scaled
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let getter = try #require(findAllKIRFunctions(in: module).first {
@@ -49,7 +48,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func importedCompanionExtensionPropertyCarriesSingletonReceiver() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try kirContext(from: [
             """
             package factories
             class Factory {
@@ -63,7 +62,6 @@ extension BuildKIRRegressionTests {
             fun main() { println(2.score) }
             """,
         ])
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let getter = try #require(findAllKIRFunctions(in: module).first {
@@ -87,7 +85,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionPropertyAccessorsCarryBothReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             var stored: Int = 0
             var Int.score: Int
@@ -96,7 +94,6 @@ extension BuildKIRRegressionTests {
             fun use() { 2.score = 10; 2.score += 3; println(2.score) }
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let functions = findAllKIRFunctions(in: module)
@@ -131,13 +128,12 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionPropertyLambdaCapturesDispatchReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class C(private val offset: Int) {
             val Int.score: Int get() = this + offset
             fun use(): Int { val block = { 3.score }; return block() }
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
         let getter = try #require(functions.first { $0.name == KnownCompilerNames(interner: ctx.interner).get })
@@ -154,7 +150,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func localObjectMemberExtensionPropertyReadUsesRegisteredAccessor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         object O
         fun main() {
             val oo = object {
@@ -169,7 +165,6 @@ extension BuildKIRRegressionTests {
             oo.probe()
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -195,7 +190,7 @@ extension BuildKIRRegressionTests {
 
     @Test
     func memberExtensionPropertyVirtualGetterUsesDispatchReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         open class Base {
             open val Int.score: Int get() = this + 10
             fun use(): Int = 2.score
@@ -204,7 +199,6 @@ extension BuildKIRRegressionTests {
             override val Int.score: Int get() = this + 20
         }
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
