@@ -25,6 +25,7 @@ structure Input where
   companionInit : UInt64
   enumInit : UInt64
 
+-- @describe word
 def run (input : Input) : WireRecord where
   word0 := input.offset
   word1 := input.length

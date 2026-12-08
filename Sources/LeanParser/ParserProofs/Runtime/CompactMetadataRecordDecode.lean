@@ -93,6 +93,7 @@ def decode (input : Input) : Option Result := do
         enumInit := optionalFromWire enumInit
       }
 
+-- @describe word
 def run (input : Input) : Result := (decode input).getD default
 
 end ParserProofs.Runtime.CompactMetadataRecordDecode
