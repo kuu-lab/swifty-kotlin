@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   hasTrailingExpression : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if classify input.kind = .expression then 1 else 0⟩
 

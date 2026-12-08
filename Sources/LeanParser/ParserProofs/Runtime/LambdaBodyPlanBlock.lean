@@ -23,6 +23,7 @@ private def encodeAction : ParserProofs.LambdaBodyPlan.BlockAction → UInt64
   | .adoptExpression => 3
   | .adoptBlock => 4
 
+-- @describe word
 def run (input : Input) : Result :=
   let tail := BlockTrailingExpression.classify input.lastKind
   -- Only a single range can use the statement kind to change block adoption.

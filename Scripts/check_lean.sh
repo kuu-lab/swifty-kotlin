@@ -144,18 +144,10 @@ while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
     fi
 done < "$manifest"
 
-if [[ "$dry_run" == "1" ]]; then
-    for group_key in ${group_order[@]+"${group_order[@]}"}; do
-        printf 'group checks=[%s]\n  module=%s env=[%s] extra=[%s]\n  filter=%s\n' \
-            "${group_names[$group_key]}" "${group_module[$group_key]}" \
-            "${group_env[$group_key]}" "${group_extra[$group_key]}" \
-            "${group_filter[$group_key]}"
-    done
-    exit 0
-fi
-
 # swiftbuild creates per-test-target products, so groups need an explicit
-# product selection; mirror swift_test.sh's own build-system detection.
+# product selection; mirror swift_test.sh's own build-system detection. The
+# native build system uses the all-in-one PackageTests bundle instead, so its
+# groups may also span test target modules.
 build_system="${SWIFT_BUILD_SYSTEM:-}"
 if [[ -z "$build_system" ]]; then
     default_build_system="$(swift test --help-hidden 2>/dev/null | grep -A1 -- '--build-system <build-system>' | tr '\n' ' ' || true)"
@@ -168,30 +160,126 @@ if [[ "$build_system" == "swiftbuild" ]]; then
     use_swiftbuild_product=1
 fi
 
+env_is_additive_oracle() {
+    local envsig="$1" pair name
+    local -a env_pairs=()
+    [[ -z "$envsig" ]] && return 0
+    IFS=$'\x1f' read -ra env_pairs <<< "$envsig"
+    for pair in "${env_pairs[@]}"; do
+        name="${pair%%=*}"
+        [[ "$name" == *_ORACLE ]] || return 1
+    done
+    return 0
+}
+
+merge_envs() {
+    local left="$1" right="$2"
+    local -n merged_ref="$3"
+    local envsig pair name value
+    local -A values=()
+    local -a order=() env_pairs=()
+
+    for envsig in "$left" "$right"; do
+        [[ -z "$envsig" ]] && continue
+        IFS=$'\x1f' read -ra env_pairs <<< "$envsig"
+        for pair in "${env_pairs[@]}"; do
+            name="${pair%%=*}"
+            value="${pair#*=}"
+            if [[ -z "${values[$name]+x}" ]]; then
+                values[$name]="$value"
+                order+=("$name")
+            elif [[ "${values[$name]}" != "$value" ]]; then
+                return 1
+            fi
+        done
+    done
+
+    merged_ref=""
+    for name in ${order[@]+"${order[@]}"}; do
+        [[ -n "$merged_ref" ]] && merged_ref+=$'\x1f'
+        merged_ref+="${name}=${values[$name]}"
+    done
+}
+
+# Oracle variables are additive inputs: each one only enables the oracle-backed
+# cases that read that variable, so disjoint oracle sets can be exported
+# together. Behavioral flags (for example KSWIFTK_KIR_VERIFY) still require an
+# exactly matching environment and remain isolated. In native builds the test
+# module is not part of the compatibility key because one PackageTests bundle
+# contains every test target.
+declare -A merged_filter=() merged_names=() merged_module=() merged_env=() merged_extra=()
+merged_order=()
 for group_key in ${group_order[@]+"${group_order[@]}"}; do
-    echo "check_lean: ${group_names[$group_key]}" >&2
+    target_key=""
+    combined_env=""
+    for candidate_key in ${merged_order[@]+"${merged_order[@]}"}; do
+        [[ "${merged_extra[$candidate_key]}" == "${group_extra[$group_key]}" ]] || continue
+        if (( use_swiftbuild_product )) \
+            && [[ "${merged_module[$candidate_key]}" != "${group_module[$group_key]}" ]]; then
+            continue
+        fi
+
+        if [[ "${merged_env[$candidate_key]}" == "${group_env[$group_key]}" ]]; then
+            target_key="$candidate_key"
+            combined_env="${merged_env[$candidate_key]}"
+            break
+        fi
+        if env_is_additive_oracle "${merged_env[$candidate_key]}" \
+            && env_is_additive_oracle "${group_env[$group_key]}" \
+            && merge_envs "${merged_env[$candidate_key]}" "${group_env[$group_key]}" combined_env; then
+            target_key="$candidate_key"
+            break
+        fi
+    done
+
+    if [[ -n "$target_key" ]]; then
+        merged_filter[$target_key]+="|${group_filter[$group_key]}"
+        merged_names[$target_key]+=", ${group_names[$group_key]}"
+        merged_env[$target_key]="$combined_env"
+    else
+        merged_order+=("$group_key")
+        merged_names[$group_key]="${group_names[$group_key]}"
+        merged_module[$group_key]="${group_module[$group_key]}"
+        merged_env[$group_key]="${group_env[$group_key]}"
+        merged_extra[$group_key]="${group_extra[$group_key]}"
+        merged_filter[$group_key]="${group_filter[$group_key]}"
+    fi
+done
+
+if [[ "$dry_run" == "1" ]]; then
+    for group_key in ${merged_order[@]+"${merged_order[@]}"}; do
+        printf 'group checks=[%s]\n  module=%s env=[%s] extra=[%s]\n  filter=%s\n' \
+            "${merged_names[$group_key]}" "${merged_module[$group_key]}" \
+            "${merged_env[$group_key]}" "${merged_extra[$group_key]}" \
+            "${merged_filter[$group_key]}"
+    done
+    exit 0
+fi
+
+for group_key in ${merged_order[@]+"${merged_order[@]}"}; do
+    echo "check_lean: ${merged_names[$group_key]}" >&2
     if (
-        if [[ -n "${group_env[$group_key]}" ]]; then
-            IFS=$'\x1f' read -ra env_pairs <<< "${group_env[$group_key]}"
+        if [[ -n "${merged_env[$group_key]}" ]]; then
+            IFS=$'\x1f' read -ra env_pairs <<< "${merged_env[$group_key]}"
             for env_pair in "${env_pairs[@]}"; do
                 export "${env_pair%%=*}=${env_pair#*=}"
             done
         fi
         extra_args=()
-        if [[ -n "${group_extra[$group_key]}" ]]; then
-            IFS=$'\x1f' read -ra extra_args <<< "${group_extra[$group_key]}"
+        if [[ -n "${merged_extra[$group_key]}" ]]; then
+            IFS=$'\x1f' read -ra extra_args <<< "${merged_extra[$group_key]}"
         fi
         if (( use_swiftbuild_product )) \
-            && [[ "${group_module[$group_key]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-            export SWIFT_TEST_PRODUCT="${group_module[$group_key]}"
+            && [[ "${merged_module[$group_key]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            export SWIFT_TEST_PRODUCT="${merged_module[$group_key]}"
         fi
         bash Scripts/swift_test.sh "${extra_args[@]+"${extra_args[@]}"}" \
-            --filter "${group_filter[$group_key]}"
+            --filter "${merged_filter[$group_key]}"
     ); then
-        echo "check_lean: PASS ${group_names[$group_key]}" >&2
+        echo "check_lean: PASS ${merged_names[$group_key]}" >&2
     else
         group_status=$?
-        echo "check_lean: FAIL ${group_names[$group_key]}" >&2
+        echo "check_lean: FAIL ${merged_names[$group_key]}" >&2
         exit "$group_status"
     fi
 done
