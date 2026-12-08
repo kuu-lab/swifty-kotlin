@@ -32,6 +32,7 @@ def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFl
     target := natAt values (2 + index * 2)
   }
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.size < 1 then
     return ⟨#[0, 0]⟩

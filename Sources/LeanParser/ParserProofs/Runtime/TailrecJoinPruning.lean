@@ -12,6 +12,7 @@ structure Result where
   valid : UInt8
   indices : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let count := (input.words.getD 0 0).toNat
   if input.words.size != 1 + 2 * count then ⟨0, #[]⟩ else

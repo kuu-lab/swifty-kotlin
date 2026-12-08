@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test func companionToStringOverrideRegistersAnyErasedBridge() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         object Named {
             override fun toString(): String = "named"
         }
@@ -18,7 +18,6 @@ extension BuildKIRRegressionTests {
         }
         fun main() { println(Outer().test()) }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)

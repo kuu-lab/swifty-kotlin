@@ -118,10 +118,47 @@ fi
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
 generate_bindings() {
-    local modules=() module
-    while read -r module; do modules+=("$module"); done < <(awk '/^import ParserProofs[.]/{print $2}' "$binding_tools/Describe.lean")
+    local runtime_dir="$source_dir/ParserProofs/Runtime"
+    local modules=()
+    local describes=()
+    local lean_file mod_name line spec abi fn rest
+    while IFS= read -r lean_file; do
+        mod_name=$(basename "$lean_file" .lean)
+        local file_matches=0
+        while IFS= read -r line; do
+            spec=${line#-- @describe }
+            read -r abi fn rest <<< "$spec"
+            if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
+                echo "error: Invalid -- @describe directive in $lean_file: $line" >&2
+                exit 1
+            fi
+            if [[ -z "${fn:-}" ]]; then
+                fn="ParserProofs.Runtime.$mod_name.run"
+            fi
+            describes+=("#describe $abi $fn")
+            file_matches=$((file_matches + 1))
+        done < <(grep -E '^-- @describe ' "$lean_file" || true)
+        if (( file_matches > 0 )); then
+            if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
+                echo "error: Lean runtime module name must be alphanumeric: $lean_file" >&2
+                exit 1
+            fi
+            modules+=("ParserProofs.Runtime.$mod_name")
+        fi
+    done < <(find "$runtime_dir" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
+    if (( ${#modules[@]} == 0 )); then
+        echo "error: No -- @describe directives found under $runtime_dir" >&2
+        exit 1
+    fi
     (cd "$source_dir" && "$lean_prefix/bin/lake" build "${modules[@]}")
-    local schema_source="$PWD/$binding_tools/Describe.lean"
+    local schema_source="$PWD/$build_dir/Describe.lean"
+    {
+        printf 'import Lean\n'
+        printf 'import %s\n' "${modules[@]}"
+        awk '!/^import Lean$/' "$binding_tools/Describe.lean"
+        printf '\n'
+        printf '%s\n' "${describes[@]}"
+    } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
     python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
     cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
