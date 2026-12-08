@@ -25,38 +25,34 @@ struct ContractIntrinsicResolutionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runToKIR(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
+        let ctx = try kirContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let contractName = ctx.interner.intern("contract")
-            let userContractSymbols = Set(sema.symbols.lookupAll(fqName: [
-                ctx.interner.intern("kuu2457"), contractName,
-            ]))
-            let userContractCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let exprID = ExprID(rawValue: Int32(index))
-                guard let range = ast.arena.exprRange(exprID),
-                      ctx.sourceManager.path(of: range.start.file) == path,
-                      case let .call(callee, _, _, _) = ast.arena.expr(exprID),
-                      case let .nameRef(name, _) = ast.arena.expr(callee),
-                      name == contractName,
-                      let binding = sema.bindings.callBinding(for: exprID),
-                      userContractSymbols.contains(binding.chosenCallee)
-                else {
-                    return nil
-                }
-                return exprID
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let contractName = ctx.interner.intern("contract")
+        let userContractSymbols = Set(sema.symbols.lookupAll(fqName: [
+            ctx.interner.intern("kuu2457"), contractName,
+        ]))
+        let userContractCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(exprID),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .call(callee, _, _, _) = ast.arena.expr(exprID),
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  name == contractName,
+                  let binding = sema.bindings.callBinding(for: exprID),
+                  userContractSymbols.contains(binding.chosenCallee)
+            else {
+                return nil
             }
-            #expect(userContractCalls.count == 3)
-            #expect(userContractCalls.allSatisfy {
-                sema.bindings.stdlibSpecialCallKind(for: $0) == nil
-            })
-
+            return exprID
         }
+        #expect(userContractCalls.count == 3)
+        #expect(userContractCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0) == nil
+        })
     }
 
     @Test
@@ -75,25 +71,22 @@ struct ContractIntrinsicResolutionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runToKIR(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
+        let ctx = try kirContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
 
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let intrinsicCalls = sema.bindings.stdlibSpecialCallKinds.keys.filter { exprID in
-                guard let range = ast.arena.exprRange(exprID) else { return false }
-                return ctx.sourceManager.path(of: range.start.file) == path
-                    && sema.bindings.stdlibSpecialCallKind(for: exprID) == .contract
-            }
-            let intrinsicCall = try #require(intrinsicCalls.first)
-            let intrinsicCallee = try #require(sema.bindings.callBinding(for: intrinsicCall)?.chosenCallee)
-            #expect(sema.symbols.symbol(intrinsicCallee)?.fqName.map(ctx.interner.resolve) == [
-                "kotlin", "contracts", "contract",
-            ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let intrinsicCalls = sema.bindings.stdlibSpecialCallKinds.keys.filter { exprID in
+            guard let range = ast.arena.exprRange(exprID) else { return false }
+            return ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+                && sema.bindings.stdlibSpecialCallKind(for: exprID) == .contract
         }
+        let intrinsicCall = try #require(intrinsicCalls.first)
+        let intrinsicCallee = try #require(sema.bindings.callBinding(for: intrinsicCall)?.chosenCallee)
+        #expect(sema.symbols.symbol(intrinsicCallee)?.fqName.map(ctx.interner.resolve) == [
+            "kotlin", "contracts", "contract",
+        ])
     }
 }
 #endif

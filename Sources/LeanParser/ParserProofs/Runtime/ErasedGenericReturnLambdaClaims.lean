@@ -8,6 +8,7 @@ structure Input where
 structure Output where
   words : Array UInt64
 
+-- @describe word
 def run (input : Input) : Output :=
   { words := ParserProofs.ErasedGenericReturnLambdaClaims.collectEncoded input.words }
 

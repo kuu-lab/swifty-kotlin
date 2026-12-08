@@ -86,18 +86,15 @@ import Testing
         #expect(labelReferences.isEmpty, "Expression labels must not remain as value references")
     }
 
-    @Test(arguments: ["val", "var"])
-    func labelBeforeLocalPropertyKeepsItAsADeclaration(keyword: String) throws {
+    @Test(arguments: ["val", "var"], [false, true])
+    func labelBeforeLocalPropertyKeepsItAsADeclaration(keyword: String, annotated: Bool) throws {
+        let annotation = annotated ? #"@Suppress("UNUSED_VARIABLE") "# : ""
         let source = """
         fun test(): Int {
-            x@ \(keyword) a = 1; return a
+            x@ \(annotation)\(keyword) a = 1; return a
         }
         """
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -110,6 +107,7 @@ import Testing
         }
         #expect(ctx.interner.resolve(name) == "a")
         #expect(isMutable == (keyword == "var"))
+        #expect(ast.arena.expressionAnnotations(for: statements[0]).map(\.name) == (annotated ? ["Suppress"] : []))
     }
 
     @Test(arguments: ["catch", "finally"])
