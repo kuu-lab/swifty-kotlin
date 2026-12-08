@@ -44,6 +44,7 @@ private def candidateAt (words : Array UInt64) (row : Nat) : ParserProofs.JVMSeq
 private def candidates (words : Array UInt64) (count : Nat) : List ParserProofs.JVMSequenceBuilderResolution.Candidate :=
   (List.range count).map (candidateAt words)
 
+-- @describe word
 def run (input : Input) : Result :=
   let count := (wordAt input.words 0).toNat
   if input.words.size != 1 + count * rowWidth then
