@@ -8,14 +8,13 @@ import Testing
 
     @Test(arguments: ["class", "open class", "final class", "object"])
     func testAbstractMembersInConcreteOwnerAreRejected(owner: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(owner) C {
             abstract fun f(): Int
             abstract val value: Int
             abstract var mutable: Int
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
 
         for name in ["f", "value", "mutable"] {
             #expect(ctx.diagnostics.diagnostics.contains {
@@ -27,7 +26,7 @@ import Testing
     }
 
     @Test func testConcreteAbstractFunctionCallIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             abstract fun f(): Int
             fun g(): Int = f()
@@ -36,8 +35,7 @@ import Testing
             println(C().f())
             println(C().g())
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
@@ -47,14 +45,13 @@ import Testing
     }
 
     @Test func testNestedConcreteClassCannotUseOuterAbstractness() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class Outer {
             class C {
                 abstract fun f(): Int
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
@@ -65,20 +62,19 @@ import Testing
 
     @Test(arguments: ["abstract class", "sealed class", "interface"])
     func testAbstractMembersInAbstractOwnerRemainValid(owner: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(owner) C {
             abstract fun f(): Int
             abstract val value: Int
             abstract var mutable: Int
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func testEnumAbstractOverrideWithEntryImplementationRemainsValid() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface T { fun f() }
         enum class E : T {
             ENTRY {
@@ -87,14 +83,13 @@ import Testing
             abstract override fun f()
         }
         """)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func testEnumAbstractMemberWithEntryImplementationRemainsValid() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class C {
             ENTRY {
                 override fun f(): Int = 42
@@ -102,14 +97,13 @@ import Testing
             abstract fun f(): Int
         }
         """)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func testUpstreamAbstractOverrideInEnumRemainsValid() throws {
         // Mirrors JetBrains/kotlin v2.3.10 compiler/testData/diagnostics/tests/enum/AbstractOverrideInEnum.kt.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class E : T {
             ENTRY {
                 override fun f() {
@@ -123,22 +117,20 @@ import Testing
             fun f()
         }
         """)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func testEnumAbstractOverrideRequiresEveryEntryImplementation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface T { fun f() }
         enum class E : T {
             IMPLEMENTED { override fun f() {} },
             MISSING;
             abstract override fun f()
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-ABSTRACT"
@@ -148,7 +140,7 @@ import Testing
     }
 
     @Test func testEnumEntriesRequireInheritedRegularAndMemberExtensionImplementations() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface J { fun describe(): String }
         enum class G : J { A, B }
 
@@ -165,8 +157,7 @@ import Testing
         }
 
         enum class OwnAbstract { A, B; abstract fun code(): Int }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.severity == .error
@@ -192,7 +183,7 @@ import Testing
         // Inferred-type `override val`s carry only the `Any?` placeholder when
         // the enum-entry completeness check runs; they must still count as
         // implementations just like explicitly typed overrides.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface P { val label: String }
         enum class EntryOverride : P {
             A { override val label = "ok" }
@@ -206,7 +197,6 @@ import Testing
             abstract val label: String
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.severity == .error
@@ -275,7 +265,7 @@ import Testing
     ]
 
     private static let _sharedCtx = Result {
-        try semaContext(for: abstractErrorSources)
+        try semaContext(from: abstractErrorSources, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
     }
 
     @Test func testInvalidAbstractDeclarationsStillError() throws {
@@ -324,13 +314,12 @@ import Testing
     }
 
     @Test func testEmptyAbstractClassCannotBeInstantiated() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class PlainAbstract
         fun main() {
             val instance = PlainAbstract()
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(
@@ -408,7 +397,7 @@ import Testing
     }
 
     @Test func testAbstractMemberContentDiagnosticsMatchKotlincWording() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         abstract class C {
             abstract fun f() {}
             abstract fun g() = 1
@@ -417,8 +406,7 @@ import Testing
             abstract val x: Int get() = 1
             abstract var y: Int get() = 2 set(v) {}
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let messages = ctx.diagnostics.diagnostics
             .filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
@@ -435,13 +423,12 @@ import Testing
     func testAbstractPropertyContentSuppressedInNonAbstractOwner(owner: String) throws {
         // kotlinc still reports 'function with a body' in non-abstract owners
         // but lets 'abstract ... in non-abstract class' own property content.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(owner) C {
             abstract val v = 1
             abstract fun f() {}
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         let abstractDiags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractDiags.contains { $0.message == "function 'f' with a body cannot be abstract." })
@@ -449,13 +436,12 @@ import Testing
     }
 
     @Test func testAbstractInterfacePropertyReportsContentNotInterfaceRules() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface I {
             abstract val v = 1
             abstract val w by lazy { 1 }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.message == "property with initializer cannot be abstract."

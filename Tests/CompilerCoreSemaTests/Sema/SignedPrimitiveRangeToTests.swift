@@ -8,7 +8,7 @@ import TestStdlibCache
 struct SignedPrimitiveRangeToTests {
     @Test
     func signedPrimitiveRangeToOverloadsMatchRangeOperatorTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun byteToByte(start: Byte, end: Byte): IntRange = start.rangeTo(end)
         fun byteToShort(start: Byte, end: Short): IntRange = start.rangeTo(end)
         fun byteToInt(start: Byte, end: Int): IntRange = start.rangeTo(end)
@@ -35,18 +35,14 @@ struct SignedPrimitiveRangeToTests {
         fun operatorLongToShort(start: Long, end: Short): LongRange = start..end
         fun operatorLongToInt(start: Long, end: Int): LongRange = start..end
         """)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func signedPrimitiveRangeToRejectsUnrelatedArgumentTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(start: Byte) = start.rangeTo("not a number")
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected Byte.rangeTo(String) to be rejected")
     }
 
@@ -62,11 +58,9 @@ struct SignedPrimitiveRangeToTests {
         "1.0 downTo 0.5",
     ])
     func rangeOperatorRejectsMismatchedOperandPair(expr: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid() = \(expr)
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError, "Expected `\(expr)` to be rejected")
     }
 
@@ -76,7 +70,7 @@ struct SignedPrimitiveRangeToTests {
     // instead of retargeting the literal argument into `Int.rangeTo(Long)`.
     @Test
     func expectedTypeDoesNotSteerRangeOverloadSelection() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val r1: LongRange = 1..10
         val r2: LongRange = 1.rangeTo(10)
         val r3: LongRange = 1 until 10
@@ -93,9 +87,7 @@ struct SignedPrimitiveRangeToTests {
         val a: Int = 1
         val b: Int = 10
         val r9: LongRange = a..b
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.error(count: 13)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 13, "\(errors)")
         #expect(errors.allSatisfy {
@@ -107,7 +99,7 @@ struct SignedPrimitiveRangeToTests {
     // where a range overload genuinely produces the expected type.
     @Test
     func expectedTypeKeepsMatchingRangeOverloads() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val ok1: IntRange = 1..10
         val ok2: LongRange = 1..10L
         val ok3: LongRange = 1L..10
@@ -115,14 +107,12 @@ struct SignedPrimitiveRangeToTests {
         val ok5: ClosedRange<Int> = 1..10
         val ok6: LongProgression = (1L..10L) step 2L
         """)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func rangeOperatorAcceptsMatchingOperandPairs() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun ok() {
             val a = 'a'..'z'
             val b = 1..10
@@ -137,8 +127,6 @@ struct SignedPrimitiveRangeToTests {
             val k = 'a'..<'z'
         }
         """)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -154,14 +142,12 @@ struct SignedPrimitiveRangeToTests {
         "5u",
     ])
     func infixStepRejectsScalarReceivers(receiver: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             val p = \(receiver) step 2
             println(p)
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -169,16 +155,14 @@ struct SignedPrimitiveRangeToTests {
 
     @Test
     func infixStepRejectsScalarVariableReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test(i: Int, l: Long, c: Char, d: Double) {
             val a = i step 2
             val b = l step 2L
             val cc = c step 2
             val dd = d step 2
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -187,7 +171,7 @@ struct SignedPrimitiveRangeToTests {
     @Test
     func infixStepKeepsRangeAndProgressionReceivers() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             val stepped = 1..10 step 2
             val down = 10 downTo 1 step 2
@@ -208,8 +192,6 @@ struct SignedPrimitiveRangeToTests {
             }
         }
         """, allowDefaultStdlibLibrary: true)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

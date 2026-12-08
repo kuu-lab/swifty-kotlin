@@ -17,42 +17,37 @@ struct LongLiteralOverloadResolutionTests {
                 val y = b[0L].toInt()
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : []
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let fileID = try #require(ctx.sourceManager.fileIDs().first {
-                ctx.sourceManager.path(of: $0) == path
-            })
-            var indexedAccessCount = 0
-            var conversionCount = 0
-            for (index, expr) in ast.arena.exprs.enumerated() {
-                let id = ExprID(rawValue: Int32(index))
-                guard ast.arena.exprRange(id)?.start.file == fileID else { continue }
-                switch expr {
-                case let .indexedAccess(_, indices, _):
-                    indexedAccessCount += 1
-                    let literal = try #require(indices.first)
-                    #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
-                    #expect(sema.bindings.exprType(for: id) == sema.types.byteType)
-                    let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
-                    let signature = try #require(sema.symbols.functionSignature(for: chosen))
-                    #expect(signature.parameterTypes == [sema.types.longType])
-                    #expect(signature.returnType == sema.types.byteType)
-                case let .memberCall(_, name, _, _, _) where name == ctx.interner.intern("toInt"):
-                    conversionCount += 1
-                    #expect(sema.bindings.exprType(for: id) == sema.types.intType)
-                default:
-                    continue
-                }
+        let ctx = try semaContext(from: source, frontendFlags: useCache ? ["sema-cache"] : [])
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let fileID = try #require(ctx.sourceManager.fileIDs().first {
+            ctx.sourceManager.path(of: $0) == ctx.inputPath()
+        })
+        var indexedAccessCount = 0
+        var conversionCount = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard ast.arena.exprRange(id)?.start.file == fileID else { continue }
+            switch expr {
+            case let .indexedAccess(_, indices, _):
+                indexedAccessCount += 1
+                let literal = try #require(indices.first)
+                #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
+                #expect(sema.bindings.exprType(for: id) == sema.types.byteType)
+                let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                let signature = try #require(sema.symbols.functionSignature(for: chosen))
+                #expect(signature.parameterTypes == [sema.types.longType])
+                #expect(signature.returnType == sema.types.byteType)
+            case let .memberCall(_, name, _, _, _) where name == ctx.interner.intern("toInt"):
+                conversionCount += 1
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+            default:
+                continue
             }
-            #expect(indexedAccessCount == 2)
-            #expect(conversionCount == 2)
         }
+        #expect(indexedAccessCount == 2)
+        #expect(conversionCount == 2)
     }
 
     @Test func testLiteralsBindToSelectedLongParameters() throws {
@@ -83,26 +78,23 @@ struct LongLiteralOverloadResolutionTests {
                 nullable(112)
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            for value in [101, 102, 105, 106, 107, 108, 109, 110, 111, 112] {
-                let literal = try #require(firstExprID(in: ast) { _, expr in
-                    if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
-                    return false
-                })
-                #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
-            }
-            for op in [UnaryOp.unaryMinus, .unaryPlus] {
-                let unary = try #require(firstExprID(in: ast) { _, expr in
-                    if case let .unaryExpr(actual, _, _) = expr { return actual == op }
-                    return false
-                })
-                #expect(sema.bindings.exprType(for: unary) == sema.types.longType)
-            }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for value in [101, 102, 105, 106, 107, 108, 109, 110, 111, 112] {
+            let literal = try #require(firstExprID(in: ast) { _, expr in
+                if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
+                return false
+            })
+            #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
+        }
+        for op in [UnaryOp.unaryMinus, .unaryPlus] {
+            let unary = try #require(firstExprID(in: ast) { _, expr in
+                if case let .unaryExpr(actual, _, _) = expr { return actual == op }
+                return false
+            })
+            #expect(sema.bindings.exprType(for: unary) == sema.types.longType)
         }
     }
 
@@ -121,32 +113,29 @@ struct LongLiteralOverloadResolutionTests {
                 X().pick(204L)
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            for value in [201, 202] {
-                let literal = try #require(firstExprID(in: ast) { _, expr in
-                    if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
-                    return false
-                })
-                #expect(sema.bindings.exprType(for: literal) == sema.types.intType)
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for value in [201, 202] {
+            let literal = try #require(firstExprID(in: ast) { _, expr in
+                if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
+                return false
+            })
+            #expect(sema.bindings.exprType(for: literal) == sema.types.intType)
+        }
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            let args: [CallArgument]
+            switch expr {
+            case let .call(_, _, arguments, _): args = arguments
+            case let .memberCall(_, _, _, arguments, _): args = arguments
+            default: continue
             }
-            for (index, expr) in ast.arena.exprs.enumerated() {
-                let id = ExprID(rawValue: Int32(index))
-                let args: [CallArgument]
-                switch expr {
-                case let .call(_, _, arguments, _): args = arguments
-                case let .memberCall(_, _, _, arguments, _): args = arguments
-                default: continue
-                }
-                guard let first = args.first,
-                      case .longLiteral = ast.arena.expr(first.expr)
-                else { continue }
-                #expect(sema.bindings.exprType(for: id) == sema.types.longType)
-            }
+            guard let first = args.first,
+                  case .longLiteral = ast.arena.expr(first.expr)
+            else { continue }
+            #expect(sema.bindings.exprType(for: id) == sema.types.longType)
         }
     }
 
@@ -161,14 +150,8 @@ struct LongLiteralOverloadResolutionTests {
                 g(value)
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : [],
-                includeStdlib: false
-            )
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
     }
 
     @Test func testRandomNextLongAcceptsIntegerLiterals() throws {
@@ -182,11 +165,8 @@ struct LongLiteralOverloadResolutionTests {
                 random.nextLong(100L)
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-        }
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
     }
 }
 #endif

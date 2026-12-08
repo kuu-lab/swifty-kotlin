@@ -28,6 +28,7 @@ private def localEvidence
     (words : Array UInt64) (start branchCount localIndex : Nat) : List Bool :=
   readBits words (start + localIndex * branchCount) branchCount
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   if words.size < 3 then
