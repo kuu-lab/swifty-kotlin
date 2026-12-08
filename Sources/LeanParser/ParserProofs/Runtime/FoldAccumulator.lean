@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   retryWithExpected : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.FoldAccumulator.shouldRetryWithExpected input.kinds.data
     input.expectedStart.toNat input.expectedHasTypeParameter⟩

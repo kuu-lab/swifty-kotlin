@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   acceptContextual : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨ParserProofs.FoldAccumulator.acceptContextualInitial input.hasError input.isSubtype⟩
 
