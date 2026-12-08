@@ -23,6 +23,7 @@ structure ScanResult where
   replaceUnconstrainedResult : Bool
   invalidTransformTypeArguments : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match String.fromUTF8? input.name >>= (fun name =>
       plan name input.argumentCount.toNat input.isString input.isStringLike
