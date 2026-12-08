@@ -14,6 +14,7 @@ structure ScanResult where
 
 /-- Required variable/type ID pairs precede the constraint operand pairs.
     Operand bit 32 tags a variable, while the low 32 bits carry its ID. -/
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let count := input.requiredCount.toNat
   let size := input.words.size
