@@ -118,6 +118,7 @@ import ParserProofs.Runtime.LombokPropertySelection
 import ParserProofs.Runtime.ReflectionMetadataSerialization
 import ParserProofs.Runtime.LinkerArgumentTokenize
 import ParserProofs.Runtime.SignatureVariance
+import ParserProofs.Runtime.PowerAssertCaptures
 import ParserProofs.Runtime.ASTModifiers
 import ParserProofs.Runtime.AndroidSDKVersion
 import ParserProofs.Runtime.AnonymousFunctionStart
@@ -348,6 +349,7 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
 #describe word ParserProofs.Runtime.AllOpenSelection.run
 #describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
 #describe scalar ParserProofs.Runtime.JVMInverseBranch.run
+#describe word ParserProofs.Runtime.PowerAssertCaptures.run
 #describe word ParserProofs.Runtime.ASTModifiers.run
 #describe word ParserProofs.Runtime.AndroidSDKVersion.run
 #describe word ParserProofs.Runtime.AnonymousFunctionStart.run
