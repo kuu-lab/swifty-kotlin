@@ -18,6 +18,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match String.fromUTF8? input.bytes with
   | some version => ⟨((encodedVersionWords version).map UInt64.ofNat).toArray⟩

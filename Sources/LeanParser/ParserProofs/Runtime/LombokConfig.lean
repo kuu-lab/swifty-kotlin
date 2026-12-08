@@ -109,6 +109,7 @@ def parseInput (bytes : List UInt8) : Option (List (List String)) :=
     | none => none
     | some (files, finish) => if finish == bytes.length then some files else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨packOutput [0]⟩
