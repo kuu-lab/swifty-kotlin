@@ -19,6 +19,7 @@ private def environmentTag : ParserProofs.SequenceAccumulationRewritePlan.Closur
   | .synthesizeZero => 0
   | .forwardArgument => 1
 
+-- @describe scalar
 def run (input : ScalarInput) : ScalarResult :=
   match ParserProofs.SequenceAccumulationRewritePlan.select
     (input.isTrackedRuntimeSequence != 0) input.operationCode input.argumentCount.toNat with

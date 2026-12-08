@@ -96,17 +96,8 @@ struct StdlibArtifactRegressionTests {
             val padding: Base64.PaddingOption = Base64.PaddingOption.ABSENT
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "Base64NestedArtifact",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try kirContext(from: source, moduleName: "Base64NestedArtifact", emit: .kirDump, includeStdlib: false, stdlibLibraryPath: artifactPath)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -126,63 +117,60 @@ struct StdlibArtifactRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { sourcePath in
-            let ctx = makeCompilationContext(inputs: [sourcePath])
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            let nestedFQName = [
-                "ContainerWithNestedObject", "Nested"
-            ].map(ctx.interner.intern)
-            let parentFQName = ["ContainerWithNestedObject"].map(ctx.interner.intern)
-            let nestedSymbol = try #require(sema.symbols.lookup(fqName: nestedFQName))
-            let parentSymbol = try #require(sema.symbols.lookup(fqName: parentFQName))
-            let nestedLayout = try #require(sema.symbols.nominalLayout(for: nestedSymbol))
-            #expect(nestedLayout.vtableSize > 0)
-            #expect(sema.symbols.companionObjectSymbol(for: parentSymbol) != nestedSymbol)
+        let ctx = try semaContext(from: source)
+        let sema = try #require(ctx.sema)
+        let nestedFQName = [
+            "ContainerWithNestedObject", "Nested"
+        ].map(ctx.interner.intern)
+        let parentFQName = ["ContainerWithNestedObject"].map(ctx.interner.intern)
+        let nestedSymbol = try #require(sema.symbols.lookup(fqName: nestedFQName))
+        let parentSymbol = try #require(sema.symbols.lookup(fqName: parentFQName))
+        let nestedLayout = try #require(sema.symbols.nominalLayout(for: nestedSymbol))
+        #expect(nestedLayout.vtableSize > 0)
+        #expect(sema.symbols.companionObjectSymbol(for: parentSymbol) != nestedSymbol)
 
-            let initializerName = ctx.interner.intern("__test_companion_init")
-            let initializer = sema.symbols.define(
-                kind: .function,
-                name: initializerName,
-                fqName: parentFQName + [initializerName],
-                declSite: nil,
-                visibility: .public
-            )
-            sema.symbols.setCompanionObjectInitializerSymbol(initializer, for: parentSymbol)
+        let initializerName = ctx.interner.intern("__test_companion_init")
+        let initializer = sema.symbols.define(
+            kind: .function,
+            name: initializerName,
+            fqName: parentFQName + [initializerName],
+            declSite: nil,
+            visibility: .public
+        )
+        sema.symbols.setCompanionObjectInitializerSymbol(initializer, for: parentSymbol)
 
-            #expect(
-                NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
-                    for: nestedSymbol,
-                    symbols: sema.symbols
-                )
+        #expect(
+            NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
+                for: nestedSymbol,
+                symbols: sema.symbols
             )
+        )
 
-            let objectInitializerName = ctx.interner.intern("__test_object_init")
-            let objectInitializer = sema.symbols.define(
-                kind: .function,
-                name: objectInitializerName,
-                fqName: nestedFQName + [objectInitializerName],
-                declSite: nil,
-                visibility: .public
+        let objectInitializerName = ctx.interner.intern("__test_object_init")
+        let objectInitializer = sema.symbols.define(
+            kind: .function,
+            name: objectInitializerName,
+            fqName: nestedFQName + [objectInitializerName],
+            declSite: nil,
+            visibility: .public
+        )
+        sema.symbols.setObjectInitializerSymbol(objectInitializer, for: nestedSymbol)
+        #expect(
+            !NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
+                for: nestedSymbol,
+                symbols: sema.symbols
             )
-            sema.symbols.setObjectInitializerSymbol(objectInitializer, for: nestedSymbol)
-            #expect(
-                !NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
-                    for: nestedSymbol,
-                    symbols: sema.symbols
-                )
-            )
+        )
 
-            let companionSymbol = try #require(
-                sema.symbols.companionObjectSymbol(for: parentSymbol)
+        let companionSymbol = try #require(
+            sema.symbols.companionObjectSymbol(for: parentSymbol)
+        )
+        #expect(
+            !NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
+                for: companionSymbol,
+                symbols: sema.symbols
             )
-            #expect(
-                !NativeEmitter.shouldUseWeakImportedObjectGlobalReference(
-                    for: companionSymbol,
-                    symbols: sema.symbols
-                )
-            )
-        }
+        )
     }
 
     @Test
