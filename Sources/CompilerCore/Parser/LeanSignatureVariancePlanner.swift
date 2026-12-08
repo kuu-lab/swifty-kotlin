@@ -1,8 +1,22 @@
 import Foundation
 
 enum LeanSignatureVariancePlanner {
-    static func prefix(kind: Int, declVariance: Int, parameterPosition: Bool, suppressed: Bool) -> String? {
-        LeanParser.signatureVariancePrefix(kind: kind, declVariance: declVariance, parameterPosition: parameterPosition, suppressed: suppressed).flatMap {
+    static func prefix(
+        kind: Int,
+        declVariance: Int,
+        parameterPosition: Bool,
+        suppressed: Bool,
+        argumentFinal: Bool = false,
+        forcedWildcard: Bool = false
+    ) -> String? {
+        LeanParser.signatureVarianceScalar(
+            kind: UInt8(kind),
+            declVariance: UInt8(declVariance),
+            parameterPosition: parameterPosition,
+            suppressed: suppressed,
+            argumentFinal: argumentFinal,
+            forcedWildcard: forcedWildcard
+        ).flatMap {
             switch $0 {
             case 0: return "+"
             case 1: return "-"
@@ -13,7 +27,21 @@ enum LeanSignatureVariancePlanner {
         }
     }
 
-    static func authoritativePrefix(kind: Int, declVariance: Int, parameterPosition: Bool, suppressed: Bool) -> String {
-        requireLeanResult(prefix(kind: kind, declVariance: declVariance, parameterPosition: parameterPosition, suppressed: suppressed))
+    static func authoritativePrefix(
+        kind: Int,
+        declVariance: Int,
+        parameterPosition: Bool,
+        suppressed: Bool,
+        argumentFinal: Bool = false,
+        forcedWildcard: Bool = false
+    ) -> String {
+        requireLeanResult(prefix(
+            kind: kind,
+            declVariance: declVariance,
+            parameterPosition: parameterPosition,
+            suppressed: suppressed,
+            argumentFinal: argumentFinal,
+            forcedWildcard: forcedWildcard
+        ))
     }
 }

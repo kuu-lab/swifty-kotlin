@@ -15,19 +15,16 @@ extension LoweringPassRegressionTests {
             println(firstOr(5))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ElvisShortCircuit", emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try kirContext(from: source, moduleName: "ElvisShortCircuit", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "firstOr", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "firstOr", in: module, interner: ctx.interner)
 
-            #expect(!extractCallees(from: body, interner: ctx.interner).contains(RuntimeCall.opElvis.name),
-                    "?: must not evaluate both operands through the strict runtime helper")
-            #expect(body.contains(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
-                    "?: must guard its fallback with a non-null branch; body: \(body)")
-        }
+        #expect(!extractCallees(from: body, interner: ctx.interner).contains(RuntimeCall.opElvis.name),
+                "?: must not evaluate both operands through the strict runtime helper")
+        #expect(body.contains(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
+                "?: must guard its fallback with a non-null branch; body: \(body)")
     }
 
     @Test
@@ -42,28 +39,25 @@ extension LoweringPassRegressionTests {
             println(firstOr(5))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "ElvisFallbackOrder", emit: .kirDump)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try kirContext(from: source, moduleName: "ElvisFallbackOrder", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "firstOr", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "firstOr", in: module, interner: ctx.interner)
 
-            let branchIndex = try #require(
-                body.firstIndex(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
-                "?: must guard its fallback with a non-null branch; body: \(body)"
-            )
-            let fallbackIndex = try #require(
-                body.firstIndex(where: {
-                    guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-                    return ctx.interner.resolve(callee).contains("fallback")
-                }),
-                "the fallback call must be emitted; body: \(body)"
-            )
-            #expect(fallbackIndex > branchIndex,
-                    "the fallback must be evaluated only on the null path; body: \(body)")
-        }
+        let branchIndex = try #require(
+            body.firstIndex(where: { if case .jumpIfNotNull = $0 { true } else { false } }),
+            "?: must guard its fallback with a non-null branch; body: \(body)"
+        )
+        let fallbackIndex = try #require(
+            body.firstIndex(where: {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee).contains("fallback")
+            }),
+            "the fallback call must be emitted; body: \(body)"
+        )
+        #expect(fallbackIndex > branchIndex,
+                "the fallback must be evaluated only on the null path; body: \(body)")
     }
 }
 #endif

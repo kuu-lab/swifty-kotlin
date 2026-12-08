@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   discriminator : UInt8
 
+-- @describe scalar
 @[inline] def run (input : Input) : Result :=
   let present := fun field : Field => (input.availableFields &&& field.bit) != 0
   match decision input.discriminator present (input.captured != 0) with
