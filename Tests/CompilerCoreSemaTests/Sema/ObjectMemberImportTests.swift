@@ -21,11 +21,8 @@ struct ObjectMemberImportTests {
         fun same(a: Any?, b: Any?): Boolean = \(importAndName.1)(a, b)
         fun main() {}
         """
-        try withTemporaryFiles(contents: [owner, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try kirContext(from: [owner, usage], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -35,11 +32,8 @@ struct ObjectMemberImportTests {
         import sample.Owner.compare\(aliased ? " as compareValues" : "")
         fun same(a: Any?, b: Any?): Boolean = \(aliased ? "compareValues" : "compare")(a, b)
         """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0040", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-0040", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
     @Test
@@ -48,11 +42,8 @@ struct ObjectMemberImportTests {
         import sample.Owner.*
         fun same(a: Any?, b: Any?): Boolean = compare(a, b)
         """
-        try withTemporaryFiles(contents: [owner, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0027", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: [owner, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0027", atLeast: true)], includeStdlib: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-0027", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
     @Test
@@ -65,10 +56,7 @@ struct ObjectMemberImportTests {
         import sample.Owner.value as importedValue
         fun read(): Int = importedValue()
         """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0002", in: diagnosticsForPath(paths[1], in: ctx))
-        }
+        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: false)
+        assertHasDiagnostic("KSWIFTK-SEMA-0002", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 }

@@ -40,6 +40,7 @@ def encodeSite : Option Site → UInt8
   | some .setter => 5
   | some .extensionReceiver => 6
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeCategory input.category with
   | some category => ⟨encodeSite (resolve category (decodeTarget input.target))⟩

@@ -42,6 +42,7 @@ private def encodeDiagnostic : Diagnostic → UInt8
   | .interfaceBackingField => 3
   | .mustInitializeOrBeAbstract => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let decision := plan {
     isAbstract := input.modifiers &&& ((1 : UInt32) <<< 6) != 0

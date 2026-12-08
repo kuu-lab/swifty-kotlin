@@ -37,7 +37,9 @@ jobs:
     # A cold SwiftPM cache costs up to ~32 min to build, ~15 min to warm the
     # candidate stdlib, and ~15 min for the candidate-only cases (~9 s each),
     # so 60 min cancelled the job before the candidate-only step finished.
-    timeout-minutes: 90
+    # Warming the precompiled test stdlib once for downstream shards adds more
+    # serial work to this job.
+    timeout-minutes: 120
     outputs:
       bundle: ${{ steps.package.outputs.bundle }}
     env:
@@ -55,9 +57,17 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Downstream test shards must resolve the same libLLVM for the packaged
+      # test stdlib artifact's cache key to match.
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
       - name: Setup SwiftPM build cache
@@ -65,7 +75,7 @@ jobs:
         with:
           swift-version: "6.3"
           build-variant: fast
-          save: "false"
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Configure build parallelism
         run: |
           worker_count="$(nproc)"
@@ -89,6 +99,11 @@ jobs:
           DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
           DIFF_KSWIFTC_FLAGS: "--no-incremental"
         run: bash Scripts/run_candidate_only.sh Scripts/diff_cases
+      - name: Warm precompiled test stdlib artifact
+        run: |
+          bash Scripts/swift_test.sh --no-parallel \
+            --filter '^CompilerCoreTests\.GoldenHarnessStdlibModeTests/sourceProfileDoesNotInheritProcessArtifact' \
+            $SWIFT_XSWIFTC_FLAGS
       - name: Package debug test bundle
         id: package
         if: always() && steps.build.outcome == 'success'
@@ -166,6 +181,9 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Match build-debug-tests so the packaged test stdlib artifact is reused.
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
       - name: Show toolchain versions
         run: swift --version
       - name: Download debug test bundle artifact
@@ -305,6 +323,7 @@ jobs:
         uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3"
+      # Match build-debug-tests so the packaged test stdlib artifact is reused.
       - name: Setup LLVM
         uses: ./.github/actions/setup-llvm
       - name: Show toolchain versions
@@ -440,14 +459,18 @@ jobs:
       - name: Show toolchain versions
         run: swift --version
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
       - name: Build bundled Lean parser
-        run: bash Scripts/build_lean.sh
+        run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Setup release SwiftPM cache
         uses: ./.github/actions/setup-swiftpm-cache
         with:
           swift-version: "6.3"
           build-variant: release-kswiftc
-          save: "false"
+          save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build release kswiftc
         env:
           SWIFT_BUILD_JOBS: "4"

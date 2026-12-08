@@ -32,45 +32,38 @@ extension LoweringPassRegressionTests {
             println(Op.TIMES.apply(2, 3))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumEntryBody",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "enum entry body references should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBody", emit: .kirDump)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "enum entry body references should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let functions = findAllKIRFunctions(in: module)
-            let dispatchFunctions = functions.filter {
-                ctx.interner.resolve($0.name).hasPrefix("$enumEntryDispatch$")
-            }
-            #expect(dispatchFunctions.count == 2)
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let dispatchFunctions = functions.filter {
+            ctx.interner.resolve($0.name).hasPrefix("$enumEntryDispatch$")
+        }
+        #expect(dispatchFunctions.count == 2)
 
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-            #expect(mainCallees.filter { $0.hasPrefix("$enumEntryDispatch$") }.count == 2)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+        #expect(mainCallees.filter { $0.hasPrefix("$enumEntryDispatch$") }.count == 2)
 
-            for dispatch in dispatchFunctions {
-                let targetCalls = dispatch.body.compactMap { instruction -> (SymbolID, Int)? in
-                    guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction,
-                          let symbol = symbol,
-                          (callee == ctx.interner.intern("f") || callee == ctx.interner.intern("apply"))
-                    else {
-                        return nil
-                    }
-                    return (symbol, arguments.count)
+        for dispatch in dispatchFunctions {
+            let targetCalls = dispatch.body.compactMap { instruction -> (SymbolID, Int)? in
+                guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction,
+                      let symbol = symbol,
+                      (callee == ctx.interner.intern("f") || callee == ctx.interner.intern("apply"))
+                else {
+                    return nil
                 }
-                #expect(targetCalls.count == 2)
-                #expect(targetCalls.allSatisfy { $0.1 == 1 || $0.1 == 3 })
-                #expect(targetCalls.allSatisfy { symbol, _ in
-                    functions.contains { $0.symbol == symbol }
-                })
+                return (symbol, arguments.count)
             }
+            #expect(targetCalls.count == 2)
+            #expect(targetCalls.allSatisfy { $0.1 == 1 || $0.1 == 3 })
+            #expect(targetCalls.allSatisfy { symbol, _ in
+                functions.contains { $0.symbol == symbol }
+            })
         }
     }
 
@@ -88,8 +81,7 @@ extension LoweringPassRegressionTests {
         }
         fun main() { println(Test.A.n == Test.B.n) }
         """
-        let ctx = makeContextFromSource(source, moduleName: "EnumSecondaryConstructorBodyVal")
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "EnumSecondaryConstructorBodyVal")
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -126,29 +118,22 @@ extension LoweringPassRegressionTests {
             println(E.Y.f())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumEntryBodyInterface",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "interface-inherited enum entry overrides should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBodyInterface", emit: .kirDump)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "interface-inherited enum entry overrides should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let functions = findAllKIRFunctions(in: module)
-            let dispatchFunctions = functions.filter {
-                ctx.interner.resolve($0.name).hasPrefix("$enumEntryDispatch$")
-            }
-            #expect(dispatchFunctions.count == 1)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            #expect(extractCallees(from: mainBody, interner: ctx.interner).contains {
-                $0.hasPrefix("$enumEntryDispatch$")
-            })
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let dispatchFunctions = functions.filter {
+            ctx.interner.resolve($0.name).hasPrefix("$enumEntryDispatch$")
         }
+        #expect(dispatchFunctions.count == 1)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        #expect(extractCallees(from: mainBody, interner: ctx.interner).contains {
+            $0.hasPrefix("$enumEntryDispatch$")
+        })
     }
 
     @Test
@@ -165,34 +150,27 @@ extension LoweringPassRegressionTests {
             println(E.Y.test())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumImplicitThisInterfaceDispatch",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "implicit-this interface call in enum member should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumImplicitThisInterfaceDispatch", emit: .kirDump)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "implicit-this interface call in enum member should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let testBody = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
-            let testCallees = extractCallees(from: testBody, interner: ctx.interner)
-            #expect(
-                testCallees.contains { $0.hasPrefix("$enumEntryDispatch$") },
-                "unqualified f() must call the $enumEntryDispatch$ helper, got \(testCallees)"
-            )
-            #expect(testBody.allSatisfy { instruction in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      symbol != nil
-                else {
-                    return true
-                }
-                return ctx.interner.resolve(callee) != "f"
-            })
-        }
+        let module = try #require(ctx.kir)
+        let testBody = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
+        let testCallees = extractCallees(from: testBody, interner: ctx.interner)
+        #expect(
+            testCallees.contains { $0.hasPrefix("$enumEntryDispatch$") },
+            "unqualified f() must call the $enumEntryDispatch$ helper, got \(testCallees)"
+        )
+        #expect(testBody.allSatisfy { instruction in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  symbol != nil
+            else {
+                return true
+            }
+            return ctx.interner.resolve(callee) != "f"
+        })
     }
 
     @Test
@@ -246,39 +224,32 @@ extension LoweringPassRegressionTests {
             abstract val value: String
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumEntryNestedInnerClass",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            let diagnosticSummary = ctx.diagnostics.diagnostics.map { $0.message }.joined(separator: ", ")
-            #expect(
-                !ctx.diagnostics.hasError,
-                "enum-entry nested inner classes should resolve and lower: \(diagnosticSummary)"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryNestedInnerClass", emit: .kirDump)
+        let diagnosticSummary = ctx.diagnostics.diagnostics.map { $0.message }.joined(separator: ", ")
+        #expect(
+            !ctx.diagnostics.hasError,
+            "enum-entry nested inner classes should resolve and lower: \(diagnosticSummary)"
+        )
 
-            let module = try #require(ctx.kir)
-            let functions = findAllKIRFunctions(in: module)
-            let computedGetterHelpers = functions.filter { function in
-                ctx.interner.resolve(function.name).hasPrefix("$enumConstructorProperty$")
-                    && function.body.contains { instruction in
-                        guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                        return callee == ctx.interner.intern("get")
-                    }
-            }
-            #expect(computedGetterHelpers.count == 1)
-
-            let sema = try #require(ctx.sema)
-            let entryClassName = ctx.interner.intern("Child")
-            let expectedFQName = ["Mode", "A", "Child"].map { ctx.interner.intern($0) }
-            let child = try #require(sema.symbols.lookupByShortName(entryClassName).first { symbol in
-                sema.symbols.symbol(symbol)?.fqName == expectedFQName
-            })
-            #expect(sema.symbols.symbol(child)?.flags.contains(.innerClass) == true)
-            #expect(sema.symbols.outerInstanceFieldSymbol(for: child) != nil)
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let computedGetterHelpers = functions.filter { function in
+            ctx.interner.resolve(function.name).hasPrefix("$enumConstructorProperty$")
+                && function.body.contains { instruction in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                    return callee == ctx.interner.intern("get")
+                }
         }
+        #expect(computedGetterHelpers.count == 1)
+
+        let sema = try #require(ctx.sema)
+        let entryClassName = ctx.interner.intern("Child")
+        let expectedFQName = ["Mode", "A", "Child"].map { ctx.interner.intern($0) }
+        let child = try #require(sema.symbols.lookupByShortName(entryClassName).first { symbol in
+            sema.symbols.symbol(symbol)?.fqName == expectedFQName
+        })
+        #expect(sema.symbols.symbol(child)?.flags.contains(.innerClass) == true)
+        #expect(sema.symbols.outerInstanceFieldSymbol(for: child) != nil)
     }
 }
 #endif
