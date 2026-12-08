@@ -31,10 +31,9 @@ struct SafeCallCompletionTests {
             "class Box(var n: Int)\nfun f(b: Box): Int { b?.n = return 1 }",
             "class Box(var n: Int)\nfun f(c: Box?): Int { (c ?: return 2)?.n = return 1 }",
         ]
-        let ctx = makeContextFromSources(sources.enumerated().map { index, source in
+        let ctx = try semaContext(from: sources.enumerated().map { index, source in
             "package sample\(index)\n\(source)"
-        })
-        try runSema(ctx)
+        }, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         for index in sources.indices {
             let diagnostics = diagnosticsForPath(ctx.options.inputs[index], in: ctx)
             assertHasDiagnostic("KSWIFTK-SEMA-0469", in: diagnostics)
@@ -54,10 +53,9 @@ struct SafeCallCompletionTests {
             // Plain safe assignment plus explicit return stays accepted.
             "class Box(var n: Int)\nfun f(b: Box?): Int { b?.n = 5; return 0 }",
         ]
-        let ctx = makeContextFromSources(acceptedSources.enumerated().map { index, source in
+        let ctx = try semaContext(from: acceptedSources.enumerated().map { index, source in
             "package sample\(index)\n\(source)"
         })
-        try runSema(ctx)
         for index in acceptedSources.indices {
             let diagnostics = diagnosticsForPath(ctx.options.inputs[index], in: ctx)
             #expect(!diagnostics.hasError, "got: \(diagnostics)")
