@@ -17,6 +17,7 @@ structure LayoutResult where
   contextAnnotation : Bool
   argumentGroups : Array UInt64
 
+-- @describe word
 def run (input : LayoutInput) : LayoutResult :=
   ⟨(arity input.contextCount.toNat input.valueCount.toNat input.hasReceiver input.isSuspend).toUInt64,
    flags input.isSuspend, input.hasReceiver, input.contextCount != 0,

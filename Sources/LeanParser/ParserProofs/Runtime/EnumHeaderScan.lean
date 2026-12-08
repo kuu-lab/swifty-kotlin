@@ -14,6 +14,7 @@ structure Result where
   bodyFound : UInt8
   index : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let outcome := ehScanHeader (input.words.toList.map UInt64.toNat)
   ⟨match outcome with
