@@ -89,17 +89,7 @@ package final class AndroidXMLElement {
     }
 
     private static func escape(_ value: String) -> String {
-        var result = ""
-        for character in value {
-            switch character {
-            case "&": result += "&amp;"
-            case "<": result += "&lt;"
-            case ">": result += "&gt;"
-            case "\"": result += "&quot;"
-            default: result.append(character)
-            }
-        }
-        return result
+        requireLeanResult(LeanParser.escapeAndroidXML(value))
     }
 
     /// Elements, attributes, text, comments, CDATA, the XML declaration and
