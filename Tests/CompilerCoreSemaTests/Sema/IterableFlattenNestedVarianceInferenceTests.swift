@@ -8,7 +8,7 @@ struct IterableFlattenNestedVarianceInferenceTests {
     @Test
     func resolvesFlattenForNestedIterableSubtypes() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun flattenSets(): List<Int> = listOf(setOf(1)).flatten()
         fun flattenRanges(): List<Int> = listOf(1..3, 4..5).flatten()
         fun flattenSetValues(values: List<Set<Int>>): List<Int> = values.flatten()
@@ -20,8 +20,6 @@ struct IterableFlattenNestedVarianceInferenceTests {
             println(listOf(1..3, 4..5).flatten())
         }
         """, allowDefaultStdlibLibrary: true)
-
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

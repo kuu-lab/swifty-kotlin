@@ -57,7 +57,7 @@ struct NullableComparableSubtypeTests {
             }
             """
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val i: Int? = 3
             val c: Comparable<Int>? = i
@@ -66,7 +66,6 @@ struct NullableComparableSubtypeTests {
         }
         \(assignments)
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -79,8 +78,7 @@ struct NullableComparableSubtypeTests {
         "fun bad(value: String?) { val result: Comparable<in String?>? = value }",
     ])
     func invalidComparableAssignmentsAreRejected(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468", "\(errors)")

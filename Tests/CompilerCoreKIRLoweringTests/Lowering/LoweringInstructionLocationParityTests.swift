@@ -43,29 +43,26 @@ struct LoweringInstructionLocationParityTests {
             println(risky(4))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "LocParity", emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "LocParity", emit: .kirDump)
 
-            let module = try #require(ctx.kir)
-            var functionCount = 0
-            var hasNonNilLocation = false
-            for decl in module.arena.declarations {
-                guard case let .function(function) = decl else { continue }
-                functionCount += 1
-                #expect(
-                    function.instructionLocations.count == function.body.count,
-                    Comment(rawValue: "\(ctx.interner.resolve(function.name)): instructionLocations "
-                        + "has \(function.instructionLocations.count) entries for "
-                        + "\(function.body.count) instructions")
-                )
-                if function.instructionLocations.contains(where: { $0 != nil }) {
-                    hasNonNilLocation = true
-                }
+        let module = try #require(ctx.kir)
+        var functionCount = 0
+        var hasNonNilLocation = false
+        for decl in module.arena.declarations {
+            guard case let .function(function) = decl else { continue }
+            functionCount += 1
+            #expect(
+                function.instructionLocations.count == function.body.count,
+                Comment(rawValue: "\(ctx.interner.resolve(function.name)): instructionLocations "
+                    + "has \(function.instructionLocations.count) entries for "
+                    + "\(function.body.count) instructions")
+            )
+            if function.instructionLocations.contains(where: { $0 != nil }) {
+                hasNonNilLocation = true
             }
-            #expect(functionCount > 0)
-            #expect(hasNonNilLocation, "all instruction locations were lost during lowering")
         }
+        #expect(functionCount > 0)
+        #expect(hasNonNilLocation, "all instruction locations were lost during lowering")
     }
 }
 #endif

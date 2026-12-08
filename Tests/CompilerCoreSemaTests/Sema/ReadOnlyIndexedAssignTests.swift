@@ -14,8 +14,7 @@ struct ReadOnlyIndexedAssignTests {
         "fun probe() { val s = \"ab\"; s[0] = 'x' }",
     ])
     func readOnlyReceiverIsRejected(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -26,8 +25,7 @@ struct ReadOnlyIndexedAssignTests {
         "fun probe() { val m = mutableMapOf(1 to 2); m[1] = 3 }",
     ])
     func mutableReceiverIsAccepted(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError)
     }
 }
