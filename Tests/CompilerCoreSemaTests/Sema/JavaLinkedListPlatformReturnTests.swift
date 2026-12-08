@@ -6,7 +6,7 @@ import Testing
 struct JavaLinkedListPlatformReturnTests {
     @Test
     func genericAndConcreteJavaReturnsAreAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.LinkedList
         fun <T> tail(q: LinkedList<T>): T = q.peekLast()
         fun <T : Any> bounded(q: LinkedList<T>): T = q.peekLast()
@@ -18,12 +18,9 @@ struct JavaLinkedListPlatformReturnTests {
         fun platformWhen(q: LinkedList<Boolean>): Int = when { q.peekLast() -> 1; else -> 0 }
         fun console(q: LinkedList<String>) { println(q.peekLast()); print(q.peekLast()) }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["java", "util", "LinkedList", "peekLast"].map(ctx.interner.intern)
-        ))
+        let symbol = try #require(ctx.symbol("java.util.LinkedList.peekLast"))
         let signature = try #require(sema.symbols.functionSignature(for: symbol))
         #expect(sema.types.nullability(of: signature.returnType) == .platformType)
         let ast = try #require(ctx.ast)
@@ -55,19 +52,17 @@ struct JavaLinkedListPlatformReturnTests {
         let source = sources.enumerated().map { index, source in
             source.replacingOccurrences(of: "bad(", with: "bad\(index)(")
         }.joined(separator: "\n")
-        let ctx = makeContextFromSource("import java.util.LinkedList\n" + source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: "import java.util.LinkedList\n" + source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == sources.count, "\(errors)")
     }
 
     @Test
     func booleanPlatformReturnIsNullCheckedBeforeUnaryNot() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.LinkedList
         fun inverted(values: LinkedList<Boolean>): Boolean = !values.peekLast()
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -84,24 +79,24 @@ struct JavaLinkedListPlatformReturnTests {
 
     @Test
     func userJavaPackageDeclarationDoesNotAcquirePlatformContract() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package java.util
         class LinkedList<T> { fun peekLast(): T? = null }
         fun <T> bad(q: LinkedList<T>): T = q.peekLast()
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
     @Test
     func elvisLhsPlatformReturnSkipsNullAssertion() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import java.util.Properties
         fun pick(p: Properties): String = p.getProperty("x") ?: "d"
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)

@@ -33,6 +33,7 @@ private def encodeDecision : Decision → UInt8
   | .typeMismatch => 4
   | .notConstant => 5
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeKind input.kind, decodeEvidence input.evidence with
   | some kind, some evidence => ⟨encodeDecision (decide kind input.argumentCount.toNat evidence)⟩

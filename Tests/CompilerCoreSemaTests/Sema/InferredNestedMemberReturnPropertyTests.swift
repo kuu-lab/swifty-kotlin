@@ -26,33 +26,30 @@ struct InferredNestedMemberReturnPropertyTests {
 
         fun read(): String = Host.ok
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Expected inferred nested member returns to reach property types, got: \(ctx.diagnostics.diagnostics)"
-            )
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected inferred nested member returns to reach property types, got: \(ctx.diagnostics.diagnostics)"
+        )
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let initialized = try #require(sema.symbols.lookup(
-                fqName: ["Host", "initialized"].map(interner.intern)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let initialized = try #require(sema.symbols.lookup(
+            fqName: ["Host", "initialized"].map(interner.intern)
+        ))
+        #expect(sema.symbols.propertyType(for: initialized) == sema.types.stringType)
+
+        for propertyName in ["plusK", "ok"] {
+            let property = try #require(sema.symbols.lookup(
+                fqName: ["Host", propertyName].map(interner.intern)
             ))
-            #expect(sema.symbols.propertyType(for: initialized) == sema.types.stringType)
-
-            for propertyName in ["plusK", "ok"] {
-                let property = try #require(sema.symbols.lookup(
-                    fqName: ["Host", propertyName].map(interner.intern)
-                ))
-                #expect(sema.symbols.propertyType(for: property) == sema.types.stringType)
-            }
-
-            let getValue = try #require(sema.symbols.lookup(
-                fqName: ["Host", "StringDelegate", "getValue"].map(interner.intern)
-            ))
-            #expect(sema.symbols.functionSignature(for: getValue)?.returnType == sema.types.stringType)
+            #expect(sema.symbols.propertyType(for: property) == sema.types.stringType)
         }
+
+        let getValue = try #require(sema.symbols.lookup(
+            fqName: ["Host", "StringDelegate", "getValue"].map(interner.intern)
+        ))
+        #expect(sema.symbols.functionSignature(for: getValue)?.returnType == sema.types.stringType)
     }
 }
 #endif
