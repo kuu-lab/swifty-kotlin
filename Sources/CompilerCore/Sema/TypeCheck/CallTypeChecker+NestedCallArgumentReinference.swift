@@ -6,56 +6,11 @@ struct CandidateSpecificNestedCallArgumentTypes {
 
 extension CallTypeChecker {
     func typeContainsNothingType(_ type: TypeID, sema: SemaModule, depth: Int = 0) -> Bool {
-        guard depth < 8 else {
-            return false
-        }
-        switch sema.types.kind(of: type) {
-        case .nothing:
-            return true
-        case let .classType(classType):
-            return classType.args.contains { arg in
-                switch arg {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    return typeContainsNothingType(inner, sema: sema, depth: depth + 1)
-                case .star:
-                    return false
-                }
-            }
-        case let .intersection(parts):
-            return parts.contains { typeContainsNothingType($0, sema: sema, depth: depth + 1) }
-        case let .functionType(functionType):
-            return functionType.params.contains { typeContainsNothingType($0, sema: sema, depth: depth + 1) }
-                || typeContainsNothingType(functionType.returnType, sema: sema, depth: depth + 1)
-        default:
-            return false
-        }
+        LeanParser.nestedCallTypeContains(.nothing, in: type, types: sema.types, depth: depth)
     }
 
     func typeContainsErrorType(_ type: TypeID, sema: SemaModule, depth: Int = 0) -> Bool {
-        guard depth < 8 else {
-            return false
-        }
-        if type == sema.types.errorType {
-            return true
-        }
-        switch sema.types.kind(of: type) {
-        case let .classType(classType):
-            return classType.args.contains { arg in
-                switch arg {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    return typeContainsErrorType(inner, sema: sema, depth: depth + 1)
-                case .star:
-                    return false
-                }
-            }
-        case let .intersection(parts):
-            return parts.contains { typeContainsErrorType($0, sema: sema, depth: depth + 1) }
-        case let .functionType(functionType):
-            return functionType.params.contains { typeContainsErrorType($0, sema: sema, depth: depth + 1) }
-                || typeContainsErrorType(functionType.returnType, sema: sema, depth: depth + 1)
-        default:
-            return false
-        }
+        LeanParser.nestedCallTypeContains(.error, in: type, types: sema.types, depth: depth)
     }
 
     func containsUnresolvedMemberDiagnostic(
