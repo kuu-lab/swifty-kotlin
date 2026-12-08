@@ -44,6 +44,7 @@ def versionTag : Version → UInt64
   | .legacy => 1
   | .keyed => 2
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨0, 0⟩

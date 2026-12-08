@@ -43,6 +43,7 @@ def encode (plan : CallPlan) : Result :=
    UInt64.ofNat plan.defaultMask,
    UInt64.ofNat plan.defaultMaskWord⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   encode (planCall {
     hasExplicitOwner := input.hasExplicitOwner != 0
