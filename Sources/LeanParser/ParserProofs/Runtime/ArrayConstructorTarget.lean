@@ -122,6 +122,7 @@ private def encodeAliasTarget (plan : Option AliasTargetPlan) : Array UInt64 :=
       | .any => 2
     #[1, 1, result.arrayKind.toUInt64, elementTag]
 
+-- @describe word
 def run (input : Input) : Result :=
   match input.words.getD 0 2 with
   | 0 =>

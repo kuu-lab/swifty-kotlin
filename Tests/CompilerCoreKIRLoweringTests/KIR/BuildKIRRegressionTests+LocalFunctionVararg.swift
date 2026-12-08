@@ -30,8 +30,7 @@ extension BuildKIRRegressionTests {
             println(ordinary(intArrayOf(8, 9)))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Local vararg bodies must resolve: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -58,13 +57,12 @@ extension BuildKIRRegressionTests {
 
     @Test
     func localReferenceVarargCallKeepsArrayRepresentation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(): Int {
             fun va(vararg a: String): Array<out String> = a
             return va("x", "y").size
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Local vararg call must resolve: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
