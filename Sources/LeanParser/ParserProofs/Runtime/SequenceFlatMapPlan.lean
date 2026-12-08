@@ -20,6 +20,7 @@ private def actionTag : ParserProofs.SequenceFlatMapPlan.Action → UInt8
   | .unpackPackedFunctionValue => 1
   | .useExpandedCalleeEnvironment => 2
 
+-- @describe scalar
 def run (input : SequenceFlatMapInput) : SequenceFlatMapResult :=
   let semantic : ParserProofs.SequenceFlatMapPlan.Input := {
     operation := input.operation
