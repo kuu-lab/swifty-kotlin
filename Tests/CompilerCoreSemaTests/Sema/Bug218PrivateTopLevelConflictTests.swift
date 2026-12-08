@@ -23,33 +23,30 @@ struct Bug218PrivateTopLevelConflictTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics")
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics")
 
-            let sema = try #require(ctx.sema)
-            let helperFQName = [
-                ctx.interner.intern("demo"),
-                ctx.interner.intern("helper"),
-            ]
-            let helperSymbols = sema.symbols.lookupAll(fqName: helperFQName)
-                .filter { sema.symbols.symbol($0)?.kind == .function }
-            #expect(helperSymbols.count == 2, "Expected one helper symbol per source file")
+        let sema = try #require(ctx.sema)
+        let helperFQName = [
+            ctx.interner.intern("demo"),
+            ctx.interner.intern("helper"),
+        ]
+        let helperSymbols = sema.symbols.lookupAll(fqName: helperFQName)
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(helperSymbols.count == 2, "Expected one helper symbol per source file")
 
-            let helperFileIDs = Set(helperSymbols.compactMap { sema.symbols.sourceFileID(for: $0) })
-            #expect(helperFileIDs.count == 2, "Expected distinct source-file identities")
+        let helperFileIDs = Set(helperSymbols.compactMap { sema.symbols.sourceFileID(for: $0) })
+        #expect(helperFileIDs.count == 2, "Expected distinct source-file identities")
 
-            let boundHelperSymbols = Set(
-                sema.bindings.callBindings.values
-                    .map(\.chosenCallee)
-                    .filter { helperSymbols.contains($0) }
-            )
-            #expect(
-                boundHelperSymbols == Set(helperSymbols),
-                "Each file-local call should bind to its own helper symbol"
-            )
-        }
+        let boundHelperSymbols = Set(
+            sema.bindings.callBindings.values
+                .map(\.chosenCallee)
+                .filter { helperSymbols.contains($0) }
+        )
+        #expect(
+            boundHelperSymbols == Set(helperSymbols),
+            "Each file-local call should bind to its own helper symbol"
+        )
     }
 
     @Test
@@ -61,11 +58,8 @@ struct Bug218PrivateTopLevelConflictTests {
         private fun helper(): Int = 2
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 
     @Test
@@ -81,11 +75,8 @@ struct Bug218PrivateTopLevelConflictTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 
     @Test
@@ -101,11 +92,8 @@ struct Bug218PrivateTopLevelConflictTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-        }
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
     }
 }
 #endif
