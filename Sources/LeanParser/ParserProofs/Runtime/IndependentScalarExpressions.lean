@@ -178,6 +178,7 @@ private def decode (words : Array UInt64) : Option Candidate := do
     nodes := nodeList
   }
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match decode input.words with
   | none => ⟨0, 0, #[]⟩
