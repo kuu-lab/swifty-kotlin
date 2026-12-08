@@ -16,7 +16,7 @@ struct ImportedMemberSetterRoutingTests {
     }
 
     @Test func sourceSetterPredicatePreservesPlainAndBackingStorage() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         class Box {
             var value: Int = 0
                 set(v) { field = v * 2 }
@@ -24,11 +24,10 @@ struct ImportedMemberSetterRoutingTests {
         }
         fun main() {}
         """)
-        try runToKIR(context)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
-        let value = try #require(sema.symbols.lookup(fqName: ["Box", "value"].map(context.interner.intern)))
-        let plain = try #require(sema.symbols.lookup(fqName: ["Box", "plain"].map(context.interner.intern)))
+        let value = try #require(context.symbol("Box.value"))
+        let plain = try #require(context.symbol("Box.plain"))
         let backing = try #require(sema.symbols.backingFieldSymbol(for: value))
         let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
         #expect(driver.callLowerer.memberPropertyUsesSetterAccessor(value, ast: ast, sema: sema))
@@ -38,7 +37,7 @@ struct ImportedMemberSetterRoutingTests {
     }
 
     @Test func sourceSetterOnlyBareWritesUseAccessorIndependentlyOfGetter() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         class Box {
             var value: Int = 0
                 set(v) { field = v * 2 }
@@ -52,10 +51,9 @@ struct ImportedMemberSetterRoutingTests {
         }
         fun main() {}
         """)
-        try runToKIR(context)
         let module = try #require(context.kir)
         let sema = try #require(context.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["Box", "value"].map(context.interner.intern)))
+        let property = try #require(context.symbol("Box.value"))
         let setter = sema.symbols.extensionPropertySetterAccessor(for: property)
             ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
         let body = try findKIRFunctionBody(named: "write", in: module, interner: context.interner)
@@ -70,8 +68,7 @@ struct ImportedMemberSetterRoutingTests {
     }
 
     @Test func importedSetterGuardRejectsMissingLinkAndNonpropertyKinds() throws {
-        let context = makeContextFromSource("fun main() {}")
-        try runToKIR(context)
+        let context = try kirContext(from: "fun main() {}")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
@@ -137,7 +134,7 @@ struct ImportedMemberSetterRoutingTests {
             try runToKIR(context)
             let module = try #require(context.kir)
             let sema = try #require(context.sema)
-            let property = try #require(sema.symbols.lookup(fqName: ["fixture", "Box", "value"].map(context.interner.intern)))
+            let property = try #require(context.symbol("fixture.Box.value"))
             let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: property))
             #expect(sema.symbols.externalLinkName(for: setter) == "fixture_box_value_set")
             #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) == nil)

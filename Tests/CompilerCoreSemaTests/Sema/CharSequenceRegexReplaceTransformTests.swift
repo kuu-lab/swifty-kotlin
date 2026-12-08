@@ -14,8 +14,7 @@ struct CharSequenceRegexReplaceTransformTests {
             return "abcb".replace(regex) { it.value }
         }
         """#
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let diagnostics = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: " | ")

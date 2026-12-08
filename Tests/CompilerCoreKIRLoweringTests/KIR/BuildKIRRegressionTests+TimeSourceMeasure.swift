@@ -18,8 +18,7 @@ extension BuildKIRRegressionTests {
             source.measureTimedValue { "value" }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -51,8 +50,7 @@ extension BuildKIRRegressionTests {
             println(contractProbe { "ok" })
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let allCallees = module.arena.declarations.compactMap { declaration -> KIRFunction? in

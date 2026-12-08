@@ -30,6 +30,7 @@ private def symbolKind : UInt64 → SymbolKind
   | 4 => .field
   | _ => .other
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let result := resolve {
     candidates := input.candidates.toList.map (fun (word : UInt64) => ⟨word >>> 3, symbolKind (word &&& 7)⟩)
