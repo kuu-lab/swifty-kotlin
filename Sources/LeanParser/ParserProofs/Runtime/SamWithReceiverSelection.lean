@@ -18,6 +18,7 @@ private def readCandidate (bytes : ByteArray) (position : Nat) : Option (Candida
   let (annotations, position) ← readAnnotations bytes position
   some (⟨flags.testBit 0, flags.testBit 1, flags.testBit 2, flags.testBit 3, annotations⟩, position)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes (readCandidate input.bytes) with
   | none => ⟨#[]⟩

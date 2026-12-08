@@ -73,6 +73,7 @@ private def analyzeFast (funcs : Array FastFunc) (entryIndex : Nat) : GraphResul
         instIdx := instIdx + 1
   return success
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let funcs := parseFuncsFast input.bytes input.functionCount.toNat
   let result := analyzeFast funcs input.entryIndex.toNat
