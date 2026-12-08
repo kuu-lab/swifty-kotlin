@@ -36,6 +36,7 @@ private def encodeCheck : Option Check → UInt8
   | some .members => 3
   | some .constructorParameters => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let site := if input.isMember != 0 then Site.member (decodeVisibility input.visibility)
               else Site.declaration (input.isTopLevel != 0) (input.fileExported != 0)

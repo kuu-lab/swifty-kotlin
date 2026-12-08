@@ -18,6 +18,7 @@ private def encodeCheck : Option FunctionCheck → UInt8
   | some .parameters => 2
   | some .returnType => 3
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let checks := functionChecks (input.isSuspend != 0)
   ⟨encodeCheck checks[0]?, encodeCheck checks[1]?, encodeCheck checks[2]?⟩
