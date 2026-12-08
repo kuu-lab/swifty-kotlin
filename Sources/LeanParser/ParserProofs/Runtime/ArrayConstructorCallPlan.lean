@@ -32,6 +32,7 @@ private def label : UInt8 → ArgumentLabel
   | 2 => .init
   | _ => .positional
 
+-- @describe word
 def run (input : WordInput) : WordResult :=
   match plan {
     arity := input.arity
