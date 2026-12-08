@@ -1,7 +1,9 @@
 #if canImport(Testing)
 @testable import CompilerCore
-@testable import CompilerTestSupport
+import Foundation
+import TestStdlibCache
 import Testing
+@testable import CompilerTestSupport
 
 @Suite
 struct NullAssertionExpectedTypeTests {
@@ -195,6 +197,219 @@ struct NullAssertionExpectedTypeTests {
         }
         #expect(calls.count == 1)
         return try #require(calls.first)
+    }
+}
+
+@Suite
+struct NullComparisonSmartCastTests {
+    private func makeContextWithoutStdlib(_ source: String) -> CompilationContext {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        return ctx
+    }
+
+    @Test func nullSmartCastOriginal() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun foo(i: Int?): String {
+            if (i == null) return i.foo()
+            return "$i"
+        }
+        fun box() = foo(null)
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func nullSmartCastMinimal() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun resolveFromNullInt(x: Int?): String {
+            if (x == null) return x.foo()
+            return "not-null"
+        }
+        fun box(): String = resolveFromNullInt(null)
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func nullSmartCastWhenSubject() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun resolveFromNullWhen(x: Int?): String {
+            return when (x) {
+                null -> x.foo()
+                else -> "not-null"
+            }
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func nullSmartCastControls() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun fromString(x: String?): String {
+            if (x == null) return x.foo()
+            return "not-null"
+        }
+        fun fromNothing(x: Nothing?): String {
+            if (x == null) return x.foo()
+            return "not-null"
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func safeCallEqualityWithNonNullValueNarrowsReceiver() throws {
+        let ctx = makeContextWithoutStdlib("""
+        class N(var color: Int)
+        fun test(u: N?) {
+            if (u?.color == 1) {
+                u.color = 0
+                val read = u.color
+            }
+        }
+        """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func safeCallNullComparisonNarrowsOnlyTheNonNullResultBranch() throws {
+        let ctx = makeContextWithoutStdlib("""
+        class N(var color: Int)
+        fun test(u: N?) {
+            if (u?.color != null) {
+                u.color = 0
+            }
+            if (u?.color == null) {
+                u.color = 1
+            }
+        }
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 1)
+    }
+
+    @Test func safeCallEqualityDoesNotNarrowForNullableOrUnequalComparands() throws {
+        let ctx = makeContextWithoutStdlib("""
+        class N(val color: Int)
+        fun test(u: N?, expected: Int?) {
+            if (u?.color == expected) {
+                u.color
+            }
+            if (u?.color != 1) {
+                u.color
+            }
+        }
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 2)
+    }
+
+    @Test func notNullBranchDoesNotSmartCastToNothing() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun fromInt(x: Int?): String {
+            if (x != null) {
+                return x.foo()
+            }
+            return "null"
+        }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
+    }
+
+    @Test func unstableVarDoesNotSmartCastInNullBranch() throws {
+        let ctx = try semaContext(from: """
+        fun String?.foo() = this ?: "OK"
+        fun test() {
+            var x: Int? = 1
+            val mutate = { x = 2 }
+            if (x == null) {
+                x.foo()
+            }
+            mutate()
+        }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
+    }
+}
+
+@Suite
+struct NullBranchMutableMapTypeArgumentTests {
+    @Test(arguments: [false, true])
+    func attributesMapOfKeepsMutableMapTypeArgumentsAfterNullInitialization(
+        allowDefaultStdlibLibrary: Bool
+    ) throws {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+        let source = """
+        fun attributesMapOf(vararg pairs: String?): Map<String, String> {
+            var result: MutableMap<String, String>? = null
+            for (i in 0..pairs.size - 1 step 2) {
+                val k = pairs[i]
+                val v = pairs[i + 1]
+                if (k != null && v != null) {
+                    if (result == null) result = linkedMapOf()
+                    val typedResult: MutableMap<String, String> = result
+                    val size: Int = result.size
+                    result.put(k, v)
+                }
+            }
+            return result ?: emptyMap()
+        }
+
+        fun minimalReproduction() {
+            var result: MutableMap<String, String>? = null
+            if (result == null) result = linkedMapOf()
+            result.put("key", "value")
+        }
+
+        fun nonNullInitializer() {
+            var result: MutableMap<String, String> = linkedMapOf()
+            result.put("key", "value")
+        }
+
+        fun nullableGuard(result: MutableMap<String, String>?) {
+            if (result == null) return
+            result.put("key", "value")
+        }
+
+        fun explicitNotNullAssertion() {
+            var result: MutableMap<String, String>? = null
+            if (result == null) result = linkedMapOf()
+            result!!.put("key", "value")
+        }
+
+        class Box<T> { fun set(value: T) {} }
+        fun genericBoxControl() {
+            var box: Box<String>? = null
+            if (box == null) box = Box()
+            box.set("value")
+        }
+        """
+        let ctx = try semaContext(from: source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let putCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(name) == "put"
+        })
+        guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(putCall) else {
+            Issue.record("Expected MutableMap.put member call")
+            return
+        }
+        let receiverType = try #require(sema.bindings.exprType(for: receiver))
+        #expect(
+            sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner)
+                == "MutableMap<String, String>",
+            "Receiver type was \(sema.types.displayName(of: receiverType, symbols: sema.symbols, interner: ctx.interner))"
+        )
     }
 }
 #endif
