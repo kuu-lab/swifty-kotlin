@@ -47,6 +47,7 @@ private def encodeInvariant : InvariantResult → UInt8
   | .nothing => 3
   | .nullableAny => 4
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let bound : Bound := if input.bound == 0 then .lower else .upper
   ⟨match input.operation with

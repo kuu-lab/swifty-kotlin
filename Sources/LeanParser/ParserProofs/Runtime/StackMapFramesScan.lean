@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let pcs := input.pcs.toList.map UInt64.toNat
   let frames := ParserProofs.StackMapFrames.encodeFrames pcs
