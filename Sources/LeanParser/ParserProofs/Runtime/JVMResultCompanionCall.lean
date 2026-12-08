@@ -28,6 +28,7 @@ private def splitNames : List UInt8 → List UInt8 × List UInt8
     let (owner, callee) := splitNames rest
     (byte :: owner, callee)
 
+-- @describe word
 def run (input : CallInput) : CallResult :=
   let (ownerName, calleeName) := splitNames input.names.toList
   let decision := ParserProofs.JVMResultCompanionCall.decide {

@@ -15,6 +15,7 @@ structure DecisionResult where
 
 private def isValid (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   match ParserProofs.lubWrapDecision (isValid input.anyMarked) (isValid input.anyCapable) (isValid input.baseCapable) with
   | .plain => ⟨0⟩
