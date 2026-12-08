@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   outcome : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨resolverOutcomeToUInt64 (resolverOutcome input.chosenCallee input.ambiguousOverloadDiagnostic)⟩
 

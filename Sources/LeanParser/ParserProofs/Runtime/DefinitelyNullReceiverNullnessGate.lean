@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   action : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨nullnessGateActionToUInt64 (nullnessGate
     input.safeCall input.lookupReceiverIsNullableNothing)⟩

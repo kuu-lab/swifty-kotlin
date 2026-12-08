@@ -43,6 +43,7 @@ private def encodeSelection (selection : CandidateSelection) : Result :=
       | none => 0
     accessibleIndexes := (selection.accessibleIndexes.map UInt64.ofNat).toArray }
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeFacts input.words with
   | none => ⟨false, 0, 0, #[]⟩

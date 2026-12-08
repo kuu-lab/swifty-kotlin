@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   action : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨preLookupActionToUInt64 (declaredTypeGate input.hasDeclaredType)⟩
 
