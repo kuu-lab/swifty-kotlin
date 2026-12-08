@@ -9,6 +9,7 @@ structure Result where
   words : Array UInt64
 
 /- Each group is encoded as its size followed by its indices in input order. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let groups := JVMRepeatableAnnotations.groupIndices input.descriptors
   let mut words := #[]

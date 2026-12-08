@@ -13,8 +13,7 @@ extension BuildKIRRegressionTests {
             fun sized(): Array<String?> = Array(2)
             """
         ]
-        let ctx = makeContextFromSources(sources)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: sources)
         let module = try #require(ctx.kir)
 
         let initializedBody = try findKIRFunctionBody(

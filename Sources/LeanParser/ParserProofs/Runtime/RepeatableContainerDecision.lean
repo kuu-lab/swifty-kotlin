@@ -9,6 +9,7 @@ structure Input where
 structure Result where
   decision : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match JVMRepeatableAnnotations.decideContainer (input.hasContainer == 1) (input.hasExplicitContainer == 1) with
   | .missingContainer => ⟨0⟩
