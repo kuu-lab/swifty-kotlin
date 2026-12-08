@@ -22,6 +22,7 @@ private def Action.tag : Action → UInt8
   | .copy => 6
 
 -- Tags from Kotlin/Native's IrTypeOperator protobuf enum.
+-- @describe scalar
 def run (input : Input) : Result :=
   match input.operation with
   | 1 => { action := Action.checkedCast.tag, runtimeCallCanThrow := 1 }
