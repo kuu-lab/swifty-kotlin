@@ -30,6 +30,7 @@ private def hasMatchingImport (input : ScanInput) (offset : Nat) : Nat → Bool
   | 0 => false
   | count + 1 => matchesImport input offset || hasMatchingImport input (offset + 5) count
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   if input.filePackageFirst == input.packageFirst && input.filePackageSecond == input.packageSecond then
     ⟨true⟩
