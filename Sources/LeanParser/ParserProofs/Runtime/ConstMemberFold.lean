@@ -92,6 +92,7 @@ private def decodeParameterList : UInt8 → ParameterList
   | 4 => .other
   | _ => .unavailable
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let facts : CallFacts := {
     operation := decodeOperation input.operation
