@@ -22,6 +22,7 @@ structure ScanResult where
   modifierPrefix : Array UInt64
   deriving DecidableEq, Repr
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let tokens := input.tokens
   let some opening := tokens.findIdx? (fun token => classify token == .openParen)
