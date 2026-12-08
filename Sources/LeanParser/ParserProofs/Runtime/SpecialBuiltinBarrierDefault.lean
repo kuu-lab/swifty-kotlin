@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   tag : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   if input.ownerByteCount > input.bytes.size then
     return ⟨0xffffffffffffffff⟩

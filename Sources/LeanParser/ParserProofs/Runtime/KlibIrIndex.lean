@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.size < 2 then
     ⟨#[1, 0]⟩
