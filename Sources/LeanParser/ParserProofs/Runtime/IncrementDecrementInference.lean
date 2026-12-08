@@ -38,6 +38,7 @@ private def encodeAction : Action → UInt8
   | .rejectOperatorResult => 7
   | .emitOperatorDiagnostic => 8
 
+-- @describe scalar
 def run (input : InferenceInput) : InferenceResult :=
   { action := encodeAction (decide (decodeReceiver input.receiver)
       (decodeOperatorStatus input.operatorStatus) (input.isMutable != 0) (input.returnsValue != 0)) }
