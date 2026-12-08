@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   reject : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if rejectDuplicate (input.hasRepeatable != 0) (input.hasJvmRepeatable != 0) then 1 else 0⟩
 
