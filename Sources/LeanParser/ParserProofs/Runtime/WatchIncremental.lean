@@ -10,6 +10,7 @@ structure ScanResult where
   valid : Bool
   shouldAppend : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match CLIArguments.parseInput input.bytes.toList with
   | none => ⟨false, false⟩
