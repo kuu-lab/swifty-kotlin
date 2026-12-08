@@ -25,6 +25,7 @@ private def decodeReceiver : Nat → Receiver
   | 10 => .ulongProgression
   | _ => .other
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let name := (String.fromUTF8? input.member).bind fun member =>
     linkName (decodeReceiver input.receiver.toNat) member input.arityBits.toInt64.toInt
