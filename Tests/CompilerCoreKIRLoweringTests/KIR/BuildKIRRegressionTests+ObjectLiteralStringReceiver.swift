@@ -21,13 +21,12 @@ extension BuildKIRRegressionTests {
         }
         fun main() { println("A".reader().read()) }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        let reader = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("reader")]))
+        let reader = try #require(ctx.symbol("reader"))
         let receiverSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: reader)
         let receiverType = try #require(sema.symbols.functionSignature(for: reader)?.receiverType)
         let getCall = try #require(nameRefCallExprID(named: "get", in: ast, interner: ctx.interner))

@@ -16,6 +16,7 @@ structure Input where
 structure Result where
   valid : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if ParserProofs.composeMemberABI input.sourceParamCount.toNat input.valueParamCount.toNat
       input.maskCount.toNat (input.hasDefault != 0) (input.isStatic != 0) (input.isSuspend != 0)

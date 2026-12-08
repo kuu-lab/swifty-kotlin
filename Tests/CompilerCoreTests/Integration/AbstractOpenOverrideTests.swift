@@ -139,11 +139,11 @@ import Testing
     ]
 
     private static let _positiveCtx = Result {
-        try semaContext(for: positiveSources)
+        try semaContext(from: positiveSources)
     }
 
     private static let _negativeCtx = Result {
-        try semaContext(for: negativeSources)
+        try semaContext(from: negativeSources, expecting: [.error(atLeast: true)])
     }
 
     private func positiveCtx() throws -> CompilationContext {
@@ -197,8 +197,7 @@ import Testing
             override val p: String = p + "!"
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -218,8 +217,7 @@ import Testing
             actual fun borrow(): T = produce()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -243,8 +241,7 @@ import Testing
         sealed interface SealedInterface
         abstract class RegularEmpty
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
         let emptyAbstractWarnings = ctx.diagnostics.diagnostics.filter {
@@ -265,8 +262,7 @@ import Testing
 
         abstract class RegularEmpty
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         let emptyAbstractWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-ABSTRACT"
@@ -288,8 +284,7 @@ import Testing
             println(H.FIRST.name)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -304,8 +299,7 @@ import Testing
             println(H.FIRST.ordinal)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -324,8 +318,7 @@ import Testing
             println(h.name)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -340,8 +333,7 @@ import Testing
             println(H.FIRST.hashCode())
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -358,8 +350,7 @@ import Testing
             println(H.FIRST.label)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -376,8 +367,7 @@ import Testing
             println(H.FIRST.label)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -408,8 +398,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -429,8 +418,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -447,8 +435,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -463,8 +450,7 @@ import Testing
         }
         fun main() { println(G.A.p) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -481,8 +467,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-NOTHING", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-NOTHING", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
@@ -501,8 +486,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -519,8 +503,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-FINAL", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-FINAL", in: ctx)
     }
@@ -538,8 +521,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
     }
@@ -555,8 +537,7 @@ import Testing
         }
         fun main() {}
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
 
         assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
     }
