@@ -15,21 +15,18 @@ extension LoweringPassRegressionTests {
             println(render(Direction.SOUTH))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "EnumInterpolation", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "EnumInterpolation", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
-                    "the interpolated enum must be converted via the name helper; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyToString.name)
-                    && !callees.contains(RuntimeCall.anyToStringThrowing.name),
-                    "the ordinal must not reach the generic Any conversion; callees: \(callees)")
-        }
+        #expect(callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
+                "the interpolated enum must be converted via the name helper; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyToString.name)
+                && !callees.contains(RuntimeCall.anyToStringThrowing.name),
+                "the ordinal must not reach the generic Any conversion; callees: \(callees)")
     }
 
     @Test
@@ -43,20 +40,17 @@ extension LoweringPassRegressionTests {
             println(render(Direction.WEST))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "EnumToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "EnumToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
-                    "toString() on an enum receiver must use the name helper; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
-                    "the kotlin.Any binding must be rewritten away; callees: \(callees)")
-        }
+        #expect(callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
+                "toString() on an enum receiver must use the name helper; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
+                "the kotlin.Any binding must be rewritten away; callees: \(callees)")
     }
 
     @Test
@@ -70,18 +64,15 @@ extension LoweringPassRegressionTests {
             println(render(Holder(1)))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NonEnumToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "NonEnumToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(!callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
-                    "a class receiver has no ordinal to name; callees: \(callees)")
-        }
+        #expect(!callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
+                "a class receiver has no ordinal to name; callees: \(callees)")
     }
 
     @Test
@@ -97,20 +88,17 @@ extension LoweringPassRegressionTests {
             println(render(Op.MUL))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "EnumEntryBodyToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBodyToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains(where: { $0.hasPrefix("$enumEntryDispatch$") }),
-                    "toString() must route through the entry dispatch helper when an entry overrides it; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
-                    "the kotlin.Any binding must be rewritten away; callees: \(callees)")
-        }
+        #expect(callees.contains(where: { $0.hasPrefix("$enumEntryDispatch$") }),
+                "toString() must route through the entry dispatch helper when an entry overrides it; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
+                "the kotlin.Any binding must be rewritten away; callees: \(callees)")
     }
 
     @Test
@@ -124,20 +112,17 @@ extension LoweringPassRegressionTests {
             println(render(Planet.VENUS))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "EnumClassLevelToString", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "EnumClassLevelToString", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(!callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
-                    "a class-level override must win over the default bare-name rendering; callees: \(callees)")
-            #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
-                    "the kotlin.Any binding must be rewritten away; callees: \(callees)")
-        }
+        #expect(!callees.contains(where: { $0.hasPrefix("$enumOrdinalToName$") }),
+                "a class-level override must win over the default bare-name rendering; callees: \(callees)")
+        #expect(!callees.contains(RuntimeCall.anyMemberToString.name),
+                "the kotlin.Any binding must be rewritten away; callees: \(callees)")
     }
 
     @Test
@@ -148,15 +133,12 @@ extension LoweringPassRegressionTests {
             println('a'.directionality)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "CharEnumPrint", emit: .kirDump)
-            try runToLowering(ctx)
-            #expect(!ctx.diagnostics.hasError)
+        let ctx = try loweringContext(from: source, moduleName: "CharEnumPrint", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
 
-            let module = try #require(ctx.kir)
-            _ = try findKIRFunction(named: "$enumOrdinalToName$6kotlin4text12CharCategory", in: module, interner: ctx.interner)
-            _ = try findKIRFunction(named: "$enumOrdinalToName$6kotlin4text18CharDirectionality", in: module, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        _ = try findKIRFunction(named: "$enumOrdinalToName$6kotlin4text12CharCategory", in: module, interner: ctx.interner)
+        _ = try findKIRFunction(named: "$enumOrdinalToName$6kotlin4text18CharDirectionality", in: module, interner: ctx.interner)
     }
 }
 #endif

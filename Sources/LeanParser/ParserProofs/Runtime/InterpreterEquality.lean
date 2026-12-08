@@ -59,6 +59,7 @@ private def compare (input : Input) : Outcome :=
   | 3 => compareNullable input true fun () => compareWords input boxedDouble
   | _ => comparePrimitive input
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let negate := input.comparison == 5
   match compare input with
