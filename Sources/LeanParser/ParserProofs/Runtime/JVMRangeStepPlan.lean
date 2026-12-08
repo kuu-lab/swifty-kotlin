@@ -54,6 +54,7 @@ def argumentActionCode : ArgumentAction → UInt8
 def encodePlan (plan : Plan) : UInt8 :=
   progressionCode plan.progression ||| (argumentActionCode plan.argumentAction <<< 2)
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let receiver : Receiver := ⟨
     decodeReceiverType input.receiverType,
