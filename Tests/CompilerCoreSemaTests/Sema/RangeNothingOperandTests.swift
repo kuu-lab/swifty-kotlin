@@ -7,7 +7,7 @@ import Testing
 struct RangeNothingOperandTests {
     @Test
     func controlFlowExpressionsResolveRangeOverloadsFromTheirPeerOperand() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun continueReceiver() {
             for (i in 0..1) {
                 for (j in continue downTo 1) {}
@@ -52,8 +52,6 @@ struct RangeNothingOperandTests {
             val range = 1..<return
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 

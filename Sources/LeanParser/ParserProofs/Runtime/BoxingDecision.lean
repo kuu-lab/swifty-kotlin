@@ -6,6 +6,7 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
+-- @describe word
 def run (input : ParserProofs.BoxInput) : Verdict :=
   ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
 

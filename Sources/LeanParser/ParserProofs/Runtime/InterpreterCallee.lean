@@ -29,6 +29,7 @@ private def encode : Callee → UInt64
   | .println => 6
   | .printlnString => 7
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let split := input.linkNameLength.toNat
   let linkName := (String.fromUTF8? (input.bytes.extract 0 split)).getD ""

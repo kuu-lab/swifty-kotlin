@@ -141,7 +141,7 @@ final class KIRInterpreterEngine {
         case let .failure(reason):
             return reason
         case .unavailable:
-            return analyzeLegacy(entry: entry)
+            preconditionFailure("Lean interpreter graph analysis could not encode or decode this module")
         }
     }
 
@@ -254,45 +254,6 @@ final class KIRInterpreterEngine {
         default:
             return nil
         }
-    }
-
-    private func analyzeLegacy(entry: KIRFunction) -> String? {
-        var visited: Set<SymbolID> = [entry.symbol]
-        var worklist = [entry]
-        while let function = worklist.popLast() {
-            let name = interner.resolve(function.name)
-            if function.isSuspend { return "suspend function \(name)" }
-            let paramSymbols = Set(function.params.map(\.symbol))
-            for instruction in function.body {
-                switch instruction {
-                case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
-                     .copy, .returnUnit, .returnValue:
-                    break
-                case let .constValue(_, value):
-                    switch value {
-                    case .intLiteral, .longLiteral, .boolLiteral, .stringLiteral, .charLiteral, .unit, .null:
-                        break
-                    case let .symbolRef(symbol) where paramSymbols.contains(symbol) || globalSymbols.contains(symbol):
-                        break
-                    default:
-                        return "constant \(value) in \(name)"
-                    }
-                case let .loadGlobal(_, symbol), let .storeGlobal(_, symbol):
-                    guard globalSymbols.contains(symbol) else { return "external global in \(name)" }
-                case let .call(symbol, callee, _, _, _, _, isSuperCall, _):
-                    guard !isSuperCall else { return "super call in \(name)" }
-                    guard let resolved = resolveCallee(symbol: symbol, name: callee) else {
-                        return "call to \(interner.resolve(callee)) in \(name)"
-                    }
-                    if case let .user(target) = resolved, visited.insert(target.symbol).inserted {
-                        worklist.append(target)
-                    }
-                default:
-                    return "instruction \(instruction) in \(name)"
-                }
-            }
-        }
-        return nil
     }
 
     private func labelIndex(for function: KIRFunction) -> [Int32: Int] {
