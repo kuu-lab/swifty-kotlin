@@ -15,6 +15,7 @@ structure Result where
   maskStart : UInt64
   markerIndex : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let receiverCount : Nat := if input.hasReceiver == 0 then 0 else 1
   let continuationSlots : Nat := if input.hasContinuation == 0 then 0 else 1
