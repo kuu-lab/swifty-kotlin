@@ -54,6 +54,7 @@ def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts :=
                                   else
                                     none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[0]⟩

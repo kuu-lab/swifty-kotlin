@@ -90,6 +90,7 @@ def parseInput (bytes : List UInt8) : Option FunctionReferenceFacts :=
                                   else
                                     none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[0]⟩
