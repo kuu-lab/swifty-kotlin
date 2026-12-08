@@ -55,6 +55,7 @@ private def lpsDecode (values : Array UInt64) : Option (List LPSToken × LPSOrac
       some (tokens, oracles)
 
 /-- Output: [structuralValid, typeRangeCount, then per range start/end]. -/
+-- @describe word
 def run (input : Input) : Result :=
   match lpsDecode input.words with
   | none => ⟨#[0, 0]⟩

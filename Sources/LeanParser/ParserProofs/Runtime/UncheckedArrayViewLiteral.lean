@@ -21,6 +21,7 @@ structure ViewResult where
 
 private def flag (word : UInt8) : Bool := word != 0
 
+-- @describe scalar
 def run (input : ViewInput) : ViewResult :=
   let facts : ViewFacts := {
     valueIsLiteral := flag input.valueIsLiteral

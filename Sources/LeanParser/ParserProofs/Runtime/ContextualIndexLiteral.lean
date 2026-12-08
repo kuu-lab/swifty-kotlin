@@ -24,6 +24,7 @@ private def decodeRow (row : UInt64) : CandidateFacts :=
     paramCount := (row >>> 16).toNat
     primitive := PrimitiveKind.ofTag (row &&& 0xff).toNat }
 
+-- @describe word
 def run (input : ContextualInput) : ContextualResult :=
   let candidates := input.rows.toList.map decodeRow
   match contextualExpectedType input.isLiteral input.parameterIndex.toNat candidates with
