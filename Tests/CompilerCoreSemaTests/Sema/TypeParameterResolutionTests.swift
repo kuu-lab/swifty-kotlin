@@ -1,4 +1,3 @@
-#if canImport(Testing)
 @testable import CompilerCore
 import TestStdlibCache
 import Testing
@@ -229,4 +228,212 @@ struct TypeParameterUpperBoundArgumentTests {
         #expect(errors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
-#endif
+
+/// `c(t)` on `c: F` where `F : (T) -> R` invokes the call through the type
+/// parameter's unique function-typed upper bound, the same way a smart-cast
+/// intersection invokes its structural conjunct (KUU-4087).
+@Suite
+struct TypeParameterFunctionBoundInvocationTests {
+    @Test
+    func whereClauseFunctionBoundIsInvocable() throws {
+        let ctx = try semaContext(from: """
+        fun <T, R, F> useFn(t: T, c: F): R where F : (T) -> R = c(t)
+        fun inc(x: Int) = x + 1
+        fun main() { println(useFn(2, ::inc)) }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func inlineFunctionBoundIsInvocable() throws {
+        let ctx = try semaContext(from: """
+        fun <T, R, F : (T) -> R> applyBound(t: T, c: F): R = c(t)
+        fun inc(x: Int) = x + 1
+        fun main() { println(applyBound(2, ::inc)) }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func combinedBoundInvokesThroughFunctionBound() throws {
+        // assertk `having`/`prop` shape: the function-type bound keeps `c(t)`
+        // resolvable even when `F` also carries a `KCallable<R>` bound.
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KCallable
+        fun <T, R, F> having(t: T, callable: F): R where F : (T) -> R, F : KCallable<R> = callable(t)
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func chainedTypeParameterBoundIsInvocable() throws {
+        let ctx = try semaContext(from: """
+        fun <T, R, G : (T) -> R, F : G> chained(t: T, c: F): R = c(t)
+        fun inc(x: Int) = x + 1
+        fun main() { println(chained(2, ::inc)) }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func explicitInvokeThroughFunctionBound() throws {
+        let ctx = try semaContext(from: """
+        fun <T, R, F : (T) -> R> explicit(t: T, c: F): R = c.invoke(t)
+        fun <T, R, F : ((T) -> R)?> safeCall(t: T, c: F): R? = c?.invoke(t)
+        fun inc(x: Int) = x + 1
+        fun main() {
+            println(explicit(2, ::inc))
+            println(safeCall(3, ::inc))
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func memberPropertyWithFunctionBoundIsInvocable() throws {
+        let ctx = try semaContext(from: """
+        class Box<T, F : (T) -> T>(val t: T, val c: F) {
+            fun go(): T = c(t)
+            fun goExplicit(): T = c.invoke(t)
+        }
+        fun inc(x: Int) = x + 1
+        fun main() {
+            println(Box(9, ::inc).go())
+            println(Box(9, ::inc).goExplicit())
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func callableValueShadowsFunctionForTrailingLambda() throws {
+        // The bound-bound local also shadows a same-named function for a
+        // trailing-lambda call: `it` must bind through the bound's parameter
+        // type, not the shadowed `c(String)` signature.
+        let ctx = try semaContext(from: """
+        fun c(x: String) = "top-level $x"
+        fun <F : ((Int) -> Int) -> Int> higherOrder(c: F): Int = c { it + 1 }
+        fun twice(f: (Int) -> Int): Int = f(10) + f(20)
+        fun main() { println(higherOrder(::twice)) }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func callableValueShadowsInapplicableFunctionCandidate() throws {
+        // The in-scope top-level `c(String)` fails for `c(t: T)`, but the
+        // value parameter `c: F` is callable through its bound and must win
+        // instead of surfacing the failed candidate's diagnostic.
+        let ctx = try semaContext(from: """
+        fun c(x: String) = "top-level $x"
+        fun <T, R, F : (T) -> R> callIt(t: T, c: F): R = c(t)
+        fun inc(x: Int) = x + 1
+        fun main() { println(callIt(2, ::inc)) }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        """
+        fun <T, R, F> bad(t: T, c: F, s: String): R where F : (T) -> R = c(s)
+        """,
+        """
+        fun <T, R, F : (T) -> R> badArity(t: T, c: F): R = c()
+        """,
+        """
+        fun <T, R, F> noBound(t: T, c: F): R = c(t)
+        """,
+    ])
+    func rejectsInvalidInvocationThroughBound(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "Expected rejection: \(source)")
+    }
+}
+
+@Suite
+struct TypeArgumentSubstitutionLeanTests {
+    @Test
+    func threeParameterChainsMatchRecursiveProjectionSelection() throws {
+        let types = TypeSystem()
+        let validator = TypeArgumentBoundsValidator(symbols: SymbolTable(), types: types, diagnostics: DiagnosticEngine())
+        let first = SymbolID(rawValue: 1)
+        let second = SymbolID(rawValue: 2)
+        let third = SymbolID(rawValue: 3)
+        let parameterTypes = [first, second, third].map { types.make(.typeParam(TypeParamType(symbol: $0))) }
+        let arguments: [TypeArg] = (parameterTypes + [types.stringType]).flatMap {
+            [.invariant($0), .in($0), .out($0)]
+        } + [.star]
+        let replacements: [TypeArg?] = [nil] + arguments.map(Optional.some)
+
+        for firstReplacement in replacements {
+            for secondReplacement in replacements {
+                for thirdReplacement in replacements {
+                    var substitutions: [SymbolID: TypeArg] = [:]
+                    substitutions[first] = firstReplacement
+                    substitutions[second] = secondReplacement
+                    substitutions[third] = thirdReplacement
+                    for argument in arguments {
+                        let expected = recursiveResolve(argument, substitutions: substitutions, types: types)
+                        let actual = validator.resolve(argument, substitutions: substitutions)
+                        try #require(actual == expected, "\(argument), \(substitutions)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func revisitPreservesTheExactTypeAtTheStoppingPoint() {
+        let types = TypeSystem()
+        let validator = TypeArgumentBoundsValidator(symbols: SymbolTable(), types: types, diagnostics: DiagnosticEngine())
+        let symbol = SymbolID(rawValue: 1)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let nullable = types.make(.typeParam(TypeParamType(symbol: symbol, nullability: .nullable)))
+
+        #expect(validator.resolve(.invariant(parameter), substitutions: [symbol: .out(nullable)]) == .out(nullable))
+        #expect(validator.resolve(.in(parameter), substitutions: [symbol: .out(nullable)]) == .in(nullable))
+    }
+
+    @Test
+    func substitutionStopsAtANominalTypeWithoutVisitingItsArguments() {
+        let types = TypeSystem()
+        let validator = TypeArgumentBoundsValidator(symbols: SymbolTable(), types: types, diagnostics: DiagnosticEngine())
+        let outer = SymbolID(rawValue: 1)
+        let nested = SymbolID(rawValue: 2)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: outer)))
+        let nestedParameter = types.make(.typeParam(TypeParamType(symbol: nested)))
+        let nominal = types.make(.classType(ClassType(
+            classSymbol: SymbolID(rawValue: 3),
+            args: [.invariant(nestedParameter)]
+        )))
+
+        let substitutions: [SymbolID: TypeArg] = [outer: .invariant(nominal), nested: .star]
+        #expect(validator.resolve(.out(parameter), substitutions: substitutions) == .out(nominal))
+    }
+
+    private func recursiveResolve(
+        _ argument: TypeArg,
+        substitutions: [SymbolID: TypeArg],
+        types: TypeSystem,
+        seen: Set<SymbolID> = []
+    ) -> TypeArg {
+        let inner: TypeID
+        switch argument {
+        case let .invariant(type), let .in(type), let .out(type): inner = type
+        case .star: return .star
+        }
+        guard case let .typeParam(parameter) = types.kind(of: inner),
+              !seen.contains(parameter.symbol),
+              let replacement = substitutions[parameter.symbol]
+        else { return argument }
+
+        let resolved = recursiveResolve(replacement, substitutions: substitutions, types: types, seen: seen.union([parameter.symbol]))
+        switch (argument, resolved) {
+        case (_, .star): return .star
+        case (.invariant, _): return resolved
+        case (.in, let .invariant(type)), (.in, let .in(type)), (.in, let .out(type)): return .in(type)
+        case (.out, let .invariant(type)), (.out, let .in(type)), (.out, let .out(type)): return .out(type)
+        case (.star, _): return .star
+        }
+    }
+}
