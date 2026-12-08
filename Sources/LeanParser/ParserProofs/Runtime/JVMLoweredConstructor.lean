@@ -13,6 +13,7 @@ structure JVMLoweredConstructorResult where
   stripMarker : Bool
   defaults : Array UInt64
 
+-- @describe word
 def run (input : JVMLoweredConstructorInput) : JVMLoweredConstructorResult :=
   let bytes := input.flagsAndDescriptor
   let flags := bytes.extract 0 input.parameterCount.toNat

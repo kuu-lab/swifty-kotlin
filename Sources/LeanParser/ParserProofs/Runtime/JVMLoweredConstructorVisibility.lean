@@ -8,6 +8,7 @@ structure VisibilityInput where
 structure VisibilityResult where
   tag : UInt8
 
+-- @describe scalar
 def run (input : VisibilityInput) : VisibilityResult :=
   match JVMLoweredConstructor.visibility input.flags with
   | none => ⟨0⟩
