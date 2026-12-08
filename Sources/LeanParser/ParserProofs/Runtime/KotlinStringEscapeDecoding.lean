@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   edits : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let edits := ParserProofs.KotlinStringEscapeDecoding.decode input.graphemes
   let mut words := Array.emptyWithCapacity (3 * edits.size)

@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match cpScan (input.tokens.toList.map UInt64.toNat) with
   | .failure => ⟨#[0]⟩
