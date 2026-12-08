@@ -23,13 +23,12 @@ struct GenericCallableReferenceInferenceTests {
         "useGeneric<Int>(::identity)",
     ])
     func infersFromContext(body: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun use(ref: (Int) -> Int): Int = ref(42)
         fun <T> useGeneric(ref: (T) -> T) {}
         fun main() { \(body) }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let ast = try #require(ctx.ast)
@@ -61,18 +60,17 @@ struct GenericCallableReferenceInferenceTests {
         """,
     ])
     func supportsOtherCallableContexts(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         \(declaration)
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
     @Test
     func infersGenericArgumentsFromReflectiveCallableReturnType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.reflect.KFunction
         fun <T> collect(vararg values: T): Array<out T> = values
         fun <T : CharSequence> collectBounded(vararg values: T): Array<out T> = values
@@ -81,7 +79,6 @@ struct GenericCallableReferenceInferenceTests {
             val bounded: KFunction<Array<out String>> = ::collectBounded
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)
@@ -121,7 +118,7 @@ struct GenericCallableReferenceInferenceTests {
     }
 
     @Test func adaptsVarargAndTrailingDefaultArguments() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun useArray(factory: (Int, Int) -> Array<Int>): Array<Int> = factory(11, 22)
         fun combine(first: Int = 3, second: Int = 4): Int = first * 10 + second
         fun collect(vararg values: Int) {}
@@ -132,7 +129,6 @@ struct GenericCallableReferenceInferenceTests {
             val packed: (IntArray) -> Unit = ::collect
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected vararg/default adaptations to type-check, got: \(errors)")
         let sema = try #require(ctx.sema)
@@ -176,8 +172,7 @@ struct GenericCallableReferenceInferenceTests {
         "fun <T> T.echo(value: T): T = value; fun ref(value: String) { val f: (Int) -> Int = value::echo }",
     ])
     func rejectsInvalidReference(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
         // Callable-reference specialization reports its own constraint
         // failure rather than the initializer path's dedicated code.
         #expect(ctx.diagnostics.diagnostics.contains {
@@ -190,12 +185,11 @@ struct GenericCallableReferenceInferenceTests {
         let other = preferConcrete
             ? "fun choose(value: Int): Int = value + 1"
             : "fun choose(value: String): String = value"
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> choose(value: T): T = value
         \(other)
         fun main() { val ref: (Int) -> Int = ::choose }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -255,8 +249,7 @@ struct GenericCallableReferenceInferenceTests {
         // KUU-3974: `::Bypass`-style constructor references must specialize
         // against the surrounding generic call instead of leaking the
         // constructor's lexical type parameters into the outer solver.
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected generic constructor reference to infer from the call, got: \(errors)")
     }
@@ -295,8 +288,7 @@ struct GenericCallableReferenceInferenceTests {
         """,
     ])
     func defersGenericConstructorReferenceToEnclosingCallInference(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected constructor reference to defer to enclosing call inference, got: \(errors)")
     }
@@ -337,8 +329,7 @@ struct GenericCallableReferenceInferenceTests {
         """,
     ])
     func defersGenericCallableReferenceReturnParameterToEnclosingCall(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected callable reference return parameter to defer to enclosing call inference, got: \(errors)")
     }
@@ -361,13 +352,12 @@ struct GenericCallableReferenceInferenceTests {
     func stillRejectsAmbiguousConstructorReferenceWithoutExpectedType() throws {
         // `::C` with multiple constructors and no expected function type must
         // stay ambiguous, matching kotlinc.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C(val a: Int) {
             constructor(a: Int, b: Int) : this(a)
         }
         val ref = ::C
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001"
         })
@@ -378,7 +368,7 @@ struct GenericCallableReferenceInferenceTests {
         // KUU-4204: an expected type that only mentions the enclosing
         // declaration's own (rigid) type parameters still specializes the
         // reference, matching `createSegmentFunction` in kotlinx-coroutines.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box<T>(val value: T)
         fun <E> mk(value: E): Box<E> = Box(value)
         fun <T> make(): (T) -> Box<T> = ::mk
@@ -387,14 +377,13 @@ struct GenericCallableReferenceInferenceTests {
             return ref
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected generic reference to specialize against rigid type parameters, got: \(errors)")
     }
 
     @Test
     func resolvesOverloadedReferencesFromGenericCallResultType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun foo(x: Int?) {}
         fun foo(y: String?) {}
         fun foo(z: Boolean) {}
@@ -405,7 +394,6 @@ struct GenericCallableReferenceInferenceTests {
             val booleanResult: Boolean? = bar<Boolean>(::foo, "Boolean")
         }
         """)
-        try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected result context to resolve overloaded references, got: \(errors)")
@@ -442,8 +430,7 @@ struct GenericCallableReferenceInferenceTests {
         // whose type parameters neither the expected type nor the receiver
         // can supply, instead of binding the reference with unresolved type
         // variables and failing later at the call site.
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-INFER"
         })
@@ -460,8 +447,7 @@ struct GenericCallableReferenceInferenceTests {
         "import kotlin.reflect.KFunction1; fun <T> gen(value: T): T = value; val ref: KFunction1<Int, Int> = ::gen",
     ])
     func acceptsTypeParametersInferredFromReceiverOrContext(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -472,7 +458,7 @@ struct GenericCallableReferenceInferenceTests {
         // owner's type parameters substituted errorType for them when the
         // receiver was the generic self type (`this: Outer<T>`), because the
         // receiver constraint degenerated to `T <: T` with no concrete bound.
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Observer<in T>
         class Ser<E>(val cb: (E) -> Unit) {
             fun onNext(e: E) = cb(e)
@@ -488,7 +474,6 @@ struct GenericCallableReferenceInferenceTests {
             }
         }
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)

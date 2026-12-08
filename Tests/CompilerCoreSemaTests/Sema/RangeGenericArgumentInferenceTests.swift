@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct RangeGenericArgumentInferenceTests {
     @Test func literalsAndInferredLocalsSatisfyIntersectionBounds() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <R> acceptInt(range: R): Boolean where R : ClosedRange<Int>, R : Iterable<Int> = true
         fun <R> acceptLong(range: R): Boolean where R : ClosedRange<Long>, R : Iterable<Long> = true
         fun <R> acceptChar(range: R): Boolean where R : ClosedRange<Char>, R : Iterable<Char> = true
@@ -28,7 +28,6 @@ struct RangeGenericArgumentInferenceTests {
             Acceptor().acceptMember(1..10)
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -57,7 +56,7 @@ struct RangeGenericArgumentInferenceTests {
     }
 
     @Test func unboundedInferenceAndOverloadsUseRangeInsteadOfScalar() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun choose(value: Int): String = "scalar"
         fun <R> choose(value: R): String where R : ClosedRange<Int>, R : Iterable<Int> = "range"
@@ -69,7 +68,6 @@ struct RangeGenericArgumentInferenceTests {
             withLambda(1..3) { it + 1 }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -84,7 +82,7 @@ struct RangeGenericArgumentInferenceTests {
     }
 
     @Test func conditionalRangesUseNestedSealedConstructorParameterType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Solver {
             private sealed class Rule(val target: String) {
                 companion object {
@@ -108,8 +106,6 @@ struct RangeGenericArgumentInferenceTests {
             fun literal(): String = Rule.literal().target
         }
         """)
-
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -156,8 +152,7 @@ struct RangeGenericArgumentInferenceTests {
         "fun <R> accept(range: R) where R : ClosedRange<Int>, R : Iterable<Int> {}\nfun test(range: IntRange?) { accept(range) }"
     ])
     func incompatibleBoundsAndScalarArgumentsRemainRejected(source: String) throws {
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }
