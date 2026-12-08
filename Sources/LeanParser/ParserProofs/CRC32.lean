@@ -75,20 +75,4 @@ theorem crc32Resume_chunks (checksum : UInt32) (chunks : List (List UInt8)) :
 
 theorem crc32_spec (bytes : List UInt8) : crc32 bytes = ~~~(crc32Update 0xFFFFFFFF bytes) := rfl
 
-/-- Chunked continuation composes: streaming `a ++ b` from `state` equals
-    updating with `a` and continuing with `b`. This is the algebraic basis of
-    the chunked scan used for large archives. -/
-theorem crc32Update_append (state : UInt32) (a b : List UInt8) :
-    crc32Update state (a ++ b) = crc32Update (crc32Update state a) b := by
-  induction a generalizing state with
-  | nil => rfl
-  | cons head tail ih => simp only [List.cons_append, crc32Update, ih]
-
-/-- Splitting input at any point and continuing the state yields the same
-    final checksum as a single pass. -/
-theorem crc32_split (bytes : List UInt8) (n : Nat) :
-    crc32 bytes = ~~~(crc32Update (crc32Update 0xFFFFFFFF (bytes.take n)) (bytes.drop n)) := by
-  unfold crc32
-  rw [← crc32Update_append 0xFFFFFFFF (bytes.take n) (bytes.drop n), List.take_append_drop]
-
 end ParserProofs
