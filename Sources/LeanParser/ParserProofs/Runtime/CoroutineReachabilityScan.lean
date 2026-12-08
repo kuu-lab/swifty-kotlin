@@ -42,6 +42,7 @@ def decodeGraph (values : Array UInt64) : Option CoroutineReachability.Graph := 
   guard (cursor == values.size)
   return graph
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeGraph input.values with
   | none => ⟨0, #[]⟩

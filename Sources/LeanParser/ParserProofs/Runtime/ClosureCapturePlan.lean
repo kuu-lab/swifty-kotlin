@@ -16,6 +16,7 @@ structure CaptureScalarResult where
   fieldOffset : UInt64
   valid : Bool
 
+-- @describe word
 def run (input : CaptureScalarInput) : CaptureScalarResult :=
   ⟨UInt64.ofNat (ParserProofs.slotCount input.captureCount.toNat),
    UInt64.ofNat (ParserProofs.fieldOffset input.captureIndex.toNat),

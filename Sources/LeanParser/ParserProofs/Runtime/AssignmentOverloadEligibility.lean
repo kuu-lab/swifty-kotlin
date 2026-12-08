@@ -12,6 +12,7 @@ structure Result where
   valid : Bool
   eligible : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   match CoroutineReachabilityScan.decodeGraph input.graphWords with
   | none => ⟨false, false⟩

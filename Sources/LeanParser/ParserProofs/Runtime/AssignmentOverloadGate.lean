@@ -14,6 +14,7 @@ structure Result where
   needsGraph : Bool
   eligible : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   match checkProperty input.markedProperties input.targetProperty input.hasMarkedTypes with
   | .reject => ⟨false, false⟩
