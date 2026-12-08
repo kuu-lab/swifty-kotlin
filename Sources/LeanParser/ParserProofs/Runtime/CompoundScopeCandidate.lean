@@ -32,6 +32,7 @@ private def encodeRole : ScopeRole → UInt8
   | .property => 2
   | .singleton => 3
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let kind := candidateKind input.kind
   let owner := decodeOwner input.ownerKind

@@ -15,6 +15,7 @@ structure Result where
   chosenTarget : UInt8
   diagnostic : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let chosen := match target (input.hasImplicit != 0) (input.hasProperty != 0) (input.hasSingleton != 0) with
     | .none => 0

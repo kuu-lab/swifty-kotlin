@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match receiverAction (input.blocked != 0) (input.nullable != 0) (input.alreadyRemembered != 0) with
    | .skip => 0

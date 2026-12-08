@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   eligible : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if matchesExplicitImport (input.wildcard != 0) (input.hasAlias != 0)
       (input.aliasMatches != 0) (input.pathNameMatches != 0) then 1 else 0⟩

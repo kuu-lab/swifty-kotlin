@@ -46,8 +46,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         #expect(
@@ -70,8 +69,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         #expect(
@@ -93,8 +91,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let kirErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("KIR verifier")
@@ -119,8 +116,7 @@ struct ValueClassUnboxingInitSideEffectTests {
 
         fun create(): String? = IC("abc").value.singleOrNull()
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)

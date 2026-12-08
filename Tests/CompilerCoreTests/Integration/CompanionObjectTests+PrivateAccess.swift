@@ -357,8 +357,7 @@ extension CompanionObjectTests {
             val item: Item = Item.create()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         #expect(
             !ctx.diagnostics.hasError,
