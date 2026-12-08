@@ -40,6 +40,7 @@ private def encodeCastRoute : CastRoute → UInt8
   | .referenceSafeInstanceOf => 7
   | .unsupportedSafeCast => 8
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   let facts : CastFacts := {
     safe := bool input.safe

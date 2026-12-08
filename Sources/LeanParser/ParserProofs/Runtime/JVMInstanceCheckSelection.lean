@@ -35,6 +35,7 @@ private def encodeInstanceCheckRoute : InstanceCheckRoute → UInt8
   | .referenceInstanceOf => 4
   | .unsupported => 5
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   let facts : InstanceCheckFacts := {
     runtimeTokenAvailable := bool input.runtimeTokenAvailable
