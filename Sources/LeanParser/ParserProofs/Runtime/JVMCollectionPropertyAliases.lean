@@ -57,6 +57,7 @@ private def signatures (words : Array UInt64) (start count : Nat) : Array Signat
     rows := rows.push (words[start + 2 * index]!, words[start + 2 * index + 1]!)
   return rows
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let ownerLength := input.ownerLength.toNat
   let existingCount := input.existingCount.toNat
