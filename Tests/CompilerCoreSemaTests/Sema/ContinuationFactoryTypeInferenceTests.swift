@@ -15,22 +15,19 @@ struct ContinuationFactoryTypeInferenceTests {
             s.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "\(errors)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "Continuation", path: path, in: ctx)
-            guard case let .classType(continuationType) = sema.types.kind(
-                of: try #require(sema.bindings.exprType(for: call))
-            ) else {
-                Issue.record("Expected the Continuation factory to have a nominal type")
-                return
-            }
-            #expect(continuationType.args == [.invariant(sema.types.intType)])
-            #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.intType])
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "Continuation", path: ctx.inputPath(), in: ctx)
+        guard case let .classType(continuationType) = sema.types.kind(
+            of: try #require(sema.bindings.exprType(for: call))
+        ) else {
+            Issue.record("Expected the Continuation factory to have a nominal type")
+            return
         }
+        #expect(continuationType.args == [.invariant(sema.types.intType)])
+        #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.intType])
     }
 
     private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
