@@ -116,14 +116,13 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 continue
             }
-            emitGCRootStore(slot: slot, value: value, name: "gc_param_store_\(parameterIndex)")
+            emitGCRootStore(slot: slot, value: value)
         }
     }
 
     func emitGCRootStore(
         slot: LLVMCAPIBindings.LLVMValueRef,
-        value: LLVMCAPIBindings.LLVMValueRef,
-        name: String
+        value: LLVMCAPIBindings.LLVMValueRef
     ) {
         guard !bindings.isAggregateStructValue(value) else { return }
         // The collector reads these slots only after the mutator parks at a
@@ -137,7 +136,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let slot = gcRootSlotsByExpression[expressionID.rawValue] else {
             return
         }
-        emitGCRootStore(slot: slot, value: value, name: "gc_expr_store_\(expressionID.rawValue)")
+        emitGCRootStore(slot: slot, value: value)
     }
 
     func hasGCRootSlot(for expressionID: KIRExprID?) -> Bool {
@@ -192,22 +191,14 @@ extension NativeEmitter.FunctionEmissionContext {
         thrown: LLVMCAPIBindings.LLVMValueRef? = nil,
         returnValue: LLVMCAPIBindings.LLVMValueRef
     ) {
-        let fallbackEvents: [LeanGCFrameExitPlanner.Event] = gcRootFrameActive
-            ? [.frameLeave, .shadowPop, .stackTraceExit, .returnValue]
-            : [.shadowPop, .stackTraceExit, .returnValue]
-        let expectedRootFrameExitCount = gcRootFrameActive ? 1 : 0
         let hasHandoff = handoff.map { !bindings.isAggregateStructValue($0) } ?? false
-        var events = fallbackEvents
-        if let plan = LeanGCFrameExitPlanner.plan(
+        let plan = requireLeanResult(LeanGCFrameExitPlanner.plan(
             rootFrameInstalled: gcRootFrameActive,
             handoffReturn: hasHandoff,
             exceptional: thrown != nil
-        ), plan.rootFrameExitCount == expectedRootFrameExitCount,
-           plan.handoffPendingRoot == hasHandoff,
-           plan.events == fallbackEvents {
-            events = plan.events
-        }
-        for event in events {
+        ))
+        precondition(plan.rootFrameExitCount == (gcRootFrameActive ? 1 : 0) && plan.handoffPendingRoot == hasHandoff)
+        for event in plan.events {
             switch event {
             case .frameLeave:
                 emitGCFrameLeave(returning: handoff)

@@ -267,112 +267,7 @@ extension BuildASTPhase.ExpressionParser {
         guard !baseRanges.isEmpty else {
             return []
         }
-        if tokens.count <= 4096,
-           let ranges = leanObjectLiteralMemberRanges(tokens: tokens, baseRanges: baseRanges)
-        {
-            return ranges
-        }
-        return legacyObjectLiteralMemberRanges(tokens: tokens, baseRanges: baseRanges)
-    }
-
-    private func legacyObjectLiteralMemberRanges(
-        tokens: [Token], baseRanges: [(Int, Int)]
-    ) -> [(Int, Int)] {
-        var merged: [(Int, Int)] = []
-        for (start, end) in baseRanges {
-            guard start < end else {
-                continue
-            }
-            let currentGroup = tokens[start ..< end]
-            if !merged.isEmpty,
-               objectLiteralRangeStartsWithAccessor(currentGroup)
-               || (objectLiteralRangeStartsWithBlock(currentGroup)
-                   && objectLiteralRangeNeedsBraceContinuation(tokens[merged[merged.count - 1].0 ..< merged[merged.count - 1].1]))
-            {
-                merged[merged.count - 1].1 = end
-                continue
-            }
-            merged.append((start, end))
-        }
-
-        // KUU-3175: a `context(...)` clause written on its own line inside an
-        // object literal body (`context(i: C)\n    override fun accept()`)
-        // lands in its own statement range. It is a declaration prefix, not a
-        // member, so no member parser accepts it and `parseObjectLiteralDecl`
-        // would return nil — dropping the literal's ObjectDecl and with it
-        // every itable entry. Glue the prefix to the declaration that follows.
-        var contextMerged: [(Int, Int)] = []
-        var pendingPrefixStart: Int? = nil
-        for (start, end) in merged {
-            if objectLiteralRangeIsDanglingContextClause(tokens[start ..< end]) {
-                if pendingPrefixStart == nil {
-                    pendingPrefixStart = start
-                }
-                continue
-            }
-            contextMerged.append((pendingPrefixStart ?? start, end))
-            pendingPrefixStart = nil
-        }
-        if let pendingPrefixStart, let last = merged.last {
-            contextMerged.append((pendingPrefixStart, last.1))
-        }
-        return contextMerged
-    }
-
-    private func objectLiteralRangeIsDanglingContextClause(_ tokens: ArraySlice<Token>) -> Bool {
-        var index = tokens.startIndex
-        var sawContextClause = false
-        while index < tokens.endIndex {
-            let kind = tokens[index].kind
-            if kind == .symbol(.at) {
-                var scan = tokens.index(after: index)
-                while scan < tokens.endIndex,
-                      tokens[scan].kind.isLabelName || tokens[scan].kind == .symbol(.dot)
-                {
-                    scan = tokens.index(after: scan)
-                }
-                if scan < tokens.endIndex, tokens[scan].kind == .symbol(.lParen) {
-                    var depth = 0
-                    repeat {
-                        switch tokens[scan].kind {
-                        case .symbol(.lParen): depth += 1
-                        case .symbol(.rParen): depth -= 1
-                        default: break
-                        }
-                        scan = tokens.index(after: scan)
-                    } while scan < tokens.endIndex && depth > 0
-                }
-                index = scan
-                continue
-            }
-            if kind == .softKeyword(.context),
-               tokens.index(after: index) < tokens.endIndex,
-               tokens[tokens.index(after: index)].kind == .symbol(.lParen)
-            {
-                var scan = tokens.index(after: index)
-                var depth = 0
-                repeat {
-                    switch tokens[scan].kind {
-                    case .symbol(.lParen): depth += 1
-                    case .symbol(.rParen): depth -= 1
-                    default: break
-                    }
-                    scan = tokens.index(after: scan)
-                } while scan < tokens.endIndex && depth > 0
-                guard depth == 0 else { return false }
-                sawContextClause = true
-                index = scan
-                continue
-            }
-            if case let .keyword(keyword) = kind,
-               KotlinParser.isDeclarationModifierKeyword(keyword)
-            {
-                index = tokens.index(after: index)
-                continue
-            }
-            return false
-        }
-        return sawContextClause
+        return requireLeanResult(leanObjectLiteralMemberRanges(tokens: tokens, baseRanges: baseRanges))
     }
 
     private func parseObjectLiteralFunctionDecl(from tokens: ArraySlice<Token>) -> FunDecl? {
@@ -901,44 +796,6 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func objectLiteralRangeStartsWithAccessor(_ tokens: ArraySlice<Token>) -> Bool {
-        guard let firstToken = tokens.first else {
-            return false
-        }
-        return switch firstToken.kind {
-        case .softKeyword(.get), .softKeyword(.set):
-            true
-        default:
-            false
-        }
-    }
-
-    private func objectLiteralRangeStartsWithBlock(_ tokens: ArraySlice<Token>) -> Bool {
-        tokens.first?.kind == .symbol(.lBrace)
-    }
-
-    private func objectLiteralRangeNeedsBraceContinuation(_ tokens: ArraySlice<Token>) -> Bool {
-        let combined = Array(tokens).filter { $0.kind != .symbol(.semicolon) }
-        guard !combined.isEmpty else {
-            return false
-        }
-        if topLevelDelegateIndex(in: combined) != nil {
-            return true
-        }
-
-        guard let accessorStart = topLevelAccessorStartIndex(in: combined, from: 0, allowIncompleteHeader: true) else {
-            return false
-        }
-        let openParenIndex = accessorStart + 1
-        guard openParenIndex < combined.count,
-              combined[openParenIndex].kind == .symbol(.lParen),
-              let closeParenIndex = matchingParenIndex(in: combined, openIndex: openParenIndex)
-        else {
-            return false
-        }
-        return closeParenIndex == combined.count - 1
-    }
-
     private func topLevelDelegateIndex(in tokens: [Token]) -> Int? {
         var depth = BuildASTPhase.BracketDepth()
         for (index, token) in tokens.enumerated() {
@@ -982,77 +839,18 @@ extension BuildASTPhase.ExpressionParser {
         guard startIndex < tokens.count else {
             return nil
         }
-        if tokens.count <= 4096 {
-            var input: [UInt64] = [
-                UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
-            ]
-            input.reserveCapacity(3 + tokens.count)
-            for token in tokens {
-                input.append(classifyObjectAccessorToken(token.kind))
-            }
-            if let result = LeanParser.objectAccessorScan(input) {
-                return result == 0 ? nil : result - 1
-            }
+        var input: [UInt64] = [
+            UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
+        ]
+        input.reserveCapacity(3 + tokens.count)
+        for token in tokens {
+            input.append(classifyObjectAccessorToken(token.kind))
         }
-        return topLevelAccessorStartIndexFallback(
-            in: tokens, from: startIndex, allowIncompleteHeader: allowIncompleteHeader
-        )
-    }
-
-    private func topLevelAccessorStartIndexFallback(
-        in tokens: [Token],
-        from startIndex: Int,
-        allowIncompleteHeader: Bool = false
-    ) -> Int? {
-        guard startIndex < tokens.count else {
+        guard let result = LeanParser.objectAccessorScan(input) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens[startIndex].range)
             return nil
         }
-
-        var depth = BuildASTPhase.BracketDepth()
-        if startIndex > 0 {
-            for token in tokens[..<startIndex] {
-                depth.track(token.kind)
-            }
-        }
-
-        for index in startIndex ..< tokens.count {
-            let token = tokens[index]
-            let isAccessorKeyword = switch token.kind {
-            case .softKeyword(.get), .softKeyword(.set):
-                true
-            default:
-                false
-            }
-            if isAccessorKeyword,
-               depth.isBracketBraceParenTopLevel,
-               index + 1 < tokens.count,
-               tokens[index + 1].kind == .symbol(.lParen)
-            {
-                if index > 0 {
-                    let previous = tokens[index - 1].kind
-                    if BuildASTPhase.isStatementContinuationAtLineEnd(previous)
-                        || previous == .symbol(.bang)
-                    {
-                        continue
-                    }
-                }
-                if let closeParen = matchingParenIndex(in: tokens, openIndex: index + 1) {
-                    let bodyStart = closeParen + 1
-                    if bodyStart < tokens.count {
-                        switch tokens[bodyStart].kind {
-                        case .symbol(.assign), .symbol(.lBrace):
-                            return index
-                        default:
-                            break
-                        }
-                    } else if allowIncompleteHeader {
-                        return index
-                    }
-                }
-            }
-            depth.track(token.kind)
-        }
-        return nil
+        return result == 0 ? nil : result - 1
     }
 
     private func matchingParenIndex(in tokens: [Token], openIndex: Int) -> Int? {

@@ -342,52 +342,134 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> Bool {
-        switch types.kind(of: type) {
-        case .primitive(_, let nullability), .stringStruct(let nullability):
-            return nullability == .nonNull
-        case .kClassType:
-            return true
-        case .classType(let classType):
-            guard classType.nullability == .nonNull,
-                  let symbol = symbols.symbol(classType.classSymbol)
-            else {
-                return false
-            }
-            let segments = symbol.fqName.map { interner.resolve($0) }
-            // `KClass` is an interface in the bundled stdlib, so match it by
-            // fqName regardless of the nominal kind.
-            if symbol.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName {
-                return true
-            }
-            switch symbol.kind {
-            case .enumClass, .annotationClass:
-                return true
-            case .class:
-                guard segments.count == 2, segments[0] == "kotlin" else {
-                    return false
-                }
-                if segments[1] == "Array",
-                   let firstArg = classType.args.first,
-                   case .invariant(let element) = firstArg
-                {
-                    return isLegalAnnotationMemberType(
-                        element, symbols: symbols, types: types, interner: interner
-                    )
-                }
-                return Self.primitiveArrayTypeNames.contains(segments[1])
-            default:
-                return false
-            }
-        default:
-            return false
-        }
+        isLegalAnnotationMemberTypeWithLean(
+            type, symbols: symbols, types: types, interner: interner
+        )
     }
 
-    private static let primitiveArrayTypeNames: Set<String> = [
-        "IntArray", "LongArray", "ShortArray", "ByteArray",
-        "BooleanArray", "CharArray", "FloatArray", "DoubleArray",
-        "UIntArray", "ULongArray", "UShortArray", "UByteArray",
-    ]
+    private typealias AnnotationTypeNode = (
+        kind: UInt8, nullability: UInt8, projection: UInt8, parent: Int,
+        fqOffset: Int, fqLength: Int
+    )
+
+    private func isLegalAnnotationMemberTypeWithLean(
+        _ type: TypeID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> Bool {
+        var nodes: [AnnotationTypeNode] = []
+        var stringBytes: [UInt8] = []
+        guard appendAnnotationTypeNode(
+            type, projection: 0, parent: 65535,
+            symbols: symbols, types: types, interner: interner,
+            nodes: &nodes, stringBytes: &stringBytes, depth: 0
+        ), nodes.count < 65536 else {
+            preconditionFailure("Annotation member type is too large for the Lean encoding")
+        }
+
+        var bytes: [UInt8] = []
+        let stringBase = nodes.count * 9
+        guard stringBase + stringBytes.count < 65536 else {
+            preconditionFailure("Annotation member type names are too large for the Lean encoding")
+        }
+        for node in nodes {
+            bytes.append(node.kind)
+            bytes.append(node.nullability)
+            bytes.append(node.projection)
+            appendUInt16LE(node.parent, to: &bytes)
+            appendUInt16LE(node.fqOffset + stringBase, to: &bytes)
+            appendUInt16LE(node.fqLength, to: &bytes)
+        }
+        bytes.append(contentsOf: stringBytes)
+        return requireLeanResult(LeanParser.annotationMemberType(bytes: bytes, nodeCount: nodes.count))
+    }
+
+    private func appendUInt16LE(_ value: Int, to bytes: inout [UInt8]) {
+        bytes.append(UInt8(value & 0xff))
+        bytes.append(UInt8((value >> 8) & 0xff))
+    }
+
+    private func appendAnnotationTypeNode(
+        _ type: TypeID,
+        projection: UInt8,
+        parent: Int,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        nodes: inout [AnnotationTypeNode],
+        stringBytes: inout [UInt8],
+        depth: Int
+    ) -> Bool {
+        guard depth < 128, nodes.count < 65534 else { return false }
+        let index = nodes.count
+        var kind: UInt8 = 7
+        var nullability: UInt8 = 0
+        var fqName = ""
+        var arguments: [TypeArg] = []
+        switch types.kind(of: type) {
+        case let .primitive(_, typeNullability):
+            kind = 0
+            nullability = nullabilityCode(typeNullability)
+        case let .stringStruct(typeNullability):
+            kind = 1
+            nullability = nullabilityCode(typeNullability)
+        case let .kClassType(kClass):
+            kind = 2
+            nullability = nullabilityCode(kClass.nullability)
+        case let .classType(classType):
+            nullability = nullabilityCode(classType.nullability)
+            guard let symbol = symbols.symbol(classType.classSymbol) else { return false }
+            fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
+            kind = switch symbol.kind {
+            case .enumClass: 3
+            case .annotationClass: 4
+            case .class: 5
+            case .interface: 6
+            default: 7
+            }
+            arguments = classType.args
+        default:
+            kind = 7
+        }
+
+        let fqBytes = Array(fqName.utf8)
+        guard stringBytes.count + fqBytes.count < 65536, fqBytes.count < 65536 else { return false }
+        let fqOffset = stringBytes.count
+        stringBytes.append(contentsOf: fqBytes)
+        nodes.append((kind, nullability, projection, parent, fqOffset, fqBytes.count))
+        for argument in arguments {
+            switch argument {
+            case let .invariant(element):
+                guard appendAnnotationTypeNode(element, projection: 1, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
+            case let .out(element):
+                guard appendAnnotationTypeNode(element, projection: 2, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
+            case let .in(element):
+                guard appendAnnotationTypeNode(element, projection: 3, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
+            case .star:
+                guard appendStarAnnotationTypeNode(projection: 4, parent: index, nodes: &nodes) else { return false }
+            }
+        }
+        return true
+    }
+
+    private func appendStarAnnotationTypeNode(
+        projection: UInt8,
+        parent: Int,
+        nodes: inout [AnnotationTypeNode]
+    ) -> Bool {
+        guard nodes.count < 65534 else { return false }
+        nodes.append((8, 0, projection, parent, 0, 0))
+        return true
+    }
+
+    private func nullabilityCode(_ nullability: Nullability) -> UInt8 {
+        switch nullability {
+        case .nonNull: 0
+        case .nullable: 1
+        case .platformType: 2
+        }
+    }
 
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.

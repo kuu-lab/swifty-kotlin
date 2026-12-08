@@ -31,16 +31,6 @@ public enum LeanValueClassReadPlanner {
             self.receiverAlreadyRawPayload = receiverAlreadyRawPayload
         }
 
-        var flags: UInt64 {
-            (executingConstructorThis ? 1 : 0)
-                | (valueClassReceiver ? 2 : 0)
-                | (nullableUnderlyingReceiver ? 4 : 0)
-                | (nullableUnderlyingRepresentation ? 8 : 0)
-                | (primitivePayloadUnbox ? 16 : 0)
-                | (nullableReferenceBackedReceiver ? 32 : 0)
-                | (nonNullValueClassReceiver ? 64 : 0)
-                | (receiverAlreadyRawPayload ? 128 : 0)
-        }
     }
 
     public enum Action: UInt64, Equatable, Sendable {
@@ -89,27 +79,8 @@ public enum LeanValueClassReadPlanner {
         )
     }
 
-    public static func fallbackPlan(_ input: Input) -> Plan {
-        let action: Action
-        if input.executingConstructorThis || !input.valueClassReceiver || input.nullableUnderlyingReceiver {
-            action = .keepRuntimeRead
-        } else if input.nullableUnderlyingRepresentation {
-            action = .copyNullableUnderlyingRawPayload
-        } else if input.primitivePayloadUnbox {
-            action = .normalizePrimitivePayload
-        } else if input.nullableReferenceBackedReceiver {
-            action = .unboxNullableReferenceBox
-        } else {
-            action = .copyPayload
-        }
-        return Plan(
-            action: action,
-            usesZeroClassID: action == .normalizePrimitivePayload && input.receiverAlreadyRawPayload,
-            nonNullCopyMarksRawPayload: input.nonNullValueClassReceiver
-        )
-    }
 
     public static func authoritativePlan(_ input: Input) -> Plan {
-        plan(input) ?? fallbackPlan(input)
+        requireLeanResult(plan(input))
     }
 }

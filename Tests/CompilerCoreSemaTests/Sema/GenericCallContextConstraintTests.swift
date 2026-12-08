@@ -15,19 +15,16 @@ struct GenericCallContextConstraintTests {
             private val slot: AtomicRef<Slot> = atomic(Slot.Empty)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let slot = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Slot")]))
-            let slotType = sema.types.make(.classType(ClassType(
-                classSymbol: slot, args: [], nullability: .nonNull
-            )))
-            let call = try call(named: "atomic", path: path, in: ctx)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(binding.substitutedTypeArguments == [slotType])
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let slot = try #require(ctx.symbol("Slot"))
+        let slotType = sema.types.make(.classType(ClassType(
+            classSymbol: slot, args: [], nullability: .nonNull
+        )))
+        let call = try call(named: "atomic", path: ctx.inputPath(), in: ctx)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [slotType])
     }
 
     @Test(arguments: ["in ", "out ", ""])
@@ -40,16 +37,13 @@ struct GenericCallContextConstraintTests {
         }
         fun use(c: CCont<Unit>) {}
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(binding.substitutedTypeArguments == [sema.types.unitType])
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [sema.types.unitType])
     }
 
     @Test(arguments: [
@@ -63,11 +57,8 @@ struct GenericCallContextConstraintTests {
         fun use(c: CCont<Unit>) {}
         suspend fun f() { \(statement) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test(arguments: ["consume(cont)", "consume.invoke(cont)"])
@@ -80,15 +71,12 @@ struct GenericCallContextConstraintTests {
             val result = scc { cont -> \(invocation) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-            #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.unitType])
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
+        #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.unitType])
     }
 
     @Test(arguments: ["consume(cont)", "consume.invoke(cont)"])
@@ -100,14 +88,11 @@ struct GenericCallContextConstraintTests {
             val result = scc { cont -> \(invocation) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
     @Test(arguments: [
@@ -121,12 +106,9 @@ struct GenericCallContextConstraintTests {
         fun <T> scc(block: (CCont<T>) -> Unit): T = null as T
         fun f(consume: (Cont<Unit>) -> Unit) { \(statement) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" },
-                    "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" },
+                "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -138,14 +120,11 @@ struct GenericCallContextConstraintTests {
             val result = scc { consume(it, it) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
     }
 
     @Test
@@ -155,11 +134,8 @@ struct GenericCallContextConstraintTests {
         fun <T> scc(block: (Cont<T>) -> Unit): T = null as T
         fun f(consume: (Int) -> Unit) { val result = scc { consume(1) } }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
     @Test
@@ -173,14 +149,11 @@ struct GenericCallContextConstraintTests {
             val result = scc { useUnit(it); useString(it) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
     }
 
     @Test
@@ -190,14 +163,11 @@ struct GenericCallContextConstraintTests {
         fun <T> scc(block: (CCont<T>) -> Unit): T = null as T
         fun f() { val result = scc { continuation: CCont<Unit> -> } }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let call = try call(named: "scc", path: path, in: ctx)
-            #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
     @Test
@@ -208,11 +178,8 @@ struct GenericCallContextConstraintTests {
         fun <T> atomic(v: T): AtomicRef<T> = AtomicRef(v)
         val slot: AtomicRef<Slot> = atomic("wrong")
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 
     @Test
@@ -221,20 +188,17 @@ struct GenericCallContextConstraintTests {
         import kotlin.coroutines.*
         suspend fun f(): Int = suspendCoroutine { continuation -> }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let call = try call(named: "suspendCoroutine", path: path, in: ctx)
-            guard case let .call(_, _, arguments, _) = ast.arena.expr(call) else {
-                Issue.record("Expected a suspendCoroutine call")
-                return
-            }
-            #expect(sema.bindings.isCollectionHOFLambdaExpr(try #require(arguments.first).expr))
-            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try call(named: "suspendCoroutine", path: ctx.inputPath(), in: ctx)
+        guard case let .call(_, _, arguments, _) = ast.arena.expr(call) else {
+            Issue.record("Expected a suspendCoroutine call")
+            return
         }
+        #expect(sema.bindings.isCollectionHOFLambdaExpr(try #require(arguments.first).expr))
+        #expect(sema.bindings.exprType(for: call) == sema.types.intType)
     }
 
     /// KUU-4461: a generic member's lambda argument returns a nominal subtype
@@ -260,11 +224,8 @@ struct GenericCallContextConstraintTests {
             }.value
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {

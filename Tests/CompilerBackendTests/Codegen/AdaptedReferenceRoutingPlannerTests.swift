@@ -70,3 +70,21 @@ struct AdaptedReferenceRoutingPlannerTests {
         #expect(routes == [.unfilled])
     }
 }
+
+private extension LeanAdaptedReferenceRoutingPlanner {
+    static func fallbackRoutes(
+        inputCount: Int, paramCount: Int, targetOf: [Int?], hasDefault: [Bool], isVararg: [Bool]
+    ) -> [RouteKind] {
+        (0 ..< paramCount).map { param in
+            let provided = (0 ..< inputCount).filter { targetOf[$0] == param }
+            if provided.isEmpty {
+                if hasDefault[param] { return .missingDefault }
+                return isVararg[param] ? .varargSpread : .unfilled
+            }
+            if isVararg[param] {
+                return provided.count == 1 ? .varargSingle : .varargSpread
+            }
+            return provided.count == 1 ? .direct : .unfilled
+        }
+    }
+}

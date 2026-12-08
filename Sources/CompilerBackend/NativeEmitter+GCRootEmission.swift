@@ -12,7 +12,6 @@ func adoptGCRootClearancePlan(dead: [KIRExprID], plan: [Int32]?) -> [KIRExprID] 
     return filtered
 }
 
-
 extension NativeEmitter.FunctionEmissionContext {
     func emitGCGlobalStore(
         symbol: SymbolID,
@@ -241,22 +240,6 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        // The Lean solver stores dense rows per instruction, which can exhaust memory on
-        // generated initializers. Large functions use the packed block liveness below.
-        let leanLiveness: (liveIn: [[Int]], liveOut: [[Int]])?
-        if count <= 1_048_576 / trackedByRawValue.count {
-            leanLiveness = LeanCoroutineLivenessPlanner.solve(
-                successors: (0 ..< count).map { instructionSuccessors(at: $0) },
-                uses: useBits,
-                defs: defBits,
-                variableCount: trackedByRawValue.count
-            ).flatMap { result in
-                result.liveIn.count == count && result.liveOut.count == count ? result : nil
-            }
-        } else {
-            leanLiveness = nil
-        }
-
         var blockOf = [Int](repeating: 0, count: count)
         var blockStart: [Int] = []
         blockStart.reserveCapacity(count / 8 + 1)
@@ -304,24 +287,11 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        var liveIn = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var liveOut = [UInt64](repeating: 0, count: blockCount * wordCount)
-        if let leanLiveness {
-            for block in 0 ..< blockCount {
-                let base = block * wordCount
-                for bit in leanLiveness.liveIn[blockStart[block]] {
-                    liveIn[base + (bit >> 6)] |= UInt64(1) << UInt64(bit & 63)
-                }
-                for bit in leanLiveness.liveOut[blockEnd[block]] {
-                    liveOut[base + (bit >> 6)] |= UInt64(1) << UInt64(bit & 63)
-                }
-            }
-        } else {
-            solvePackedBlockLiveness(
-                blockStart: blockStart, blockEnd: blockEnd, successors: blockSuccs, predecessors: blockPreds,
-                uses: useBits, defs: defBits, wordCount: wordCount, liveIn: &liveIn, liveOut: &liveOut
-            )
-        }
+        let rows = requireLeanResult(LeanGCRootLivenessPlanner.packedRows(
+            rootCount: trackedByRawValue.count, blockStarts: blockStart,
+            successors: blockSuccs, uses: useBits, defs: defBits
+        ))
+        let liveOutOffset = blockCount * wordCount
 
         func bitIsSet(_ bits: [UInt64], _ bit: Int, base: Int = 0) -> Bool {
             bits[base + (bit >> 6)] & (UInt64(1) << UInt64(bit & 63)) != 0
@@ -376,7 +346,7 @@ extension NativeEmitter.FunctionEmissionContext {
         for block in 0 ..< blockCount {
             let base = block * wordCount
             for word in 0 ..< wordCount {
-                current[word] = liveOut[base + word]
+                current[word] = rows[liveOutOffset + base + word]
             }
             var index = blockEnd[block]
             while index >= blockStart[block] {
@@ -399,27 +369,25 @@ extension NativeEmitter.FunctionEmissionContext {
                             dead.append(bit)
                             previous = bit
                         }
-                        let liveAfter = leanLiveness?.liveOut[index]
                         deadAfterInstruction[index] = filterDeadExpressions(dead) { bit in
-                            liveAfter?.contains(bit) ?? bitIsSet(current, bit)
+                            bitIsSet(current, bit)
                         }
                     }
                 case .jumpIfEqual, .jumpIfNotNull, .returnIfEqual:
                     if index + 1 < count {
                         let nextBase = (block + 1) * wordCount
                         for word in 0 ..< wordCount {
-                            incoming[word] = current[word] & ~liveIn[nextBase + word]
+                            incoming[word] = current[word] & ~rows[nextBase + word]
                         }
                         for bit in useBits[index] + defBits[index] {
                             let word = bit >> 6
                             let mask = UInt64(1) << UInt64(bit & 63)
-                            if liveIn[nextBase + word] & mask == 0 {
+                            if rows[nextBase + word] & mask == 0 {
                                 incoming[word] |= mask
                             }
                         }
-                        let fallthroughLive = leanLiveness?.liveIn[index + 1]
                         deadOnFallthrough[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
-                            fallthroughLive?.contains(bit) ?? bitIsSet(liveIn, bit, base: nextBase)
+                            bitIsSet(rows, bit, base: nextBase)
                         }
                     }
                 case .label:
@@ -428,11 +396,11 @@ extension NativeEmitter.FunctionEmissionContext {
                         let predBase = pred * wordCount
                         if hasIncoming {
                             for word in 0 ..< wordCount {
-                                incoming[word] |= liveOut[predBase + word]
+                                incoming[word] |= rows[liveOutOffset + predBase + word]
                             }
                         } else {
                             for word in 0 ..< wordCount {
-                                incoming[word] = liveOut[predBase + word]
+                                incoming[word] = rows[liveOutOffset + predBase + word]
                             }
                             hasIncoming = true
                         }
@@ -443,11 +411,10 @@ extension NativeEmitter.FunctionEmissionContext {
                     }
                     if hasIncoming {
                         for word in 0 ..< wordCount {
-                            incoming[word] &= ~liveIn[base + word]
+                            incoming[word] &= ~rows[base + word]
                         }
-                        let labelLive = leanLiveness?.liveIn[index]
                         deadOnLabelEntry[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
-                            labelLive?.contains(bit) ?? bitIsSet(liveIn, bit, base: base)
+                            bitIsSet(rows, bit, base: base)
                         }
                     }
                 default:
@@ -468,80 +435,6 @@ extension NativeEmitter.FunctionEmissionContext {
             deadOnFallthrough: deadOnFallthrough,
             deadOnLabelEntry: deadOnLabelEntry
         )
-    }
-
-    private func solvePackedBlockLiveness(
-        blockStart: [Int], blockEnd: [Int], successors: [[Int]], predecessors: [[Int]],
-        uses: [[Int]], defs: [[Int]], wordCount: Int, liveIn: inout [UInt64], liveOut: inout [UInt64]
-    ) {
-        let blockCount = blockStart.count
-        var gen = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var kill = [UInt64](repeating: 0, count: blockCount * wordCount)
-        var seen = [UInt64](repeating: 0, count: wordCount)
-        for block in 0 ..< blockCount {
-            let base = block * wordCount
-            for word in 0 ..< wordCount {
-                seen[word] = 0
-            }
-            for index in blockStart[block] ... blockEnd[block] {
-                for bit in uses[index] {
-                    let word = bit >> 6
-                    let mask = UInt64(1) << UInt64(bit & 63)
-                    if seen[word] & mask == 0 {
-                        gen[base + word] |= mask
-                    }
-                }
-                for bit in defs[index] {
-                    let word = bit >> 6
-                    let mask = UInt64(1) << UInt64(bit & 63)
-                    seen[word] |= mask
-                    kill[base + word] |= mask
-                }
-            }
-        }
-
-        var worklist: [Int] = []
-        worklist.reserveCapacity(blockCount)
-        var inWorklist = [Bool](repeating: false, count: blockCount)
-        for block in 0 ..< blockCount {
-            worklist.append(block)
-            inWorklist[block] = true
-        }
-        var newOut = [UInt64](repeating: 0, count: wordCount)
-        var newIn = [UInt64](repeating: 0, count: wordCount)
-        while let block = worklist.popLast() {
-            inWorklist[block] = false
-            let base = block * wordCount
-            for word in 0 ..< wordCount {
-                newOut[word] = 0
-            }
-            for succ in successors[block] {
-                let succBase = succ * wordCount
-                for word in 0 ..< wordCount {
-                    newOut[word] |= liveIn[succBase + word]
-                }
-            }
-            for word in 0 ..< wordCount {
-                newIn[word] = gen[base + word] | (newOut[word] & ~kill[base + word])
-            }
-            var differs = false
-            for word in 0 ..< wordCount {
-                if newOut[word] != liveOut[base + word] || newIn[word] != liveIn[base + word] {
-                    differs = true
-                    break
-                }
-            }
-            if differs {
-                for word in 0 ..< wordCount {
-                    liveOut[base + word] = newOut[word]
-                    liveIn[base + word] = newIn[word]
-                }
-                for pred in predecessors[block] where !inWorklist[pred] {
-                    worklist.append(pred)
-                    inWorklist[pred] = true
-                }
-            }
-        }
     }
 
     private func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {

@@ -25,14 +25,6 @@ public enum LeanCoroutineResumePlanner {
             self.hasPlanSlot = hasPlanSlot
         }
 
-        var flags: UInt64 {
-            (isFirstBlock ? 1 : 0)
-                | (hasTransition ? 2 : 0)
-                | (hasThrownResultSlot ? 4 : 0)
-                | (isMutexAcquisition ? 8 : 0)
-                | (hasOverrideSlot ? 16 : 0)
-                | (hasPlanSlot ? 32 : 0)
-        }
     }
 
     public enum ExceptionRoute: UInt64, Equatable, Sendable {
@@ -70,16 +62,8 @@ public enum LeanCoroutineResumePlanner {
         )
     }
 
-    public static func fallbackDecision(_ input: Input) -> Decision {
-        Decision(
-            needsDispatcherEntry: input.isFirstBlock || input.hasTransition,
-            exceptionRoute: input.hasThrownResultSlot ? .copyIntoThrownSlot : .exitContinuationAndRethrow,
-            skipCancellationCheck: input.isMutexAcquisition,
-            slotSource: input.hasOverrideSlot ? .override : (input.hasPlanSlot ? .plan : .none)
-        )
-    }
 
     public static func authoritativeDecision(_ input: Input) -> Decision {
-        decision(input) ?? fallbackDecision(input)
+        requireLeanResult(decision(input))
     }
 }

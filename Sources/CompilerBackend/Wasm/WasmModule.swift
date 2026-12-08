@@ -201,31 +201,11 @@ struct WasmCode {
 }
 
 private func wasmUnsignedLEB128(_ value: UInt64) -> [UInt8] {
-    if let encoded = LeanLEB128Encoder.unsigned(value) { return encoded }
-    var bytes: [UInt8] = []
-    var v = value
-    repeat {
-        var byte = UInt8(v & 0x7F)
-        v >>= 7
-        if v != 0 { byte |= 0x80 }
-        bytes.append(byte)
-    } while v != 0
-    return bytes
+    requireLeanResult(LeanLEB128Encoder.unsigned(value))
 }
 
 private func wasmSignedLEB128(_ value: Int64) -> [UInt8] {
-    if let encoded = LeanLEB128Encoder.signed(value) { return encoded }
-    var bytes: [UInt8] = []
-    var v = value
-    while true {
-        let byte = UInt8(UInt64(bitPattern: v) & 0x7F)
-        v >>= 7
-        if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
-            bytes.append(byte)
-            return bytes
-        }
-        bytes.append(byte | 0x80)
-    }
+    requireLeanResult(LeanLEB128Encoder.signed(value))
 }
 
 private func wasmEncodeName(_ string: String) -> [UInt8] {
@@ -243,7 +223,9 @@ final class WasmModule {
     private var globalIndexByName: [String: Int] = [:]
     private var exports: [(name: String, kind: WasmExternalKind, index: Int)] = []
     private var tableFunctions: [Int] = []
-    private var tableSlotByFunction: [Int: Int] = [:]
+    // Memoizes slots already returned by the Lean registrar; registration order
+    // and first-use numbering remain decided by Lean.
+    private var tableSlotCache: [Int: Int] = [:]
     private var dataSegments: [(offset: Int64, bytes: [UInt8])] = []
 
     var exportMemoryName: String?
@@ -292,11 +274,14 @@ final class WasmModule {
     }
 
     func tableSlot(forFunction functionIndex: Int) -> Int {
-        if let existing = tableSlotByFunction[functionIndex] { return existing }
-        let slot = tableFunctions.count
-        tableFunctions.append(functionIndex)
-        tableSlotByFunction[functionIndex] = slot
-        return slot
+        if let cached = tableSlotCache[functionIndex] { return cached }
+        let registration = requireLeanResult(registerWasmTableSlotWithLean(
+            tableFunctions: tableFunctions,
+            functionIndex: functionIndex
+        ))
+        tableFunctions = registration.tableFunctions
+        tableSlotCache[functionIndex] = registration.slot
+        return registration.slot
     }
 
     func addDataSegment(offset: Int64, bytes: [UInt8]) {
@@ -322,114 +307,36 @@ final class WasmModule {
             out.append(contentsOf: payload)
         }
 
-        var typeSection: [UInt8] = []
-        writeULEB(UInt64(types.count), to: &typeSection)
-        for type in types {
-            typeSection.append(0x60)
-            writeULEB(UInt64(type.params.count), to: &typeSection)
-            for param in type.params { typeSection.append(param.rawValue) }
-            writeULEB(UInt64(type.results.count), to: &typeSection)
-            for result in type.results { typeSection.append(result.rawValue) }
-        }
-        writeSection(1, payload: typeSection)
+        let typeBytes = types.map { (params: $0.params.map(\.rawValue), results: $0.results.map(\.rawValue)) }
+        writeSection(1, payload: requireLeanResult(LeanWasmSectionEncoder.types(typeBytes)))
 
         if !imports.isEmpty {
-            var importSection: [UInt8] = []
-            writeULEB(UInt64(imports.count), to: &importSection)
-            for entry in imports {
-                importSection.append(contentsOf: wasmEncodeName(entry.module))
-                importSection.append(contentsOf: wasmEncodeName(entry.name))
-                importSection.append(WasmExternalKind.function.rawValue)
-                writeULEB(UInt64(entry.typeIndex), to: &importSection)
-            }
-            writeSection(2, payload: importSection)
+            writeSection(2, payload: requireLeanResult(LeanWasmSectionEncoder.imports(imports)))
         }
 
-        var functionSection: [UInt8] = []
-        writeULEB(UInt64(functionEntries.count), to: &functionSection)
-        for entry in functionEntries {
-            writeULEB(UInt64(entry.typeIndex), to: &functionSection)
-        }
-        writeSection(3, payload: functionSection)
+        writeSection(3, payload: requireLeanResult(LeanWasmSectionEncoder.functions(functionEntries.map(\.typeIndex))))
 
-        var tableSection: [UInt8] = []
-        writeULEB(1, to: &tableSection)
-        tableSection.append(WasmValType.funcref.rawValue)
-        tableSection.append(0x00) // limits: min only
-        writeULEB(UInt64(max(tableFunctions.count, 1)), to: &tableSection)
-        writeSection(4, payload: tableSection)
+        out.append(contentsOf: requireLeanResult(encodeWasmStorageSectionsWithLean(
+            tableFunctionCount: tableFunctions.count,
+            memoryMinPages: UInt64(memoryMinPages),
+            globals: globals.map { ($0.mutable, $0.initValue) }
+        )))
 
-        var memorySection: [UInt8] = []
-        writeULEB(1, to: &memorySection)
-        memorySection.append(0x00)
-        writeULEB(UInt64(memoryMinPages), to: &memorySection)
-        writeSection(5, payload: memorySection)
-
-        if !globals.isEmpty {
-            var globalSection: [UInt8] = []
-            writeULEB(UInt64(globals.count), to: &globalSection)
-            for global in globals {
-                globalSection.append(WasmValType.i64.rawValue)
-                globalSection.append(global.mutable ? 0x01 : 0x00)
-                globalSection.append(WasmOpcode.i64Const)
-                var code = WasmCode()
-                code.s(global.initValue)
-                globalSection.append(contentsOf: code.bytes)
-                globalSection.append(WasmOpcode.end)
-            }
-            writeSection(6, payload: globalSection)
+        let moduleSections = requireLeanResult(encodeWasmModuleSectionsWithLean(
+            exports: exports.map { ($0.name, $0.kind.rawValue, $0.index) },
+            memoryName: exportMemoryName,
+            tableFunctions: tableFunctions
+        ))
+        writeSection(7, payload: moduleSections.exports)
+        if let elements = moduleSections.elements {
+            writeSection(9, payload: elements)
         }
 
-        var exportSection: [UInt8] = []
-        writeULEB(UInt64(exports.count + (exportMemoryName == nil ? 0 : 1)), to: &exportSection)
-        for entry in exports {
-            exportSection.append(contentsOf: wasmEncodeName(entry.name))
-            exportSection.append(entry.kind.rawValue)
-            writeULEB(UInt64(entry.index), to: &exportSection)
-        }
-        if let memoryName = exportMemoryName {
-            exportSection.append(contentsOf: wasmEncodeName(memoryName))
-            exportSection.append(WasmExternalKind.memory.rawValue)
-            writeULEB(0, to: &exportSection)
-        }
-        writeSection(7, payload: exportSection)
+        let bodies = functionEntries.indices.map { bodyByLocalFunctionIndex[$0] }
+        writeSection(10, payload: requireLeanResult(encodeWasmCodeSectionWithLean(bodies)))
 
-        if !tableFunctions.isEmpty {
-            var elementSection: [UInt8] = []
-            writeULEB(1, to: &elementSection)
-            elementSection.append(0x00) // active, table 0, offset expr
-            elementSection.append(WasmOpcode.i32Const)
-            elementSection.append(0)
-            elementSection.append(WasmOpcode.end)
-            writeULEB(UInt64(tableFunctions.count), to: &elementSection)
-            for index in tableFunctions {
-                writeULEB(UInt64(index), to: &elementSection)
-            }
-            writeSection(9, payload: elementSection)
-        }
-
-        var codeSection: [UInt8] = []
-        writeULEB(UInt64(functionEntries.count), to: &codeSection)
-        for index in functionEntries.indices {
-            let body = bodyByLocalFunctionIndex[index] ?? [0x00, WasmOpcode.end]
-            writeULEB(UInt64(body.count), to: &codeSection)
-            codeSection.append(contentsOf: body)
-        }
-        writeSection(10, payload: codeSection)
-
-        if !dataSegments.isEmpty {
-            var dataSection: [UInt8] = []
-            writeULEB(UInt64(dataSegments.count), to: &dataSection)
-            for segment in dataSegments {
-                dataSection.append(0x00)
-                dataSection.append(WasmOpcode.i32Const)
-                var code = WasmCode()
-                code.s(segment.offset)
-                dataSection.append(contentsOf: code.bytes)
-                dataSection.append(WasmOpcode.end)
-                writeULEB(UInt64(segment.bytes.count), to: &dataSection)
-                dataSection.append(contentsOf: segment.bytes)
-            }
+        let dataSection = requireLeanResult(encodeWasmDataSectionWithLean(dataSegments))
+        if !dataSection.isEmpty {
             writeSection(11, payload: dataSection)
         }
 

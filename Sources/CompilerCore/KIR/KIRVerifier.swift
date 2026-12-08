@@ -118,11 +118,9 @@ struct KIRVerifier {
         // Merge the ordered label failures into the same diagnostic budget as the
         // other checks. Only the first budget-sized prefix can contribute.
         let labelBudget = maxFailuresPerFunction - emitted
-        let labelFailures = LeanKIRLabelVerifier.leanFailureIndices(
+        let labelFailures = requireLeanResult(LeanKIRLabelVerifier.leanFailureIndices(
             in: function.body, inlineOnly: function.isInlineOnly, limit: labelBudget
-        ) ?? LeanKIRLabelVerifier.fallbackFailureIndices(
-            in: function.body, inlineOnly: function.isInlineOnly, limit: labelBudget
-        )
+        ))
         var labelFailureIndices = labelFailures.makeIterator()
         var nextLabelFailure = labelFailureIndices.next()
         for (index, instruction) in function.body.enumerated() {

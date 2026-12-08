@@ -48,7 +48,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded?.count == 1)
 
         let r = decoded![0]
-        #expect(r.kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.class))
+        #expect(r.kindOrdinal == expectedKindOrdinal(.class))
         #expect(r.fqName == "test.Foo")
         #expect(r.simpleName == "Foo")
         #expect(r.superFqName == "test.Base")
@@ -77,7 +77,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded?.count == 1)
 
         let r = decoded![0]
-        #expect(r.kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.function))
+        #expect(r.kindOrdinal == expectedKindOrdinal(.function))
         #expect(r.fqName == "test.add")
         #expect(r.simpleName == "add")
         #expect(r.arity == 2)
@@ -104,17 +104,17 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded != nil)
         #expect(decoded?.count == 4)
 
-        #expect(decoded?[0].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.class))
+        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.class))
         #expect(decoded?[0].fqName == "pkg.ClassA")
         #expect(decoded?[0].fieldCount == 2)
 
-        #expect(decoded?[1].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.interface))
+        #expect(decoded?[1].kindOrdinal == expectedKindOrdinal(.interface))
         #expect(decoded?[1].fqName == "pkg.IFace")
 
-        #expect(decoded?[2].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.object))
+        #expect(decoded?[2].kindOrdinal == expectedKindOrdinal(.object))
         #expect(decoded?[2].fqName == "pkg.Companion")
 
-        #expect(decoded?[3].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.function))
+        #expect(decoded?[3].kindOrdinal == expectedKindOrdinal(.function))
         #expect(decoded?[3].fqName == "pkg.greet")
         #expect(decoded?[3].arity == 1)
     }
@@ -132,7 +132,7 @@ struct RuntimeReflectionMetadataEmitterTests {
             isValueClass: true,
             valueClassUnderlyingTypeSig: "I"
         )
-        let flags = RuntimeReflectionMetadataEmitter.encodeFlags(record)
+        let flags = expectedFlags(record)
         #expect(flags & (1 << 0) == 1 << 0, "dataClass bit")
         #expect(flags & (1 << 1) == 1 << 1, "sealedClass bit")
         #expect(flags & (1 << 2) == 1 << 2, "valueClass bit")
@@ -143,7 +143,7 @@ struct RuntimeReflectionMetadataEmitterTests {
     @Test
     func testFlagsAllZero() {
         let record = MetadataRecord(kind: .class, mangledName: "_KK", fqName: "test.Plain")
-        let flags = RuntimeReflectionMetadataEmitter.encodeFlags(record)
+        let flags = expectedFlags(record)
         #expect(flags == 0)
     }
 
@@ -157,7 +157,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         ]
         var ordinals = Set<UInt8>()
         for kind in allKinds {
-            let ordinal = RuntimeReflectionMetadataEmitter.kindOrdinal(kind)
+            let ordinal = expectedKindOrdinal(kind)
             #expect(!ordinals.contains(ordinal), "Duplicate ordinal \(ordinal) for kind \(kind)")
             ordinals.insert(ordinal)
         }
@@ -180,6 +180,43 @@ struct RuntimeReflectionMetadataEmitterTests {
 
         #expect(decoded?[0].simpleName == "Same")
         #expect(decoded?[1].simpleName == "Same")
+    }
+
+    @Test
+    func testExactBytesPreserveFirstOccurrenceStringOrder() {
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "m1", fqName: "test.Same", superFQName: "test.Base"),
+            MetadataRecord(kind: .interface, mangledName: "m2", fqName: "test.Same", superFQName: "test.Base"),
+        ]
+        let data = RuntimeReflectionMetadataEmitter.serialize(records)
+
+        func u32(_ offset: Int) -> UInt32 {
+            data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
+        }
+        func string(at offset: inout Int) -> String {
+            let length = Int(u32(offset)); offset += 4
+            let value = String(decoding: data[offset ..< offset + length], as: UTF8.self)
+            offset += length
+            return value
+        }
+
+        #expect(u32(12) == UInt32(16 + 24 * 2))
+        let tableOffset = Int(u32(12))
+        #expect(u32(tableOffset) == 3)
+        var offset = tableOffset + 4
+        #expect(string(at: &offset) == "test.Same")
+        #expect(string(at: &offset) == "Same")
+        #expect(string(at: &offset) == "test.Base")
+        #expect(offset == data.count)
+
+        // fqName, simpleName, and superName indices of both records reuse the
+        // first occurrences in the shared table.
+        #expect(u32(20) == 0)
+        #expect(u32(24) == 1)
+        #expect(u32(28) == 2)
+        #expect(u32(44) == 0)
+        #expect(u32(48) == 1)
+        #expect(u32(52) == 2)
     }
 
     @Test
@@ -329,7 +366,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         let decoded = RuntimeReflectionMetadataDecoder.decode(data)
 
         #expect(decoded != nil)
-        #expect(decoded?[0].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.enumClass))
+        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.enumClass))
         #expect(decoded?[0].fieldCount == 3)
     }
 
@@ -344,8 +381,77 @@ struct RuntimeReflectionMetadataEmitterTests {
         let decoded = RuntimeReflectionMetadataDecoder.decode(data)
 
         #expect(decoded != nil)
-        #expect(decoded?[0].kindOrdinal == RuntimeReflectionMetadataEmitter.kindOrdinal(.annotationClass))
+        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.annotationClass))
     }
+
+    @Test
+    func testSerializeLargeRecordTableRoundTripsLinearly() {
+        var records: [MetadataRecord] = []
+        records.reserveCapacity(4_000)
+        for index in 0..<4_000 {
+            let pkg = "kotlin.pkg\(index % 40)"
+            let simple = "Symbol\(index)"
+            let superName: String? = index % 3 == 0 ? "\(pkg).Base\(index % 20)" : nil
+            records.append(MetadataRecord(
+                kind: index % 2 == 0 ? .class : .function,
+                mangledName: "_KK_\(index)",
+                fqName: "\(pkg).\(simple)",
+                arity: index % 8,
+                isSuspend: index % 5 == 0,
+                isInline: index % 7 == 0,
+                declaredFieldCount: index % 4 == 0 ? index % 16 : nil,
+                declaredInstanceSizeWords: index % 4 == 0 ? (index % 16) + 2 : nil,
+                superFQName: superName,
+                isDataClass: index % 11 == 0
+            ))
+        }
+        records.append(MetadataRecord(kind: .function, mangledName: "_KK_dots", fqName: "..."))
+        records.append(MetadataRecord(kind: .function, mangledName: "_KK_trail", fqName: "foo."))
+
+        let data = RuntimeReflectionMetadataEmitter.serialize(records)
+        let decoded = RuntimeReflectionMetadataDecoder.decode(data)
+
+        #expect(decoded?.count == records.count)
+        #expect(decoded?[0].fqName == "kotlin.pkg0.Symbol0")
+        #expect(decoded?[0].simpleName == "Symbol0")
+        #expect(decoded?[0].superFqName == "kotlin.pkg0.Base0")
+        #expect(decoded?[3_999].fqName == "kotlin.pkg39.Symbol3999")
+        #expect(decoded?[3_999].simpleName == "Symbol3999")
+        #expect(decoded?[4_000].simpleName == "...")
+        #expect(decoded?[4_001].simpleName == "foo")
+    }
+}
+
+
+private func expectedKindOrdinal(_ kind: SymbolKind) -> UInt8 {
+    switch kind {
+    case .package: return 0
+    case .class: return 1
+    case .interface: return 2
+    case .object: return 3
+    case .enumClass: return 4
+    case .annotationClass: return 5
+    case .typeAlias: return 6
+    case .function: return 7
+    case .constructor: return 8
+    case .property: return 9
+    case .field: return 10
+    case .backingField: return 11
+    case .typeParameter: return 12
+    case .valueParameter: return 13
+    case .local: return 14
+    case .label: return 15
+    }
+}
+
+private func expectedFlags(_ record: MetadataRecord) -> UInt8 {
+    var flags: UInt8 = 0
+    if record.isDataClass { flags |= 1 << 0 }
+    if record.isSealedClass { flags |= 1 << 1 }
+    if record.isValueClass { flags |= 1 << 2 }
+    if record.isSuspend { flags |= 1 << 3 }
+    if record.isInline { flags |= 1 << 4 }
+    return flags
 }
 
 private struct RuntimeReflectionMetadataDecoder {

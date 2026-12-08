@@ -7,8 +7,7 @@ import Testing
 struct RuntimeTypeCheckTokenTests {
 
     @Test func testKClassTokensEraseTypeArgumentsAndPreserveNullability() throws {
-        let ctx = makeContextFromSource("import kotlin.reflect.KClass\nfun main() {}")
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: "import kotlin.reflect.KClass\nfun main() {}")
         let sema = try #require(ctx.sema)
         let symbol = try #require(sema.types.kClassInterfaceSymbol)
         let nominalID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: ctx.interner)

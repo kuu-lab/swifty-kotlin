@@ -1,4 +1,3 @@
-@testable import CompilerBackend
 @testable import CompilerCore
 import Testing
 
@@ -34,9 +33,9 @@ struct GCRootClearancePlannerTests {
 
 extension GCRootClearancePlannerTests {
     @Test
-    func leanSubsetIsAdoptedAndForeignIDsAreRejected() {
-        let dead = [KIRExprID(rawValue: 10), KIRExprID(rawValue: 20), KIRExprID(rawValue: 30)]
-        #expect(adoptGCRootClearancePlan(dead: dead, plan: [20]) == [KIRExprID(rawValue: 20)])
-        #expect(adoptGCRootClearancePlan(dead: dead, plan: [20, 99]) == dead)
+    func returnsOnlyDeadCandidatesFromRequestedSubset() {
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [20, 30], live: [30], slots: [10: 0, 20: 1, 30: 2], rootCount: 3
+        ) == [20])
     }
 }
