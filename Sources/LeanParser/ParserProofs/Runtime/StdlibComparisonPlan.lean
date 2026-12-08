@@ -70,6 +70,7 @@ private def plan (input : Input) : Option Plan := do
       isVararg := input.isVararg != 0
     }
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match plan input with
   | none => ⟨0, 0, 0⟩
