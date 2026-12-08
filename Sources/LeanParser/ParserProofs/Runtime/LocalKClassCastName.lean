@@ -41,6 +41,7 @@ private def readName (words : Array UInt64) : Option (Option String) := do
   if finish != words.size then return ← none
   return render components.reverse name ordinal
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let words := input.words
   match (words[0]? : Option UInt64) with
