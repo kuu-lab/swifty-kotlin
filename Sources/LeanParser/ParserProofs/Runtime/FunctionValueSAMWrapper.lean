@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   planCode : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match plan (input.sourceCanBeNull != 0) (input.targetCanBeNull != 0) (input.hasInvoke != 0) with
   | .noWrapper => 0
