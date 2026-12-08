@@ -93,7 +93,7 @@ extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFF
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin, lean_object *world);
-extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count);
+extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count, size_t argument_count);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
@@ -926,24 +926,25 @@ int32_t kswiftk_lean_parser_propagate_constraint_bounds(
     return ok ? 1 : 0;
 }
 
-typedef uint64_t (*overload_query_fn)(const void *, uint8_t, size_t, size_t);
+typedef uint64_t (*overload_query_fn)(const void *, uint8_t, size_t, size_t, size_t);
 
 typedef struct {
     const void *state;
     overload_query_fn query;
 } overload_selection_callbacks;
 
-uint64_t kswiftk_lean_overload_selection_query(size_t context, uint8_t kind, size_t left, size_t right) {
+uint64_t kswiftk_lean_overload_selection_query(size_t context, uint8_t kind, size_t left, size_t right, size_t position) {
     const overload_selection_callbacks *callbacks = (const overload_selection_callbacks *)context;
-    return callbacks->query(callbacks->state, kind, left, right);
+    return callbacks->query(callbacks->state, kind, left, right, position);
 }
 
-uint64_t kswiftk_lean_parser_select_overload(size_t candidate_count, const void *state, overload_query_fn query) {
+uint64_t kswiftk_lean_parser_select_overload(size_t candidate_count, size_t argument_count,
+                                         const void *state, overload_query_fn query) {
     if (!prepare_thread()) {
         return UINT64_MAX;
     }
     overload_selection_callbacks callbacks = {.state = state, .query = query};
-    return kswiftk_lean_overload_selection_compute((size_t)&callbacks, candidate_count);
+    return kswiftk_lean_overload_selection_compute((size_t)&callbacks, candidate_count, argument_count);
 }
 
 int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,
