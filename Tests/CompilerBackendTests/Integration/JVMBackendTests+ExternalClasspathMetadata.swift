@@ -125,21 +125,23 @@ extension JVMBackendTests {
     func externalJavaAnnotationImportsElementsAndPlacesOnField() throws {
         try withWorkspace { root in
             let annotations = try externalJavaAnnotationJar(root)
-            let compiled = try compile("""
+            let runtime = try m11Runtime()
+            let hello = root.appendingPathComponent("hello.jar")
+            try assertJVMOutputInWorkspace(
+                """
             import fixture.Marker
             class Options {
                 @Marker(names = ["--verbose"], enabled = false)
                 var verbose: Boolean = false
             }
             fun main() { println(Options().verbose) }
-            """, root: root, mode: .jvmJar, classpath: [annotations.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map { $0.message })")
-
-            let hello = root.appendingPathComponent("hello.jar")
-            let runtime = try m11Runtime()
-            let execution = try java(["-cp", hello.path + ":" + annotations.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == "false\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "false\n",
+                classpath: [annotations.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
 
             let inspection = try javap(["-v", "-p", "-classpath", hello.path, "Options"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")
@@ -180,7 +182,9 @@ extension JVMBackendTests {
             #expect(index.classes["fixture/RestrictTo"]?.hasKotlinMetadata == true)
             #expect(index.classes["fixture/RestrictTo"]?.kotlinAnnotationVarargElementNames == ["value"])
 
-            let compiled = try compile("""
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(
+                """
             import fixture.Inspectable
             import fixture.RestrictTo
 
@@ -193,13 +197,13 @@ extension JVMBackendTests {
             fun answer(): Int = 42
 
             fun main() { println(answer()) }
-            """, root: root, mode: .jvmJar, classpath: [library.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
-            let runtime = try m11Runtime()
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == "42\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "42\n",
+                classpath: [library.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
         }
     }
 
@@ -229,11 +233,7 @@ extension JVMBackendTests {
             @PropertyOnly fun invalid(): Int = 0
             fun main() {}
             """
-            let rejected = try compile(invalid, root: root, mode: .jvmJar, classpath: [library.path])
-            #expect(rejected.0 != 0)
-            #expect(rejected.1.contains {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET"
-            }, "\(rejected.1.map(\.message))")
+            try assertJVMDiagnosticsInWorkspace(invalid, root: root, code: "KSWIFTK-SEMA-ANNOTATION-TARGET", severity: .error, classpath: [library.path])
         }
     }
 
@@ -273,7 +273,10 @@ extension JVMBackendTests {
     func javaValueArrayAnnotationUsesVarargBindingAndLongMinDefault() throws {
         try withWorkspace { root in
             let annotations = try externalJavaValueAnnotationJar(root)
-            let compiled = try compile("""
+            let runtime = try m11Runtime()
+            let hello = root.appendingPathComponent("hello.jar")
+            try assertJVMOutputInWorkspace(
+                """
             import fixture.JavaValue
             import fixture.LongMin
 
@@ -282,14 +285,13 @@ extension JVMBackendTests {
             fun answer(): Int = 42
 
             fun main() { println(answer()) }
-            """, root: root, mode: .jvmJar, classpath: [annotations.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
-            let runtime = try m11Runtime()
-            let hello = root.appendingPathComponent("hello.jar")
-            let execution = try java(["-cp", hello.path + ":" + annotations.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == "42\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "42\n",
+                classpath: [annotations.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
 
             let inspection = try javap(["-v", "-p", "-classpath", hello.path, "HelloKt"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")

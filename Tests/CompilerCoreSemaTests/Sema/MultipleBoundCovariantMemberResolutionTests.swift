@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct MultipleBoundCovariantMemberResolutionTests {
     @Test func covariantReturnSelectionUsesEveryTypeParameterBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface A {
             fun foo(): Any?
             fun bar(): String
@@ -25,8 +25,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         interface StringChoice { fun choose(value: String?): String }
         interface IntChoice { fun choose(value: Int?): Int }
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")

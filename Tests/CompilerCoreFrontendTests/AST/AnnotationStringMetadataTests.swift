@@ -157,7 +157,7 @@ struct AnnotationStringMetadataTests {
             try runSema(consumer)
             try #require(!consumer.diagnostics.hasError)
             let sema = try #require(consumer.sema)
-            let symbol = try #require(sema.symbols.lookup(fqName: ["fixture", "Legacy"].map(consumer.interner.intern)))
+            let symbol = try #require(consumer.symbol("fixture.Legacy"))
             #expect(sema.symbols.annotations(for: symbol) == decoded.annotations)
         }
     }
@@ -181,8 +181,7 @@ struct AnnotationStringMetadataTests {
                 get() = true
         }
         """
-        let producer = makeContextFromSource(source, moduleName: "AnnotationProducer")
-        try runSema(producer)
+        let producer = try semaContext(from: source, moduleName: "AnnotationProducer")
         try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let sema = try #require(producer.sema)
         let encoder = MetadataEncoder()
