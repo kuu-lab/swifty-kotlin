@@ -41,7 +41,7 @@ extension DataFlowSemaPhase {
         // and its compiled stub would link silently (KUU-3969). Claim every
         // pending expect entry so the check sees the full expect surface.
         symbols.drainIndexedExpectEntries()
-        let expects = symbols.allSymbols().filter { sym in
+        let expectFacts = symbols.allSymbols().filter { sym in
             sym.flags.contains(.expectDeclaration)
                 && (sym.declSite != nil || sym.flags.contains(.importedLibrary))
         }.map { symbol in
@@ -49,12 +49,8 @@ extension DataFlowSemaPhase {
                 symbol: symbol,
                 nestingDepth: expectActualNestingDepth(of: symbol.id, symbols: symbols)
             )
-        }.sorted { lhs, rhs in
-            if lhs.nestingDepth != rhs.nestingDepth {
-                return lhs.nestingDepth < rhs.nestingDepth
-            }
-            return lhs.symbol.id.rawValue < rhs.symbol.id.rawValue
-        }.map { $0.symbol }
+        }
+        let expects = requireLeanResult(LeanParser.orderExpectDeclarations(expectFacts))
         guard !expects.isEmpty else { return }
         let functionDeclarationsByRange = Dictionary(grouping: ast.arena.declarations().compactMap { decl -> FunDecl? in
             guard case let .funDecl(function) = decl else { return nil }
@@ -79,35 +75,19 @@ extension DataFlowSemaPhase {
                 }
                 expectationOwner = symbols.parentSymbol(for: owner)
             }
-            let actuals = symbols.lookupAll(fqName: expectSym.fqName)
+            let direct = symbols.lookupAll(fqName: expectSym.fqName)
                 .compactMap { symbols.symbol($0) }
-                .filter { actual in
-                    guard actual.flags.contains(.actualDeclaration) else {
-                        return false
-                    }
-                    if expectSym.flags.contains(.importedLibrary),
-                       actual.flags.contains(.importedLibrary)
-                    {
-                        return false
-                    }
-                    return true
-                }
 
             let aliasTargetMembers = LeanParser.actualTypeAliasMembers(
                 for: expectSym,
                 symbols: symbols,
                 types: types
             )
-            let aliasTargetMemberIDs = Set(aliasTargetMembers.map(\.id))
-            let candidates = (actuals + aliasTargetMembers).filter { actual in
-                actual.kind == expectSym.kind
-                    || (expectSym.kind == .annotationClass && actual.kind == .typeAlias)
-                    || (expectSym.kind == .class && actual.kind == .typeAlias)
-            }
-                .filter { actual in
-                    actual.flags.contains(.actualDeclaration) || aliasTargetMemberIDs.contains(actual.id)
-            }
-                .sorted(by: { $0.id.rawValue < $1.id.rawValue })
+            let (candidates, hasDirectActual) = requireLeanResult(LeanParser.planActualCandidates(
+                expect: expectSym,
+                direct: direct,
+                aliasMembers: aliasTargetMembers
+            ))
 
             let compatibleCandidates = candidates.filter { actual in
                 areExpectActualCompatible(
@@ -125,21 +105,17 @@ extension DataFlowSemaPhase {
                 .joined(separator: ".")
 
             guard let actualSym = compatibleCandidates.first else {
-                if commonModuleMode, actuals.isEmpty {
-                    continue
-                }
-
-                guard !isOptionalExpectation else {
-                    continue
-                }
+                guard requireLeanResult(LeanParser.shouldDiagnoseMissingActual(
+                    commonModule: commonModuleMode,
+                    hasDirectActual: hasDirectActual,
+                    optionalExpectation: isOptionalExpectation
+                )) else { continue }
 
                 let candidateCount = candidates.count
-                let compatibleCount = compatibleCandidates.count
-
                 var diagnosticMessage = "Missing matching 'actual' declaration for expect symbol '\(rendered)'."
                 if candidateCount == 0 {
                     diagnosticMessage += " No actual candidates found with same FQ name."
-                } else if compatibleCount == 0 {
+                } else {
                     diagnosticMessage += " Found \(candidateCount) actual candidates but none were compatible."
                 }
 
