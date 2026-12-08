@@ -16,6 +16,7 @@ private def encodeIndex : Option Nat → UInt64
   | none => UInt64.ofNat 18446744073709551615
   | some index => UInt64.ofNat index
 
+-- @describe word
 def run (input : Input) : Result :=
   let callableFlags := input.callableFlags.map fun flag => flag != 0
   match ParserProofs.planWindowedTransformBridge callableFlags with
