@@ -57,6 +57,7 @@ def planCode : Plan → UInt8
   | .enumEntryDispatch => 2
   | .virtualDispatch => 3
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨planCode (plan (toFacts input))⟩
 

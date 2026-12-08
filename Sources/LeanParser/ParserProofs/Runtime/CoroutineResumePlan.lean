@@ -21,6 +21,7 @@ structure ResumeScalarResult where
 
 private def boolOf (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : ResumeScalarInput) : ResumeScalarResult :=
   let semantic : ParserProofs.ResumeInput := {
     isFirstBlock := boolOf input.isFirstBlock
