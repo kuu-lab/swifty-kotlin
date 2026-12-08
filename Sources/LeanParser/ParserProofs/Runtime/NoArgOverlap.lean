@@ -60,6 +60,7 @@ def parseInput (bytes : List UInt8) : Option (List ConstructorInput) :=
     | none => none
     | some (ctors, finish) => if finish == bytes.length then some ctors else none
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[2]⟩
