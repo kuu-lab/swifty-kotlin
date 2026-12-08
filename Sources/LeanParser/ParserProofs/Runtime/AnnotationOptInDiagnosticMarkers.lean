@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   markers : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.AnnotationOptInDiagnosticMarkers.choose input.markerKeys input.requiredMarkerCount.toNat⟩
 

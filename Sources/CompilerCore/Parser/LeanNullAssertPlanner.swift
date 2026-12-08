@@ -14,12 +14,6 @@ public enum LeanNullAssertPlanner {
             self.hasValueClassUnbox = hasValueClassUnbox
         }
 
-        var flags: UInt64 {
-            (probeCannotBeNull ? 1 : 0)
-                | (hasMessage ? 2 : 0)
-                | (hasPrimitiveUnbox ? 4 : 0)
-                | (hasValueClassUnbox ? 8 : 0)
-        }
     }
 
     public enum ProbeRoute: UInt64, Equatable, Sendable {

@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   canStart : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if canStartExpression (inputFromCode input.token.toNat) then 1 else 0⟩
 

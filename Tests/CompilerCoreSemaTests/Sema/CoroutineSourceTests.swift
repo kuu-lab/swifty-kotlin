@@ -1,0 +1,442 @@
+@testable import CompilerCore
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct CoroutineScopeSourceMigrationTests {
+    @Test
+    func unrelatedImportDoesNotHideCoroutineSuspendBuilders() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.*
+        import java.util.LinkedList
+
+        suspend fun probe() {
+            coroutineScope {
+                supervisorScope {
+                    withTimeout(1L) {
+                        delay(1L)
+                        async { 7 }.await()
+                    }
+                }
+            }
+        }
+        """, allowDefaultStdlibLibrary: true)
+        #expect(ctx.options.stdlibLibraryPath != nil)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func scopeBuildersAcceptReceiverFunctionValuesAndLiterals() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.*
+
+        suspend fun throughCoroutine(block: suspend CoroutineScope.() -> Int): Int =
+            coroutineScope(block = block)
+        suspend fun throughSupervisor(block: suspend CoroutineScope.() -> Int): Int =
+            supervisorScope(block)
+
+        suspend fun probe(block: suspend CoroutineScope.() -> Int) {
+            coroutineScope(block = block)
+            supervisorScope(block)
+            coroutineScope {
+                val scope: CoroutineScope = this
+                scope.ensureActive()
+                async { 7 }.await()
+            }
+            supervisorScope {
+                val scope: CoroutineScope = this
+                scope.launch { }.join()
+                coroutineContext.isActive
+            }
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let scopeSymbol = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlinx", "coroutines", "CoroutineScope"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .interface })
+        for name in ["coroutineScope", "supervisorScope"] {
+            let symbol = try #require(sema.symbols.lookupAll(
+                fqName: ["kotlinx", "coroutines", name].map(ctx.interner.intern)
+            ).first { sema.symbols.symbol($0)?.kind == .function })
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let blockType = try #require(signature.parameterTypes.first)
+            guard case let .functionType(block) = sema.types.kind(of: blockType) else {
+                Issue.record("Expected a function-typed block")
+                continue
+            }
+            let receiver = try #require(block.receiver)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected a CoroutineScope receiver")
+                continue
+            }
+            #expect(receiverClass.classSymbol == scopeSymbol)
+            #expect(block.isSuspend)
+            #expect(block.params.isEmpty)
+        }
+    }
+
+    @Test
+    func scopeBuildersAreGenericOverBlockResult() throws {
+        // KUU-4095: upstream declares `suspend fun <R> coroutineScope/
+        // supervisorScope(block: suspend CoroutineScope.() -> R): R`; the
+        // bundled declarations must match so explicit type arguments and the
+        // block's result type flow through the signature.
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.*
+
+        suspend fun probe() {
+            val scopedIntExplicit: Int = coroutineScope<Int> { 5 }
+            val supervisedIntExplicit: Int = supervisorScope<Int> { 6 }
+            val scopedIntInferred = coroutineScope { 7 }
+            val supervisedStrInferred = supervisorScope { "y" }
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        for name in ["coroutineScope", "supervisorScope"] {
+            let symbol = try #require(sema.symbols.lookupAll(
+                fqName: ["kotlinx", "coroutines", name].map(ctx.interner.intern)
+            ).first { sema.symbols.symbol($0)?.kind == .function })
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(signature.typeParameterSymbols.count == 1, "\(name) should declare one type parameter")
+            guard case let .typeParam(returnParam) = sema.types.kind(of: signature.returnType) else {
+                Issue.record("Expected \(name) to return its type parameter")
+                continue
+            }
+            #expect(signature.typeParameterSymbols.contains(returnParam.symbol))
+            let blockType = try #require(signature.parameterTypes.first)
+            guard case let .functionType(block) = sema.types.kind(of: blockType),
+                  case let .typeParam(blockReturn) = sema.types.kind(of: block.returnType) else {
+                Issue.record("Expected \(name)'s block to return the type parameter")
+                continue
+            }
+            #expect(blockReturn.symbol == returnParam.symbol)
+        }
+        // Explicit and inferred call results bind to the block's result type.
+        let ast = try #require(ctx.ast)
+        let probedNames: Set<String> = [
+            "scopedIntExplicit", "supervisedIntExplicit",
+            "scopedIntInferred", "supervisedStrInferred",
+        ]
+        var bound: [String: String] = [:]
+        for index in ast.arena.exprs.indices {
+            let expr = ExprID(rawValue: Int32(index))
+            guard case let .localDecl(name, _, _, initializer, _, _, _) = ast.arena.expr(expr),
+                  let initializer,
+                  probedNames.contains(ctx.interner.resolve(name)),
+                  let type = sema.bindings.exprType(for: initializer) else { continue }
+            bound[ctx.interner.resolve(name)] = sema.types.renderType(type)
+        }
+        #expect(bound == [
+            "scopedIntExplicit": "Int",
+            "supervisedIntExplicit": "Int",
+            "scopedIntInferred": "Int",
+            "supervisedStrInferred": "String",
+        ])
+    }
+
+    @Test
+    func mismatchedExplicitScopeResultIsRejected() throws {
+        // KUU-4095: a generic signature enforces the declared result instead
+        // of silently coercing Any?.
+        for statement in [
+            "val x: Int = coroutineScope<Int> { \"nope\" }",
+            "val x: Int = supervisorScope<Int> { \"nope\" }",
+            "val x: String = coroutineScope { 5 }",
+        ] {
+            let ctx = try semaContext(from: """
+            import kotlinx.coroutines.*
+
+            suspend fun probe() {
+                \(statement)
+            }
+            """, expecting: [.error(atLeast: true)])
+            #expect(ctx.diagnostics.hasError, "Expected rejection of `\(statement)`")
+        }
+    }
+
+    @Test
+    func factoriesAndHelpersUseBundledDeclarations() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.EmptyCoroutineContext
+        import kotlinx.coroutines.*
+
+        suspend fun probe() {
+            val job: CompletableJob = Job()
+            SupervisorJob(job)
+            job.complete()
+            val scope = CoroutineScope(EmptyCoroutineContext)
+            scope.ensureActive()
+            scope.cancel()
+            scope.coroutineContext.ensureActive()
+            scope.coroutineContext.cancel()
+            currentCoroutineContext()
+            MainScope().cancel()
+            println(GlobalScope.isActive)
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: ["kotlin", "coroutines", "CoroutineContext", "cancel"].map(ctx.interner.intern)).isEmpty)
+
+        for name in ["Job", "SupervisorJob", "CoroutineScope", "MainScope", "currentCoroutineContext"] {
+            let symbol = try #require(sema.symbols.lookupAll(fqName: package + [ctx.interner.intern(name)]).first {
+                sema.symbols.symbol($0)?.kind == .function
+            })
+            #expect(sema.symbols.isSourceBackedSymbol(symbol), "\(name) should be source backed")
+            #expect(sema.symbols.externalLinkName(for: symbol) == nil)
+        }
+
+        let activeProperties = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("isActive")]).filter {
+            sema.symbols.extensionPropertyReceiverType(for: $0) != nil
+        }
+        #expect(activeProperties.count == 2)
+        #expect(Set(activeProperties.compactMap { sema.symbols.extensionPropertyReceiverType(for: $0) }).count == 2)
+        for property in activeProperties {
+            #expect(sema.symbols.isSourceBackedSymbol(property))
+            #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) != nil)
+            #expect(sema.symbols.externalLinkName(for: property) == nil)
+        }
+    }
+
+    @Test
+    func extensionPropertiesWithDifferentReceiversKeepSeparateSymbols() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        class First
+        class Second
+        val First.active: Boolean get() = true
+        val Second.active: Boolean get() = false
+        fun probe(first: First, second: Second) {
+            println(first.active)
+            println(second.active)
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let properties = sema.symbols.lookupAll(fqName: ["sample", "active"].map(ctx.interner.intern))
+        #expect(properties.count == 2)
+        #expect(Set(properties.compactMap { sema.symbols.extensionPropertyReceiverType(for: $0) }).count == 2)
+    }
+}
+
+@Suite
+struct CoroutineNominalSourceTests {
+    @Test
+    func explicitStartResolvesWithoutBundledStdlib() throws {
+        let ctx = try semaContext(
+            from: """
+        import kotlinx.coroutines.*
+        fun startJob(job: Job): Boolean = job.start()
+        fun startDeferred(deferred: Deferred): Boolean = deferred.start()
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let start = try #require(ctx.symbol("kotlinx.coroutines.Job.start"))
+        #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
+        #expect(sema.symbols.symbol(start)?.flags.contains(.synthetic) == true)
+    }
+
+    @Test
+    func nominalHierarchyAndConstructorsResolveFromBundledSource() throws {
+        // Keep the qualified super-call regression independent of JobImpl's body.
+        let source = """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+        import kotlinx.coroutines.internal.ScopeCoroutine
+
+        class JobSupportProbe : JobSupport(true), CompletableJob {
+            override fun complete(): Boolean = complete(Unit)
+            override fun completeExceptionally(exception: Throwable): Boolean =
+                super<JobSupport>.completeExceptionally(exception)
+        }
+
+        fun job(parent: Job?): CompletableJob = JobImpl(parent)
+        fun child(job: JobSupport): ChildJob = job
+        fun parent(job: JobSupport): ParentJob = job
+        fun context(job: JobSupport): CoroutineContext.Element = job
+        fun continuation(coroutine: AbstractCoroutine<String>): Continuation<String> = coroutine
+        fun scope(coroutine: AbstractCoroutine<String>): CoroutineScope = coroutine
+        fun contravariant(coroutine: AbstractCoroutine<Any>): AbstractCoroutine<String> = coroutine
+        fun scoped(context: CoroutineContext, continuation: Continuation<String>): AbstractCoroutine<String> =
+            ScopedCoroutine<String>(context, continuation)
+        fun canonical(context: CoroutineContext, continuation: Continuation<String>): AbstractCoroutine<String> =
+            ScopeCoroutine<String>(context, continuation)
+        fun dispatched(context: CoroutineContext, continuation: Continuation<String>): ScopedCoroutine<String> =
+            DispatchedCoroutine<String>(context, continuation)
+        fun immediate(dispatcher: MainCoroutineDispatcher): CoroutineDispatcher = dispatcher.immediate
+        fun handle(): ChildHandle = NonDisposableHandle
+        fun disposable(): DisposableHandle = NonDisposableHandle
+        fun task(task: DispatchedTask<String>): Continuation<String> = task.delegate
+        fun complete(job: CompletableJob): Boolean = job.complete()
+        fun factory(): CompletableJob = Job()
+        fun supervisor(): CompletableJob = SupervisorJob()
+        fun deferredJob(deferred: Deferred): Job = deferred
+        fun startJob(job: Job): Boolean = job.start()
+        fun startDeferred(deferred: Deferred<Int>): Boolean = deferred.start()
+        fun startCompletable(job: CompletableJob): Boolean = job.start()
+        fun startCompletableDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.start()
+        fun startSupport(job: JobSupport): Boolean = job.start()
+        fun producerScope(scope: kotlinx.coroutines.channels.ProducerScope<Int>): CoroutineContext = scope.coroutineContext
+        fun actorScope(scope: kotlinx.coroutines.channels.ActorScope<Int>): CoroutineContext = scope.coroutineContext
+        """
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { diagnostic in
+            guard let range = diagnostic.primaryRange else { return diagnostic.message }
+            return "\(ctx.sourceManager.path(of: range.start.file)): \(ctx.sourceManager.slice(range)): \(diagnostic.message)"
+        }
+        #expect(!ctx.diagnostics.hasError, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        let expected: [(String, SymbolKind)] = [
+            ("Job", .interface), ("CoroutineScope", .interface),
+            ("ChildJob", .interface), ("ParentJob", .interface),
+            ("ChildHandle", .interface), ("CompletableJob", .interface),
+            ("JobSupport", .class), ("JobImpl", .class),
+            ("AbstractCoroutine", .class), ("ScopedCoroutine", .class),
+            ("DispatchedCoroutine", .class), ("DispatchedTask", .class),
+            ("CoroutineDispatcher", .class), ("MainCoroutineDispatcher", .class),
+            ("NonDisposableHandle", .object),
+        ]
+        for (name, kind) in expected {
+            let nominals = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern(name)]).filter {
+                sema.symbols.symbol($0)?.kind == kind
+            }
+            #expect(nominals.count == 1, "\(name) must have exactly one nominal declaration")
+            let symbol = try #require(nominals.first)
+            let info = try #require(sema.symbols.symbol(symbol))
+            #expect(!info.flags.contains(.synthetic), "\(name) must be source-backed")
+            #expect(sema.symbols.sourceFileID(for: symbol) != nil)
+        }
+        let abstractCoroutine = try #require(sema.symbols.lookup(
+            fqName: root + [ctx.interner.intern("AbstractCoroutine")]
+        ))
+        #expect(sema.types.nominalTypeParameterVariances(for: abstractCoroutine) == [.in])
+        let jobSupport = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("JobSupport")]))
+        #expect(sema.symbols.symbol(jobSupport)?.flags.contains(.abstractType) == true)
+        let ast = try #require(ctx.ast)
+        let jobSupportCalls = memberCallExprIDs(named: "completeExceptionally", in: ast, interner: ctx.interner).filter { call in
+            guard let range = ast.arena.exprRange(call),
+                  ctx.options.inputs.contains(ctx.sourceManager.path(of: range.start.file)),
+                  case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(call),
+                  case let .superRef(qualifier?, _, _) = ast.arena.expr(receiver)
+            else { return false }
+            return ctx.interner.resolve(qualifier) == "JobSupport"
+        }
+        #expect(jobSupportCalls.count == 1)
+        for call in jobSupportCalls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == jobSupport)
+        }
+        for name in ["Job", "ChildJob", "ParentJob"] {
+            let parent = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern(name)]))
+            #expect(sema.symbols.directSupertypes(for: jobSupport).contains(parent))
+        }
+        let job = try #require(sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        let active = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("isActive")]))
+        #expect(sema.symbols.parentSymbol(for: active) == job)
+        #expect(sema.symbols.externalLinkName(for: active) == runtimeABIName(.jobIsActive))
+        let starts = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("start")])
+        #expect(starts.count == 1)
+        let start = try #require(starts.first)
+        #expect(sema.symbols.parentSymbol(for: start) == job)
+        #expect(sema.symbols.externalLinkName(for: start) == runtimeABIName(.jobStart))
+        let signature = try #require(sema.symbols.functionSignature(for: start))
+        #expect(signature.parameterTypes.isEmpty)
+        #expect(signature.returnType == sema.types.booleanType)
+        #expect(!signature.isSuspend)
+        #expect(sema.symbols.sourceFileID(for: start) != nil)
+    }
+}
+
+@Suite
+struct CoroutineNameSourceTests {
+    @Test
+    func indexedArgumentsUseCompanionTypesForUserDefinedKeys() throws {
+        let ctx = try semaContext(from: """
+        interface Key<E>
+        class Item {
+            companion object : Key<Item>
+        }
+        class Table {
+            operator fun <E> get(key: Key<E>): E? = null
+        }
+        fun lookup(table: Table): Item? = table[Item]
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func nameElementAndCompanionKeyResolveFromBundledSource() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        import kotlinx.coroutines.CoroutineName
+
+        fun lookup(ctx: CoroutineContext): CoroutineName? = ctx[CoroutineName]
+        fun explicit(ctx: CoroutineContext): CoroutineName? = ctx[CoroutineName.Key]
+        fun get(ctx: CoroutineContext): CoroutineName? = ctx.get(CoroutineName)
+        fun element(name: CoroutineName): CoroutineContext.Element = name
+        fun key(): CoroutineContext.Key<CoroutineName> = CoroutineName
+        fun name(element: CoroutineName): String = element.name
+        fun elementKey(element: CoroutineName): CoroutineContext.Key<*> = element.key
+        fun create(): CoroutineName = CoroutineName(name = "worker")
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
+        let nominals = sema.symbols.lookupAll(fqName: fqName).filter {
+            sema.symbols.symbol($0)?.kind == .class
+        }
+        #expect(nominals.count == 1)
+        let nameSymbol = try #require(nominals.first)
+        #expect(sema.symbols.isSourceBackedSymbol(nameSymbol))
+        let elementSymbol = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext.Element"))
+        #expect(sema.symbols.directSupertypes(for: nameSymbol).contains(elementSymbol))
+        #expect(sema.symbols.nominalLayout(for: elementSymbol)?.vtableSize == 3)
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: nameSymbol))
+        #expect(sema.symbols.symbol(companion)?.name == ctx.interner.intern("Key"))
+        #expect(sema.symbols.isSourceBackedSymbol(companion))
+        #expect(sema.symbols.externalLinkName(for: companion) == runtimeABIName(.coroutineNameKey))
+        let records = MetadataEncoder().buildRecords(
+            symbols: sema.symbols,
+            types: sema.types,
+            moduleName: "KSwiftKStdlib",
+            interner: ctx.interner,
+            functionLinkNames: [:]
+        )
+        let keyRecord = try #require(records.first {
+            $0.fqName == "kotlinx.coroutines.CoroutineName.Key"
+        })
+        #expect(keyRecord.externalLinkName == runtimeABIName(.coroutineNameKey))
+        for encoded in [MetadataEncoder().serialize(records), MetadataEncoder().serializeIndexed(records)] {
+            let decoded = MetadataDecoder().decode(encoded)
+            #expect(decoded.first { $0.fqName == keyRecord.fqName }?.externalLinkName == runtimeABIName(.coroutineNameKey))
+            #expect(decoded.first { $0.fqName == "kotlinx.coroutines.CoroutineName.name" }?.externalLinkName == runtimeABIName(.coroutineNameGet))
+        }
+        for (member, link) in [("name", runtimeABIName(.coroutineNameGet)), ("key", runtimeABIName(.coroutineNameKeyGet))] {
+            let property = try #require(sema.symbols.lookup(fqName: fqName + [ctx.interner.intern(member)]))
+            #expect(sema.symbols.isSourceBackedSymbol(property))
+            #expect(sema.symbols.externalLinkName(for: property) == link)
+            let propertyRecord = MetadataEncoder().buildRecord(
+                for: try #require(sema.symbols.symbol(property)),
+                symbols: sema.symbols,
+                types: sema.types,
+                moduleName: "KSwiftKStdlib",
+                interner: ctx.interner,
+                functionLinkNames: [SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property): "get"]
+            )
+            #expect(propertyRecord.externalLinkName == link)
+            #expect(propertyRecord.propertyGetterExternalLinkName == link)
+        }
+    }
+}
