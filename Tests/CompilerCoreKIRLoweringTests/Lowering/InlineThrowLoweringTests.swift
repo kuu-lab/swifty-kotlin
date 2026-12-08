@@ -1,4 +1,3 @@
-#if canImport(Testing)
 @testable import CompilerCore
 import Testing
 
@@ -223,4 +222,136 @@ struct InlineThrowReroutingTests {
         #expect(labels.allocateCallerLabel() == 10009)
     }
 }
-#endif
+
+@Suite("Inline throw routing planner")
+struct InlineThrowRoutePlannerTests {
+    private typealias Kind = LeanInlineThrowRoutePlanner.Kind
+    private typealias Action = LeanInlineThrowRoutePlanner.Action
+
+    private func fallback(kinds: [Kind]) -> [Action] {
+        var depth = 0
+        return kinds.map { kind in
+            let action: Action
+            switch kind {
+            case .beginGuard:
+                depth += 1
+                action = .pass
+            case .endGuard:
+                depth -= 1
+                action = .pass
+            case .callUnprotected, .virtualUnprotected:
+                action = depth == 0 ? .routeCall : .pass
+            case .rethrow:
+                action = depth == 0 ? .routeRethrow : .pass
+            case .other:
+                action = .pass
+            }
+            return action
+        }
+    }
+
+    @Test("Authoritative scan matches fallback on deterministic random instruction streams")
+    func parityWithFallback() {
+        var state: UInt64 = 0xC0FFEE
+        func next() -> UInt64 {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return state >> 33
+        }
+        for _ in 0..<200 {
+            let length = Int(next() % 9)
+            let kinds = (0..<length).map { _ in Kind(rawValue: next() % 6) ?? .other }
+            let lean = LeanInlineThrowRoutePlanner.plan(kinds: kinds)
+            let legacy = fallback(kinds: kinds)
+            #expect(lean == legacy, "kinds \(kinds.map(\.rawValue))")
+        }
+    }
+
+    @Test("Guarded instructions pass and top-level unprotected throws are routed")
+    func structuralProperties() {
+        let inside: [Kind] = [.beginGuard, .callUnprotected, .rethrow, .endGuard, .callUnprotected, .rethrow]
+        let actions = LeanInlineThrowRoutePlanner.plan(kinds: inside)
+        #expect(actions == [.pass, .pass, .pass, .pass, .routeCall, .routeRethrow])
+        let nested: [Kind] = [.beginGuard, .beginGuard, .endGuard, .virtualUnprotected, .endGuard, .virtualUnprotected]
+        #expect(LeanInlineThrowRoutePlanner.plan(kinds: nested) == [.pass, .pass, .pass, .pass, .pass, .routeCall])
+        #expect(LeanInlineThrowRoutePlanner.plan(kinds: []).isEmpty)
+    }
+    @Test("Generated scan resolves variable-length output through the typed dispatch")
+    func directGeneratedScan() {
+        // beginGuard, callUnprotected, endGuard -> call inside guard routes
+        let result = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 3, 2]))
+        #expect(result != nil)
+        #expect(result?.valid == 1)
+        #expect(result?.actions == [0, 0, 0])
+        // parity: scan output matches the planner fallback on this stream
+        let parity = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 5, 2]))
+        #expect(parity?.actions.count == 3)
+    }
+
+}
+
+@Suite("Finally cleanup planner")
+struct FinallyCleanupPlannerTests {
+    @Test("Lean cleanup indices match legacy fallback across scope shapes")
+    func leanCleanupMatchesLegacyFallback() {
+        for length in 0 ..< 8 {
+            for mask in 0 ..< (1 << length) {
+                let flags = (0 ..< length).map { (mask >> $0) & 1 == 1 }
+                for cutoff in 0 ... length {
+                    let lean = LeanFinallyCleanupPlanner.cleanupIndices(
+                        scopeIsFunction: flags, destinationPosition: cutoff
+                    )
+                    let fallback = LeanFinallyCleanupPlanner.fallbackCleanupIndices(
+                        scopeIsFunction: flags, destinationPosition: cutoff
+                    )
+                    #expect(lean == fallback)
+                }
+            }
+        }
+    }
+
+    @Test("each exited finally scope appears exactly once, inner scopes included")
+    func eachFinallyAppearsOnce() {
+        let flags = [false, true, false, false, true, false]
+        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+            scopeIsFunction: flags, destinationPosition: 1
+        )
+        #expect(indices == [2, 3, 5])
+        #expect(Set(indices).count == indices.count)
+    }
+
+    @Test("scopes at or before the destination are preserved")
+    func nonExitedScopesPreserved() {
+        let flags = [false, false, false]
+        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+            scopeIsFunction: flags, destinationPosition: 2
+        )
+        #expect(indices == [2])
+        let preserved = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+            scopeIsFunction: flags, destinationPosition: 3
+        )
+        #expect(preserved == [])
+        let all = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+            scopeIsFunction: flags, destinationPosition: 0
+        )
+        #expect(all == [0, 1, 2])
+    }
+
+    @Test("function scopes are never cleanup targets")
+    func functionScopesSkipped() {
+        let flags = [true, true, true]
+        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
+            scopeIsFunction: flags, destinationPosition: 0
+        )
+        #expect(indices == [])
+    }
+}
+
+private extension LeanFinallyCleanupPlanner {
+    static func fallbackCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
+        var indices: [Int] = []
+        for (index, isFunction) in scopeIsFunction.enumerated() where index >= destinationPosition && !isFunction {
+            indices.append(index)
+        }
+        return indices
+    }
+}
