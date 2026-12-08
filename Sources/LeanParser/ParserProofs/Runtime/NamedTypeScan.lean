@@ -23,6 +23,7 @@ private def pairAt (pairs : Array UInt64) (index : Nat) : Nat × Nat :=
   let w := (pairs[2 * index + 1]?).getD 0
   (c.toNat, w.toNat)
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.pairs.size % 2 != 0 then ⟨0, 0, 0, 0⟩ else
   let count := input.pairs.size / 2

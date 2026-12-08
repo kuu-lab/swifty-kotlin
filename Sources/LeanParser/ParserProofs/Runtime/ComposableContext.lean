@@ -17,6 +17,7 @@ structure ScanResult where
   allowed : Bool
   isReadOnly : Bool
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let state := ParserProofs.ComposableContext.evaluate
     input.lambdaFacts input.hasFunction input.isComposable input.isReadOnly input.isSuppressed
