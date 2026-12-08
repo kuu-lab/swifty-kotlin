@@ -24,6 +24,7 @@ private def decodeOwnerKind : UInt8 → Option OwnerKind
   | 8 => some .annotationClass
   | _ => none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeOwnerKind input.ownerKind with
   | none => ⟨2⟩
