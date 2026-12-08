@@ -11,8 +11,11 @@ import Testing
 // deliberately does not suppress it, matching kotlinc.
 @Suite
 struct ImpossibleIsCheckSuppressionTests {
-    private func context(for source: String) throws -> CompilationContext {
-        try semaContext(for: [source])
+    private func context(
+        for source: String,
+        expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        try semaContext(from: [source], expecting: expected)
     }
 
     @Test func impossibleIsCheckSuppressedByKotlincErrorName() throws {
@@ -40,7 +43,7 @@ struct ImpossibleIsCheckSuppressionTests {
         let ctx = try context(for: """
             class Box
             fun check(s: String) = s is Box
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
         let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
         #expect(matching.count == 1, "Expected one SEMA-0415, got: \(matching)")
         #expect(matching.first?.severity == .error, "Declared-type incompatibility must stay an error: \(matching)")
@@ -54,7 +57,7 @@ struct ImpossibleIsCheckSuppressionTests {
             @file:Suppress("INCOMPATIBLE_TYPES")
             class Box
             fun check(s: String) = s is Box
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
     }
 
@@ -68,7 +71,7 @@ struct ImpossibleIsCheckSuppressionTests {
                     val a = x is Int
                 }
             }
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
         let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
         #expect(matching.count == 1, "Expected one SEMA-0415, got: \(matching)")
         #expect(matching.first?.severity == .warning, "Smart-cast-only incompatibility must be a warning: \(matching)")
@@ -92,7 +95,7 @@ struct ImpossibleIsCheckSuppressionTests {
             @file:Suppress("IMPOSSIBLE_IS_CHECK_WARNING")
             class Box
             fun check(s: String) = s is Box
-            """)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0415", in: errorCtx)
     }
 }

@@ -10,11 +10,10 @@ import Testing
 struct IndexedAccessClassNameReceiverTests {
     @Test
     func companionObjectGetResolvesThroughClassName() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class K { companion object { operator fun get(i: Int) = "got$i" } }
         fun probe(): String = K[1]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -23,11 +22,10 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func enumCompanionGetResolvesThroughClassName() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         enum class Month { JAN, FEB; companion object { operator fun get(i: Int) = "m$i" } }
         fun probe(): String = Month[0]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -36,11 +34,10 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func qualifiedClassNameGetResolvesThroughCompanion() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Outer { class Nested { companion object { operator fun get(i: Int) = i * 2 } } }
         fun probe(): Int = Outer.Nested[3]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -50,14 +47,13 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func companionGetWinsOverInstanceGet() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Both {
             operator fun get(i: Int) = "inst$i"
             companion object { operator fun get(i: Int) = "comp$i" }
         }
         fun probe(): String = Both[1]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -66,11 +62,10 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func instanceGetWithoutCompanionIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Only { operator fun get(i: Int) = "inst$i" }
         fun probe(): String = Only[1]
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" },
                 "\(ctx.diagnostics.diagnostics)")
@@ -78,7 +73,7 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func companionSetResolvesThroughClassName() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Box {
             companion object {
                 val items = mutableListOf("a", "b")
@@ -87,7 +82,6 @@ struct IndexedAccessClassNameReceiverTests {
         }
         fun probe() { Box[1] = "z" }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -109,7 +103,7 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func companionCompoundAssignResolvesGetAndSet() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Counter {
             companion object {
                 var value = 0
@@ -119,7 +113,6 @@ struct IndexedAccessClassNameReceiverTests {
         }
         fun probe() { Counter[0] += 2 }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -134,11 +127,10 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func companionBlockGetResolvesThroughClassName() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host { companion { operator fun get(i: Int) = "b$i" } }
         fun probe(): String = Host[7]
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -147,14 +139,13 @@ struct IndexedAccessClassNameReceiverTests {
 
     @Test
     func localValueShadowingClassNameKeepsInstanceLookup() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Slots { operator fun get(i: Int) = i }
         fun probe(slots: Slots): Int {
             val Slots = listOf(4, 5, 6)
             return Slots[1]
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 

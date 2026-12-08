@@ -39,6 +39,7 @@ structure Input where
 structure Result where
   endIndex : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let read i := decodeKind (input.tokens[i]?.getD 0).toUInt8
   ⟨(scan read 0 {} 0 input.tokens.size).toUInt64⟩
