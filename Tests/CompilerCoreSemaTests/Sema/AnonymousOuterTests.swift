@@ -5,6 +5,230 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct AnonymousObjectInapplicableOuterMemberTests {
+    @Test
+    func stdlibRunHasCallBindingInsideObjectMember() throws {
+        let source = """
+        interface Delegate { fun invoke() }
+        class Token(val value: Int)
+        class Probe {
+         fun run() {
+          val first = Token(1)
+          val second = Token(2)
+          fun consume() {
+           println(first.value)
+           val delegate = object : Delegate {
+            override fun invoke() {
+             run { println(first.value); println(second.value) }
+            }
+           }
+           delegate.invoke()
+          }
+          consume()
+         }
+        }
+        fun main() { Probe().run() }
+        """
+        let declarations = """
+        package kotlin
+        fun <R> run(block: () -> R): R = block()
+        fun <T, R> T.run(block: T.() -> R): R = block()
+        fun println(value: Int) {}
+        """
+        let ctx = try semaContext(from: [source, declarations], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "run", in: ast, interner: ctx.interner))
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve) == ["kotlin", "run"])
+    }
+
+    @Test(arguments: ["run", "choose"])
+    func inapplicableOuterMemberDoesNotHideTopLevelFunction(_ name: String) throws {
+        let source = """
+        fun \(name)(block: () -> Unit) { block() }
+        class Probe {
+            fun \(name)() {
+                fun consume() {
+                    val delegate = object {
+                        fun invoke() { \(name) { } }
+                    }
+                    delegate.invoke()
+                }
+                consume()
+            }
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let topLevel = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == topLevel })
+    }
+}
+
+@Suite
+struct AnonymousObjectExposureTests {
+    @Test(arguments: ["public", "internal", "private"])
+    func inferredFunctionExposesAnonymousMembersOnlyWhenPrivate(visibility: String) throws {
+        try withTemporaryFile(contents: """
+        \(visibility) fun make() = object { val value = 42 }
+        fun use(): Int = make().value
+        """) { path in
+            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+            try runSema(context)
+            #expect(context.diagnostics.hasError == (visibility != "private"))
+        }
+    }
+
+    @Test(arguments: ["public", "private"])
+    func nestedAnonymousTypesFollowTheAPIsVisibility(visibility: String) throws {
+        for (body, access) in [("Box(object { val answer = 42 })", "make().value.answer"), ("{ object { val answer = 42 } }", "make()().answer")] {
+            try withTemporaryFile(contents: """
+            class Box<T>(val value: T)
+            \(visibility) fun make() = \(body)
+            fun use(): Int = \(access)
+            """) { path in
+                let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+                try runSema(context)
+                #expect(context.diagnostics.hasError == (visibility != "private"))
+            }
+        }
+    }
+
+    @Test
+    func publicPropertyAndFunctionExposeTheirGenericSupertype() throws {
+        let context = try semaContext(
+            from: """
+        interface Getter<T> { fun get(): T }
+        fun <T> make(value: T) = object: Getter<T> { override fun get(): T = value }
+        class Holder { val value = object: Getter<Int> { override fun get(): Int = 42 } }
+        fun use(): Int = make(Holder().value.get()).get()
+        """,
+            includeStdlib: false
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct AnonymousObjectMemberExtensionReceiverTests {
+    @Test
+    func extensionThisUsesDeclaredReceiverInAnonymousOverride() throws {
+        let ctx = try kirContext(from: """
+        interface Unsafe { fun String.emit() }
+
+        class Named : Unsafe {
+            fun namedDispatch(): Int = 1
+
+            override fun String.emit() {
+                val receiver: String = this
+                val dispatch: Int = namedDispatch()
+            }
+        }
+
+        fun String.topLevelExtension() {
+            val receiver: String = this
+        }
+
+        class Owner(val out: Appendable) {
+            val target = object : Unsafe {
+                fun objectDispatch(): Int = 2
+
+                override fun String.emit() {
+                    out.append(this)
+                    val receiver: String = this
+                    val dispatch: Int = objectDispatch()
+                }
+
+                fun regular() {
+                    val receiver: Unsafe = this
+                    val dispatch: Int = objectDispatch()
+                }
+            }
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct AnonymousExtensionFunctionTests {
+    @Test
+    func anonymousExtensionFunctionResolvesReceiverFunctionType() throws {
+        let context = try semaContext(
+            from: """
+        fun probe(): Int.() -> String = fun Int.(): String { return "OK" }
+        fun control(): Int.() -> String = { "OK" }
+        """
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func extensionFunctionFakeOverrideOriginalFixtureSema() throws {
+        let context = try semaContext(
+            from: """
+        open class Base {
+            open val <T> (Int.() -> T).bar: T
+                get() = this(1)
+            open fun <T> (Int.() -> T).foo(): T { return this(1) }
+        }
+
+        class A : Base() {
+            fun test(): String {
+                val a = fun Int.(): String { return "O" }.bar
+                val b = fun Int.(): String { return "K" }.foo()
+                return a + b
+            }
+        }
+
+        fun box(): String {
+            return A().test()
+        }
+        """
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct AnonymousFunctionBlockTrailingExpressionTests {
+    @Test
+    func anonymousFunctionIsLambdaBlockTrailingExpression() throws {
+        let context = try semaContext(
+            from: """
+        fun <T> block(block: () -> T): T = block()
+        fun foo() {}
+
+        fun original(): () -> Unit = block { fun(): Unit { foo() } }
+        fun nested(): () -> (() -> Int) = { fun (): Int { return 1 } }
+        fun namedLocal(): () -> Int = {
+            fun local() = 2
+            local()
+        }
+        fun anonymousReturn(): () -> (() -> Int) = { fun(): Int { return 3 } }
+        fun initializer() {
+            val value: () -> Int = fun (): Int { return 4 }
+        }
+        fun nestedLambda(): () -> (() -> Int) = { { 5 } }
+        """,
+            includeStdlib: false
+        )
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let anonymousFunctions = sema.symbols.allSymbols().filter {
+            $0.kind == .function && $0.flags.contains(.anonymousFunction)
+        }
+        #expect(anonymousFunctions.count == 4)
+        #expect(anonymousFunctions.allSatisfy {
+            sema.symbols.isAnonymousFunction($0.id, interner: context.interner)
+        })
+    }
+}
+
+@Suite
 struct OuterExtensionReceiverCallTests {
     @Test(arguments: ["expect abstract class", "class"])
     func extensionCallInsideBuildStringUsesOuterReceiver(declaration: String) throws {
