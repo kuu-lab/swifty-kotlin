@@ -37,6 +37,7 @@ structure ScanResult where
   canThrow : Bool
   linkNameBytes : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match (String.fromUTF8? input.member).bind (select · input.arity.toNat) with
   | some spec => ⟨spec.canThrow, spec.linkName.toUTF8.data.map (·.toUInt64)⟩

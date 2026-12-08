@@ -8,8 +8,7 @@ struct ForLoopTopLevelExtensionResolutionTests {
     @Test
     func acceptsTopLevelExtensionIteratorOperator() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             class Values(val value: String)
             operator fun Values.iterator(): Iterator<String> = object : Iterator<String> {
                 var count = 0
@@ -19,11 +18,7 @@ struct ForLoopTopLevelExtensionResolutionTests {
             fun test(values: Values) {
                 for (value in values) { println(value) }
             }
-            """,
-            allowDefaultStdlibLibrary: true
-        )
-
-        try runSema(ctx)
+            """, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
