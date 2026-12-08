@@ -26,6 +26,7 @@ private def endsFallthrough (kind : Nat) : Bool :=
 
 /-- Linear-time implementation of the proof-level control-flow scan. Label lookups use
     a hash map and edges are appended directly instead of rebuilding list accumulators. -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.size < 1 then
     return ⟨#[0, 0]⟩

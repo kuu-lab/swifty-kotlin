@@ -15,6 +15,7 @@ Input rows are (kind, label), where kind is 0 for plain instructions, 1 for labe
 and 2 for instructions that end a block. Output starts with the block count,
 followed by half-open (start, end) rows and then (label, block index) rows.
 -/
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.size % 2 != 0 then return ⟨#[]⟩
   let mut instructions : Array FlowInstruction := #[]
