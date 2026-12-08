@@ -41,12 +41,9 @@ struct NativePlatformBridgeTests {
         fun isByteArrayEmpty(bytes: ByteArray): Boolean = bytes.isEmpty()
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths)
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Kotlin/Native POSIX surface diagnostics: \(errors)")
-        }
+        let context = try semaContext(from: [source])
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Kotlin/Native POSIX surface diagnostics: \(errors)")
     }
 
     @Test
@@ -105,11 +102,8 @@ struct NativePlatformBridgeTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths)
-            try runSema(context)
-            #expect(context.errorDiagnostics.isEmpty, "Bundled pthread API diagnostics: \(context.errorDiagnostics)")
-        }
+        let context = try semaContext(from: [source])
+        #expect(context.errorDiagnostics.isEmpty, "Bundled pthread API diagnostics: \(context.errorDiagnostics)")
     }
 
     @Test
@@ -133,42 +127,39 @@ struct NativePlatformBridgeTests {
             """,
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let context = makeCompilationContext(inputs: paths)
-            try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Platform charset should satisfy its expect type: \(errors)")
+        let context = try semaContext(from: sources)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Platform charset should satisfy its expect type: \(errors)")
 
-            let sema = try #require(context.sema)
-            let fqName = ["kuu2403", "charset", "Charset"].map(context.interner.intern)
-            let classSymbols = sema.symbols.lookupAll(fqName: fqName)
-                .compactMap { sema.symbols.symbol($0) }
-            let expectClass = try #require(classSymbols.first { $0.flags.contains(.expectDeclaration) })
-            let actualClass = try #require(classSymbols.first { $0.flags.contains(.actualDeclaration) })
-            #expect(sema.symbols.actualSymbol(for: expectClass.id) == actualClass.id)
+        let sema = try #require(context.sema)
+        let fqName = ["kuu2403", "charset", "Charset"].map(context.interner.intern)
+        let classSymbols = sema.symbols.lookupAll(fqName: fqName)
+            .compactMap { sema.symbols.symbol($0) }
+        let expectClass = try #require(classSymbols.first { $0.flags.contains(.expectDeclaration) })
+        let actualClass = try #require(classSymbols.first { $0.flags.contains(.actualDeclaration) })
+        #expect(sema.symbols.actualSymbol(for: expectClass.id) == actualClass.id)
 
-            let derivedName = Array(fqName.dropLast()) + [context.interner.intern("CharsetDarwin")]
-            let derivedID = try #require(sema.symbols.lookup(fqName: derivedName))
-            let derivedType = sema.types.make(.classType(ClassType(
-                classSymbol: derivedID,
-                args: [],
-                nullability: .nonNull
-            )))
-            let expectType = sema.types.make(.classType(ClassType(
-                classSymbol: expectClass.id,
-                args: [],
-                nullability: .nonNull
-            )))
-            let isSubtype = sema.types.isSubtype(derivedType, expectType)
-            let directSupers = sema.symbols.directSupertypes(for: derivedID).map { superID in
-                let symbol = sema.symbols.symbol(superID)
-                return "\(symbol?.fqName.map(context.interner.resolve).joined(separator: ".") ?? "?")#\(superID.rawValue)"
-            }
-            #expect(
-                isSubtype,
-                "expect=#\(expectClass.id.rawValue) actual=#\(actualClass.id.rawValue) derivedSupers=\(directSupers)"
-            )
+        let derivedName = Array(fqName.dropLast()) + [context.interner.intern("CharsetDarwin")]
+        let derivedID = try #require(sema.symbols.lookup(fqName: derivedName))
+        let derivedType = sema.types.make(.classType(ClassType(
+            classSymbol: derivedID,
+            args: [],
+            nullability: .nonNull
+        )))
+        let expectType = sema.types.make(.classType(ClassType(
+            classSymbol: expectClass.id,
+            args: [],
+            nullability: .nonNull
+        )))
+        let isSubtype = sema.types.isSubtype(derivedType, expectType)
+        let directSupers = sema.symbols.directSupertypes(for: derivedID).map { superID in
+            let symbol = sema.symbols.symbol(superID)
+            return "\(symbol?.fqName.map(context.interner.resolve).joined(separator: ".") ?? "?")#\(superID.rawValue)"
         }
+        #expect(
+            isSubtype,
+            "expect=#\(expectClass.id.rawValue) actual=#\(actualClass.id.rawValue) derivedSupers=\(directSupers)"
+        )
     }
 
     @Test

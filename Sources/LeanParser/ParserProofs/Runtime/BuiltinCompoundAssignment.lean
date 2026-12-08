@@ -37,6 +37,7 @@ private def encodeAvailability : Availability → UInt8
   | .allowed => 1
   | .invalidChar => 2
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let op := decodeOperation input.operation
   let lhs := decodeOperand input.lhs
