@@ -66,6 +66,7 @@ def factsOf (input : Input) : Facts :=
     textExtensionReceiver := input.textExtensionReceiver
     unbound := input.unbound }
 
+-- @describe word
 def run (input : Input) : Result :=
   let result := ParserProofs.AdaptedReferenceTarget.plan (factsOf input)
   { target := encodeTarget result.target

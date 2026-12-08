@@ -11,14 +11,14 @@ struct JVMReifiedTypeTests {
         let program = try JVMProgramBuilder(context: context)
         let types = program.sema.types
         let symbols = program.sema.symbols
-        let function = try #require(symbols.lookup(fqName: [context.interner.intern("marker")]))
+        let function = try #require(context.symbol("marker"))
         let signature = try #require(symbols.functionSignature(for: function))
         let reifiedSymbol = try #require(signature.typeParameterSymbols.first)
         let plainSymbol = try #require(signature.typeParameterSymbols.dropFirst().first)
         let reified = types.make(.typeParam(TypeParamType(symbol: reifiedSymbol)))
         let plain = types.make(.typeParam(TypeParamType(symbol: plainSymbol)))
-        let array = try #require(symbols.lookup(fqName: ["kotlin", "Array"].map(context.interner.intern)))
-        let box = try #require(symbols.lookup(fqName: [context.interner.intern("Box")]))
+        let array = try #require(context.symbol("kotlin.Array"))
+        let box = try #require(context.symbol("Box"))
 
         func arrayType(_ args: [TypeArg], _ nullability: Nullability = .nonNull) -> TypeID {
             types.make(.classType(ClassType(classSymbol: array, args: args, nullability: nullability)))
