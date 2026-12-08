@@ -102,6 +102,7 @@ private def readInputData (vals : Array UInt64) :
               some (files, symbolCount, packageCount, changed, allFilesList.toArray)
             else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match readInputData input.words with
   | none => ⟨0, #[]⟩

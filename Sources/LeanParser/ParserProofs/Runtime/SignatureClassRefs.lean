@@ -18,6 +18,7 @@ private def flattenRefs (refs : List (List UInt8)) : List UInt64 :=
   UInt64.ofNat refs.length :: refs.flatMap fun name =>
     UInt64.ofNat name.length :: name.map fun b => UInt64.ofNat b.toNat
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.words.toList
   match values with

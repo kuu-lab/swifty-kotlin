@@ -23,6 +23,7 @@ structure Result where
   diagExpectClose : Bool
   consumed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let outcome := catchParamScan {
     tokens := input.tokens.toList.map UInt64.toNat

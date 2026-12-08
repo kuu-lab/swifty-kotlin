@@ -34,6 +34,7 @@ private def encodePhysical : PhysicalKind → UInt64
   | .stringAggregate => 1
   | .outPointer => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.words
   if values.size < 8 then ⟨0, #[]⟩

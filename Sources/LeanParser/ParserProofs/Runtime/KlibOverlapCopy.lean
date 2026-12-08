@@ -24,6 +24,7 @@ private def errorCode : OcError → UInt64
   | .distanceExceedsOutput => 1
   | .outputLimit => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.any (·.toNat > 255) then ⟨#[]⟩ else
   let bytes := input.words.map (·.toNat)

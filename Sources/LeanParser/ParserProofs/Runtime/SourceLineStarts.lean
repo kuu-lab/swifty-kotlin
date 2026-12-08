@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   starts : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨(ParserProofs.SourcePositions.lineStarts input.bytes).map UInt64.ofNat⟩
 

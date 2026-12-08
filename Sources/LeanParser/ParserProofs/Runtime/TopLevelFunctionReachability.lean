@@ -50,6 +50,7 @@ private def readUnits (vals : Array UInt64) (cursor count nameCount : Nat) : Opt
   termination_by remaining
   go cursor count (Array.mkEmpty count)
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let count := vals.size

@@ -46,6 +46,7 @@ private def decode (vals : Array UInt64) : Option IRCGraph :=
       | some (graph, cursor) =>
         if cursor == inputCount then some graph else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decode input.words with
   | none => ⟨0, #[]⟩

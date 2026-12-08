@@ -14,6 +14,7 @@ structure Result where
   matched : Bool
   closeIndex : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let (matched, closeIndex) := ftcrScanWords (input.tokens.toList.map UInt64.toNat)
   ⟨matched, UInt64.ofNat closeIndex⟩

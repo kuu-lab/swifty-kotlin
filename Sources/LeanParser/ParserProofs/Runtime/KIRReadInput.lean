@@ -188,6 +188,7 @@ def encodePlan (plan : Plan) : Array UInt64 := Id.run do
       words := words.push (index operand)
   return words
 
+-- @describe word
 def run (input : Input) : Result :=
   match (decode input.words).bind plan with
   | none => ⟨0, #[]⟩

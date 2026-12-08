@@ -20,6 +20,7 @@ private def omReadRanges : List Nat → List OMRange
     { startIndex := startIndex, endIndex := endIndex } :: omReadRanges rest
   | _ => []
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   if vals.size < 2 then ⟨0, #[]⟩

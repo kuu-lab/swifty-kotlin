@@ -24,6 +24,7 @@ private def decodeSections (words : Array UInt64) : List Nat × List Nat :=
   let covered := (words.extract (coveredStart + 1) (coveredStart + 1 + coveredCount)).toList.map (·.toNat)
   (candidates, covered)
 
+-- @describe word
 def run (input : Input) : Result :=
   let (candidates, covered) := decodeSections input.words
   ⟨if WhenCoverage.isExhaustive (input.hasElse != 0) candidates covered then 1 else 0⟩

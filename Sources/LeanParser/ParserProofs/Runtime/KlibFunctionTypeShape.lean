@@ -15,6 +15,7 @@ structure Result where
   arity : UInt64
   isSuspend : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match parseShape (input.units.toList.map UInt64.toNat) with
   | some shape => ⟨1, UInt64.ofNat shape.arity, if shape.isSuspend then 1 else 0⟩

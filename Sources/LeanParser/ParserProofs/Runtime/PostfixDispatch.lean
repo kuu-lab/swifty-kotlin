@@ -16,6 +16,7 @@ structure Result where
   action : UInt64
   suffixStart : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let action := pfDispatchWords input.current.toNat input.next.toNat input.third.toNat
   ⟨UInt64.ofNat (pfEncodeAction action), if pfIsSuffixStart action then 1 else 0⟩

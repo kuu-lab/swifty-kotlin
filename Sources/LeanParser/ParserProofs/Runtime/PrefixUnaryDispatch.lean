@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   action : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (puDispatch input.current.toNat input.next.toNat)⟩
 

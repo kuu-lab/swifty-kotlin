@@ -45,6 +45,7 @@ private def readUnits (vals : Array UInt64) (cursor count idCount hashCount : Na
   termination_by remaining
   go cursor count (Array.replicate idCount diAbsent)
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let count := vals.size

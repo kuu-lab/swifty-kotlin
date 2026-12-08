@@ -15,6 +15,7 @@ structure Result where
   valid : UInt64
   output : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let wordAt := fun index => (input.words.getD index 0).toNat
   let first := wordAt 0

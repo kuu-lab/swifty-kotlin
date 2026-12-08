@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   bodyEnd : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (RawStringQuoteRun.split input.length.toNat).bodyEnd⟩
 

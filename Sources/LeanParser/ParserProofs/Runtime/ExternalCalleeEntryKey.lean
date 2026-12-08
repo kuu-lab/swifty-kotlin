@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   key : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (ParserProofs.ExternalCalleeNames.effectiveEntryKey input.rawKey.toNat
     input.canonicalStringLengthKey.toNat (ParserProofs.ExternalCalleeNames.decodeCalleeKind input.kind)

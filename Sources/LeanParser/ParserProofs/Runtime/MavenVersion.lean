@@ -38,6 +38,7 @@ private def readParts (vals : List UInt64) : Option (List Part) :=
   termination_by count - index
   go 0 []
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words.toList
   match vals with

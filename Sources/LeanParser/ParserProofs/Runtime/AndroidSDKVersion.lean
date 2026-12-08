@@ -25,6 +25,7 @@ private def readBytes (vals : Array UInt64) (start count : Nat) : Option AVBytes
     if words.any fun word => word.toNat > 255 then none
     else some (words.map fun word => word.toUInt8)
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   if vals.size < 3 then ⟨0, 0⟩

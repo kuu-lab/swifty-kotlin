@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   endIndex : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (taScan (input.tokens.toList.map (·.toNat)) input.startPos.toNat)⟩
 

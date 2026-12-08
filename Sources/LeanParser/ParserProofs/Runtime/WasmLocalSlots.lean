@@ -33,6 +33,7 @@ private def readNatsV (vals : Array UInt64) (total index count : Nat) : Option (
     let ns := (List.range count).map fun offset => (vals.getD (index + offset) 0).toNat
     some (ns, index + count)
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let total := vals.size

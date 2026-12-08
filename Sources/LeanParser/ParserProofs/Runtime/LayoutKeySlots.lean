@@ -29,6 +29,7 @@ private def encodePair (pair : KeySlotPair) : Array UInt64 :=
 private def encodeWarning (warning : KeySlotWarning) : Array UInt64 :=
   #[UInt64.ofNat warning.entryStart, UInt64.ofNat warning.entryEnd, UInt64.ofNat (reasonCode warning.reason)]
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := parseKeySlots (ByteInput.ofArray input.bytes) (UInt8.ofNat input.separator.toNat)
   let words := Id.run do

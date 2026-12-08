@@ -71,6 +71,7 @@ private def readAvailable (vals : Array UInt64) (cursor count inputCount : Nat) 
     termination_by remaining
     go cursor count none []
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let count := vals.size

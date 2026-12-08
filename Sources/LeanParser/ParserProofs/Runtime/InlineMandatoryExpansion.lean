@@ -21,6 +21,7 @@ structure Result where
   valid : UInt64
   result : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.hasKnown > 1 || input.knownBodyless > 1 || input.declaredExists > 1
       || input.declaredMatches > 1 || input.externalMatches > 1

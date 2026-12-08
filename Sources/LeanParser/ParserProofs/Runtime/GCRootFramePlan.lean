@@ -20,6 +20,7 @@ structure Result where
 private def encodeAssignment (target : UInt64) (slot : Nat) : UInt64 :=
   ((target &&& 0xFFFFFFFF) <<< 32) ||| slot.toUInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let parameterCount := input.parameterCount.toNat
   let expressionCount := input.expressionCount.toNat

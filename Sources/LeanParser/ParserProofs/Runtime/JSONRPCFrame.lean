@@ -35,6 +35,7 @@ private def signedOfBits (u : UInt64) : Int :=
   if n ≥ 9223372036854775808 then Int.ofNat (n - 9223372036854775808) - 9223372036854775808
   else Int.ofNat n
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := framePlan (ByteInput.ofArray input.bytes) (signedOfBits input.maxBody) (signedOfBits input.maxHeader)
   ⟨UInt64.ofNat (actionCode plan.action), UInt64.ofNat plan.first, UInt64.ofNat plan.second, UInt64.ofNat plan.third⟩

@@ -32,6 +32,7 @@ private def decodeMethods (words : Array UInt64) : List TIMethod :=
     let base := i * 4
     ⟨words[base]!.toNat, words[base + 1]!.toNat, words[base + 2]! != 0, words[base + 3]!.toNat⟩
 
+-- @describe word
 def run (input : Input) : Result :=
   let decl : TIDecl := ⟨
     input.declNameId.toNat, input.declOverride != 0, input.declParamsEmpty != 0,

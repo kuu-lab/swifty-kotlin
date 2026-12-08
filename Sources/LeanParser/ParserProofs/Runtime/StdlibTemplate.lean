@@ -30,6 +30,7 @@ private def decodeLines (words : Array UInt64) : List STLine :=
 
 private def reasonCode : Nat → Nat := id
 
+-- @describe word
 def run (input : Input) : Result :=
   match stScan (decodeLines input.words) with
   | .inl plan =>

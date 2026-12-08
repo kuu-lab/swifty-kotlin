@@ -73,6 +73,7 @@ private def readCount (vals : Array UInt64) (index : Nat) : Option Nat :=
   if index >= vals.size then none
   else some (vals.getD index 0).toNat
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let total := vals.size

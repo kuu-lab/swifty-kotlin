@@ -21,6 +21,7 @@ private def readSection (words : Array UInt64) (start : Nat) : Option (List Nat)
   let units := ((List.range count).map fun i => words[start + 2 + i]!.toNat)
   (if present == 0 then none else some units, start + 2 + count)
 
+-- @describe word
 def run (input : Input) : Result :=
   let (abi, afterAbi) := readSection input.words 0
   let (signatures, _) := readSection input.words afterAbi

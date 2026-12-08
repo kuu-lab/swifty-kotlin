@@ -34,6 +34,7 @@ private def encodeIndex : Option Nat → UInt64
   | none => 0
   | some index => UInt64.ofNat (index + 1)
 
+-- @describe word
 def run (input : Input) : Result :=
   let tokens := input.words.toList.map fun w => decode w.toUInt32
   let read := fun index =>

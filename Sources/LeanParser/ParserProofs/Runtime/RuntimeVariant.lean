@@ -26,6 +26,7 @@ private def decodeVariants (words : Array UInt64) : Array RVVariant :=
        environment := words[base + 3]!.toNat
        elements := words[base + 4]!.toNat } : RVVariant)
 
+-- @describe word
 def run (input : Input) : Result :=
   match rvSelect (decodeVariants input.words) with
   | none => ⟨0, 0⟩

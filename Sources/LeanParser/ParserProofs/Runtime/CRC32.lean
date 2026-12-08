@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   checksum : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨(crc32Resume input.checksum input.bytes.toList).toUInt64⟩
 

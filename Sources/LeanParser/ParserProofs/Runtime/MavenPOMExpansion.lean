@@ -55,6 +55,7 @@ private def mpParseInput (words : List UInt64) : Option (MPBytes × List MPPrope
       | some properties => some (text, properties)
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   match mpParseInput input.words.toList with
   | none => ⟨0, #[]⟩

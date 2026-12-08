@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   endOffset : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (wbScanBodyEnd (input.words.toList.map (·.toNat)))⟩
 

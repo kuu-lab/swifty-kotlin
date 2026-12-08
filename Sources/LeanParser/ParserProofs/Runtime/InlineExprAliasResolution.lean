@@ -16,6 +16,7 @@ structure Result where
   valid : UInt64
   resolved : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let count := input.words.size
   if count < 2 then

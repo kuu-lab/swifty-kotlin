@@ -70,6 +70,7 @@ private def parseCountedInput (words : List UInt64) : Option SPInput :=
                 none
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   match parseCountedInput input.words.toList with
   | none => ⟨0, #[]⟩

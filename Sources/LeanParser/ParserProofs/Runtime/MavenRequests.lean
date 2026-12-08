@@ -64,6 +64,7 @@ private def readRequests (vals : Array UInt64) (cursor count inputCount : Nat) :
   termination_by remaining
   go cursor count (Array.mkEmpty count)
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let count := vals.size

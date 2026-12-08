@@ -17,6 +17,7 @@ structure Result where
   status : UInt64
   bytes : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let units := input.words.toList.map (·.toNat)
   match ParserProofs.KotlinMetadata.decode (input.firstChunkNonempty != 0) units input.limit.toNat with

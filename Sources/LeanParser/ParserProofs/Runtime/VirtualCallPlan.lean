@@ -47,6 +47,7 @@ private def encodeThrownChannelPosition : Option Nat → UInt64
   | none => 0
   | some position => UInt64.ofNat (position + 1)
 
+-- @describe word
 def run (input : Input) : Result :=
   if input.words.size != 5 then ⟨0, #[]⟩
   else

@@ -31,6 +31,7 @@ structure Result where
 private def byteInWord (word : UInt64) : Option Nat :=
   if word.toNat < 256 then some word.toNat else none
 
+-- @describe word
 def run (input : InputRow) : Result :=
   if input.index.toNat > input.inputCount.toNat then ⟨4, 0, 0, 0, 0, 0⟩ else
   match byteInWord input.lenLo, byteInWord input.lenHi, byteInWord input.nlenLo, byteInWord input.nlenHi with

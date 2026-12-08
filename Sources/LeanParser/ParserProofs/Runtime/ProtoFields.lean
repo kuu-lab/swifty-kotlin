@@ -31,6 +31,7 @@ private def errorWords : ScanError → List UInt64
   | .truncatedFixed64 => [8, 0, 0]
   | .scanLimit => [9, 0, 0]
 
+-- @describe word
 def run (input : Input) : Result :=
   let bytes := input.bytes.data.toList
   match scan ⟨bytes.length, fun index => (bytes.getD index 0).toNat⟩ with

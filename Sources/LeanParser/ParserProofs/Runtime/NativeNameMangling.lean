@@ -41,6 +41,7 @@ private def readComponentV (vals : Array UInt64) (total index : Nat) : Option (N
     | some (bytes, next) => some (⟨bytes, characterCount⟩, next)
   | _, _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   let vals := input.words
   let total := vals.size

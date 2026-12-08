@@ -26,6 +26,7 @@ private def rangeWords : List StringRange → List UInt64
   | range :: rest =>
     UInt64.ofNat range.start :: UInt64.ofNat range.finish :: rangeWords rest
 
+-- @describe word
 def run (input : Input) : Result :=
   let scanInput : ParserProofs.CompactMetadataIndex.Input :=
     ⟨input.words.size, fun index => (input.words.getD index 0).toNat⟩

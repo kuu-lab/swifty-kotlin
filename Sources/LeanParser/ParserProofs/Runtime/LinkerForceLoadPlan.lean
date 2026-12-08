@@ -55,6 +55,7 @@ private def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
   | [] => none
   | countWord :: rest => lfParseArguments countWord.toNat rest rest.length []
 
+-- @describe word
 def run (input : Input) : Result :=
   match lfParseInput input.words.toList with
   | none => ⟨0, #[]⟩

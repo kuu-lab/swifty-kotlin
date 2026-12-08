@@ -16,6 +16,7 @@ structure Result where
   consumed : UInt64
   events : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let outcome := sbScanBody (input.bytes.toList.map UInt64.toNat)
   let events := outcome.events.foldl (fun acc (ty, s, e) =>

@@ -48,6 +48,7 @@ private def decode (vals : Array UInt64) : Option (List DGDecl × List Nat) :=
           let conventions := (List.range conventionCount).map fun offset => wordAt (index + 1 + offset)
           if index + 1 + conventionCount == total then some (declarations, conventions) else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decode input.words with
   | none => ⟨0, #[]⟩

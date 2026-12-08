@@ -14,6 +14,7 @@ structure Result where
   valid : UInt64
   plan : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.words.toList
   let inputAt := fun index => values.getD index 0

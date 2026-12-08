@@ -19,6 +19,7 @@ structure Result where
   tableCount : UInt64
   table : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let total := input.words.size
   if total < 1 then

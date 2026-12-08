@@ -44,6 +44,7 @@ private def decodeModifiers (words : Array UInt64) : Option (List Modifier) :=
     let code := w.toNat
     if valid : code < 31 then some ⟨code, valid⟩ else none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeSite input.site, decodeModifiers input.words with
   | some site, some modifiers =>

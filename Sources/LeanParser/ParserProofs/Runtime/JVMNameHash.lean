@@ -16,6 +16,7 @@ structure Result where
   valid : UInt64
   bytes : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.words.toList
   if input.words.size < 1 then

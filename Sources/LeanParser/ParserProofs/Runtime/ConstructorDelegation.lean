@@ -29,6 +29,7 @@ private def encodeDiagnostic (diagnostic : DelegationDiagnostic) : UInt64 :=
   | .missingSuperclass => 1
   | .delegationCycle => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   let kinds := input.words.toList.map decodeKind
   ⟨((diagnosticPlan (input.hasPrimarySyntax != 0) (input.hasSuperclass != 0) kinds).map encodeDiagnostic).toArray⟩

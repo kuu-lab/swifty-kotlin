@@ -16,6 +16,7 @@ structure Input where
 structure Result where
   words : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let units := input.units.toList
   if units.any (· > 65535) then

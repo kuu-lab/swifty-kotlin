@@ -14,6 +14,7 @@ structure Result where
   terminated : Bool
   consumed : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let outcome := bcScanBody input.bytes.toList
   ⟨outcome.terminated, UInt64.ofNat outcome.consumed⟩

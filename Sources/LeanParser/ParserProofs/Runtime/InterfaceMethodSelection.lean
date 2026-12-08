@@ -23,6 +23,7 @@ private def buildRows (keyCount width : Nat) (cells : List UInt64) : List (List 
     | [] => []
     | _ => cells.take width :: buildRows remaining width (cells.drop width)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.words.toList
   let inputAt := fun index => values.getD index 0

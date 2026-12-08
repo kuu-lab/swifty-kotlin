@@ -39,6 +39,7 @@ private def encodeSelection (sel : SPSelection) : List UInt64 :=
   | some bytes =>
     [UInt64.ofNat sel.nameId, 1, UInt64.ofNat bytes.length] ++ bytes.map UInt64.ofNat
 
+-- @describe word
 def run (input : Input) : Result :=
   let childCount := (input.words[0]!).toNat
   let children := readChildren input.words childCount 1

@@ -21,6 +21,7 @@ structure Result where
 private def flattenEvents (events : List (Nat × Nat × Nat)) : Array UInt64 :=
   (events.map fun (ty, s, e) => [UInt64.ofNat ty, UInt64.ofNat s, UInt64.ofNat e]).flatten.toArray
 
+-- @describe word
 def run (input : Input) : Result :=
   match tsScanBody input.bytes.data.toList input.pos.toNat input.depth.toNat with
   | .pause d events => ⟨0, UInt64.ofNat d, flattenEvents events⟩

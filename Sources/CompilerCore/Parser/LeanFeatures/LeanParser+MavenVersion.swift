@@ -1,6 +1,17 @@
 import Foundation
 
 extension LeanParser {
+    static func encodeMavenVersion(_ version: String) -> [UInt64] {
+        let bytes = [UInt8](version.utf8)
+        guard let result = runScan(
+            MavenVersionScanInput(bytes: bytes),
+            capacityBoost: bytes.count * 2 + 64
+        ) else {
+            preconditionFailure("Lean Maven version encoding is unavailable")
+        }
+        return result.words
+    }
+
     static func compareMavenVersions(_ left: [UInt64], _ right: [UInt64]) -> ComparisonResult {
         var input: [UInt64] = [UInt64(left.count)]
         input.append(contentsOf: left)

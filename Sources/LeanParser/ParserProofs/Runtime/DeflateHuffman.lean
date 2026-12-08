@@ -14,6 +14,7 @@ structure Input where
 structure Result where
   cells : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   match DeflateHuffman.build (input.words.toList.map (·.toInt64.toInt)) with
   | .error length => ⟨#[length.toInt64.toUInt64]⟩

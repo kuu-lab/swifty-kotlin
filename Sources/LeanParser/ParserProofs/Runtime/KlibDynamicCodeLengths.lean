@@ -25,6 +25,7 @@ private def errorWire : DclError → List UInt64
   | .zeroOverflow => [3]
   | .invalidSymbol symbol => [4, UInt64.ofNat symbol]
 
+-- @describe word
 def run (input : Input) : Result :=
   match dclExpand input.target.toNat input.position.toNat input.previous.toNat input.symbol.toNat input.extra.toNat with
   | .success appended =>

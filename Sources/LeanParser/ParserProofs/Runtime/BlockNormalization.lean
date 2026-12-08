@@ -23,6 +23,7 @@ private def decodeKind (byte : UInt64) : ParserProofs.BlockNormalization.Instruc
   | 3 => .returnValue
   | _ => .other
 
+-- @describe word
 def run (input : Input) : Result :=
   let kinds := input.words.toList.map decodeKind
   let plan := ParserProofs.BlockNormalization.outputEntries kinds

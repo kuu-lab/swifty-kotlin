@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   accepted : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨afStartsAnonymousFunction (input.tokens.toList.map UInt64.toNat)⟩
 

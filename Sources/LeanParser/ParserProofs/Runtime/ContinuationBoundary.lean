@@ -16,6 +16,7 @@ structure Input where
 structure Result where
   decision : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   let prev := input.prevClasses.toList.map UInt64.toNat
   let prevLast := prev.getLast?.getD 0
