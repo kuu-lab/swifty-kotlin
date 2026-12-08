@@ -30,6 +30,7 @@ private def encodeDispatch : Dispatch → UInt8
 structure ScanResult where
   dispatch : UInt8
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let dispatch := (decodeMember input.member).bind (select input)
   ⟨(dispatch.map encodeDispatch).getD 0⟩
