@@ -12,6 +12,7 @@ structure ScanResult where
   osEnd : Nat := 0
   versionEnd : Nat := 0
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match ParserProofs.CLITargetTriple.parse input.graphemes with
   | .invalid => { kind := 0 }
