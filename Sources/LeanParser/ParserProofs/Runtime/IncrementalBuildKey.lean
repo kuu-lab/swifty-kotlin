@@ -47,6 +47,7 @@ private def decodeRecords (bytes : List UInt8) : List (List UInt8) :=
     if byte == 0 then (record.reverse :: records, []) else (records, byte :: record)) ([], [])
   records.reverse
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let records := decodeRecords input.bytes.data.toList
   let fields := orderedFields (records.take input.fieldCount.toNat)
