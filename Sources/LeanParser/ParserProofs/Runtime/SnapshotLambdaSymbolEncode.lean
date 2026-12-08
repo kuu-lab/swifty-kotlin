@@ -10,6 +10,7 @@ structure Result where
   valid : Bool
   symbolBits : UInt32
 
+-- @describe word
 def run (input : Input) : Result :=
   let owner := input.ownerBits.toInt32.toInt
   let slot := input.slotBits.toInt64.toInt
