@@ -40,6 +40,7 @@ private partial def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
   | none => none
   | some (row, cursor') => decodeRows values nodeCount cursor' (rows.push row.reverse)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 2 then ⟨0, #[]⟩ else

@@ -10,13 +10,12 @@ import Testing
 @Suite
 struct MinMaxOfLiteralWideningTests {
     @Test func integerLiteralAdoptsLongParameterOfFixedArityOverload() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1, 2L))
             println(minOf(1, 2L))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -35,13 +34,12 @@ struct MinMaxOfLiteralWideningTests {
     }
 
     @Test func integerLiteralAdoptsLongParameterOfThreeArgOverload() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1, 2, 3L))
             println(minOf(1, 2L, 3))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -62,14 +60,13 @@ struct MinMaxOfLiteralWideningTests {
     }
 
     @Test func integerLiteralAdoptsLongParameterBesideDeclaredLong() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val x = 5L
             println(maxOf(1, x))
             println(minOf(x, 2))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -87,14 +84,13 @@ struct MinMaxOfLiteralWideningTests {
     }
 
     @Test func integerLiteralAdoptsLongParameterWhenLiteralExceedsInt() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1, 5000000000))
             println(minOf(1, 5000000000))
             println(maxOf(1, 2, 5000000000))
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -122,7 +118,7 @@ struct MinMaxOfLiteralWideningTests {
     }
 
     @Test func declaredIntegerMismatchStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             val i = 1
             val b: Byte = 1
@@ -130,19 +126,17 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(i, 2L))
             println(maxOf(b, s))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
     @Test func mixedFloatingPointLiteralStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1, 2.0))
             println(maxOf(1.0, 2))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -150,14 +144,13 @@ struct MinMaxOfLiteralWideningTests {
     /// `maxOf(1, 2u)` but emits code that crashes with ClassCastException at
     /// runtime; kswiftc keeps rejecting them.
     @Test func mixedUnsignedLiteralStillRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun main() {
             println(maxOf(1, 2u))
             println(maxOf(1u, 2))
             println(maxOf(1, 2uL))
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         #expect(ctx.diagnostics.hasError)
     }
 }

@@ -19,7 +19,7 @@ struct UsePinnedNonLocalReturnTests {
             ("Box().usePinned { return bytes[0] }", true),
         ]
         for (statement, shouldFail) in statements {
-            let ctx = makeContextFromSource("""
+            let ctx = try semaContext(from: """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
             import kotlinx.cinterop.usePinned
             fun plain(block: () -> Unit) { block() }
@@ -28,8 +28,7 @@ struct UsePinnedNonLocalReturnTests {
                 \(statement)
                 return 0.toByte()
             }
-            """, emit: .executable, allowDefaultStdlibLibrary: fromArtifact)
-            try runSema(ctx)
+            """, expecting: shouldFail ? [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)] : [], emit: .executable, allowDefaultStdlibLibrary: fromArtifact)
             if shouldFail {
                 assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
             } else {

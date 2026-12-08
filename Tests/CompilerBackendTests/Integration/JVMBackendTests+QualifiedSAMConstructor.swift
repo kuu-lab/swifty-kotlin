@@ -24,10 +24,7 @@ extension JVMBackendTests {
                 Owner.fire(listener)
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", main)], name: "app.jar", classpath: [classes.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes.path, "MainKt"])
-            #expect(run.stdout == "nested\n")
+            try assertJVMOutputInWorkspace(main, root: root, expected: "nested\n", moduleName: "M22", inputName: "Main.kt", classpath: [classes.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }
