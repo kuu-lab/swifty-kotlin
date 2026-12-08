@@ -89,6 +89,7 @@ def appendPolicy (output : Array UInt64) (policy : Policy) : Array UInt64 :=
 def encodePolicies (policies : List Policy) : Array UInt64 :=
   policies.foldl appendPolicy #[UInt64.ofNat policies.length]
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.toList with
   | none => ⟨#[]⟩
