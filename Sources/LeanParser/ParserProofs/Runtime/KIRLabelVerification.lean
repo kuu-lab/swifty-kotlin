@@ -33,6 +33,7 @@ private def decodeRow (words : Array UInt64) (row : Nat) : Option Instruction :=
       | _ => Kind.conditionalJump
     some ⟨id, kind, target.toUInt32.toInt32⟩
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := words.size

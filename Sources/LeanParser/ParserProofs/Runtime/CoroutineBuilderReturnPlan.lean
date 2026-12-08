@@ -15,6 +15,7 @@ structure Result where
   bodySource : UInt8
   returnAction : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let body := selectBody (input.isLambdaLiteral == 1) (input.hasLambdaBodyType == 1)
     (input.hasFunctionValueReturnType == 1)

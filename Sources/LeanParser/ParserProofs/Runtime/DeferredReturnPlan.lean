@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   action : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match deferredAction input.parameterCount.toNat input.argumentCount.toNat (input.hasElement == 1) with
     | .fallback => 0 | .projectElement => 1 | .projectNullableAny => 2⟩
