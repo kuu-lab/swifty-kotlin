@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let mut indices := #[]
   for i in [:input.bytes.size] do
