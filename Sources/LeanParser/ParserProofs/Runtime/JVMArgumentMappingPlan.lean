@@ -52,6 +52,7 @@ def validFlags (bytes : ByteArray) (count : Nat) : Bool := Id.run do
 def encodeDecision (decision : ParserProofs.JVMArgumentMappingPlan.Decision) : List UInt64 :=
   [UInt64.ofNat decision.action, UInt64.ofNat decision.index]
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let bytes := input.bytes
   let count := input.argumentCount.toNat

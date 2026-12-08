@@ -10,10 +10,9 @@ import Testing
 struct RangeEndInclusiveLoweringTests {
     @Test(arguments: ["Double", "Float"])
     func testFloatingPointRangeParameterUsesRuntimeProbeAndInterfaceGetter(element: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun bounds(range: ClosedFloatingPointRange<\(element)>): \(element) = range.endInclusive - range.start
         """)
-        try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bounds", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)

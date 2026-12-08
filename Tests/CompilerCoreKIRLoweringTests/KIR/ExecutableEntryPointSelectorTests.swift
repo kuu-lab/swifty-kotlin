@@ -9,14 +9,13 @@ struct ExecutableEntryPointSelectorTests {
     func firstFileLevelMainOrderIsPreserved(argsFirst: Bool) throws {
         let noargs = "fun main() {}"
         let args = "fun main(args: Array<String>) {}"
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         package entrycontrols
         class Holder { fun main() {} }
         fun helper() { fun main() {} }
         \(argsFirst ? args : noargs)
         \(argsFirst ? noargs : args)
         """, includeStdlib: false, allowDefaultStdlibLibrary: false)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -34,12 +33,11 @@ struct ExecutableEntryPointSelectorTests {
 
     @Test
     func exactDesignatedFunctionWinsAndMissingDoesNotFallback() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         package entrycontrols
         fun main() {}
         fun launch(args: Array<String>) {}
         """, includeStdlib: false, allowDefaultStdlibLibrary: false)
-        try runToKIR(context)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let kir = try #require(context.kir)
@@ -93,11 +91,10 @@ struct ExecutableEntryPointSelectorTests {
 
     @Test
     func candidateWithoutKIRBodyIsSkipped() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         fun main(value: Int) {}
         fun main(args: Array<String>) {}
         """, includeStdlib: false, allowDefaultStdlibLibrary: false)
-        try runToKIR(context)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let kir = try #require(context.kir)
@@ -120,11 +117,10 @@ struct ExecutableEntryPointSelectorTests {
 
     @Test
     func unsupportedFirstMatchingFunctionIsNotSkipped() throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         fun main(value: Int) {}
         fun main(args: Array<String>) {}
         """, includeStdlib: false, allowDefaultStdlibLibrary: false)
-        try runToKIR(context)
         #expect(!context.diagnostics.hasError)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)

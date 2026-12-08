@@ -17,6 +17,7 @@ structure ScanResult where
 private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
   words.getD index 0
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let flags := wordAt words 0
