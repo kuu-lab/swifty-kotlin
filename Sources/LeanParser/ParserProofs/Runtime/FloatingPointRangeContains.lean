@@ -15,6 +15,7 @@ structure ContainsInput where
 structure ContainsResult where
   plan : UInt8
 
+-- @describe word
 def run (input : ContainsInput) : ContainsResult :=
   ⟨encodePlan (plan {
     hasElementType := input.hasElementType
