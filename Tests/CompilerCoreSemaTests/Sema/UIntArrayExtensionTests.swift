@@ -28,8 +28,7 @@ struct UIntArrayExtensionTests {
         fun sumUInt(a: UIntArray): UInt = a.sumOf { it }
         fun sumULong(a: UIntArray): ULong = a.sumOf { it.toULong() }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -72,8 +71,7 @@ struct UIntArrayExtensionTests {
 
     @Test
     func unsignedArrayAverageRemainsUnsupported() throws {
-        let ctx = makeContextFromSource("fun invalid(a: UIntArray) = a.average()")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun invalid(a: UIntArray) = a.average()", expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }

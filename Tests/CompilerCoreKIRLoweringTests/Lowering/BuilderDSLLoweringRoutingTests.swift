@@ -64,72 +64,65 @@ struct BuilderDSLLoweringRoutingTests {
     /// the bundled `CollectionBuilders.kt` body is what the backend inlines.
     @Test
     func sourceBackedBuilderCallsSurviveCollectionLiteralLowering() throws {
-        try withTemporaryFile(contents: Self.builderDSLSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "BuilderDSLRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: Self.builderDSLSource, moduleName: "BuilderDSLRouting", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let initialModule = try #require(ctx.kir)
-            let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
-            let initialCalls = Self.builderCalls(in: initialBody, interner: ctx.interner)
-            #expect(initialCalls.count == 6, "expected six builder calls; got \(initialCalls.count)")
-            for call in initialCalls {
-                let label = "\(call.name)/\(call.argumentCount)"
-                let symbolID = try #require(call.symbol, "\(label): production KIR must carry a resolved symbol")
-                let symbol = try #require(sema.symbols.symbol(symbolID), "\(label): symbol must be in the table")
+        let sema = try #require(ctx.sema)
+        let initialModule = try #require(ctx.kir)
+        let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
+        let initialCalls = Self.builderCalls(in: initialBody, interner: ctx.interner)
+        #expect(initialCalls.count == 6, "expected six builder calls; got \(initialCalls.count)")
+        for call in initialCalls {
+            let label = "\(call.name)/\(call.argumentCount)"
+            let symbolID = try #require(call.symbol, "\(label): production KIR must carry a resolved symbol")
+            let symbol = try #require(sema.symbols.symbol(symbolID), "\(label): symbol must be in the table")
 
-                #expect(!symbol.flags.contains(.synthetic), "\(label) must not resolve to a synthetic stub")
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(label) must not carry an external link name"
-                )
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(label) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
-                #expect(
-                    ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/CollectionBuilders.kt",
-                    "\(label) must resolve to CollectionBuilders.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
-                )
-            }
-
-            // KSP-697's residual buildList stub must not even be registered
-            // when the bundled stdlib is present, so overload resolution can
-            // never pick it over the Kotlin declarations above.
-            let packageFQName = ["kotlin", "collections"].map(ctx.interner.intern)
-            for name in ["buildList", "buildSet", "buildMap"] {
-                let syntheticOverloads = sema.symbols
-                    .lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
-                    .filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
-                #expect(
-                    syntheticOverloads.isEmpty,
-                    "\(name) must have no synthetic overload alongside the bundled stdlib"
-                )
-            }
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
-
-            let survivors = Set(builderCalls.map { "\($0.name)/\($0.argumentCount)" })
+            #expect(!symbol.flags.contains(.synthetic), "\(label) must not resolve to a synthetic stub")
             #expect(
-                survivors == [
-                    "buildList/1", "buildList/2",
-                    "buildSet/1", "buildSet/2",
-                    "buildMap/1", "buildMap/2",
-                ],
-                "every capacity/no-capacity overload must stay a source call; got: \(survivors)"
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(label) must not carry an external link name"
             )
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(label) must be source-backed")
+
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
             #expect(
-                LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
-                "no __kk_build_* rewrite may reach production KIR; callees: \(callees)"
+                ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/CollectionBuilders.kt",
+                "\(label) must resolve to CollectionBuilders.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
             )
         }
+
+        // KSP-697's residual buildList stub must not even be registered
+        // when the bundled stdlib is present, so overload resolution can
+        // never pick it over the Kotlin declarations above.
+        let packageFQName = ["kotlin", "collections"].map(ctx.interner.intern)
+        for name in ["buildList", "buildSet", "buildMap"] {
+            let syntheticOverloads = sema.symbols
+                .lookupAll(fqName: packageFQName + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+            #expect(
+                syntheticOverloads.isEmpty,
+                "\(name) must have no synthetic overload alongside the bundled stdlib"
+            )
+        }
+
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let builderCalls = Self.builderCalls(in: body, interner: ctx.interner)
+
+        let survivors = Set(builderCalls.map { "\($0.name)/\($0.argumentCount)" })
+        #expect(
+            survivors == [
+                "buildList/1", "buildList/2",
+                "buildSet/1", "buildSet/2",
+                "buildMap/1", "buildMap/2",
+            ],
+            "every capacity/no-capacity overload must stay a source call; got: \(survivors)"
+        )
+        #expect(
+            LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
+            "no __kk_build_* rewrite may reach production KIR; callees: \(callees)"
+        )
     }
 
     /// User functions that merely share the DSL names — including the receiver
@@ -156,26 +149,19 @@ struct BuilderDSLLoweringRoutingTests {
             val b = buildSet { add(9) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "BuilderDSLShadowing",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "BuilderDSLShadowing", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(callees.contains("buildList"), "the user buildList must stay; callees: \(callees)")
-            #expect(callees.contains("buildSet"), "the user buildSet must stay; callees: \(callees)")
-            #expect(
-                LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
-                "a user function may never be rewritten to a runtime builder; callees: \(callees)"
-            )
-        }
+        #expect(callees.contains("buildList"), "the user buildList must stay; callees: \(callees)")
+        #expect(callees.contains("buildSet"), "the user buildSet must stay; callees: \(callees)")
+        #expect(
+            LoweringTestRuntime.operations(in: callees).isDisjoint(with: Self.legacyBuilderRuntimeOperations),
+            "a user function may never be rewritten to a runtime builder; callees: \(callees)"
+        )
     }
 
     // MARK: - builder entry points require the bundled stdlib
@@ -185,23 +171,21 @@ struct BuilderDSLLoweringRoutingTests {
     @Test(arguments: ["buildList<Int> { add(1) }", "buildList<Int>(4) { add(2) }"])
     func noStdlibHasNoBuildListEntryPoint(expression: String) throws {
         let source = "fun main() { val result = \(expression) }"
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "BuilderDSLNoStdlib",
-                emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToKIR(ctx)
+        let ctx = try kirContext(
+            from: source,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
+            moduleName: "BuilderDSLNoStdlib",
+            emit: .kirDump,
+            includeStdlib: false
+        )
 
-            let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
-            #expect(
-                unresolved.contains { $0.message.contains("'buildList'") },
-                "buildList must require stdlib source; diagnostics: \(ctx.diagnostics.diagnostics)"
-            )
-            let sema = try #require(ctx.sema)
-            #expect(sema.symbols.lookup(fqName: ["kotlin", "collections", "buildList"].map(ctx.interner.intern)) == nil)
-        }
+        let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
+        #expect(
+            unresolved.contains { $0.message.contains("'buildList'") },
+            "buildList must require stdlib source; diagnostics: \(ctx.diagnostics.diagnostics)"
+        )
+        _ = try #require(ctx.sema)
+        #expect(ctx.symbol("kotlin.collections.buildList") == nil)
     }
 
     /// `buildSet` / `buildMap` have no residual synthetic stub, so without the
@@ -217,25 +201,23 @@ struct BuilderDSLLoweringRoutingTests {
             val b = buildMap<String, Int> { put("k", 1) }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "BuilderDSLNoStdlibSetMap",
-                emit: .kirDump,
-                includeStdlib: false
-            )
-            try runToKIR(ctx)
+        let ctx = try kirContext(
+            from: source,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
+            moduleName: "BuilderDSLNoStdlibSetMap",
+            emit: .kirDump,
+            includeStdlib: false
+        )
 
-            let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
-            #expect(
-                unresolved.contains { $0.message.contains("'buildSet'") },
-                "buildSet must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                unresolved.contains { $0.message.contains("'buildMap'") },
-                "buildMap must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        let unresolved = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0023" }
+        #expect(
+            unresolved.contains { $0.message.contains("'buildSet'") },
+            "buildSet must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
+        )
+        #expect(
+            unresolved.contains { $0.message.contains("'buildMap'") },
+            "buildMap must be unresolved without stdlib; diagnostics: \(ctx.diagnostics.diagnostics)"
+        )
     }
 }
 #endif

@@ -20,9 +20,7 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["--release", "8", "-d", "deps"] + sourceNames, root: root)
             let classpath = root.appendingPathComponent("deps").path
             let source = "fun main() { println(Factory.make().message()) }"
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: [classpath])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
+            try assertJVMOutputInWorkspace(source, root: root, expected: "reachable\n", classpath: [classpath], useJarLauncher: false)
             let options = CompilerOptions(
                 moduleName: "JVMTest", inputs: [root.appendingPathComponent("hello.kt").path],
                 outputPath: root.appendingPathComponent("hello.jar").path,
@@ -38,10 +36,6 @@ extension JVMBackendTests {
             #expect(imports.hasClassFile("Unused"))
             let stubs = imports.declarationFiles.compactMap { imports.sourceClasses[$0]?.name }
             #expect(Set(stubs) == ["Factory", "Payload"])
-
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + classpath, "HelloKt"])
-            #expect(execution.stdout == "reachable\n")
-            #expect(execution.stderr.isEmpty)
         }
     }
 }
