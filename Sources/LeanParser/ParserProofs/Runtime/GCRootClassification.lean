@@ -55,6 +55,7 @@ def classify (input : Input) : Option Bool :=
   | 2 => (decodeSymbol input.kind).map (isUndeclaredGlobalRoot (input.isThreadLocal != 0))
   | _ => none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match classify input with
     | some false => 0

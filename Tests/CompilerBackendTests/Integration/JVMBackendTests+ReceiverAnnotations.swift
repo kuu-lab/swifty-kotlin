@@ -21,19 +21,8 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            let result = try compile(
-                source,
-                root: root,
-                mode: .jvmJar,
-                includeJVMRuntime: true
-            )
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
             let jar = root.appendingPathComponent("hello.jar")
-            let execution = try java(["-Xverify:all", "-jar", jar.path])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "o\nk\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "o\nk\n", includeJVMRuntime: true)
 
             let inspector = root.appendingPathComponent("InspectReceiver.java")
             try """
