@@ -15,6 +15,7 @@ structure Result where
   b2 : UInt64
   b3 : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let value := input.value.toNat
   if input.width = 2 then
