@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   encoded : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   let classes : Nat → Nat := fun i =>
     if h : i < input.tokens.size then (input.tokens[i]).toNat else 0

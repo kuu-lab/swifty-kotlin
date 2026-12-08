@@ -18,6 +18,7 @@ structure Result where
   isSuperCall : UInt8
   hasQualifiedSuperType : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let plan := ParserProofs.JvmStaticLowering.callPlan
     (input.isVirtual != 0) (input.dropsReceiver != 0) (input.hasArguments != 0)

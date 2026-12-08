@@ -11,6 +11,7 @@ structure Result where
   parameterOffset : UInt8
   returnsValue : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let layout := ParserProofs.JvmStaticLowering.wrapperLayout
     input.parameterCount.toNat input.valueParameterCount.toNat (input.returnsUnit != 0)
