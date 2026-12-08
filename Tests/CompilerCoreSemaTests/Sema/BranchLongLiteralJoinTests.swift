@@ -34,22 +34,16 @@ struct BranchLongLiteralJoinTests {
                 return e
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : [],
-                includeStdlib: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            for value in 101 ... 107 {
-                let literal = try #require(firstExprID(in: ast) { _, expr in
-                    if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
-                    return false
-                })
-                #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
-            }
+        let ctx = try semaContext(from: source, frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for value in 101 ... 107 {
+            let literal = try #require(firstExprID(in: ast) { _, expr in
+                if case let .intLiteral(actual, _) = expr { return actual == Int64(value) }
+                return false
+            })
+            #expect(sema.bindings.exprType(for: literal) == sema.types.longType)
         }
     }
 
@@ -67,11 +61,8 @@ struct BranchLongLiteralJoinTests {
                 return f(e)
             }
             """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
-        }
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
     }
 }
 #endif

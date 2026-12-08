@@ -78,6 +78,7 @@ Input layout: `[instructionCount] + fixed twelve-word instruction rows +
 rejected explicitly so a truncated bridge buffer cannot become a partial
 lowering plan.
 -/
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   if input.words.size < 1 then
     ⟨false, 0, #[]⟩

@@ -21,6 +21,7 @@ private def encodeSlot : FlatSlot → List UInt64
   | .single a => [1, UInt64.ofNat a, 0]
   | .field a f => [4, UInt64.ofNat a, UInt64.ofNat f]
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let count := (wordAt words 0).toNat
