@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   nullCheck : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   if JVMUnsignedConversions.needsNullCheck
       (input.typesDiffer != 0) (input.targetNullable != 0)

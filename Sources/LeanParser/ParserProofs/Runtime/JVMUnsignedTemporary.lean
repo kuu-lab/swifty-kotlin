@@ -22,6 +22,7 @@ private def decodeUse (input : Input) : Option JVMUnsignedConversions.TemporaryU
   | 4 => some (.returnValue (input.inlineContinuation != 0))
   | _ => none
 
+-- @describe scalar
 def run (input : Input) : Result :=
   match decodeUse input with
   | none => ⟨255⟩
