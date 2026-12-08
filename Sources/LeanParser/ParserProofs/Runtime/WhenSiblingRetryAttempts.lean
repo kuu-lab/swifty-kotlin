@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   candidates : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨attempts (input.wasError != 0) (input.conforms != 0) (input.hasErrors != 0)⟩
 

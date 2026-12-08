@@ -13,6 +13,7 @@ structure Result where
   siblingCount : UInt64
   positions : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let mut siblings := #[]
   let mut retries := #[]

@@ -13,6 +13,7 @@ structure Result where
   restoreErrors : UInt8
   addSibling : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let adopted := input.adopted != 0
   ⟨if restore adopted (input.hasErrors != 0) then 1 else 0,

@@ -10,6 +10,7 @@ structure Input where
 structure Result where
   willPlan : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨if enabled (input.hasExpectedType != 0) then 1 else 0⟩
 

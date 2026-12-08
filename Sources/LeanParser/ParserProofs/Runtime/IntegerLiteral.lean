@@ -15,6 +15,7 @@ structure ScanResult where
   outcome : UInt8
   bits : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let spelling := input.bytes.toList
   if input.kind == 4 then

@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   source : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨expectation input.siblingCount.toNat (input.includesCurrent != 0)⟩
 
