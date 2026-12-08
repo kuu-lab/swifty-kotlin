@@ -13,6 +13,7 @@ structure Input where
 structure Result where
   precedence : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   ⟨match input.op.toNat with
   | 1 => UInt8.ofNat (precedence .add) | 2 => UInt8.ofNat (precedence .subtract)

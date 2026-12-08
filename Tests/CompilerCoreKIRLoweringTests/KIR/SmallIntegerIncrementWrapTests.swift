@@ -63,7 +63,7 @@ struct SmallIntegerIncrementWrapTests {
     }
 
     @Test func testExplicitIncDecMemberCallsResolveWithoutDiagnostics() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun main() {
             println(Int.MAX_VALUE.inc())
             println(5.dec())
@@ -72,19 +72,17 @@ struct SmallIntegerIncrementWrapTests {
             println(m?.inc())
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
     @Test func testExplicitCharAndDoubleOperatorMemberCallsLowerToBinary() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun main() {
             println('A'.plus(2))
             println('C'.minus('A'))
             println(2.0.times(4))
         }
         """)
-        try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)

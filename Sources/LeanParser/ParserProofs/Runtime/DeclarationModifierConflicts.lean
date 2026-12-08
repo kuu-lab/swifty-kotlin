@@ -28,6 +28,7 @@ def modifierBit : Modifier → UInt32
   | .inner => (1 : UInt32) <<< 23
   | .overrideModifier => (1 : UInt32) <<< 26
 
+-- @describe word
 def run (input : Input) : Result :=
   let kind := if input.isClass then Kind.classDecl else Kind.member
   let has (bits : UInt32) (modifier : Modifier) := bits &&& modifierBit modifier != 0

@@ -56,8 +56,12 @@ def method : Decoder Method := do
   return ⟨← text, ← text, ← bit, ← bit, ← bit, ← bit, ← vector text, ← text, ← word,
     ← vector value, ← optional value, ← vector instruction, ← vector handler⟩
 
-def encodeVector (encode : α → Array Nat) (items : Array α) : Array Nat :=
-  items.foldl (fun words item => words ++ encode item) #[items.size]
+def encodeVector (encode : α → Array Nat) (items : Array α) : Array Nat := Id.run do
+  let mut words := #[items.size]
+  for item in items do
+    for word in encode item do
+      words := words.push word
+  return words
 
 def encodeOptional (encode : α → Array Nat) : Option α → Array Nat
   | none => #[0]

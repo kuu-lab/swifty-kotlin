@@ -405,8 +405,7 @@ extension VirtualDispatchTests {
         class BufferedWriter : Writer { override suspend fun flush(): Int = 42 }
         fun Writer.flushLater(): suspend () -> Int = ::flush
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let virtualFlushCalls = findAllKIRFunctions(in: module).flatMap { function in

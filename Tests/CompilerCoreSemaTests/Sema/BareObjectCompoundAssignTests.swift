@@ -6,11 +6,10 @@ import Testing
 struct BareObjectCompoundAssignTests {
     @Test
     func bareObjectUsesItsUnitReturningPlusAssign() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Int) {} }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -35,11 +34,10 @@ struct BareObjectCompoundAssignTests {
 
     @Test
     func bareObjectInfersExpressionBodiedPlusAssignReturnTypeBeforeUse() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Any) = Unit }
         """)
-        try runToKIR(ctx)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
