@@ -22,6 +22,7 @@ private def readDiagnostic (words : Array UInt64) (index : Nat) : DiagnosticKey 
   let base := index * 5
   ⟨⟨⟨words[base]!, words[base + 1]!⟩, ⟨words[base + 2]!, words[base + 3]!⟩⟩, words[base + 4]!⟩
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let candidateCount := input.candidateCount.toNat
   let rowCount := input.words.size / 5

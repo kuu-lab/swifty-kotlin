@@ -33,6 +33,7 @@ private def readSelectors : List (List UInt64) → List KindSelector → Option 
   | exact :: descendant :: rest, selectors => readSelectors rest (⟨exact, descendant⟩ :: selectors)
   | [_], _ => none
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let some kinds := readKinds input.words | return ⟨false, #[]⟩
   let count := input.candidateCount.toNat
