@@ -22,6 +22,7 @@ structure Verdict where
   boxYieldValue : Bool
   canThrow : Bool
 
+-- @describe word
 def run (input : Input) : Verdict :=
   let plan := ParserProofs.sequenceBuilderCallPlan {
     callKind := input.callKind.toNat
