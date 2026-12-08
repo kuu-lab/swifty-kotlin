@@ -34,6 +34,7 @@ private def decodeComparison : UInt8 → Option Comparison
   | 5 => some .greaterOrEqual
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeFormat input.widthCode, decodeSemantics input.semanticsCode with
   | some format, some semantics =>

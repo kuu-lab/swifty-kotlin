@@ -7,7 +7,7 @@ import Testing
 struct AtomicfuImportResolutionTests {
     @Test
     func atomicfuImportFormsDoNotCaptureStandardAtomicInt() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             @file:Suppress("DEPRECATION_ERROR")
             package sample
@@ -23,8 +23,6 @@ struct AtomicfuImportResolutionTests {
             fun standardAtomic(value: NativeAtomicInt): NativeAtomicInt = value
             """,
         ])
-
-        try runSema(ctx)
 
         #expect(
             !ctx.diagnostics.hasError,
