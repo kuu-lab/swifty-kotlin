@@ -135,6 +135,7 @@ def encodePlan (plan : SelectionPlan) : List Nat :=
 def encodeWords (words : List Nat) : Array UInt64 :=
   (words.map UInt64.ofNat).toArray
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let tokens := input.tokens.toList.map UInt64.toNat
   let output? : Option (List Nat) :=
