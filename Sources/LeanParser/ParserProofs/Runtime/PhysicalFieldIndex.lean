@@ -18,6 +18,7 @@ private def decodeField (tag : UInt8) : ParserProofs.StringField :=
   | 2 => .byteCount
   | _ => .hash
 
+-- @describe scalar
 def run (input : FieldIndexInput) : FieldIndexResult :=
   ⟨UInt8.ofNat (ParserProofs.fieldIndex (decodeField input.field))⟩
 

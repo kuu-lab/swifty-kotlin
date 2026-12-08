@@ -33,6 +33,7 @@ private def decodeSymbolKind : UInt8 → SymbolKind
   | 2 => .reifiedTypeParameter
   | _ => .missing
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   match input.phase with
   | 0 => ⟨encode (fromScope {
