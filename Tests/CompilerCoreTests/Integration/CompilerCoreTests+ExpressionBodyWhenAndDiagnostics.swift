@@ -363,8 +363,7 @@ extension CompilerCoreTests {
             return x + y + z
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -675,13 +674,10 @@ extension CompilerCoreTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)], includeStdlib: false)
 
-            let diagnostics = diagnosticsForPath(paths[0], in: ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0071", in: diagnostics)
-        }
+        let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        assertHasDiagnostic("KSWIFTK-SEMA-0071", in: diagnostics)
     }
 
     /// A when-branch body that continues after a trailing binary operator must

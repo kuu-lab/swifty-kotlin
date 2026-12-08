@@ -14,12 +14,7 @@ struct ArrayMapIndexedNotNullTests {
         fun projectedCodes(items: Array<out HasCode>): List<Int> = items.map { it.code }
         fun literalCodes(): List<Int> = arrayOf(object : HasCode { override val code = 1 }).map { it.code }
         """
-        let ctx = makeContextFromSource(
-            source,
-            emit: .kirDump,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, emit: .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected vararg's projected Array receiver to resolve map: \(errors)")
     }
