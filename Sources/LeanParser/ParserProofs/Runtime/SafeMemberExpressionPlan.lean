@@ -17,6 +17,7 @@ structure Result where
   materializesNull : UInt8
   materializesUnitFallback : UInt8
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let plan := ParserProofs.safeMemberExpressionPlan {
     receiverIsPrimitive := input.receiverIsPrimitive != 0

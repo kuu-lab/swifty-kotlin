@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct DefaultArgumentExpectedTypeInferenceTests {
     @Test func usesEnclosingTypeParameterAsExpectedType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class G<T, R>(val t: T, val r: R? = null)
         class W<T>(val g: G<T, T>)
         fun <T, R> create(t: T, r: R? = null): G<T, R> = G(t, r)
@@ -21,29 +21,26 @@ struct DefaultArgumentExpectedTypeInferenceTests {
         fun <T> nullable(t: T): W<T> = W(G(t))
         fun concrete(): W<String> = W(G("ok"))
         """)
-        try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
 
     @Test(arguments: ["W(G<T, String>(t))", "W(G(t, \"wrong\"))"])
     func preservesIncompatibleTypeArguments(expression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class G<T, R>(val t: T, val r: R? = null)
         class W<T>(val g: G<T, T>)
         fun <T : Any> make(t: T): W<T> = \(expression)
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)])
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected an incompatible type argument")
     }
 
     @Test func missingExpectedTypeRemainsUninferred() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class G<T, R>(val t: T, val r: R? = null)
         fun <T : Any> make(t: T) { val result = G(t) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-INFER"))
     }
