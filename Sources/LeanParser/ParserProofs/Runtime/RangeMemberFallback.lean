@@ -27,6 +27,7 @@ private def decodeReceiver : UInt8 → Receiver
   | 10 => .ulongProgression
   | _ => .other
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let decision := eligibility (decodeReceiver input.receiver)
     ((String.fromUTF8? input.member).getD "") input.arity.toNat

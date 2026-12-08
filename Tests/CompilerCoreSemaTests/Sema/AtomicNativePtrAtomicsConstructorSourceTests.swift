@@ -7,7 +7,7 @@ import Testing
 struct AtomicNativePtrAtomicsConstructorSourceTests {
     @Test
     func constructorAndStorageAreSourceBacked() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @file:OptIn(
             kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
             kotlinx.cinterop.ExperimentalForeignApi::class
@@ -17,7 +17,6 @@ struct AtomicNativePtrAtomicsConstructorSourceTests {
 
         fun construct(value: NativePtr): AtomicNativePtr = AtomicNativePtr(value)
         """)
-        try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let sema = try #require(ctx.sema)

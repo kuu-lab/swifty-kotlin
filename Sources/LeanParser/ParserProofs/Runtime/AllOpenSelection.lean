@@ -1,4 +1,7 @@
+import Std.Data.HashSet
 import ParserProofs.AllOpenSelection
+
+set_option warningAsError true
 
 namespace ParserProofs.Runtime.AllOpenSelection
 
@@ -10,88 +13,109 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+private def readU64LE (bytes : ByteArray) (pos : Nat) : Option (Nat × Nat) :=
+  if pos + 8 <= bytes.size then
+    let v : Nat :=
+      (bytes.get! pos).toNat +
+      (bytes.get! (pos + 1)).toNat * 256 +
+      (bytes.get! (pos + 2)).toNat * 65536 +
+      (bytes.get! (pos + 3)).toNat * 16777216 +
+      (bytes.get! (pos + 4)).toNat * 4294967296 +
+      (bytes.get! (pos + 5)).toNat * 1099511627776 +
+      (bytes.get! (pos + 6)).toNat * 281474976710656 +
+      (bytes.get! (pos + 7)).toNat * 72057594037927936
+    some (v, pos + 8)
+  else
+    none
 
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
+private def readString (bytes : ByteArray) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64LE bytes pos
+  if afterLength + count <= bytes.size then
+    let text ← String.fromUTF8? (bytes.extract afterLength (afterLength + count))
+    return (text, afterLength + count)
+  else
+    none
 
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
-  else none
+private structure ParsedEntity where
+  kind : Nat
+  parentPlusOne : Nat
+  isPrivate : Bool
+  flags : Nat
+  hasTriggerAnnotation : Bool
+  deriving Inhabited
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else none
+private def selectFast (bytes : ByteArray) : Option (Array UInt64) := Id.run do
+  let some (triggerCount, pos0) := readU64LE bytes 0 | return none
+  let mut pos := pos0
+  let mut triggerSet : Std.HashSet String := {}
+  for _ in [0:triggerCount] do
+    let some (text, nextPos) := readString bytes pos | return none
+    triggerSet := triggerSet.insert text
+    pos := nextPos
 
-def readStrings (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
-  | 0 => some ([], pos)
-  | count + 1 =>
-    match readString bytes pos with
-    | none => none
-    | some (text, next) =>
-      match readStrings bytes next count with
-      | none => none
-      | some (texts, finish) => some (text :: texts, finish)
+  let some (entityCount, pos1) := readU64LE bytes pos | return none
+  pos := pos1
+  let mut entities : Array ParsedEntity := Array.mkEmpty entityCount
+  for _ in [0:entityCount] do
+    let some (kind, p1) := readU64LE bytes pos | return none
+    let some (parent, p2) := readU64LE bytes p1 | return none
+    let some (privateFlag, p3) := readU64LE bytes p2 | return none
+    let some (flags, p4) := readU64LE bytes p3 | return none
+    let some (annotationCount, p5) := readU64LE bytes p4 | return none
+    pos := p5
+    let mut matched := false
+    for _ in [0:annotationCount] do
+      let some (ann, nextPos) := readString bytes pos | return none
+      if !matched && triggerSet.contains ann then
+        matched := true
+      pos := nextPos
+    entities := entities.push {
+      kind := kind
+      parentPlusOne := parent
+      isPrivate := privateFlag != 0
+      flags := flags
+      hasTriggerAnnotation := matched
+    }
 
-def readEntity (bytes : List UInt8) (pos : Nat) : Option (Entity × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (kind, afterKind) =>
-    match readU64 bytes afterKind with
-    | none => none
-    | some (parent, afterParent) =>
-      match readU64 bytes afterParent with
-      | none => none
-      | some (privateFlag, afterPrivate) =>
-        match readU64 bytes afterPrivate with
-        | none => none
-        | some (flags, afterFlags) =>
-          match readU64 bytes afterFlags with
-          | none => none
-          | some (annotationCount, afterCount) =>
-            match readStrings bytes afterCount annotationCount with
-            | none => none
-            | some (annotations, finish) =>
-              some (⟨kind, parent, privateFlag != 0, flags, annotations⟩, finish)
+  if pos != bytes.size then
+    return none
 
-def readEntities (bytes : List UInt8) (pos : Nat) : Nat → Option (List Entity × Nat)
-  | 0 => some ([], pos)
-  | count + 1 =>
-    match readEntity bytes pos with
-    | none => none
-    | some (entity, next) =>
-      match readEntities bytes next count with
-      | none => none
-      | some (entities, finish) => some (entity :: entities, finish)
+  let mut classes : Array Nat := #[]
+  let mut classSet : Std.HashSet Nat := {}
+  for idx in [0:entities.size] do
+    let e := entities[idx]!
+    if e.kind == kindClass &&
+       !hasFlag e.flags flagSynthetic &&
+       !hasFlag e.flags flagImported &&
+       !hasFlag e.flags flagPrecomputed &&
+       e.hasTriggerAnnotation then
+      classes := classes.push idx
+      classSet := classSet.insert idx
 
-def parseInput (bytes : List UInt8) : Option (List String × List Entity) :=
-  match readU64 bytes 0 with
-  | none => none
-  | some (triggerCount, afterTriggerCount) =>
-    match readStrings bytes afterTriggerCount triggerCount with
-    | none => none
-    | some (triggers, afterTriggers) =>
-      match readU64 bytes afterTriggers with
-      | none => none
-      | some (entityCount, afterEntityCount) =>
-        match readEntities bytes afterEntityCount entityCount with
-        | none => none
-        | some (entities, finish) =>
-          if finish == bytes.length then some (triggers, entities) else none
+  let mut members : Array Nat := #[]
+  for idx in [0:entities.size] do
+    let e := entities[idx]!
+    if e.parentPlusOne != 0 &&
+       classSet.contains (e.parentPlusOne - 1) &&
+       openableMemberKind e.kind &&
+       !e.isPrivate &&
+       !hasFlag e.flags flagFinal &&
+       !hasFlag e.flags flagSynthetic &&
+       !hasFlag e.flags flagImported then
+      members := members.push idx
 
-def packSelection (selected : List Nat) : Array UInt64 :=
-  selected.foldl (fun acc index => acc.push (UInt64.ofNat index)) #[UInt64.ofNat selected.length]
+  let mut words : Array UInt64 := Array.mkEmpty (1 + classes.size + members.size)
+  words := words.push (UInt64.ofNat (classes.size + members.size))
+  for idx in classes do
+    words := words.push (UInt64.ofNat idx)
+  for idx in members do
+    words := words.push (UInt64.ofNat idx)
+  return some words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match selectFast input.bytes with
   | none => ⟨#[0]⟩
-  | some (triggers, entities) => ⟨packSelection (selectOpen triggers entities)⟩
+  | some words => ⟨words⟩
 
 end ParserProofs.Runtime.AllOpenSelection
