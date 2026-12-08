@@ -19,6 +19,7 @@ structure PlanInput where
 structure PlanResult where
   order : Array UInt64
 
+-- @describe word
 def run (input : PlanInput) : PlanResult :=
   let arities := input.ownerArities.toList.map UInt64.toNat
   let plan := indexPlan arities input.enclosingArgumentCount.toNat

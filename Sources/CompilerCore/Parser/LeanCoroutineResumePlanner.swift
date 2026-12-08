@@ -25,14 +25,6 @@ public enum LeanCoroutineResumePlanner {
             self.hasPlanSlot = hasPlanSlot
         }
 
-        var flags: UInt64 {
-            (isFirstBlock ? 1 : 0)
-                | (hasTransition ? 2 : 0)
-                | (hasThrownResultSlot ? 4 : 0)
-                | (isMutexAcquisition ? 8 : 0)
-                | (hasOverrideSlot ? 16 : 0)
-                | (hasPlanSlot ? 32 : 0)
-        }
     }
 
     public enum ExceptionRoute: UInt64, Equatable, Sendable {

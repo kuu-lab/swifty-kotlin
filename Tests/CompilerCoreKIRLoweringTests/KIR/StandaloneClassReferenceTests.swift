@@ -7,12 +7,11 @@ import Testing
 struct StandaloneClassReferenceTests {
 
     @Test func testDeepQualifiedClassLiteralDoesNotEmitConstructorCalls() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         package Sample.deep
         class Outer { class Nested(val value: Int) { class Deep(val value: Int) } }
         fun main() { println(Outer.Nested.Deep::class) }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -38,8 +37,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -58,8 +56,7 @@ struct StandaloneClassReferenceTests {
                 println(kc)
             }
             """
-            let ctx = makeContextFromSource(source)
-            try runToKIR(ctx)
+            let ctx = try kirContext(from: source)
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -84,8 +81,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -111,8 +107,7 @@ struct StandaloneClassReferenceTests {
                 println(kc)
             }
             """
-            let ctx = makeContextFromSource(source)
-            try runToKIR(ctx)
+            let ctx = try kirContext(from: source)
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -134,8 +129,7 @@ struct StandaloneClassReferenceTests {
         let source = """
         fun main() = println(Array<Int>::class.simpleName)
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -157,8 +151,7 @@ struct StandaloneClassReferenceTests {
         inline fun <reified T> typeNameOf(): String = T::class.simpleName ?: "unknown"
         fun main() = println(typeNameOf<Int>())
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -183,8 +176,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -199,7 +191,7 @@ struct StandaloneClassReferenceTests {
     func testAnnotationClassRefResolvesAndEmitsKClassCreate(importDeclaration: String) throws {
         let receiverName = importDeclaration.contains(" as ") ? "Alias" : "MyAnno"
         let packageName = importDeclaration.isEmpty ? "annotations" : "consumer"
-        let ctx = makeContextFromSources([
+        let ctx = try kirContext(from: [
             """
             package annotations
             annotation class MyAnno(val name: String)
@@ -216,14 +208,11 @@ struct StandaloneClassReferenceTests {
             }
             """,
         ])
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let annotationSymbol = try #require(sema.symbols.lookup(fqName: [
-            ctx.interner.intern("annotations"), ctx.interner.intern("MyAnno"),
-        ]))
+        let annotationSymbol = try #require(ctx.symbol("annotations.MyAnno"))
         let classRefID = try #require(firstExprID(in: ast) { _, expr in
             guard case let .callableRef(receiver?, member, _) = expr,
                   case let .nameRef(name, _) = ast.arena.expr(receiver) else { return false }
@@ -252,8 +241,7 @@ struct StandaloneClassReferenceTests {
             println(associated)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -274,8 +262,7 @@ struct StandaloneClassReferenceTests {
             println(f.getKClass())
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "getKClass", in: module, interner: ctx.interner)
@@ -287,7 +274,7 @@ struct StandaloneClassReferenceTests {
     }
 
     @Test func testBoundClassRefsEmitDynamicLookupAndEvaluateReceiverOnce() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Foo
         fun makeFoo(): Foo = Foo()
         fun <T : Any> classOf(value: T) = value::class
@@ -301,7 +288,6 @@ struct StandaloneClassReferenceTests {
             println(makeFoo()::class.simpleName)
         }
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -313,13 +299,12 @@ struct StandaloneClassReferenceTests {
     }
 
     @Test func testNullableBoundClassRefsAreRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun nullableClass(value: Any?) = value::class
         fun nullClass() = null::class
         fun <T> unconstrainedClass(value: T) = value::class
         fun <T : Any?> nullableBoundClass(value: T) = value::class
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-CLASS-REF-NULLABLE", atLeast: true)])
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-CLASS-REF-NULLABLE"
@@ -349,8 +334,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
