@@ -50,6 +50,7 @@ def argumentCode : ArgumentPlan → UInt8
   | .nothing => 1
   | .unused => 2
 
+-- @describe word
 def run (input : Input) : Result :=
   match calleeFromCode input.callee.toNat,
         projectionFromCode input.projection0.toNat,
