@@ -52,6 +52,7 @@ def diagnostics (ownersAccessible isObject isGeneric isInner hasConstructor : Bo
   (if !ownersAccessible || isGeneric || isInner then [.inaccessibleOrUnsupported] else []) ++
     (if !isObject && !hasConstructor then [.noCallableConstructor] else [])
 
+-- @describe word
 def run (input : Input) : Result :=
   let facts := input.facts.toList
   let owners := facts.take input.ownerCount.toNat

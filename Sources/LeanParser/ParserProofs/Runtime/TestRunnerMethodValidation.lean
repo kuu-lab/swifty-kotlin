@@ -11,6 +11,7 @@ structure Input where
 structure Result where
   reject : Bool
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨input.hasParameters || input.hasExtensionReceiver || input.hasContextReceivers ||
     input.isGeneric || input.isSuspend || !input.returnsUnit⟩
