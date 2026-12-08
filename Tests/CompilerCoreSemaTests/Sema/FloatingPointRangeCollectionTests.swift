@@ -8,7 +8,7 @@ struct FloatingPointRangeCollectionTests {
     @Test(arguments: ["1.0..3.0", "1f..3f", "1.0..<3.0", "1f..<3f"])
     func rejectsCollectionOperationsOnFloatingPointRanges(range: String) throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             (\(range)).toList()
             val range = \(range)
@@ -16,8 +16,7 @@ struct FloatingPointRangeCollectionTests {
             range.map { 1 }
             range.step(1)
         }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -31,7 +30,7 @@ struct FloatingPointRangeCollectionTests {
     @Test(arguments: ["1.0..3.0", "1f..3f", "1.0..<3.0", "1f..<3f"])
     func rejectsInfixStepOnFloatingPointRanges(range: String) throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             val stepped = \(range) step 2
             val range = \(range)
@@ -40,8 +39,7 @@ struct FloatingPointRangeCollectionTests {
                 println(x)
             }
         }
-        """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -50,7 +48,7 @@ struct FloatingPointRangeCollectionTests {
     @Test
     func keepsInfixStepOnIntegralRanges() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun test() {
             println((1..10 step 2).toList())
             println((10 downTo 1 step 3).toList())
@@ -60,14 +58,13 @@ struct FloatingPointRangeCollectionTests {
             println((1uL..10uL step 2).toList())
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func preservesFloatingPointRangeMembersAndUserExtensions() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlin.ranges.ClosedFloatingPointRange
         fun ClosedFloatingPointRange<Double>.toList(): List<Double> = listOf(start, endInclusive)
         fun test() {
@@ -83,18 +80,16 @@ struct FloatingPointRangeCollectionTests {
             val longs: List<Long> = (1L..3L).toList()
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func keepsUserRangeToExtensionForDifferentRightOperand() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         operator fun Double.rangeTo(end: String): String = end
         fun test(): String = 1.0.."custom"
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

@@ -54,6 +54,22 @@ struct BacktickedIdentifierLeanTests {
         }
     }
 
+    @Test
+    func scansOffsetsInBorrowedDataSlice() throws {
+        let source = Data("xx`abc`rest".utf8).dropFirst(2)
+        let outcome = try #require(LeanParser.scanBacktickedIdentifier(source, 1))
+        #expect(outcome.end == 5)
+        #expect(!outcome.needsDiagnostic)
+    }
+
+    @Test
+    func scansLongUnterminatedBodiesWithoutCopyingTheSuffix() throws {
+        let source = Data(("`" + String(repeating: "a", count: 16_384)).utf8)
+        let outcome = try #require(LeanParser.scanBacktickedIdentifier(source, 1))
+        #expect(outcome.end == source.count)
+        #expect(outcome.needsDiagnostic)
+    }
+
     private func range(_ start: Int, _ end: Int) -> SourceRange {
         SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
     }
@@ -64,15 +80,4 @@ struct BacktickedIdentifierLeanTests {
             message: "Unterminated backticked identifier.", primaryRange: range, secondaryRanges: []
         )
     }
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        let result = LeanParser.runScan(BacktickedIdentifierInput(bytes: [0x61, 0x62, 0x60, 0x63]))
-        #expect(result != nil)
-        #expect(result?.endOffset == 3)
-        #expect(result?.needsDiagnostic == 0)
-        let unclosed = LeanParser.runScan(BacktickedIdentifierInput(bytes: [0x61, 0x62]))
-        #expect(unclosed?.endOffset == 2)
-        #expect(unclosed?.needsDiagnostic == 1)
-    }
-
 }

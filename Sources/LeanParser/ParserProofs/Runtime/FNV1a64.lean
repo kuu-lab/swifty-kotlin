@@ -10,6 +10,7 @@ structure ScanInput where
 structure ScanResult where
   state : UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨ParserProofs.FNV1a64.hashPacked input.state input.byteCount.toNat input.words⟩
 
