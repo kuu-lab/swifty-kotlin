@@ -45,6 +45,7 @@ private def arrayStatus (use : UInt8) (dimensions : Nat) : UInt8 :=
   else if use == 1 then 3
   else 0
 
+-- @describe word
 def run (input : ScanInput) : ScanResult := Id.run do
   let size := input.descriptorSize
   if input.use > 2 || (input.bytes.size != size && input.bytes.size != size * 2) then
