@@ -11,6 +11,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let plan := if input.mode == 0 then
     ParserProofs.SyntheticSymbolScheme.encode input.kind.toNat input.originalSign.toNat input.magnitude.toNat
