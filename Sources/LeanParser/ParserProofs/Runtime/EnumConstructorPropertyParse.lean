@@ -35,6 +35,7 @@ def packBytesLoop (bytes : List UInt8) (offset : Nat) (acc : Array UInt64) : Nat
 def packBytes (bytes : List UInt8) : Array UInt64 :=
   packBytesLoop bytes 0 #[] (bytes.length / 8 + 1)
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   match parsePlaceholder input.bytes.toList input.argumentCount.toNat input.symbolIsNil with
   | none => ⟨false, 0, 0, 0, 0, #[]⟩

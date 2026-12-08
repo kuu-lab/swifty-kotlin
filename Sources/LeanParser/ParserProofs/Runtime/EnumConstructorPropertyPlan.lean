@@ -20,6 +20,7 @@ structure Result where
   useExistingResult : Bool
   resultType : UInt32
 
+-- @describe word
 def run (input : Input) : Result :=
   let plan := planRewrite (accessFromCode input.access) input.classIsEnum input.helperFound
     input.resultExists input.propertyTypeAvailable input.propertyType.toNat input.anyType.toNat input.unitType.toNat

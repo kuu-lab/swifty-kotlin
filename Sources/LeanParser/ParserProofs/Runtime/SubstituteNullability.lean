@@ -20,6 +20,7 @@ private def decodeNullability (tag : UInt8) : ParserProofs.ParamNullability :=
   | 1 => .platformType
   | _ => .nonNull
 
+-- @describe scalar
 def run (input : SubstScalarInput) : SubstScalarResult :=
   match ParserProofs.substituteDecision
       (input.hasCapture != 0) (input.hasEntry != 0)
