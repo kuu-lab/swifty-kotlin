@@ -120,6 +120,7 @@ def packOutput (bytes : ByteArray) : Array UInt64 := Id.run do
     words := words.push word
   return words
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   ⟨packOutput (planFast input.bytes)⟩
 
