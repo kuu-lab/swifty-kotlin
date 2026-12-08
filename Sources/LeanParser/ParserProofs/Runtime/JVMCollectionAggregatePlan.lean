@@ -126,6 +126,7 @@ def encodeRejection : Rejection → UInt8
 def encodeBool (value : Bool) : UInt8 :=
   if value then 1 else 0
 
+-- @describe scalar
 def run (input : Input) : Result :=
   let typed : ParserProofs.JVMCollectionAggregatePlan.Input := {
     operation := decodeOperation input.operation
