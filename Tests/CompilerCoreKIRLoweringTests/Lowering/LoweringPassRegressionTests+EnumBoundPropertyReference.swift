@@ -21,28 +21,21 @@ extension LoweringPassRegressionTests {
             println(X.B.foo())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumEntryBoundPropertyRef",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "enum entry bound property reference should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBoundPropertyRef", emit: .kirDump)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "enum entry bound property reference should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let getterCallsHelper = findAllKIRFunctions(in: module).contains { function in
-                ctx.interner.resolve(function.name) == "get"
-                    && function.body.contains { instruction in
-                        guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                        return ctx.interner.resolve(callee).hasPrefix("$enumConstructorProperty$")
-                    }
-            }
-            #expect(getterCallsHelper)
+        let module = try #require(ctx.kir)
+        let getterCallsHelper = findAllKIRFunctions(in: module).contains { function in
+            ctx.interner.resolve(function.name) == "get"
+                && function.body.contains { instruction in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                    return ctx.interner.resolve(callee).hasPrefix("$enumConstructorProperty$")
+                }
         }
+        #expect(getterCallsHelper)
     }
 
     @Test
@@ -59,32 +52,25 @@ extension LoweringPassRegressionTests {
             println(ref.get())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "EnumMutableCtorPropertyRef",
-                emit: .kirDump
-            )
-            try runToLowering(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "mutable enum constructor property should keep setter helper: \(ctx.diagnostics.diagnostics.map(\.message))"
-            )
+        let ctx = try loweringContext(from: source, moduleName: "EnumMutableCtorPropertyRef", emit: .kirDump)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "mutable enum constructor property should keep setter helper: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
 
-            let module = try #require(ctx.kir)
-            let functions = findAllKIRFunctions(in: module)
-            #expect(functions.contains {
-                ctx.interner.resolve($0.name).hasPrefix("$enumPropertySetter$")
-            })
-            let setterCallsHelper = functions.contains { function in
-                ctx.interner.resolve(function.name) == "set"
-                    && function.body.contains { instruction in
-                        guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                        return ctx.interner.resolve(callee).hasPrefix("$enumPropertySetter$")
-                    }
-            }
-            #expect(setterCallsHelper)
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        #expect(functions.contains {
+            ctx.interner.resolve($0.name).hasPrefix("$enumPropertySetter$")
+        })
+        let setterCallsHelper = functions.contains { function in
+            ctx.interner.resolve(function.name) == "set"
+                && function.body.contains { instruction in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                    return ctx.interner.resolve(callee).hasPrefix("$enumPropertySetter$")
+                }
         }
+        #expect(setterCallsHelper)
     }
 }
 #endif

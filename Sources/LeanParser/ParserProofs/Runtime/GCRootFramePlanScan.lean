@@ -32,6 +32,7 @@ private def scanInstructions (values : Array UInt64) (instructionCount cursor : 
       cursor := cursor + 1
   return some (expressions, cursor)
 
+-- @describe word
 def run (input : Input) : Result := Id.run do
   let values := input.values
   if values.size < 2 then return invalid
