@@ -11,7 +11,7 @@ struct SerializationWrappedDescriptorTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_wrapped_descriptor.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_wrapped_descriptor.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
@@ -98,12 +98,12 @@ struct SerializationWrappedDescriptorTests {
         let stdlib = try testStdlibArtifactPath()
         let library = directory.appendingPathComponent("HiddenAPI").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "HiddenAPI", inputs: [repository.appendingPathComponent("Scripts/reference_cases/hidden_class_metadata_api.kt").path],
+            moduleName: "HiddenAPI", inputs: [repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/hidden_class_metadata_api.kt").path],
             outputPath: library, emit: .library, target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
         )))
         let output = directory.appendingPathComponent("consumer").path
         let compilation = makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "HiddenConsumer", inputs: [repository.appendingPathComponent("Scripts/reference_cases/hidden_class_metadata_consumer.kt").path],
+            moduleName: "HiddenConsumer", inputs: [repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/hidden_class_metadata_consumer.kt").path],
             outputPath: output, emit: .executable, searchPaths: [library + ".kklib"], target: defaultTargetTriple(),
             optLevel: level, stdlibLibraryPath: stdlib
         ))
