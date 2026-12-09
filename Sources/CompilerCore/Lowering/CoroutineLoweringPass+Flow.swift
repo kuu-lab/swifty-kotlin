@@ -67,6 +67,12 @@ struct FlowLoweringNames {
     let kkFlowFlatMapLatest: InternedString
 }
 
+private struct FlowTransformEmitCallKey: Hashable {
+    let calleeTag: LeanFlowRewritePlanner.CalleeTag
+    let argumentCount: Int
+    let tagExpression: KIRExprID?
+}
+
 extension CoroutineLoweringPass {
     func hasRealDeclaration(_ symbol: SymbolID?, in ctx: KIRContext) -> Bool {
         guard let symbol, let sema = ctx.sema, let resolvedSymbol = sema.symbols.symbol(symbol) else {
@@ -433,47 +439,80 @@ extension CoroutineLoweringPass {
                 }
             }
 
-            func isFlowTransformEmitCall(_ callee: InternedString, _ arguments: [KIRExprID]) -> Bool {
-                guard callee == kkFlowEmitName, arguments.count == 3 else {
-                    return false
-                }
-                guard let tagExpr = module.arena.expr(arguments[2]),
-                      case let .intLiteral(tagValue) = tagExpr,
-                      tagValue == RuntimeFlowTag.map.rawValue ||
-                      tagValue == RuntimeFlowTag.filter.rawValue ||
-                      tagValue == RuntimeFlowTag.take.rawValue ||
-                      tagValue == RuntimeFlowTag.transform.rawValue ||
-                      tagValue == RuntimeFlowTag.takeWhile.rawValue ||
-                      tagValue == RuntimeFlowTag.dropWhile.rawValue ||
-                      tagValue == RuntimeFlowTag.buffer.rawValue ||
-                      tagValue == RuntimeFlowTag.conflate.rawValue ||
-                      tagValue == RuntimeFlowTag.flowOn.rawValue ||
-                      tagValue == RuntimeFlowTag.debounce.rawValue ||
-                      tagValue == RuntimeFlowTag.sample.rawValue ||
-                      tagValue == RuntimeFlowTag.catchHandler.rawValue ||
-                      tagValue == RuntimeFlowTag.retry.rawValue ||
-                      tagValue == RuntimeFlowTag.retryWhen.rawValue
-                else {
-                    return false
-                }
-                return true
+            func flowRewriteCalleeTag(_ callee: InternedString) -> LeanFlowRewritePlanner.CalleeTag {
+                if callee == kkFlowCreateName { return .flowCreate }
+                if callee == kkFlowEmitName { return .flowEmit }
+                if callee == kkFlowCollectName { return .flowCollect }
+                if callee == kkFlowCollectLatestName { return .flowCollectLatest }
+                if callee == kkFlowToListName { return .flowToList }
+                if callee == kkFlowFirstName { return .flowFirst }
+                if callee == kkFlowSingleName { return .flowSingle }
+                return .other
             }
 
-            // KSP-CAP-010 / KSP-499 Stage 3: only treat a call as a synthetic
-            // Flow intrinsic when the callee symbol is unresolved, synthetic,
-            // or a known kk_flow_* bridge function. Real bundled/user Kotlin
-            // declarations for these names must not be silently overwritten.
-            func hasRealDeclaration(_ symbol: SymbolID?) -> Bool {
-                return self.hasRealDeclaration(symbol, in: ctx)
-            }
-            let kkFlowBridgeNames: Set<InternedString> = [
-                kkFlowCreateName,
-                kkFlowEmitName, kkFlowCollectName, kkFlowCollectLatestName,
+            let flowRewriteCandidateNames = flowEmitScopeCalleeNames.union([
+                emitName, singleName, toListName, firstName,
                 kkFlowToListName, kkFlowFirstName, kkFlowSingleName,
-            ]
+            ])
+            var flowRewriteCandidateCache: [SymbolID?: [LeanFlowRewritePlanner.CalleeTag: Bool]] = [:]
+            var flowTransformEmitCallCache: [FlowTransformEmitCallKey: Bool] = [:]
+
+            func flowRewriteDecision(
+                _ symbol: SymbolID?, _ callee: InternedString, _ arguments: [KIRExprID]
+            ) -> LeanFlowRewritePlanner.Decision {
+                let sema = ctx.sema
+                let resolvedSymbol = symbol.flatMap { sema?.symbols.symbol($0) }
+                let isSynthetic = resolvedSymbol?.flags.contains(.synthetic) == true
+                let isSourceBacked = isSynthetic && (symbol.map {
+                    sema?.symbols.isSourceBackedSymbol($0) == true
+                } ?? false)
+                let hasSourceBackedLinkName = isSynthetic && (symbol.map { symbol in
+                    CallLowerer.isSourceBackedLinkName(sema?.symbols.externalLinkName(for: symbol))
+                } ?? false)
+                let runtimeTagValue: Int64? = {
+                    guard arguments.count == 3,
+                          let tagExpr = module.arena.expr(arguments[2]),
+                          case let .intLiteral(tagValue) = tagExpr
+                    else {
+                        return nil
+                    }
+                    return tagValue
+                }()
+                return LeanFlowRewritePlanner.authoritativeDecision(.init(
+                    hasSymbol: resolvedSymbol != nil,
+                    symbolIsSynthetic: isSynthetic,
+                    symbolIsSourceBacked: isSourceBacked,
+                    linkNameIsSourceBacked: hasSourceBackedLinkName,
+                    calleeTag: flowRewriteCalleeTag(callee),
+                    argumentCount: UInt8(clamping: arguments.count),
+                    hasIntegerRuntimeTag: runtimeTagValue != nil,
+                    runtimeTag: runtimeTagValue.flatMap(UInt8.init(exactly:)) ?? .max
+                ))
+            }
+
+            func isFlowTransformEmitCall(_ callee: InternedString, _ arguments: [KIRExprID]) -> Bool {
+                let key = FlowTransformEmitCallKey(
+                    calleeTag: flowRewriteCalleeTag(callee),
+                    argumentCount: arguments.count,
+                    tagExpression: arguments.count == 3 ? arguments[2] : nil
+                )
+                if let cached = flowTransformEmitCallCache[key] {
+                    return cached
+                }
+                let isTransformEmit = flowRewriteDecision(nil, callee, arguments).isTransformEmitCall
+                flowTransformEmitCallCache[key] = isTransformEmit
+                return isTransformEmit
+            }
+
             func isFlowRewriteCandidate(_ symbol: SymbolID?, _ callee: InternedString) -> Bool {
-                if kkFlowBridgeNames.contains(callee) { return true }
-                return !hasRealDeclaration(symbol)
+                guard flowRewriteCandidateNames.contains(callee) else { return false }
+                let calleeTag = flowRewriteCalleeTag(callee)
+                if let cached = flowRewriteCandidateCache[symbol]?[calleeTag] {
+                    return cached
+                }
+                let candidate = flowRewriteDecision(symbol, callee, []).isRewriteCandidate
+                flowRewriteCandidateCache[symbol, default: [:]][calleeTag] = candidate
+                return candidate
             }
 
             var changed = true
