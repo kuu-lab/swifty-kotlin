@@ -65,7 +65,7 @@ struct TypedAnnotationMetadataTests {
             let factory = try #require(record.factorySymbol)
             #expect(sema.bindings.annotationFactoryExpressions[factory] != nil)
             let records = MetadataEncoder().buildRecords(symbols: sema.symbols, types: sema.types, moduleName: "Factories",
-                interner: context.interner, functionLinkNames: [factory: "kk_fn_factory_actual_link"])
+                interner: context.interner, functionLinkNames: [factory: "kk_fn_factory_actual_link"], includeSynthetic: false)
             #expect(records.first { $0.fqName == "factorycases.Tagged" }?.annotations.first {
                 $0.annotationFQName == "factorycases.Named"
             }?.factoryLinkName == "kk_fn_factory_actual_link")
@@ -323,7 +323,7 @@ struct AnnotationRetentionMetadataTests {
             let encoder = MetadataEncoder()
             let records = encoder.buildRecords(
                 symbols: sema.symbols, types: sema.types, moduleName: "RetentionProducer",
-                interner: context.interner, functionLinkNames: [:]
+                interner: context.interner, functionLinkNames: [:], includeSynthetic: false
             )
             let decoded = MetadataDecoder().decode(encoder.serialize(records))
             let exported = try #require(decoded.first { $0.fqName == "Tagged" })
