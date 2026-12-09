@@ -65,9 +65,11 @@ diagnostic map:
       --stdlib-timeout 1800 \
       --record-summary docs/fixtures/js_annotations/evidence/native-matrix-results.json
 
-The matrix runner always creates a new `KSwiftKStdlib.kklib` under its unique
-`.artifacts/js_annotations_matrix/<run-id>/` directory. It does not accept an
-existing library path. The same compiler binary and generated artifact are used
+By default, the matrix runner creates a new `KSwiftKStdlib.kklib` under its
+unique `.artifacts/js_annotations_matrix/<run-id>/` directory. Pass
+`--stdlib-library <path>` to reuse an existing artifact with `manifest.json`
+instead; the summary records whether the artifact was built for the run or
+provided externally. The same compiler binary and selected artifact are used
 for all four cells:
 
 | Stdlib path | Consumer optimization |
@@ -88,7 +90,7 @@ focused rerun; omit it for the full matrix and its sentinel checks. For custom
 contract sets, repeat `--expectations` and `--diagnostic-map` once per pair.
 
 `summary.json` and each cell's `result.json`, exact commands, stdout/stderr, and
-fixture source are saved under the run directory. The summary binds the fresh
+fixture source are saved under the run directory. The summary binds the selected
 artifact tree and manifest hashes to the compiler binary SHA-256, Git revision,
 compiler-source-tree SHA-256, and hashes of both expectation files and diagnostic
 maps. `--record-summary` writes the portable matrix evidence alongside the
